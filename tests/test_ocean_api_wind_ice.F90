@@ -150,14 +150,14 @@ contains
    subroutine pull(h)
       !! Device -> host of what the blend reads and writes.
       type(ocean_handle_t), pointer, intent(in) :: h
-      !$acc update self(h%state%surface_stress%tau_x, h%state%surface_stress%tau_y)
-      !$acc update self(h%state%surface_stress%stress_mag)
+      !$omp target update from(h%state%surface_stress%tau_x, h%state%surface_stress%tau_y)
+      !$omp target update from(h%state%surface_stress%stress_mag)
       if (.not. h%state%ice%enable) return
-      !$acc update self(h%state%ice%tau_a_x, h%state%ice%tau_a_y)
-      !$acc update self(h%state%ice%fxoc, h%state%ice%fyoc)
-      !$acc update self(h%state%ice%part_size, h%state%ice%aice)
+      !$omp target update from(h%state%ice%tau_a_x, h%state%ice%tau_a_y)
+      !$omp target update from(h%state%ice%fxoc, h%state%ice%fyoc)
+      !$omp target update from(h%state%ice%part_size, h%state%ice%aice)
       if (h%state%ice%dync%is_init) then
-         !$acc update self(h%state%ice%dync%w%strocnxE, h%state%ice%dync%w%strocnyN)
+         !$omp target update from(h%state%ice%dync%w%strocnxE, h%state%ice%dync%w%strocnyN)
       end if
    end subroutine pull
 
@@ -441,7 +441,7 @@ contains
          end if
          if (.not. allocated(error)) then
             call pull(h)
-            !$acc update self(h%state%multilayer%u_face_x_layer)
+            !$omp target update from(h%state%multilayer%u_face_x_layer)
             if (k == 1) then
                u = h%state%multilayer%u_face_x_layer
                ax = h%state%surface_stress%tau_x

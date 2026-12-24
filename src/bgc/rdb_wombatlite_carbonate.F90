@@ -155,7 +155,7 @@ contains
    pure function wl_pressure_corr(ipc, t, prb, tk) result(lnk)
       !! `ln(K(P)/K(0))` for constant `ipc` (Millero 1995; mocsy `constants`): temperature `t`
       !! in degC, hydrostatic pressure `prb` in bar, `tk` in K, gas constant `WL_R_BAR`.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ipc
       real(wp), intent(in) :: t, prb, tk
       real(wp) :: lnk
@@ -169,7 +169,7 @@ contains
    pure function wl_sw_adtg(s, t, p) result(g)
       !! Adiabatic temperature gradient, degC/dbar (Bryden 1973, as in UNESCO 1983 / mocsy
       !! `sw_adtg`); `s` psu, `t` degC (IPTS-68), `p` dbar.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: s, t, p
       real(wp) :: g
       real(wp), parameter :: SREF = 35.0_wp
@@ -184,7 +184,7 @@ contains
    pure function wl_sw_ptmp(s, t, p, pr) result(th)
       !! Temperature of a parcel moved adiabatically from pressure `p` to `pr` (dbar), 4th
       !! order Runge-Kutta (Fofonoff & Millard 1983; mocsy `sw_ptmp`).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: s, t, p, pr
       real(wp) :: th
       real(wp) :: del_p, del_th, q, r2
@@ -218,7 +218,7 @@ contains
       !! + k1p k2p k3p`), so the derivative is analytic and negative. `[HSO4-]` is `st h/(h + ks)`
       !! with `WL_HSO4_TOTAL_H` (OM3/mocsy convention, the reference data's), else the exact
       !! `st hf/(hf + ks)`, `hf = [H+]free` (moves [H+] ~4e-7 relative).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: ta, h, tc, bt, pt, sit, st, ft
       real(wp), intent(in) :: k1, k2, kb, kw, ks, kf, k1p, k2p, k3p, ksi
       real(wp), intent(out) :: f, dfdh
@@ -269,7 +269,7 @@ contains
       !! above, with `q = ta+st+ft+pt` below. First guess: carbonate-alkalinity quadratic. Stops at
       !! a relative step < `WL_RTOL_H` (or round-off bracket) within `WL_MAX_ITER`; `niter` counts
       !! residual evaluations. Failure gives `h` = NaN, `ok = .false.`, never a bracket value.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: ta, tc, bt, pt, sit, st, ft
       real(wp), intent(in) :: k1, k2, kb, kw, ks, kf, k1p, k2p, k3p, ksi
       real(wp), intent(out) :: h
@@ -404,7 +404,7 @@ contains
       !! `sws2total`, as mocsy does. Also returns in-situ `tis` (degC), `tk` (K), `tkf` (K, mocsy's
       !! fugacity temperature) and total pressure `ptot` (atm). `ok` is false for a depth the
       !! pressure formula cannot take (> ~1e5 m).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: t, s, depth
       real(wp), intent(out) :: tis, tk, tkf, ptot, k0, k1, k2, kb, kw, ks, kf, kspc, kspa
       real(wp), intent(out) :: k1p, k2p, k3p, ksi, st, ft, bt
@@ -581,7 +581,7 @@ contains
       !! = `co2star/(pco2 1e-6)`. `niter` is the pH iteration count; `ok` is `.false.` and
       !! every output NaN when an input is non-finite, the solver does not converge in
       !! `WL_MAX_ITER` iterations or an output is non-finite.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: t_in, s_in, dic_in, alk_in, phos_in, sil_in, depth_in
       real(wp), intent(out) :: htotal, co2star, hco3, co3, omega_c, omega_a, alpha, pco2
       integer, intent(out) :: niter
@@ -744,7 +744,7 @@ contains
       integer :: i, j, k
 
       nfail = 0
-      !$acc parallel loop collapse(3) reduction(+:nfail) present(status)
+      !$omp target teams distribute parallel do collapse(3) reduction(+:nfail)
       do k = 1, nz
          do j = ja, jb
             do i = ia, ib
@@ -815,7 +815,7 @@ contains
       integer :: i, j, k
 
       nfail = 0
-      !$acc parallel loop collapse(3) reduction(+:nfail)
+      !$omp target teams distribute parallel do collapse(3) reduction(+:nfail)
       do k = 1, nz
          do j = js, je
             do i = is, ie

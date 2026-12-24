@@ -1237,8 +1237,8 @@ real(wp), allocatable :: a_b(:, :, :), v_b(:, :, :), s_b(:, :, :), T_b(:, :, :),
       call cice%enter_data()
       call work%enter_data()
       call ice_linear_itd_step(cice, work, 1, nx, 1, ny, rebin_fb)
-      !$acc update self(cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, cice%sicen, cice%qsnon)
-      !$acc update self(cice%ice_err, cice%aice, cice%aice0)
+      !$omp target update from(cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, cice%sicen, cice%qsnon)
+      !$omp target update from(cice%ice_err, cice%aice, cice%aice0)
       call work%exit_data()
       call cice%exit_data()
       a = cice%aicen; v = cice%vicen; s = cice%vsnon; Tsfcn = cice%Tsfcn
@@ -1424,14 +1424,14 @@ real(wp), allocatable :: a_b(:, :, :), v_b(:, :, :), s_b(:, :, :), T_b(:, :, :),
          ! restore the input (host copy pushed to the device), time the sweep only
          cice%aicen = a_s; cice%vicen = v_s; cice%vsnon = s_s; cice%Tsfcn = T_s
          cice%qicen = q_s; cice%sicen = si_s; cice%qsnon = qs_s
-         !$acc update device(cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, cice%sicen, cice%qsnon)
+         !$omp target update to(cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, cice%sicen, cice%qsnon)
          t0 = wall_seconds()
          call ice_linear_itd_step(cice, work, 1, nx, 1, ny, .false.)
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
          t1 = wall_seconds()
          if (k > 0) secs = secs + (t1 - t0)
       end do
-      !$acc update self(cice%ice_err, cice%aice, cice%aice0)
+      !$omp target update from(cice%ice_err, cice%aice, cice%aice0)
       call work%exit_data()
       call cice%exit_data()
       ierr = cice%ice_err; aice = cice%aice; aice0 = cice%aice0

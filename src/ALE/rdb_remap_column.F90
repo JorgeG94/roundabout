@@ -66,7 +66,7 @@ module rdb_remap_column
 contains
 
    pure function remap_column_preconditions_ok(nz, dz_old, dz_new, rel_tol) result(ok)
-      !$acc routine seq
+      !$omp declare target
       !! Precondition test for one remap column, as a `pure` predicate; the caller decides
       !! what a violation means. Both must hold:
       !!   * `dz_old(k) >= 0` and `dz_new(k) >= 0`: a negative thickness makes `z_old`

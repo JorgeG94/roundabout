@@ -120,14 +120,14 @@ contains
       !! Map one line.
       type(ocean_obc_line_t), intent(inout) :: line
       if (line%n == 0) return
-      !$acc enter data copyin(line%z, line%t, line%s, line%u, line%eta)
+      !$omp target enter data map(to: line%z, line%t, line%s, line%u, line%eta)
    end subroutine line_enter_data
 
    subroutine line_exit_data(line)
       !! Unmap one line.
       type(ocean_obc_line_t), intent(inout) :: line
       if (line%n == 0) return
-      !$acc exit data delete(line%z, line%t, line%s, line%u, line%eta)
+      !$omp target exit data map(delete: line%z, line%t, line%s, line%u, line%eta)
    end subroutine line_exit_data
 
    subroutine ocean_obc_exit_data(this)

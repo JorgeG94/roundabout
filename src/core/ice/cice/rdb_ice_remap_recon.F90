@@ -147,9 +147,14 @@ contains
       !! Non-polymorphic body of `recon_enter_data`.
       type(remap_recon_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%mmask, this%tmask)
-      !$acc enter data copyin(this%mc, this%mx, this%my)
-      !$acc enter data copyin(this%tc, this%tx, this%ty)
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
+      !$omp target enter data map(to: this%mmask, this%tmask)
+      !$omp target enter data map(to: this%mc, this%mx, this%my)
+      !$omp target enter data map(to: this%tc, this%tx, this%ty)
       this%mapped = .true.
    end subroutine recon_enter_data_impl
 
@@ -170,10 +175,13 @@ contains
       !! Non-polymorphic body of `recon_exit_data`.
       type(remap_recon_t), intent(inout) :: this
       if (.not. this%mapped) return
-      !$acc exit data delete(this%mmask, this%tmask)
-      !$acc exit data delete(this%mc, this%mx, this%my)
-      !$acc exit data delete(this%tc, this%tx, this%ty)
+      !$omp target exit data map(delete: this%mmask, this%tmask)
+      !$omp target exit data map(delete: this%mc, this%mx, this%my)
+      !$omp target exit data map(delete: this%tc, this%tx, this%ty)
       this%mapped = .false.
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine recon_exit_data_impl
 
    subroutine recon_destroy(this)
@@ -293,7 +301,7 @@ contains
       !! Limited gradient of one cell from its value `pc` and the eight
       !! neighbour values (already substituted by `pc` where masked), with the
       !! value located at `(cnx, cny)` in the unit cell.  Scalars only.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: pc, pnw, pn, pne, pw, pe, psw, ps, pse, cnx, cny
       real(wp), intent(out) :: gx, gy
       real(wp) :: gxt, gyt, pmn, pmx, qmn, qmx, w1, w2, w3, w4
@@ -341,7 +349,7 @@ contains
 
       nbad = 0
       nhm = 0
-      !$acc data present(has_dep, hm, aim, trm, mmask, tmask)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=0:ncat, j=js:je, i=is:ie) local(a, tv, nt) reduce(+:nbad, nhm)
          a = aim(i, j, n)
          if (.not. ieee_is_finite(a)) nbad = nbad + 1
@@ -369,7 +377,7 @@ contains
             end do
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine recon_masks_impl
 
    pure subroutine recon_fields_impl(nx, ny, ncat, ntrace, is, ie, js, je, puny, tracer_type, depend, hm, aim, trm, &
@@ -388,7 +396,7 @@ contains
       real(wp) :: mm, mcv, gx, gy, mxav, myav, tm, tgx, tgy, tcv, mtx, mty, w2, w3, w7
       real(wp) :: pc, pnw, pn, pne, pw, pe, psw, ps, pse
 
-      !$acc data present(tracer_type, depend, hm, aim, trm, mmask, tmask, mc, mx, my, tc, tx, ty)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=0:ncat, j=js:je, i=is:ie) local(mm, mcv, gx, gy, mxav, myav, tm, tgx, tgy, tcv, mtx, mty, &
                                                       w2, w3, w7, pc, pnw, pn, pne, pw, pe, psw, ps, pse, nt, p)
          mm = aim(i, j, n)
@@ -469,7 +477,7 @@ contains
             end do
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine recon_fields_impl
 
 end module rdb_ice_remap_recon

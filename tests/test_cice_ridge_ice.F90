@@ -1230,12 +1230,12 @@ contains
             end if
          end do
       end do
-      !$acc enter data copyin(hin_loc, wet, Tf2, conv, shear, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, d1, d2, dv, op, niter, ierr)
+      !$omp target enter data map(to: hin_loc, wet, Tf2, conv, shear, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, d1, d2, dv, op, niter, ierr)
       call ice_step_ridge(nx, ny, NCAT, nilyr, 1, 2, nx - 1, 2, ny - 1, p, hin_loc, dt, 1, wet, Tf2, conv, shear, a, v, s, &
                           Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, d1, d2, dv, op, &
                           niter, ierr, ok)
-      !$acc update self(a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, d1, d2, dv, op, niter, ierr)
-      !$acc exit data delete(hin_loc, wet, Tf2, conv, shear, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, d1, d2, dv, op, niter, ierr)
+      !$omp target update from(a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, d1, d2, dv, op, niter, ierr)
+      !$omp target exit data map(delete: hin_loc, wet, Tf2, conv, shear, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, d1, d2, dv, op, niter, ierr)
       call check(error, ok, "the driver accepts the configuration")
       if (allocated(error)) return
       nring = 0; nflip = 0; nambig = 0; nskip = 0
@@ -1438,32 +1438,32 @@ call check(error, nmulti >= 3 .and. nridge >= 500 .and. nskip >= 20, "the sweep 
       fr = 0.0_wp; fs = 0.0_wp; fh = 0.0_wp; d1 = 0.0_wp; d2 = 0.0_wp; dv = 0.0_wp; op = 0.0_wp
       aice = 0.0_wp; vice = 0.0_wp; vsno = 0.0_wp; Tc = 0.0_wp; qc = 0.0_wp; sc = 0.0_wp; qsc = 0.0_wp
       ierr = 0_int32; niter = 0_int32; ierr_c = 0_int32
-      !$acc enter data copyin(hin_loc, wet, Tf2, conv, shear, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, d1, d2, dv, op, niter, ierr, ierr_c, a_s, v_s, s_s, T_s, q_s, si_s, qs_s, a0_s)
+      !$omp target enter data map(to: hin_loc, wet, Tf2, conv, shear, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, d1, d2, dv, op, niter, ierr, ierr_c, a_s, v_s, s_s, T_s, q_s, si_s, qs_s, a0_s)
       secs = 0.0_wp
       secs_c = 0.0_wp
       do k = 0, nrep
-         !$acc kernels present(a, v, s, Tsfcn, qicen, sicen, qsnon, aice0, a_s, v_s, s_s, T_s, q_s, si_s, qs_s, a0_s)
+         ! [acc->omp] dropped CUDA-graph wrapper: kernels present(a, v, s, Tsfcn, qicen, sicen, qsnon, aice0, a_s, v_s, s_s, T_s, q_s, si_s, qs_s, a0_s)
          a = a_s; v = v_s; s = s_s; Tsfcn = T_s; qicen = q_s; sicen = si_s; qsnon = qs_s; aice0 = a0_s
-         !$acc end kernels
+         ! [acc->omp] dropped CUDA-graph wrapper: end kernels
          t0 = wall_seconds()
          call ice_step_ridge(nx, ny, NCAT, nilyr, 1, 1, nx, 1, ny, p, hin_loc, 3600.0_wp, 1, wet, Tf2, conv, shear, a, v, s, &
                              Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, d1, d2, dv, op, &
                              niter, ierr, ok)
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
          t1 = wall_seconds()
          if (k > 0) secs = secs + (t1 - t0)
-         !$acc kernels present(a, v, s, Tsfcn, qicen, sicen, qsnon, aice0, a_s, v_s, s_s, T_s, q_s, si_s, qs_s, a0_s)
+         ! [acc->omp] dropped CUDA-graph wrapper: kernels present(a, v, s, Tsfcn, qicen, sicen, qsnon, aice0, a_s, v_s, s_s, T_s, q_s, si_s, qs_s, a0_s)
          a = a_s; v = v_s; s = s_s; Tsfcn = T_s; qicen = q_s; sicen = si_s; qsnon = qs_s; aice0 = a0_s
-         !$acc end kernels
+         ! [acc->omp] dropped CUDA-graph wrapper: end kernels
          t0 = wall_seconds()
          call ice_cleanup_itd_step(nx, ny, NCAT, nilyr, 1, 1, nx, 1, ny, p, hin_loc, 3600.0_wp, Tf2, .true., .true., .true., a, v, &
                                    s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr_c)
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
          t1 = wall_seconds()
          if (k > 0) secs_c = secs_c + (t1 - t0)
       end do
-      !$acc update self(ierr, niter)
-      !$acc exit data delete(hin_loc, wet, Tf2, conv, shear, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, d1, d2, dv, op, niter, ierr, ierr_c, a_s, v_s, s_s, T_s, q_s, si_s, qs_s, a0_s)
+      !$omp target update from(ierr, niter)
+      !$omp target exit data map(delete: hin_loc, wet, Tf2, conv, shear, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, d1, d2, dv, op, niter, ierr, ierr_c, a_s, v_s, s_s, T_s, q_s, si_s, qs_s, a0_s)
       nice = 0; nmulti = 0
       do j = 1, ny
          do i = 1, nx

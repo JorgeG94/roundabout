@@ -67,9 +67,9 @@ contains
       integer(int32) :: err(NX, NY)
       type(ice_err_summary_t) :: s
       err = 0_int32
-      !$acc enter data copyin(err)
+      !$omp target enter data map(to: err)
       call ice_err_reduce(err, NX, NY, 1, NX, 1, NY, 0, 0, NX, ice_err_fatal_set(.false.), s)
-      !$acc exit data delete(err)
+      !$omp target exit data map(delete: err)
       call check(error, s%mask == 0_int32 .and. s%first_idx == 0_int64 .and. s%first_word == 0_int32)
       if (allocated(error)) return
       call check(error, all(s%count == 0_int32) .and. .not. ice_err_is_fatal(s, ICE_ERR_FATAL_MASK))
@@ -136,9 +136,9 @@ contains
       call check(error, first == int(4 + joff, int64)*nxg + 17 + ioff, "seed puts the first fatal cell at (17,5)")
       if (allocated(error)) return
 
-      !$acc enter data copyin(err)
+      !$omp target enter data map(to: err)
       call ice_err_reduce(err, NXA, NYA, 1 + NG, NX + NG, 1 + NG, NY + NG, ioff, joff, nxg, fmask, s)
-      !$acc exit data delete(err)
+      !$omp target exit data map(delete: err)
 
       call check(error, s%mask == expect_mask, "OR-mask")
       if (allocated(error)) return
@@ -162,9 +162,9 @@ contains
       err = 0_int32
       err(3, 7) = ior(ICE_ERR_REMAP_FALLBACK, ICE_ERR_RIDGE_PASSES)
       err(60, 60) = ICE_ERR_REMAP_FALLBACK
-      !$acc enter data copyin(err)
+      !$omp target enter data map(to: err)
       call ice_err_reduce(err, NX, NY, 1, NX, 1, NY, 0, 0, NX, ice_err_fatal_set(.false.), s)
-      !$acc exit data delete(err)
+      !$omp target exit data map(delete: err)
       call check(error, s%mask == ior(ICE_ERR_REMAP_FALLBACK, ICE_ERR_RIDGE_PASSES))
       if (allocated(error)) return
       call check(error, s%count(22) == 2_int32 .and. s%count(23) == 1_int32 .and. s%count(24) == 0_int32)
@@ -182,9 +182,9 @@ contains
       if (allocated(error)) return
       err = 0_int32
       err(10, 2) = ICE_ERR_ITD_HBNEW_ORDER
-      !$acc enter data copyin(err)
+      !$omp target enter data map(to: err)
       call ice_err_reduce(err, NX, NY, 1, NX, 1, NY, 0, 0, NX, ice_err_fatal_set(.true.), s)
-      !$acc exit data delete(err)
+      !$omp target exit data map(delete: err)
       call check(error, s%first_idx == NX + 10 .and. s%first_word == ICE_ERR_ITD_HBNEW_ORDER)
       if (allocated(error)) return
       call check(error, ice_err_is_fatal(s, ice_err_fatal_set(.true.)) .and. &
@@ -195,10 +195,10 @@ contains
       type(error_type), allocatable, intent(out) :: error
       integer(int32) :: err(NXA, NYA)
       call seed_full(err)
-      !$acc enter data copyin(err)
+      !$omp target enter data map(to: err)
       call ice_err_clear(err, NXA, NYA)
-      !$acc update self(err)
-      !$acc exit data delete(err)
+      !$omp target update from(err)
+      !$omp target exit data map(delete: err)
       call check(error, all(err == 0_int32))
    end subroutine test_clear
 

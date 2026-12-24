@@ -261,8 +261,8 @@ contains
       dtsb = dt/real(nsub, wp)
 
       ! GPU build (`mem:separate`): every array a kernel touches must be device-present.
-      !$acc data copyin(h, t, s, par0, hbl) copy(zw, rb, rm, zeuph, hp, co3, co2, oc, oa, no3, phy, phyfe, o2, &
-      !$acc&            zoo, zoofe, det, detfe, caco3, dic, alk, fe, pchl)
+      !$omp target data map(to: h, t, s, par0, hbl) map(tofrom: zw, rb, rm, zeuph, hp, co3, co2, oc, oa, no3, phy, phyfe, o2, &
+      !$omp&            zoo, zoofe, det, detfe, caco3, dic, alk, fe, pchl)
       call wl_light_impl(1, 1, nz, p%Rho_0, h, pchl, det, caco3, par0, hbl, zw, rb, rm, zeuph)
       if (.not. use_ref_carb) then
          call wl_carbonate_eco_impl(1, 1, nz, h, t, s, no3, dic, alk, SIL_SURF, zw, .false., hp, co2, co3, oc, oa)
@@ -270,7 +270,7 @@ contains
       call wl_eco_impl(1, 1, nz, p, dtsb, nsub, h, t, s, hbl, zw, rb, rm, hp, co3, co2, oc, oa, no3, phy, phyfe, &
                        o2, zoo, zoofe, det, detfe, caco3, dic, alk, fe, pchl)
       call wl_dfe_floor_impl(1, 1, nz, p, h, fe)
-      !$acc end data
+      !$omp end target data
       do k = 1, nz
          x(WL_NO3, k) = no3(1, 1, k)
          x(WL_PHY, k) = phy(1, 1, k)
@@ -651,10 +651,10 @@ contains
          par0 = r%par0
          hbl = r%hbl
          zeuph = 0.0_wp
-         !$acc data copyin(h, pools, par0, hbl) copy(zw, rb, rm, zeuph)
+         !$omp target data map(to: h, pools, par0, hbl) map(tofrom: zw, rb, rm, zeuph)
          call wl_light_impl(1, 1, nz, p%Rho_0, h, pools(:, :, :, WL_PCHL), pools(:, :, :, WL_DET), &
                             pools(:, :, :, WL_CACO3), par0, hbl, zw, rb, rm, zeuph)
-         !$acc end data
+         !$omp end target data
          same = .true.
          do k = 1, nz
             if (h(1, 1, k) > H_VANISHED) cycle
@@ -725,7 +725,7 @@ contains
       ref = pool
       nsub = wl_nsub(dt, p%dt_npzd)
       dtsb = dt/real(nsub, wp)
-      !$acc data copyin(h, t, s, zw, rb, rm, hp, co3, co2, oc, oa, hbl) copy(pool)
+      !$omp target data map(to: h, t, s, zw, rb, rm, hp, co3, co2, oc, oa, hbl) map(tofrom: pool)
       call wl_eco_impl(1, 1, nz, p, dtsb, nsub, h, t, s, hbl, zw, rb, rm, hp, co3, co2, oc, oa, &
                        pool(:, :, :, WL_NO3), pool(:, :, :, WL_PHY), pool(:, :, :, WL_PHYFE), &
                        pool(:, :, :, WL_O2), pool(:, :, :, WL_ZOO), pool(:, :, :, WL_ZOOFE), &
@@ -733,7 +733,7 @@ contains
                        pool(:, :, :, WL_DIC), pool(:, :, :, WL_ALK), pool(:, :, :, WL_FE), &
                        pool(:, :, :, WL_PCHL))
       call wl_dfe_floor_impl(1, 1, nz, p, h, pool(:, :, :, WL_FE))
-      !$acc end data
+      !$omp end target data
       same_dead = .true.
       do k = 1, nz
          if (h(1, 1, k) > H_VANISHED) cycle
@@ -800,9 +800,9 @@ contains
                par0 = r%par0
                hbl = r%hbl
                zeuph = 0.0_wp
-               !$acc data copyin(h, pchl, det, caco3, par0, hbl) copy(zw, rb, rm, zeuph)
+               !$omp target data map(to: h, pchl, det, caco3, par0, hbl) map(tofrom: zw, rb, rm, zeuph)
                call wl_light_impl(1, 1, nz, var(1)%p%Rho_0, h, pchl, det, caco3, par0, hbl, zw, rb, rm, zeuph)
-               !$acc end data
+               !$omp end target data
                call topdown_light(r, var(1)%p%Rho_0, td_rb, td_rm, td_zeu)
                ! top-down index kk = 1 is the surface = bottom-up index r%nlive
                do kk = 1, r%nlive
@@ -913,11 +913,11 @@ contains
       hp_a = 0.0_wp
       hp_b = 0.0_wp
       hp_c = 0.0_wp
-      !$acc data copyin(h, t_pt, s_sp, t_ct, s_sa, no3, dic, alk, zw) copy(hp_a, hp_b, hp_c, c1, c2, oc, oa)
+      !$omp target data map(to: h, t_pt, s_sp, t_ct, s_sa, no3, dic, alk, zw) map(tofrom: hp_a, hp_b, hp_c, c1, c2, oc, oa)
       call wl_carbonate_eco_impl(1, 1, 1, h, t_pt, s_sp, no3, dic, alk, SIL_SURF, zw, .false., hp_a, c1, c2, oc, oa)
       call wl_carbonate_eco_impl(1, 1, 1, h, t_ct, s_sa, no3, dic, alk, SIL_SURF, zw, .true., hp_b, c1, c2, oc, oa)
       call wl_carbonate_eco_impl(1, 1, 1, h, t_ct, s_sa, no3, dic, alk, SIL_SURF, zw, .false., hp_c, c1, c2, oc, oa)
-      !$acc end data
+      !$omp end target data
       call check(error, abs(hp_b(1, 1, 1) - hp_a(1, 1, 1)) <= WL_TSCONV_RTOL*hp_a(1, 1, 1), &
                  "convert must reproduce the (theta, SP) answer from (CT, SA)")
       if (allocated(error)) return
@@ -1017,9 +1017,9 @@ contains
          sw(1, 1) = qnan
          sw(2, 1) = 100.0_wp
          par0 = -1.0_wp
-         !$acc data copyin(sw) copy(par0)
+         !$omp target data map(to: sw) map(tofrom: par0)
          call wl_par0_impl(2, 1, 0.42_wp, sw, par0)
-         !$acc end data
+         !$omp end target data
          call check(error, ieee_is_nan(par0(1, 1)), "a NaN shortwave must give a NaN par0, not 0")
          if (allocated(error)) return
          call check(error, par0(2, 1) == 0.42_wp*100.0_wp, "a finite shortwave must give vis*sw")
@@ -1028,9 +1028,9 @@ contains
          rb = 0.0_wp
          rm = 0.0_wp
          zeuph = 0.0_wp
-         !$acc data copyin(h, pchl, det, caco3, par1, hbl) copy(zw, rb, rm, zeuph)
+         !$omp target data map(to: h, pchl, det, caco3, par1, hbl) map(tofrom: zw, rb, rm, zeuph)
          call wl_light_impl(1, 1, nz, p%Rho_0, h, pchl, det, caco3, par1, hbl, zw, rb, rm, zeuph)
-         !$acc end data
+         !$omp end target data
          call check(error, all(ieee_is_nan(rb(1, 1, :))), "a NaN par0 must give a NaN radbio on every live layer")
          if (allocated(error)) return
 
@@ -1043,10 +1043,10 @@ contains
          oc = 0.0_wp
          oa = 0.0_wp
          nfail = -1
-         !$acc data copyin(h, t, s, no3, dic, alk, zw) copy(hp, co2, co3, oc, oa)
+         !$omp target data map(to: h, t, s, no3, dic, alk, zw) map(tofrom: hp, co2, co3, oc, oa)
          call wl_carbonate_eco_impl(1, 1, nz, h, t, s, no3, dic, alk, SIL_SURF, zw, .false., hp, co2, co3, oc, oa)
          call wl_carbonate_count_nonfinite(1, 1, nz, 1, 1, 1, 1, h, hp, nfail)
-         !$acc end data
+         !$omp end target data
          call check(error,.not. ieee_is_finite(hp(1, 1, kbad)), "a NaN nitrate must give a non-finite htotal")
          if (allocated(error)) return
          call check(error, nfail, 1, "wl_carbonate_count_nonfinite must count the one failed cell")
@@ -1203,7 +1203,7 @@ contains
          t = t + 600.0_wp
       end do
       associate (c => e%state%multilayer%tracers(itr)%c)
-         !$acc update self(c)
+         !$omp target update from(c)
       end associate
       no3_1 = e%state%multilayer%tracers(itr)%c
       moved = maxval(abs(no3_1 - no3_0)) > 0.0_wp

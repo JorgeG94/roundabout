@@ -324,13 +324,18 @@ contains
       !! Non-polymorphic body of `workspace_enter_data`.
       type(transport_workspace_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%tab)
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
+      !$omp target enter data map(to: this%tab)
       ! ifx maps a component's parent object as a whole; when that parent
       ! (e.g. a caller's state on the stack) is already present, the copyin
       ! above only bumps a refcount and leaves the device table stale.
-      !$acc update device(this%tab)
+      !$omp target update to(this%tab)
       if (.not. this%pooled) then
-         !$acc enter data copyin(this%aim, this%trm)
+         !$omp target enter data map(to: this%aim, this%trm)
       end if
       this%mapped = .true.
    end subroutine workspace_enter_data_impl
@@ -353,10 +358,13 @@ contains
       type(transport_workspace_t), intent(inout) :: this
       if (.not. this%mapped) return
       if (.not. this%pooled) then
-         !$acc exit data delete(this%aim, this%trm)
+         !$omp target exit data map(delete: this%aim, this%trm)
       end if
-      !$acc exit data delete(this%tab)
+      !$omp target exit data map(delete: this%tab)
       this%mapped = .false.
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine workspace_exit_data_impl
 
    pure function workspace_bytes(this) result(b)
@@ -500,7 +508,7 @@ contains
       real(wp) :: a, w1, tv
 
       nbad = 0
-      !$acc data present(aice0, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, aim, trm)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=0:ncat, j=js:je, i=is:ie) local(a, w1, tv, it) reduce(+:nbad)
          if (n == 0) then
             aim(i, j, 0) = aice0(i, j)
@@ -531,7 +539,7 @@ contains
             end if
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine transport_pack_impl
 
    pure subroutine transport_unpack_impl(nx, ny, ncat, nilyr, nslyr, ntrcr, nt_qsno, is, ie, js, je, &
@@ -551,7 +559,7 @@ contains
       real(wp) :: a, tv
 
       nbad = 0
-      !$acc data present(aim, trm, aice0, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=0:ncat, j=js:je, i=is:ie) local(a, tv, it) reduce(+:nbad)
          if (n == 0) then
             aice0(i, j) = aim(i, j, 0)
@@ -579,7 +587,7 @@ contains
             end if
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine transport_unpack_impl
 
 end module rdb_ice_transport_pack

@@ -185,12 +185,17 @@ contains
    subroutine ocean_slopes_enter_data_impl(this)
       type(ocean_slopes_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc enter data copyin(this%slope_x, this%slope_y)
-      !$acc enter data copyin(this%n2_u, this%n2_v)
-      !$acc enter data copyin(this%t_fill)
-      !$acc enter data create(this%s_fill)
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
+      !$omp target enter data map(to: this%slope_x, this%slope_y)
+      !$omp target enter data map(to: this%n2_u, this%n2_v)
+      !$omp target enter data map(to: this%t_fill)
+      !$omp target enter data map(alloc: this%s_fill)
       call device_fill(this%s_fill, 0.0_wp)
-      !$acc enter data copyin(this%bathy)
+      !$omp target enter data map(to: this%bathy)
    end subroutine ocean_slopes_enter_data_impl
 
    subroutine ocean_slopes_exit_data(this)
@@ -206,11 +211,14 @@ contains
       if (.not. this%is_init) return
       ! One exit directive per enter directive: on ifx each also holds a reference on
       ! `this`, and an unmatched one leaves it mapped over the next stack object.
-      !$acc exit data delete(this%bathy)
-      !$acc exit data delete(this%s_fill)
-      !$acc exit data delete(this%t_fill)
-      !$acc exit data delete(this%n2_u, this%n2_v)
-      !$acc exit data delete(this%slope_x, this%slope_y)
+      !$omp target exit data map(delete: this%bathy)
+      !$omp target exit data map(delete: this%s_fill)
+      !$omp target exit data map(delete: this%t_fill)
+      !$omp target exit data map(delete: this%n2_u, this%n2_v)
+      !$omp target exit data map(delete: this%slope_x, this%slope_y)
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine ocean_slopes_exit_data_impl
 
    subroutine ocean_slopes_compute(metrics, eos, slopes, ms, dt)
@@ -564,7 +572,7 @@ contains
       !! is layers `ka..nz` (bottom-up, k=nz the surface).
       !! p = g·ρ₀·Σ_{k'=ka}^{nz} h(k'); the sum INCLUDES `ka` (omitting it shorts the pressure by
       !! one layer, ~5e5 Pa, and biases pressure-dependent EOS derivatives).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nx, ny, nz, ic, jc, ka
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: rho0

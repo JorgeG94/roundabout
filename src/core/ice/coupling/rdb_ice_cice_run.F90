@@ -201,6 +201,11 @@ contains
       !! Non-polymorphic body of `run_enter_data`.
       type(ice_cice_run_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
       call this%flux%enter_data()
       call this%rad%enter_data()
       call this%work%enter_data()
@@ -211,9 +216,9 @@ contains
       call this%fast%enter_data()
       call this%fast_ind%enter_data()
       call this%obc%enter_data()
-      !$acc enter data copyin(this%cosA, this%sinA)
-      !$acc enter data copyin(this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
-      !$acc enter data copyin(this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
+      !$omp target enter data map(to: this%cosA, this%sinA)
+      !$omp target enter data map(to: this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
+      !$omp target enter data map(to: this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
       this%mapped = .true.
    end subroutine run_enter_data_impl
 
@@ -234,9 +239,9 @@ contains
       !! Non-polymorphic body of `run_exit_data`.
       type(ice_cice_run_t), intent(inout) :: this
       if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data delete(this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
-      !$acc exit data delete(this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
-      !$acc exit data delete(this%cosA, this%sinA)
+      !$omp target exit data map(delete: this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
+      !$omp target exit data map(delete: this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
+      !$omp target exit data map(delete: this%cosA, this%sinA)
       call this%obc%exit_data()
       call this%fast_ind%exit_data()
       call this%fast%exit_data()
@@ -248,6 +253,9 @@ contains
       call this%rad%exit_data()
       call this%flux%exit_data()
       this%mapped = .false.
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine run_exit_data_impl
 
    subroutine run_destroy(this)

@@ -231,8 +231,13 @@ contains
    subroutine ocean_gm_enter_data_impl(this)
       type(ocean_gm_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc enter data copyin(this%khth_u, this%khth_v)
-      !$acc enter data copyin(this%uhD, this%vhD, this%gm_src)
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
+      !$omp target enter data map(to: this%khth_u, this%khth_v)
+      !$omp target enter data map(to: this%uhD, this%vhD, this%gm_src)
    end subroutine ocean_gm_enter_data_impl
 
    subroutine ocean_gm_exit_data(this)
@@ -246,8 +251,11 @@ contains
    subroutine ocean_gm_exit_data_impl(this)
       type(ocean_gm_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc exit data delete(this%uhD, this%vhD, this%gm_src)
-      !$acc exit data delete(this%khth_u, this%khth_v)
+      !$omp target exit data map(delete: this%uhD, this%vhD, this%gm_src)
+      !$omp target exit data map(delete: this%khth_u, this%khth_v)
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine ocean_gm_exit_data_impl
 
    ! =================================================================
@@ -574,7 +582,7 @@ contains
    end subroutine gm_clamp_khth
 
    pure function gm_h_frac(h_avail_k, rsum_k) result(hf)
-      !$acc routine seq
+      !$omp declare target
       !! Donor mass fraction `h_avail(k)/rsum_above(k)` (0 when no mass is
       !! available above).  `rsum_above(k)` is the cumulative availability
       !! from the surface down to and including layer k, so `hf in [0,1]`.
@@ -612,7 +620,7 @@ contains
    end function gm_kernel_nwork
 
    pure function gm_face_ok(use_open, open_k, h_l, h_r) result(ok)
-      !$acc routine seq
+      !$omp declare target
       !! Layer `k` is part of the face's OPEN column: always without closed
       !! faces, else when the face layer is open and live on both sides.
       logical, intent(in) :: use_open
@@ -623,7 +631,7 @@ contains
    end function gm_face_ok
 
    pure function gm_hav(i4dt, area, h) result(hav)
-      !$acc routine seq
+      !$omp declare target
       !! Transport a layer can give up in one step: `A·(h − H_VANISHED)/(4·dt)`, at least 0.
       real(wp), intent(in) :: i4dt, area, h
       real(wp) :: hav
@@ -676,7 +684,7 @@ contains
       else
          nfi = nx*(ny - 1)
       end if
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       if (dir == 1) then
          do concurrent(w=1:nwork) local(lane, blk, f)
             lane = mod(w - 1, WS_LANES) + 1
@@ -702,14 +710,14 @@ contains
             end do
          end do
       end if
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine gm_column_dir
 
    pure subroutine gm_face_column(dir, f, nx, ny, nz, nfx, nfy, i_smax2, i4dt, use_open, &
                                   dl, areaT, h_layer, e_int, slope, khth_f, open_f, uh, &
                                   use_struct, ebt_struct, use_fgnv, fgnv_filter_scale, &
                                   n2_floor, cg1, n2_f, nzw, wsl)
-      !$acc routine seq
+      !$omp declare target
       !! One interior face `f` of `gm_column_dir`, between left `(il, jl)` and right `(ir, jr)`.
       !! Bottom-up sweep, `uhtot = 0` at the bed; interface `Kr` fills LAYER `kb = Kr-1` using
       !! `ka = Kr` above it, and `uh(nz) = -uhtot` closes the sum to zero.
@@ -887,7 +895,7 @@ contains
    end subroutine gm_face_column
 
    pure function gm_fgnv_n2(n2, n2_floor) result(nf)
-      !$acc routine seq
+      !$omp declare target
       !! FGNV stratification: `max(N^2, floor)` with a non-finite `N^2` read
       !! as the floor (a bare `max` is NaN-blind under relaxed FP).
       real(wp), intent(in) :: n2, n2_floor
@@ -913,7 +921,7 @@ contains
    end subroutine gm_fgnv_solve_column
 
    pure subroutine gm_fgnv_solve_column_l(ld, nl, c2, gain, h, n2, psi_unlim, psi, cp, dp)
-      !$acc routine seq
+      !$omp declare target
       !! Ferrari et al. (2010) streamfunction column solve, interfaces `K = 1..nl+1`
       !! bed -> surface. Solves `c2 d2(psi)/dz2 - N2 psi = -N2 gain psi_unlim` with
       !! `psi(1) = psi(nl+1) = 0` as an SPD tridiagonal system (Thomas, no pivoting),
@@ -964,7 +972,7 @@ contains
 
    pure function gm_block_below_bed(sfn, e_top_l, e_bot_l, bed_r, e_top_r, e_bot_r, bed_l) &
       result(sfn_b)
-      !$acc routine seq
+      !$omp declare target
       !! MOM6-style bottom blocking: no transport from below the receiving side's bottom.
       !! `sfn` is the unlimited streamfunction at an interface (transport of everything
       !! BELOW it, `> 0` from L to R); the donor layer is the one just below it,
@@ -991,7 +999,7 @@ contains
    end function gm_block_below_bed
 
    pure function gm_clamp_slope(s, smax) result(sc)
-      !$acc routine seq
+      !$omp declare target
       !! Clamp a slope to +/- smax (bounded slope for the PE release).
       !! A non-finite slope reads as 0 (no release) rather than being
       !! laundered into `±smax` by the NaN-blind clamp (CLAUDE.md).
@@ -1004,7 +1012,7 @@ contains
    end function gm_clamp_slope
 
    pure function gm_pos_n2(n2) result(np)
-      !$acc routine seq
+      !$omp declare target
       !! `max(N^2, 0)` for the PE release, with a non-finite N^2 read as 0
       !! (a bare `max` is NaN-blind under relaxed FP, CLAUDE.md).
       real(wp), intent(in) :: n2
@@ -1179,7 +1187,7 @@ contains
 
    pure function gm_work_face(nx, ny, nz, nfx, nfy, eos, rho0, e_int, t_fill, s_fill, &
                               il, jl, ir, jr, uh, op, fa, fb, use_open) result(w)
-      !$acc routine seq
+      !$omp declare target
       !! Potential-energy release rate (W) of the bolus transports `uhf(k) = uh(fa, fb, k)`
       !! (m^3/s, from column L to R, bottom-up layers) through one face (`uh`/`op`: u- or v-face
       !! arrays). Boussinesq PE per area is `g Sum_k rho_k (e_{k+1}^2 - e_k^2)/2` (`e`: interface
@@ -1260,7 +1268,7 @@ contains
    end function gm_work_face
 
    pure function gm_work_open(use_open, op_ka, op_kb) result(open)
-      !$acc routine seq
+      !$omp declare target
       !! The interface between layers `kb` (below) and `ka` (above) carries the
       !! interface term: always without closed faces, else when both face
       !! layers are open.

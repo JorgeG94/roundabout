@@ -9,7 +9,7 @@
    pure function rdb_rvc_zeta_corner(v_e, v_w, dyCv_e, dyCv_w, &
                                       u_n, u_s, dxCu_n, dxCu_s, &
                                       iareaBu, wet_q, ns) result(zeta)
-      !$acc routine seq
+      !$omp declare target
       !! Circulation-form relative vorticity dv/dx - du/dy at one C-grid (Bu) corner, MOM6's
       !! `RV` / `coriolis_adv`'s `q_corner`; see this file's header.
       real(wp), intent(in) :: v_e, v_w, dyCv_e, dyCv_w

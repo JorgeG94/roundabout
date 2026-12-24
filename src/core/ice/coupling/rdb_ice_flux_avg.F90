@@ -142,8 +142,13 @@ contains
       !! `copyin` every component array (host zeros or restart-seeded values).
       type(ice_flux_avg_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%acc_fresh, this%acc_fsalt, this%acc_fhocn, this%acc_fswthru)
-      !$acc enter data copyin(this%pend_fhocn)
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
+      !$omp target enter data map(to: this%acc_fresh, this%acc_fsalt, this%acc_fhocn, this%acc_fswthru)
+      !$omp target enter data map(to: this%pend_fhocn)
       this%mapped = .true.
    end subroutine avg_enter_data_impl
 
@@ -160,9 +165,12 @@ contains
       !! `copyout` is the restart path's `update self`; here the arrays are deleted.
       type(ice_flux_avg_t), intent(inout) :: this
       if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data delete(this%acc_fresh, this%acc_fsalt, this%acc_fhocn, this%acc_fswthru)
-      !$acc exit data delete(this%pend_fhocn)
+      !$omp target exit data map(delete: this%acc_fresh, this%acc_fsalt, this%acc_fhocn, this%acc_fswthru)
+      !$omp target exit data map(delete: this%pend_fhocn)
       this%mapped = .false.
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine avg_exit_data_impl
 
    pure function avg_bytes(this) result(nbytes)

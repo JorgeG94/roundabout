@@ -589,6 +589,11 @@ contains
       type(ocean_diag_t), intent(inout) :: this
       integer :: i
       if (.not. this%is_init) return
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
       if (allocated(this%vars)) then
          do i = 1, this%nvars
             ! Full component paths, no `associate`: ifx can materialise an
@@ -596,36 +601,36 @@ contains
             ! stack parent whose stale entries overlap the next var's map
             ! ("explicit extension not allowed").
             if (allocated(this%vars(i)%output_buffer)) then
-               !$acc enter data copyin(this%vars(i)%output_buffer)
+               !$omp target enter data map(to: this%vars(i)%output_buffer)
             end if
             if (allocated(this%vars(i)%accumulator)) then
-               !$acc enter data copyin(this%vars(i)%accumulator)
+               !$omp target enter data map(to: this%vars(i)%accumulator)
             end if
             if (allocated(this%vars(i)%layer_buffer)) then
-               !$acc enter data copyin(this%vars(i)%layer_buffer)
+               !$omp target enter data map(to: this%vars(i)%layer_buffer)
             end if
             if (allocated(this%vars(i)%mask)) then
-               !$acc enter data copyin(this%vars(i)%mask)
+               !$omp target enter data map(to: this%vars(i)%mask)
                if (allocated(this%vars(i)%mask%weight)) then
-                  !$acc enter data copyin(this%vars(i)%mask%weight)
+                  !$omp target enter data map(to: this%vars(i)%mask%weight)
                end if
             end if
          end do
       end if
       if (allocated(this%z_out)) then
-         !$acc enter data copyin(this%z_out)
+         !$omp target enter data map(to: this%z_out)
       end if
       if (allocated(this%rho_out)) then
-         !$acc enter data copyin(this%rho_out)
+         !$omp target enter data map(to: this%rho_out)
       end if
       if (allocated(this%sigma_out)) then
-         !$acc enter data copyin(this%sigma_out)
+         !$omp target enter data map(to: this%sigma_out)
       end if
       if (allocated(this%zstar_out)) then
-         !$acc enter data copyin(this%zstar_out)
+         !$omp target enter data map(to: this%zstar_out)
       end if
       if (allocated(this%send_buf)) then
-         !$acc enter data copyin(this%send_buf)
+         !$omp target enter data map(to: this%send_buf)
       end if
       this%on_device = .true.
    end subroutine ocean_diag_enter_data_impl
@@ -646,40 +651,43 @@ contains
       integer :: i
       if (.not. this%is_init) return
       if (allocated(this%send_buf)) then
-         !$acc exit data delete(this%send_buf)
+         !$omp target exit data map(delete: this%send_buf)
       end if
       if (allocated(this%zstar_out)) then
-         !$acc exit data delete(this%zstar_out)
+         !$omp target exit data map(delete: this%zstar_out)
       end if
       if (allocated(this%sigma_out)) then
-         !$acc exit data delete(this%sigma_out)
+         !$omp target exit data map(delete: this%sigma_out)
       end if
       if (allocated(this%rho_out)) then
-         !$acc exit data delete(this%rho_out)
+         !$omp target exit data map(delete: this%rho_out)
       end if
       if (allocated(this%z_out)) then
-         !$acc exit data delete(this%z_out)
+         !$omp target exit data map(delete: this%z_out)
       end if
       if (allocated(this%vars)) then
          do i = this%nvars, 1, -1
             if (allocated(this%vars(i)%mask)) then
                if (allocated(this%vars(i)%mask%weight)) then
-                  !$acc exit data delete(this%vars(i)%mask%weight)
+                  !$omp target exit data map(delete: this%vars(i)%mask%weight)
                end if
-               !$acc exit data delete(this%vars(i)%mask)
+               !$omp target exit data map(delete: this%vars(i)%mask)
             end if
             if (allocated(this%vars(i)%layer_buffer)) then
-               !$acc exit data delete(this%vars(i)%layer_buffer)
+               !$omp target exit data map(delete: this%vars(i)%layer_buffer)
             end if
             if (allocated(this%vars(i)%accumulator)) then
-               !$acc exit data delete(this%vars(i)%accumulator)
+               !$omp target exit data map(delete: this%vars(i)%accumulator)
             end if
             if (allocated(this%vars(i)%output_buffer)) then
-               !$acc exit data delete(this%vars(i)%output_buffer)
+               !$omp target exit data map(delete: this%vars(i)%output_buffer)
             end if
          end do
       end if
       this%on_device = .false.
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine ocean_diag_exit_data_impl
 
    subroutine ocean_diag_register(this, name, units, fill, n1, n2, n3, &
@@ -978,7 +986,7 @@ contains
 
             ! The NetCDF write below needs the array on the host; `if_present` keeps unit tests
             ! that skip `enter_data` working.
-            !$acc update self(v%output_buffer) if_present
+            !$omp target update from(v%output_buffer)
             v%fire_count = v%fire_count + 1
             write (line, "(A,F12.2,A,A,A,A,A,ES13.5,A,ES13.5,A,ES13.5)") &
                "[diag] t=", t_emit, " ", trim(v%name), " [", trim(v%units), &

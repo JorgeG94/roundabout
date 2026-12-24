@@ -241,13 +241,18 @@ contains
       !! Non-polymorphic body of `flux_ws_enter_data`.
       type(remap_flux_workspace_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
       if (.not. this%pooled) then
-         !$acc enter data copyin(this%mflx_e, this%mflx_n)
-         !$acc enter data copyin(this%mtflx_e, this%mtflx_n)
+         !$omp target enter data map(to: this%mflx_e, this%mflx_n)
+         !$omp target enter data map(to: this%mtflx_e, this%mtflx_n)
       end if
-      !$acc enter data copyin(this%gerr)
+      !$omp target enter data map(to: this%gerr)
       if (allocated(this%clip)) then
-         !$acc enter data copyin(this%clip)
+         !$omp target enter data map(to: this%clip)
       end if
       this%mapped = .true.
    end subroutine flux_ws_enter_data_impl
@@ -270,14 +275,17 @@ contains
       type(remap_flux_workspace_t), intent(inout) :: this
       if (.not. this%mapped) return
       if (.not. this%pooled) then
-         !$acc exit data delete(this%mflx_e, this%mflx_n)
-         !$acc exit data delete(this%mtflx_e, this%mtflx_n)
+         !$omp target exit data map(delete: this%mflx_e, this%mflx_n)
+         !$omp target exit data map(delete: this%mtflx_e, this%mtflx_n)
       end if
-      !$acc exit data delete(this%gerr)
+      !$omp target exit data map(delete: this%gerr)
       if (allocated(this%clip)) then
-         !$acc exit data delete(this%clip)
+         !$omp target exit data map(delete: this%clip)
       end if
       this%mapped = .false.
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine flux_ws_exit_data_impl
 
    subroutine flux_ws_destroy(this)
@@ -366,7 +374,7 @@ contains
       !! The six mass moments `<m>, <m x>, <m y>, <m x^2>, <m x y>, <m y^2>` of the triangle `(x, y)` for the
       !! mass profile `mcv + mxv x + myv y` by the four-point rule (weights `-9/16`, `25/48` x 3 at the centroid
       !! and 2/5 of the way to the vertices), as MEANS over the triangle.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x1, x2, x3, y1, y2, y3, mcv, mxv, myv
       real(wp), intent(out) :: m1s, mxs, mys, mxx, mxy, myy
       real(wp) :: cx, cy, qx1, qx2, qx3, qy1, qy2, qy3, m0, m1, m2, m3, w0, w1, w2, w3
@@ -406,7 +414,7 @@ contains
       !! tracer inside it), accumulated in slot order into `mflx(i,j,b)` and (for `n >= 1`) `mtflx(i,j,nt,b)`.  Writes
       !! nothing else.  Indices are passed BY VALUE (nvfortran `do concurrent`
       !! index by-reference bug).
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j, b
       integer, intent(in) :: n
       integer, intent(in) :: nx, ny, ncat, ntrace, nb
@@ -505,12 +513,12 @@ contains
       real(wp), intent(inout) :: mflx(nx, ny, nb), mtflx(nx, ny, ntrace, nb)
       integer :: i, j, b
 
-      !$acc data present(tracer_type, depend, src, xp, yp, area, aim, mx, my, tc, tx, ty, mflx, mtflx)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(b=1:nhi - nlo + 1, j=js:je, i=is - 1:ie)
          call remap_face_flux(i, j, nlo + b - 1, b, nx, ny, ncat, ntrace, nb, puny, tracer_type, depend, src, xp, yp, area, &
                               aim, mx, my, tc, tx, ty, mflx, mtflx)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_flux_east_impl
 
    subroutine remap_flux_north_impl(nx, ny, ncat, ntrace, nb, is, ie, js, je, nlo, nhi, puny, tracer_type, depend, src, xp, yp, &
@@ -526,12 +534,12 @@ contains
       real(wp), intent(inout) :: mflx(nx, ny, nb), mtflx(nx, ny, ntrace, nb)
       integer :: i, j, b
 
-      !$acc data present(tracer_type, depend, src, xp, yp, area, aim, mx, my, tc, tx, ty, mflx, mtflx)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(b=1:nhi - nlo + 1, j=js - 1:je, i=is:ie)
          call remap_face_flux(i, j, nlo + b - 1, b, nx, ny, ncat, ntrace, nb, puny, tracer_type, depend, src, xp, yp, area, &
                               aim, mx, my, tc, tx, ty, mflx, mtflx)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_flux_north_impl
 
    ! ------------------------------------------------------------------
@@ -557,7 +565,7 @@ contains
 
       nbad = 0
       nneg = 0
-      !$acc data present(tracer_type, depend, tarea, aim, trm, mflx_e, mflx_n, mtflx_e, mtflx_n, aimo, trmo)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(b=1:nhi - nlo + 1, j=js:je, i=is:ie) local(n, nt, p, mm0, dm, tar, rt, mnew, tm0, wt, tnew, tp0, tpn) &
          reduce(+:nbad, nneg)
          n = nlo + b - 1
@@ -603,7 +611,7 @@ contains
             end do
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_update_impl
 
    pure subroutine remap_ledger_cell(i, j, n, b, nx, ny, ncat, ntrace, nb, nq1, nq2, nqs, puny, tracer_type, depend, &
@@ -615,7 +623,7 @@ contains
       !! times cell area. Ice enthalpy is `sum_k q_k V/nilyr` (the ledger's energy frame); snow is the one tracer
       !! `nqs` (`nslyr = 1`; more would need `1/nslyr`, and transport refuses them), shifted by `rhos Lfresh`.
       !! One statement of the arithmetic, shared by `remap_ledger_impl` and `remap_ledger_cells_impl`.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j, b
       integer, intent(in) :: n
       integer, intent(in) :: nx, ny, ncat, ntrace, nb, nq1, nq2, nqs
@@ -703,7 +711,7 @@ contains
       d_vs = 0.0_wp
       d_ei = 0.0_wp
       d_es = 0.0_wp
-      !$acc data present(tracer_type, depend, tarea, aim, trm, mflx_e, mflx_n, mtflx_e, mtflx_n)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(b=1:nhi - nlo + 1, j=js:je, i=is:ie) local(n, c1, c2, c3, c4, c5, c6) &
          reduce(+:nclip, clip_area, d_vi, d_vs, d_ei, d_es)
          n = nlo + b - 1
@@ -716,7 +724,7 @@ contains
          d_ei = d_ei + c5
          d_es = d_es + c6
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_ledger_impl
 
    subroutine remap_clip_reset(fw)
@@ -733,11 +741,11 @@ contains
       real(wp), intent(inout) :: clip(nx, ny, REMAP_NCLIP)
       integer :: i, j, q
 
-      !$acc data present(clip)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(q=1:REMAP_NCLIP, j=1:ny, i=1:nx)
          clip(i, j, q) = 0.0_wp
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine clip_zero
 
    subroutine remap_ledger_cells_impl(nx, ny, ncat, ntrace, nb, is, ie, js, je, nlo, nhi, puny, tracer_type, depend, &
@@ -757,7 +765,7 @@ contains
       integer :: i, j, b, n, c1
       real(wp) :: c2, c3, c4, c5, c6, s1, s2, s3, s4, s5, s6
 
-      !$acc data present(tracer_type, depend, tarea, aim, trm, mflx_e, mflx_n, mtflx_e, mtflx_n, clip)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(b, n, c1, c2, c3, c4, c5, c6, s1, s2, s3, s4, s5, s6)
          s1 = 0.0_wp
          s2 = 0.0_wp
@@ -784,7 +792,7 @@ contains
          clip(i, j, 5) = clip(i, j, 5) + s5
          clip(i, j, 6) = clip(i, j, 6) + s6
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_ledger_cells_impl
 
    subroutine remap_edge_cells_impl(nx, ny, ntrace, nbatch, b0, b1, i0, i1, j0, j1, di, dj, sgn, nq1, nq2, nqs, mflx, clip)
@@ -799,7 +807,7 @@ contains
       integer :: i, j, b, nt
       real(wp) :: vi, vs, ei, es
 
-      !$acc data present(mflx, clip)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=j0:j1, i=i0:i1) local(b, nt, vi, vs, ei, es)
          vi = 0.0_wp
          vs = 0.0_wp
@@ -820,7 +828,7 @@ contains
          clip(i, j, 9) = clip(i, j, 9) + sgn*ei
          clip(i, j, 10) = clip(i, j, 10) + sgn*es
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_edge_cells_impl
 
    subroutine remap_edge_cells(sm, ws, fw, is, ie, js, je, nlo, nhi)
@@ -865,7 +873,7 @@ contains
       ncfl = 0
       nnonfinite = 0
       nconserv = 0
-      !$acc data present(gerr, ice_err)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(e) reduce(+:ncfl, nnonfinite, nconserv)
          e = gerr(i, j)
          if (e /= 0_int32) then
@@ -876,7 +884,7 @@ contains
             gerr(i, j) = 0_int32
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_geometry_errors_impl
 
    ! ------------------------------------------------------------------

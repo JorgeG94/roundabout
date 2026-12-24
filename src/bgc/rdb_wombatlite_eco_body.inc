@@ -15,7 +15,7 @@
       !! (`wl_eco_cell_diag`) also fills `dgc` (slab order) with the rates: the mean rate over the call, the sum
       !! of the sub-steps times `1/dt` as the reference does, for `npp3d`, `zsp3d`, `fesources`, `fesinks`, the
       !! last sub-step's value for the rest, NaN for a non-finite input (`rdb_wombatlite_diags`).
-      !$acc routine seq
+      !$omp declare target
       type(wl_params_t), intent(in) :: p
       real(wp), intent(in) :: dtsb
       integer, intent(in) :: nsub

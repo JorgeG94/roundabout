@@ -142,9 +142,9 @@ contains
          cp = 0.0_wp
          rhs = 0.0_wp
          dep = 0.0_wp
-         !$acc data copyin(h, w, kap) copy(c, cp, rhs, dep)
+         !$omp target data map(to: h, w, kap) map(tofrom: c, cp, rhs, dep)
          call wl_sink_solve_impl(1, 1, NZ, .false., DT, RHO0, scale, kap, h, w, c, cp, rhs, dep)
-         !$acc end data
+         !$omp end target data
          do k = 1, NZ
             call check(error, abs(c(1, 1, k) - cn(k)) <= 1.0e-13_wp*cn(k), "closed form of the implicit upwind sweep")
             if (allocated(error)) return
@@ -186,9 +186,9 @@ contains
          cp = 0.0_wp
          rhs = 0.0_wp
          dep = 0.0_wp
-         !$acc data copyin(h, w, kap) copy(c, cp, rhs, dep)
+         !$omp target data map(to: h, w, kap) map(tofrom: c, cp, rhs, dep)
          call wl_sink_solve_impl(1, 1, NZ, pass == 2, DT, RHO0, 1.0_wp, kap, h, w, c, cp, rhs, dep)
-         !$acc end data
+         !$omp end target data
          m1 = sum(h(1, 1, :)*c(1, 1, :))*RHO0
          call check(error, abs(m0 - m1 - dep(1, 1)) <= 1.0e-14_wp*m0, "column + deposition conserved with diffusion")
          if (allocated(error)) return
@@ -255,19 +255,19 @@ contains
       cp = 0.0_wp
       rhs = 0.0_wp
       dep = 0.0_wp
-      !$acc enter data copyin(ms)
+      !$omp target enter data map(to: ms)
       call ms%enter_data()
       call vd%enter_data()
-      !$acc enter data copyin(kap, ref, cp, rhs, dep)
+      !$omp target enter data map(to: kap, ref, cp, rhs, dep)
       call vdiff_apply_tracers(grid, vd, ms, DT, kt_source=kap, ks_source=kap)
       do n = 1, NTR
          call wl_sink_solve_impl(nx, ny, NZ, harmonic, DT, RHO0, 0.0_wp, kap, ms%h_layer, ms%h_layer, &
                                  ref(:, :, :, n), cp, rhs, dep)
       end do
-      !$acc exit data copyout(ref) delete(kap, cp, rhs, dep)
+      !$omp target exit data map(always, from: ref) map(delete: kap, cp, rhs, dep)
       call vd%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
       do n = 1, NTR
          call check(error, all(ms%tracers(idx(n))%c == ref(:, :, :, n)), &
                     "the zero-speed coupled solve must equal vdiff_apply_tracers bitwise")
@@ -295,9 +295,9 @@ contains
       caco3 = 0.0_wp
       w = -1.0_wp
       p = wl_params_default()     ! before the data region: the device copy must see the assigned bundle
-      !$acc data copyin(p, h, phy, det, caco3, zw) copy(w)
+      !$omp target data map(to: p, h, phy, det, caco3, zw) map(tofrom: w)
       call wl_sink_speed_impl(1, 1, 3, p, h, phy, det, caco3, zw, w)
-      !$acc end data
+      !$omp end target data
       call check(error, w(1, 1, 1) == 0.0_wp, "a vanished filler does not sink")
       if (allocated(error)) return
       call check(error, abs(w(1, 1, 2) - p%wdetmax) <= 1.0e-15_wp*p%wdetmax, "5000 m: wdetmax")
@@ -307,9 +307,9 @@ contains
       ! CaCO3 ballast: all particulate mass is CaCO3 -> +10 m/day before the depth pull
       det = 0.0_wp
       caco3 = 1.0e-6_wp
-      !$acc data copyin(p, h, phy, det, caco3, zw) copy(w)
+      !$omp target data map(to: p, h, phy, det, caco3, zw) map(tofrom: w)
       call wl_sink_speed_impl(1, 1, 3, p, h, phy, det, caco3, zw, w)
-      !$acc end data
+      !$omp end target data
       expect = BALLAST + 0.5_wp*(p%wdetmax - BALLAST)
       call check(error, abs(w(1, 1, 3) - expect) <= 1.0e-14_wp*expect, "ballast then the depth pull")
       if (allocated(error)) return
@@ -319,9 +319,9 @@ contains
       det = 1.0e-6_wp
       caco3 = 0.0_wp
       zw(1, 1, 3) = 0.0_wp
-      !$acc data copyin(p, h, phy, det, caco3, zw) copy(w)
+      !$omp target data map(to: p, h, phy, det, caco3, zw) map(tofrom: w)
       call wl_sink_speed_impl(1, 1, 3, p, h, phy, det, caco3, zw, w)
-      !$acc end data
+      !$omp end target data
       expect = p%wdetbio*(2.0_wp - p%phybiot)**0.21_wp
       call check(error, abs(w(1, 1, 3) - expect) <= 1.0e-12_wp*expect, "surface-phytoplankton power law")
    end subroutine test_speed_law
@@ -358,9 +358,9 @@ contains
       cp = 0.0_wp
       rhs = 0.0_wp
       dep = 0.0_wp
-      !$acc data copyin(h, w, kap) copy(c, cp, rhs, dep)
+      !$omp target data map(to: h, w, kap) map(tofrom: c, cp, rhs, dep)
       call wl_sink_solve_impl(1, 1, NZ, .false., DT, RHO0, 1.0_wp, kap, h, w, c, cp, rhs, dep)
-      !$acc end data
+      !$omp end target data
       call check(error, c(1, 1, 1) == 7.0_wp .and. c(1, 1, 2) == 7.0_wp .and. c(1, 1, 7) == 7.0_wp, &
                  "fillers keep c bit for bit")
       if (allocated(error)) return
@@ -390,10 +390,10 @@ contains
       cpl = 0.0_wp
       rhsl = 0.0_wp
       depl = 0.0_wp
-      !$acc data copyin(h, w, kap, hl, wl, kapl) copy(c, cp, rhs, dep, cl, cpl, rhsl, depl)
+      !$omp target data map(to: h, w, kap, hl, wl, kapl) map(tofrom: c, cp, rhs, dep, cl, cpl, rhsl, depl)
       call wl_sink_solve_impl(1, 1, NZ, .false., DT, RHO0, 1.0_wp, kap, h, w, c, cp, rhs, dep)
       call wl_sink_solve_impl(1, 1, NL, .false., DT, RHO0, 1.0_wp, kapl, hl, wl, cl, cpl, rhsl, depl)
-      !$acc end data
+      !$omp end target data
       do kk = 1, NL
          call check(error, abs(c(1, 1, lv(kk)) - cl(1, 1, kk)) <= 1.0e-14_wp*abs(cl(1, 1, kk)), &
                     "an interior filler is transparent to sinking")
@@ -439,10 +439,10 @@ contains
       c0 = csed(1, 1)
       f0 = dfsed(1, 1)
       p = wl_params_default()
-      !$acc data copyin(p, h, zw, t, s) copy(no3, o2, dic, alk, fe, dsed, dfsed, csed, fefl, bad)
+      !$omp target data map(to: p, h, zw, t, s) map(tofrom: no3, o2, dic, alk, fe, dsed, dfsed, csed, fefl, bad)
       call wl_sed_remin_impl(1, 1, NZ, p, DT, .false., SIL_SURF, h, zw, t, s, no3, o2, dic, alk, fe, dsed, dfsed, csed, &
                              fefl, bad)
-      !$acc end data
+      !$omp end target data
       call check(error, bad(1, 1) == 0.0_wp .and. fefl(1, 1) == 0.0_wp, &
                  "a healthy 500 m column: no failure flag, no iron floor (deeper than 200 m)")
       if (allocated(error)) return
@@ -496,12 +496,12 @@ contains
       fefl = 0.0_wp
       bad = -1.0_wp
       p = wl_params_default()
-      !$acc data copyin(p, h, zw, t, s) copy(no3, o2, dic, alk, fe, dsed, dfsed, csed, fefl, bad)
+      !$omp target data map(to: p, h, zw, t, s) map(tofrom: no3, o2, dic, alk, fe, dsed, dfsed, csed, fefl, bad)
       call wl_sed_remin_impl(NX, 1, NZ, p, 7200.0_wp, .false., SIL_SURF, h, zw, t, s, no3, o2, dic, alk, fe, dsed, &
                              dfsed, csed, fefl, bad)
       call wl_sed_count_failed(NX, 1, 1, NX, 1, 1, bad, nf_all)
       call wl_sed_count_failed(NX, 1, 3, 3, 1, 1, bad, nf_inner)
-      !$acc end data
+      !$omp end target data
       call check(error, bad(1, 1) == 0.0_wp .and. bad(2, 1) == 1.0_wp .and. bad(3, 1) == 0.0_wp, &
                  "only the column with the non-finite DIC is flagged")
       if (allocated(error)) return
@@ -548,7 +548,7 @@ contains
       rhs = 0.0_wp
       dd = 0.0_wp
       dep = 0.0_wp
-      !$acc data copyin(p, h, zw, t, s, kap) copy(c, w, cp, rhs, dd, dep, ds, dfs, cs, bc, bf, bca, fefl, bad)
+      !$omp target data map(to: p, h, zw, t, s, kap) map(tofrom: c, w, cp, rhs, dd, dep, ds, dfs, cs, bc, bf, bca, fefl, bad)
       call wl_sink_speed_impl(1, 1, nz, p, h, c(:, :, :, WL_PHY), c(:, :, :, WL_DET), c(:, :, :, WL_CACO3), zw, w)
       call wl_sed_remin_impl(1, 1, nz, p, dt, .false., SIL_SURF, h, zw, t, s, c(:, :, :, WL_NO3), &
                              c(:, :, :, WL_O2), c(:, :, :, WL_DIC), c(:, :, :, WL_ALK), c(:, :, :, WL_FE), ds, dfs, cs, fefl, bad)
@@ -569,7 +569,7 @@ contains
       end do
       call wl_bury_impl(1, 1, nz, p, dt, h, c(:, :, :, WL_O2), dep(:, :, 1), dep(:, :, 2), dep(:, :, 3), ds, dfs, cs, &
                         bc, bf, bca)
-      !$acc end data
+      !$omp end target data
       fe_floor = fefl(1, 1)
       do n = 1, WL_NTRACER
          do k = 1, nz
@@ -811,8 +811,8 @@ contains
       nsub = wl_nsub(dt, p%dt_npzd)
       dtsb = dt/real(nsub, wp)
 
-      !$acc data copyin(p, h, t, s, par0, hbl, kap) copy(zw, rb, rm, zeuph, hp, co3, co2, oc, oa, c, w, cp, rhs, dd, &
-      !$acc&            dep, ds, dfs, cs, bc, bf, bca, fefl, bad)
+      !$omp target data map(to: p, h, t, s, par0, hbl, kap) map(tofrom: zw, rb, rm, zeuph, hp, co3, co2, oc, oa, c, w, cp, rhs, dd, &
+      !$omp&            dep, ds, dfs, cs, bc, bf, bca, fefl, bad)
       call wl_light_impl(1, 1, nz, p%Rho_0, h, c(:, :, :, WL_PCHL), c(:, :, :, WL_DET), c(:, :, :, WL_CACO3), par0, &
                          hbl, zw, rb, rm, zeuph)
       call wl_eco_impl(1, 1, nz, p, dtsb, nsub, h, t, s, hbl, zw, rb, rm, hp, co3, co2, oc, oa, &
@@ -841,7 +841,7 @@ contains
       end do
       call wl_bury_impl(1, 1, nz, p, dt, h, c(:, :, :, WL_O2), dep(:, :, 1), dep(:, :, 2), dep(:, :, 3), ds, dfs, cs, &
                         bc, bf, bca)
-      !$acc end data
+      !$omp end target data
       do k = 1, nz
          do n = 1, WL_NTRACER
             x(n, k) = c(1, 1, k, n)
@@ -1133,10 +1133,10 @@ contains
 
       associate (ms => e%state%multilayer, wl => e%state%wombatlite)
          do n = 1, size(ms%tracers)
-            !$acc update self(ms%tracers(n)%c)
+            !$omp target update from(ms%tracers(n)%c)
          end do
-         !$acc update self(ms%h_layer)
-         !$acc update self(wl%det_sediment, wl%caco3_sediment, wl%bury_c, wl%bury_caco3)
+         !$omp target update from(ms%h_layer)
+         !$omp target update from(wl%det_sediment, wl%caco3_sediment, wl%bury_c, wl%bury_caco3)
          ng = e%grid%nghost
          nx = e%grid%nx_total - 2*ng
          ny = e%grid%ny_total - 2*ng

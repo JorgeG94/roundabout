@@ -122,13 +122,13 @@ contains
       type(multilayer_state_t), intent(inout), target :: ms
       real(wp), allocatable, intent(out) :: s_rho(:, :, :)
       real(wp), pointer, contiguous :: s(:, :, :)
-      !$acc enter data copyin(ms)
+      !$omp target enter data map(to: ms)
       call ms%enter_data()
       call density_salinity(ms, s)
-      !$acc update self(s)
+      !$omp target update from(s)
       allocate (s_rho, source=s)
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
    end subroutine read_density_salinity
 
    subroutine fill_state(ms, grid, eos, profile, mode)
@@ -197,12 +197,12 @@ contains
       call ms%init(grid)
       call fill_state(ms, grid, eos, profile, mode)
       call make_cartesian_metrics(metrics, grid)
-      !$acc enter data copyin(ms)
+      !$omp target enter data map(to: ms)
       call ms%enter_data()
       select case (id)
       case (C_EOS)
          call ocean_eos_compute(eos, ms)
-         !$acc update self(ms%rho_layer)
+         !$omp target update from(ms%rho_layer)
          out = pack(ms%rho_layer, .true.)
       case (C_PGF_LITE, C_PGF_WRIGHT, C_PGF_MOM6, C_PGF_INSITU, C_PGF_RECON)
          call run_pgf(id, grid, metrics, ms, eos, out)
@@ -228,7 +228,7 @@ contains
          error stop "test_ocean_density_salinity: unknown consumer"
       end select
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
       call destroy_cartesian_metrics(metrics)
       call ms%destroy()
       call density_salinity_cleanup()
@@ -286,14 +286,14 @@ contains
       pgf%rho0 = RHO0
       pgf%rho_ref = RHO0
       call pgf%set_bathymetry(sum(ms%h_layer, dim=3))
-      !$acc enter data copyin(pgf)
+      !$omp target enter data map(to: pgf)
       call pgf%enter_data()
       call ocean_eos_compute(eos, ms)
       call ocean_pressure_force_compute(grid, metrics, pgf, ms, eos=eos)
-      !$acc update self(pgf%dpdx_face%data, pgf%dpdy_face%data)
+      !$omp target update from(pgf%dpdx_face%data, pgf%dpdy_face%data)
       out = [pack(pgf%dpdx_face%data, .true.), pack(pgf%dpdy_face%data, .true.)]
       call pgf%exit_data()
-      !$acc exit data delete(pgf)
+      !$omp target exit data map(delete: pgf)
       call pgf%destroy()
    end subroutine run_pgf
 
@@ -307,7 +307,7 @@ contains
       ss%rho0 = RHO0
       call ss%set_wind_stress_const(0.1_wp, 0.0_wp)
       call sf%set_surface_flux_const(-50.0_wp, 1.0e-3_wp)
-      !$acc enter data copyin(ss, sf)
+      !$omp target enter data map(to: ss, sf)
       call ss%enter_data()
       call sf%enter_data()
    end subroutine make_forcing
@@ -318,7 +318,7 @@ contains
       type(ocean_surface_flux_t), intent(inout) :: sf
       call sf%exit_data()
       call ss%exit_data()
-      !$acc exit data delete(ss, sf)
+      !$omp target exit data map(delete: ss, sf)
       call sf%destroy()
       call ss%destroy()
    end subroutine drop_forcing
@@ -342,13 +342,13 @@ contains
       ep%eos = eos
       ep%rho0 = RHO0
       ep%f_centre = 1.0e-4_wp
-      !$acc enter data copyin(ep)
+      !$omp target enter data map(to: ep)
       call ep%enter_data()
       call epbl_compute(grid, ep, ms, ss, DT, sf)
-      !$acc update self(ep%kd_int, ep%mld)
+      !$omp target update from(ep%kd_int, ep%mld)
       out = [pack(ep%kd_int, .true.), pack(ep%mld, .true.)]
       call ep%exit_data()
-      !$acc exit data delete(ep)
+      !$omp target exit data map(delete: ep)
       call ep%destroy()
       call drop_forcing(ss, sf)
    end subroutine run_epbl
@@ -374,21 +374,21 @@ contains
          call ks%init_vertex(grid, NZ)
          call ks%set_f_corner(grid, 1.0e-4_wp, 0.0_wp, 0.0_wp)
       end if
-      !$acc enter data copyin(ks)
+      !$omp target enter data map(to: ks)
       call ks%enter_data()
       if (id == C_KS_VERTEX) then
          call kappa_shear_compute(grid, ks, ms, DT, ms%wet_mask, metrics%wet_u, metrics%wet_v)
       else
          call kappa_shear_compute(grid, ks, ms, DT)
       end if
-      !$acc update self(ks%kd_int, ks%tke_int)
+      !$omp target update from(ks%kd_int, ks%tke_int)
       out = [pack(ks%kd_int, .true.), pack(ks%tke_int, .true.)]
       if (id == C_KS_VERTEX) then
-         !$acc update self(ks%kd_corner)
+         !$omp target update from(ks%kd_corner)
          out = [out, pack(ks%kd_corner, .true.)]
       end if
       call ks%exit_data()
-      !$acc exit data delete(ks)
+      !$omp target exit data map(delete: ks)
       call ks%destroy()
    end subroutine run_kappa_shear
 
@@ -406,13 +406,13 @@ contains
       tm%eos = eos
       tm%rho0 = RHO0
       call tm%set_e_uniform(0.01_wp)
-      !$acc enter data copyin(tm)
+      !$omp target enter data map(to: tm)
       call tm%enter_data()
       call tidal_mixing_compute(grid, tm, ms, DT)
-      !$acc update self(tm%kd_int)
+      !$omp target update from(tm%kd_int)
       out = pack(tm%kd_int, .true.)
       call tm%exit_data()
-      !$acc exit data delete(tm)
+      !$omp target exit data map(delete: tm)
       call tm%destroy()
    end subroutine run_tidal
 
@@ -431,13 +431,13 @@ contains
       bbl%ustar_bbl = 0.01_wp
       bbl%ke_loss_bbl = 5.0e-6_wp
       bbl%f_abs_h = 1.0e-4_wp
-      !$acc enter data copyin(bbl)
+      !$omp target enter data map(to: bbl)
       call bbl%enter_data()
       call bbl_mixing_compute(grid, bbl, ms)
-      !$acc update self(bbl%kd_int)
+      !$omp target update from(bbl%kd_int)
       out = pack(bbl%kd_int, .true.)
       call bbl%exit_data()
-      !$acc exit data delete(bbl)
+      !$omp target exit data map(delete: bbl)
       call bbl%destroy()
    end subroutine run_bbl
 
@@ -459,13 +459,13 @@ contains
       vmix%rho0 = RHO0
       vmix%eos = eos
       vmix%buoyancy_coeffs = BUOY_COEFFS_EOS
-      !$acc enter data copyin(vmix)
+      !$omp target enter data map(to: vmix)
       call vmix%enter_data()
       call vmix_apply_kpp_overlay(grid, vmix, ms, ss, sf)
-      !$acc update self(vmix%b0, vmix%kv, vmix%kt)
+      !$omp target update from(vmix%b0, vmix%kv, vmix%kt)
       out = [pack(vmix%b0, .true.), pack(vmix%kv, .true.), pack(vmix%kt, .true.)]
       call vmix%exit_data()
-      !$acc exit data delete(vmix)
+      !$omp target exit data map(delete: vmix)
       call vmix%destroy()
       call drop_forcing(ss, sf)
    end subroutine run_kpp
@@ -490,15 +490,15 @@ contains
       vmix%eos = eos
       vmix%buoyancy_coeffs = BUOY_COEFFS_EOS
       vmix%ddiff_enable = .true.
-      !$acc enter data copyin(ms, vmix)
+      !$omp target enter data map(to: ms, vmix)
       call ms%enter_data()
       call vmix%enter_data()
       call vmix_split_kd_heat_salt(grid, vmix, ms)
-      !$acc update self(vmix%kt, vmix%ks)
+      !$omp target update from(vmix%kt, vmix%ks)
       out = [pack(vmix%kt, .true.), pack(vmix%ks, .true.)]
       call vmix%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms, vmix)
+      !$omp target exit data map(delete: ms, vmix)
       call vmix%destroy()
       call ms%destroy()
       call density_salinity_cleanup()
@@ -520,14 +520,14 @@ contains
       call vdiff_bbl_configure(vd, BBL_FORM_QUADRATIC, 5.0e-4_wp, 0.0_wp, &
                                10.0_wp, 0.1_wp, 0.0_wp, .false., RHO0, 1.0e-4_wp)
       allocate (f_c(grid%nx_total + 1, grid%ny_total + 1), source=0.0_wp)
-      !$acc enter data copyin(vd, f_c)
+      !$omp target enter data map(to: vd, f_c)
       call vd%enter_data()
       call vdiff_set_viscous_bbl(grid, vd, ms, eos, f_c)
-      !$acc update self(vd%kv_bbl_u, vd%bbl_thick_u, vd%kv_bbl_v, vd%bbl_thick_v)
+      !$omp target update from(vd%kv_bbl_u, vd%bbl_thick_u, vd%kv_bbl_v, vd%bbl_thick_v)
       out = [pack(vd%kv_bbl_u, .true.), pack(vd%bbl_thick_u, .true.), &
              pack(vd%kv_bbl_v, .true.), pack(vd%bbl_thick_v, .true.)]
       call vd%exit_data()
-      !$acc exit data delete(vd, f_c)
+      !$omp target exit data map(delete: vd, f_c)
       call vd%destroy()
    end subroutine run_viscous_bbl
 
@@ -544,14 +544,14 @@ contains
       sl%enable = .true.
       sl%rho0 = RHO0
       call sl%set_bathymetry(sum(ms%h_layer, dim=3))
-      !$acc enter data copyin(sl)
+      !$omp target enter data map(to: sl)
       call sl%enter_data()
       call ocean_slopes_compute(metrics, eos, sl, ms, DT)
-      !$acc update self(sl%slope_x, sl%slope_y, sl%n2_u, sl%n2_v)
+      !$omp target update from(sl%slope_x, sl%slope_y, sl%n2_u, sl%n2_v)
       out = [pack(sl%slope_x, .true.), pack(sl%slope_y, .true.), &
              pack(sl%n2_u, .true.), pack(sl%n2_v, .true.)]
       call sl%exit_data()
-      !$acc exit data delete(sl)
+      !$omp target exit data map(delete: sl)
       call sl%destroy()
    end subroutine run_slopes
 
@@ -567,14 +567,14 @@ contains
       call rd%init(grid, nz_ml=NZ)
       rd%enable = .true.
       rd%continuous = .true.
-      !$acc enter data copyin(rd)
+      !$omp target enter data map(to: rd)
       call rd%enter_data()
       call redi_calc_coeffs(grid, metrics, eos, rd, ms)
-      !$acc update self(rd%uPoL, rd%uPoR, rd%uhEff, rd%vPoL, rd%vPoR, rd%vhEff)
+      !$omp target update from(rd%uPoL, rd%uPoR, rd%uhEff, rd%vPoL, rd%vPoR, rd%vhEff)
       out = [pack(rd%uPoL, .true.), pack(rd%uPoR, .true.), pack(rd%uhEff, .true.), &
              pack(rd%vPoL, .true.), pack(rd%vPoR, .true.), pack(rd%vhEff, .true.)]
       call rd%exit_data()
-      !$acc exit data delete(rd)
+      !$omp target exit data map(delete: rd)
       call rd%destroy()
    end subroutine run_redi
 
@@ -599,17 +599,17 @@ contains
       end do
       allocate (bt_eta(grid%nx_total, grid%ny_total), source=0.0_wp)
       allocate (bt_H_ref, source=sum(ms%h_layer, dim=3))
-      !$acc enter data copyin(vc, bt_eta, bt_H_ref)
+      !$omp target enter data map(to: vc, bt_eta, bt_H_ref)
       call vc%enter_data()
       if (id == C_REMAP) then
          call ocean_apply_ale_remap_step(grid, vc, ms, bt_eta, bt_H_ref, method=REMAP_PPM, eos=eos)
       else
          call ocean_apply_ale_remap_centres(grid, vc, ms, bt_eta, bt_H_ref, method=REMAP_PPM, eos=eos)
       end if
-      !$acc update self(ms%h_layer, ms%tracers(it)%c)
+      !$omp target update from(ms%h_layer, ms%tracers(it)%c)
       out = [pack(ms%h_layer, .true.), pack(ms%tracers(it)%c, .true.)]
       call vc%exit_data()
-      !$acc exit data delete(vc, bt_eta, bt_H_ref)
+      !$omp target exit data map(delete: vc, bt_eta, bt_H_ref)
       call vc%destroy()
    end subroutine run_remap
 
@@ -636,10 +636,10 @@ contains
       end do
       bins = 0.0_wp
       call ocean_state_enter_data(state)
-      !$acc enter data copyin(layer_buf, bins)
+      !$omp target enter data map(to: layer_buf, bins)
       call remap_layer_to_density(state, rho_bins, layer_buf, bins, .false.)
-      !$acc update self(bins)
-      !$acc exit data delete(layer_buf, bins)
+      !$omp target update from(bins)
+      !$omp target exit data map(delete: layer_buf, bins)
       call ocean_state_exit_data(state)
       out = pack(bins, .true.)
       call state%destroy()

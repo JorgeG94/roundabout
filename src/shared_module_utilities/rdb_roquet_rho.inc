@@ -7,7 +7,7 @@
 ! tables from `rdb_eos`. Pure and device-callable: do NOT add state, logging or impure code.
 
    pure subroutine rdb_roq_rho_ts_coeffs(t_roq, s_roq, r0_roq, r1_roq, r2_roq, r3_roq, cons_roq)
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in)   :: cons_roq
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
          !! factor, no PT->CT conversion.
@@ -60,7 +60,7 @@
    end subroutine rdb_roq_rho_ts_coeffs
 
    pure function rdb_roq_rho_p(r0_roq, r1_roq, r2_roq, r3_roq, p_roq) result(rho_roq)
-      !$acc routine seq
+      !$omp declare target
       !! Roquet in-situ density (kg/m^3) at pressure `p_roq` (Pa) of the parcel whose (T, S)
       !! coefficients `rdb_roq_rho_ts_coeffs` returned: the degree-3 pressure polynomial plus the
       !! (T, S)-independent degree-6 reference profile `R00p`.  No reciprocal.

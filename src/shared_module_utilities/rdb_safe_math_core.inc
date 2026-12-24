@@ -9,7 +9,7 @@
    pure function rdb_sm_flush(r_sm) result(y_sm)
       !! The flush rule: a result with |r| < `tiny` becomes zero (sign of a flushed zero not
       !! guaranteed); NaN and non-finite values pass through.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: r_sm
       real(wp) :: y_sm
       if (abs(r_sm) < tiny(r_sm)) then
@@ -21,7 +21,7 @@
 
    pure subroutine rdb_sm_two_sum(a_sm, b_sm, s_sm, e_sm)
       !! Exact sum: `s + e == a + b`, `s = fl(a+b)` (Knuth).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: a_sm, b_sm
       real(wp), intent(out) :: s_sm, e_sm
       real(wp) :: bb_sm
@@ -33,7 +33,7 @@
    pure subroutine rdb_sm_two_prod(a_sm, b_sm, p_sm, e_sm)
       !! Exact product without FMA: `p + e == a * b`, `p = fl(a*b)` (Dekker/Veltkamp
       !! split; valid while |a|,|b| < 1e290, real32 8e34, and the product does not under/overflow).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: a_sm, b_sm
       real(wp), intent(out) :: p_sm, e_sm
       real(wp) :: c_sm, ah_sm, al_sm, bh_sm, bl_sm
@@ -55,7 +55,7 @@
       !! `x` is reduced by k*ln2 (k = nearest integer) with the split ln2, and `c` is added to
       !! the REDUCED argument, so the pair (x, c) carries a double-double exponent through (see
       !! `rdb_sm_pow`).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm, c_sm
       real(wp) :: y_sm
       real(wp) :: kr_sm, r_sm, p_sm
@@ -92,7 +92,7 @@
       !! and no consumer stalls on denormals.  Accuracy <= 1.2 ulp over
       !! the whole range (Cody & Waite 1980 ch. 6: k = nint(x/ln2), r = x - k ln2
       !! with the split ln2, degree-13 Taylor polynomial in |r| <= ln2/2).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
       if (ieee_is_nan(x_sm)) then
@@ -111,7 +111,7 @@
       !! subnormal, not read as zero by the compiler (callers guard that: log and
       !! log_dd return `-Inf` for a subnormal that the compiler's denormals-are-zero
       !! mode turns into 0).  Subnormals are scaled by `SM_SUBN_SCALE` first.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp), intent(out) :: m_sm
       integer, intent(out) :: k_sm
@@ -139,7 +139,7 @@
       !! is `-Inf`.  Accuracy <= 3 ulp for every positive finite x (Cody & Waite 1980
       !! ch. 5 / Muller 2016 ch. 4: x = m 2**k, m in [sqrt(1/2), sqrt(2)),
       !! log m = 2 atanh f, f = (m-1)/(m+1), odd series in f, k ln2 with the split).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
       real(wp) :: m_sm, f_sm, u_sm, p_sm, kr_sm, s_sm, w_sm
@@ -178,7 +178,7 @@
       !! about 8 more bits than a plain double, which is what `rdb_sm_pow` needs so
       !! that y*log(x) does not amplify the logarithm's rounding error.
       !! Only the series tail (about 1% of the result) is in plain double.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp), intent(out) :: lh_sm, ll_sm
       real(wp) :: m_sm, a_sm, bh_sm, bl_sm, q1_sm, q2_sm, p1_sm, p2_sm, rr_sm

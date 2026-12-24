@@ -10,7 +10,7 @@
 ! The consuming module must already `use rdb_constants, only: wp, H_VANISHED`.
 
    pure logical function rdb_vl_is_live(h)
-      !$acc routine seq
+      !$omp declare target
       !! THE live-layer predicate.  A layer at or below `H_VANISHED` is a
       !! vanished / inert filler: it holds no water of its own.  The test is a STRICT `>` — a layer
       !! sitting exactly ON the marker reads as vanished, which is what the
@@ -21,7 +21,7 @@
    end function rdb_vl_is_live
 
    pure integer function rdb_vl_first_live(nx, ny, nz, h_layer, i, j, kstart)
-      !$acc routine seq
+      !$omp declare target
       !! The first LIVE layer counting DOWN from `kstart` in column `(i,j)`: where a surface flux
       !! lands and whose `c` is the sea-surface value. `kstart` is the static first-live index
       !! `ms%k_top` (or `nz`); a column whose layer `kstart` is live returns `kstart` after one test
@@ -55,7 +55,7 @@
    end function rdb_vl_first_live
 
    pure integer function rdb_vl_first_live_up(nx, ny, nz, h_layer, i, j, kstart)
-      !$acc routine seq
+      !$omp declare target
       !! The first LIVE layer counting UP from `kstart` in column `(i,j)`: the bed-side twin of
       !! `rdb_vl_first_live`. `kstart` is `1` (the bed row), or `ms%k_bot` where that is filled (it is
       !! only under `z_fixed`); a column whose layer `kstart` is live returns `kstart` after one test.
@@ -83,7 +83,7 @@
    end function rdb_vl_first_live_up
 
    pure subroutine rdb_vl_column_conc(nz, h_col, c_in, c_col)
-      !$acc routine seq
+      !$omp declare target
       !! 1-D entry point of `rdb_vl_column_conc_l` (`ld_vl = 1`): the donor
       !! substitution on a plain column.  Same body, same bits.
       integer, intent(in) :: nz
@@ -98,7 +98,7 @@
    end subroutine rdb_vl_column_conc
 
    pure subroutine rdb_vl_column_conc_l(ld_vl, nz, h_col, c_in, c_col)
-      !$acc routine seq
+      !$omp declare target
       !! DONOR-SUBSTITUTED concentration of every layer of a column: `c` on a live layer; on a
       !! vanished layer, the concentration of its DONOR (the nearest live layer above, or the
       !! topmost live layer for fillers reaching the column top). A column with no live layer reads

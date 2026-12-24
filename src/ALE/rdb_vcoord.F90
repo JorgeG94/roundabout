@@ -232,11 +232,16 @@ contains
    subroutine vcoord_enter_data(self)
       !! Map read-only coordinate arrays to GPU.
       class(vcoord_t), intent(inout) :: self
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: self)
+#endif
       if (allocated(self%dsig_target)) then
-         !$acc enter data copyin(self%dsig_target)
+         !$omp target enter data map(to: self%dsig_target)
       end if
       if (allocated(self%z_ref)) then
-         !$acc enter data copyin(self%z_ref)
+         !$omp target enter data map(to: self%z_ref)
       end if
    end subroutine vcoord_enter_data
 
@@ -244,11 +249,14 @@ contains
       !! Unmap coordinate arrays from GPU.
       class(vcoord_t), intent(inout) :: self
       if (allocated(self%dsig_target)) then
-         !$acc exit data delete(self%dsig_target)
+         !$omp target exit data map(delete: self%dsig_target)
       end if
       if (allocated(self%z_ref)) then
-         !$acc exit data delete(self%z_ref)
+         !$omp target exit data map(delete: self%z_ref)
       end if
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: self)
+#endif
    end subroutine vcoord_exit_data
 
    subroutine vcoord_cleanup(self)
@@ -263,7 +271,7 @@ contains
 
    pure subroutine vcoord_target_dz_column(coord_type, nz, H, dsig, z_ref, &
                                            depth_transition, blend_width, dz)
-      !$acc routine seq
+      !$omp declare target
       !! Target layer thicknesses for one water column.  Pure, called from `do concurrent`.
       !!
       !! `dz` is bottom-up (ROMS): dz(1) = BOTTOM, dz(nz) = SURFACE, matching the solvers'
@@ -522,7 +530,7 @@ contains
 
    pure subroutine vcoord_target_dz_column_zstar_full(nz, H, z_ref_col, &
                                                       h_min, dz)
-      !$acc routine seq
+      !$omp declare target
       !! Compute target layer thicknesses for VCOORD_ZSTAR_FULL.
       !! Inputs: z_ref_col(0:nz) local reference (top-down, 0=surface, nz=h_bed);
       !! H current total depth (m) = h_bed + η; h_min vanishing-layer floor (m).

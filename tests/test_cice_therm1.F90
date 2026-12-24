@@ -161,7 +161,7 @@ contains
       ! w's own array before its sub-objects: OpenMP (ifx) maps the whole parent
       ! of a component, so mapping w%Sswabsn after w%cice would extend the
       ! w%cice mapping to all of w ("explicit extension not allowed").
-      !$acc enter data copyin(w%Sswabsn)
+      !$omp target enter data map(to: w%Sswabsn)
       call w%cice%enter_data()
       call w%flux%enter_data()
       call w%work%enter_data()
@@ -174,7 +174,7 @@ contains
       call w%work%exit_data()
       call w%flux%exit_data()
       call w%cice%exit_data()
-      !$acc exit data delete(w%Sswabsn)
+      !$omp target exit data map(delete: w%Sswabsn)
    end subroutine world_unmap
 
    subroutine world_push(w)
@@ -183,34 +183,34 @@ contains
       !! the whole of w first, so the copyin of w%cice%p finds it present and
       !! copies nothing.
       type(world_t), intent(inout) :: w
-      !$acc update device(w%cice%p)
-      !$acc update device(w%work%uatm, w%work%vatm, w%work%wind, w%work%potT, w%work%Qa, w%work%rhoa, w%work%flw) &
-      !$acc& device(w%work%fsnow, w%work%uvel, w%work%vvel, w%work%Tf, w%work%sst, w%work%frzmlt, w%work%tau_x) &
-      !$acc& device(w%work%tau_y, w%work%strair_x_T, w%work%strair_y_T, w%work%fbot, w%work%rside, w%work%wlat) &
-      !$acc& device(w%work%ierr_n, w%work%strairxn, w%work%strairyn) &
-      !$acc& device(w%flux%fresh, w%flux%fsalt, w%flux%fhocn, w%flux%evap, w%flux%fsens, w%flux%flat, w%flux%flwout) &
-      !$acc& device(w%flux%fswabs, w%flux%meltt, w%flux%meltb, w%flux%congel, w%flux%snoice, w%flux%thx, w%flux%thxn) &
-      !$acc& device(w%flux%freshn, w%flux%fsaltn, w%flux%fhocnn, w%flux%evapn, w%flux%fsensn, w%flux%flatn) &
-      !$acc& device(w%flux%flwoutn, w%flux%fswabsn, w%flux%melttn, w%flux%meltbn, w%flux%congeln, w%flux%snoicen) &
-      !$acc& device(w%cice%ice_err, w%cice%aicen_init, w%cice%aicen, w%cice%vicen, w%cice%vsnon, w%cice%Tsfcn) &
-      !$acc& device(w%cice%qicen, w%cice%sicen, w%cice%qsnon) &
-      !$acc& device(w%rad%fswsfcn, w%rad%fswintn, w%rad%fswthrun, w%rad%Iswabsn, w%Sswabsn)
+      !$omp target update to(w%cice%p)
+      !$omp target update to(w%work%uatm, w%work%vatm, w%work%wind, w%work%potT, w%work%Qa, w%work%rhoa, w%work%flw) &
+      !$omp& to(w%work%fsnow, w%work%uvel, w%work%vvel, w%work%Tf, w%work%sst, w%work%frzmlt, w%work%tau_x) &
+      !$omp& to(w%work%tau_y, w%work%strair_x_T, w%work%strair_y_T, w%work%fbot, w%work%rside, w%work%wlat) &
+      !$omp& to(w%work%ierr_n, w%work%strairxn, w%work%strairyn) &
+      !$omp& to(w%flux%fresh, w%flux%fsalt, w%flux%fhocn, w%flux%evap, w%flux%fsens, w%flux%flat, w%flux%flwout) &
+      !$omp& to(w%flux%fswabs, w%flux%meltt, w%flux%meltb, w%flux%congel, w%flux%snoice, w%flux%thx, w%flux%thxn) &
+      !$omp& to(w%flux%freshn, w%flux%fsaltn, w%flux%fhocnn, w%flux%evapn, w%flux%fsensn, w%flux%flatn) &
+      !$omp& to(w%flux%flwoutn, w%flux%fswabsn, w%flux%melttn, w%flux%meltbn, w%flux%congeln, w%flux%snoicen) &
+      !$omp& to(w%cice%ice_err, w%cice%aicen_init, w%cice%aicen, w%cice%vicen, w%cice%vsnon, w%cice%Tsfcn) &
+      !$omp& to(w%cice%qicen, w%cice%sicen, w%cice%qsnon) &
+      !$omp& to(w%rad%fswsfcn, w%rad%fswintn, w%rad%fswthrun, w%rad%Iswabsn, w%Sswabsn)
    end subroutine world_push
 
    subroutine world_pull(w)
       !! Device values of every array back to the host.
       type(world_t), intent(inout) :: w
-      !$acc update self(w%work%uatm, w%work%vatm, w%work%wind, w%work%potT, w%work%Qa, w%work%rhoa, w%work%flw) &
-      !$acc& self(w%work%fsnow, w%work%uvel, w%work%vvel, w%work%Tf, w%work%sst, w%work%frzmlt, w%work%tau_x) &
-      !$acc& self(w%work%tau_y, w%work%strair_x_T, w%work%strair_y_T, w%work%fbot, w%work%rside, w%work%wlat) &
-      !$acc& self(w%work%ierr_n, w%work%strairxn, w%work%strairyn) &
-      !$acc& self(w%flux%fresh, w%flux%fsalt, w%flux%fhocn, w%flux%evap, w%flux%fsens, w%flux%flat, w%flux%flwout) &
-      !$acc& self(w%flux%fswabs, w%flux%meltt, w%flux%meltb, w%flux%congel, w%flux%snoice, w%flux%thx, w%flux%thxn) &
-      !$acc& self(w%flux%freshn, w%flux%fsaltn, w%flux%fhocnn, w%flux%evapn, w%flux%fsensn, w%flux%flatn) &
-      !$acc& self(w%flux%flwoutn, w%flux%fswabsn, w%flux%melttn, w%flux%meltbn, w%flux%congeln, w%flux%snoicen) &
-      !$acc& self(w%cice%ice_err, w%cice%aicen_init, w%cice%aicen, w%cice%vicen, w%cice%vsnon, w%cice%Tsfcn) &
-      !$acc& self(w%cice%qicen, w%cice%sicen, w%cice%qsnon) &
-      !$acc& self(w%rad%fswsfcn, w%rad%fswintn, w%rad%fswthrun, w%rad%Iswabsn, w%Sswabsn)
+      !$omp target update from(w%work%uatm, w%work%vatm, w%work%wind, w%work%potT, w%work%Qa, w%work%rhoa, w%work%flw) &
+      !$omp& from(w%work%fsnow, w%work%uvel, w%work%vvel, w%work%Tf, w%work%sst, w%work%frzmlt, w%work%tau_x) &
+      !$omp& from(w%work%tau_y, w%work%strair_x_T, w%work%strair_y_T, w%work%fbot, w%work%rside, w%work%wlat) &
+      !$omp& from(w%work%ierr_n, w%work%strairxn, w%work%strairyn) &
+      !$omp& from(w%flux%fresh, w%flux%fsalt, w%flux%fhocn, w%flux%evap, w%flux%fsens, w%flux%flat, w%flux%flwout) &
+      !$omp& from(w%flux%fswabs, w%flux%meltt, w%flux%meltb, w%flux%congel, w%flux%snoice, w%flux%thx, w%flux%thxn) &
+      !$omp& from(w%flux%freshn, w%flux%fsaltn, w%flux%fhocnn, w%flux%evapn, w%flux%fsensn, w%flux%flatn) &
+      !$omp& from(w%flux%flwoutn, w%flux%fswabsn, w%flux%melttn, w%flux%meltbn, w%flux%congeln, w%flux%snoicen) &
+      !$omp& from(w%cice%ice_err, w%cice%aicen_init, w%cice%aicen, w%cice%vicen, w%cice%vsnon, w%cice%Tsfcn) &
+      !$omp& from(w%cice%qicen, w%cice%sicen, w%cice%qsnon) &
+      !$omp& from(w%rad%fswsfcn, w%rad%fswintn, w%rad%fswthrun, w%rad%Iswabsn, w%Sswabsn)
    end subroutine world_pull
 
    subroutine world_step(w)
@@ -1639,7 +1639,7 @@ contains
            w%flux%freshn, w%flux%fsaltn, w%flux%fhocnn, w%flux%evapn, w%flux%fsensn, w%flux%flatn, w%flux%flwoutn, w%flux%fswabsn, &
                                  w%flux%melttn, w%flux%meltbn, w%flux%congeln, w%flux%snoicen, w%flux%thxn, w%work%strairxn, w%work%strairyn, w%cice%ice_err, w%work%ierr_n)
          end do
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
          t1 = wall_seconds()
          tdev = (t1 - t0)/5.0_wp
          write (output_unit, '(a,f8.4,a,es10.3,a,f8.3,a,es10.3,a)') "category launch alone (data resident): ", tdev, " s (", &
@@ -1662,7 +1662,7 @@ contains
            w%flux%freshn, w%flux%fsaltn, w%flux%fhocnn, w%flux%evapn, w%flux%fsensn, w%flux%flatn, w%flux%flwoutn, w%flux%fswabsn, &
                                  w%flux%melttn, w%flux%meltbn, w%flux%congeln, w%flux%snoicen, w%flux%thxn, w%work%strairxn, w%work%strairyn, w%cice%ice_err, w%work%ierr_n)
          end do
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
          t1 = wall_seconds()
          tdev = (t1 - t0)/5.0_wp
          write (output_unit, '(a,f8.4,a,es10.3,a,i0)') "category launch alone, smooth state: ", tdev, " s (", &

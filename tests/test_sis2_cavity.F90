@@ -326,19 +326,19 @@ contains
       real(wp) :: m
       integer :: ng
 
-      !$acc update self(engine%state%ice%part_size, engine%state%ice%m_ice, engine%state%ice%m_snow)
-      !$acc update self(engine%state%ice%aice, engine%state%ice%vice, engine%state%ice%vsno)
-      !$acc update self(engine%state%ice%u_ice, engine%state%ice%v_ice)
-      !$acc update self(engine%state%ice%frazil_heat, engine%state%ice%frzmlt, engine%state%ice%melt_potential)
-      !$acc update self(engine%state%ice%fb, engine%state%ice%sst_seam, engine%state%ice%ssurf_seam)
-      !$acc update self(engine%state%ice%tfw_seam, engine%state%ice%snow_part_ocn)
-      !$acc update self(engine%state%ice%heat_flux_diag, engine%state%ice%sw_thru_diag)
-      !$acc update self(engine%state%ice%m_melt_diag, engine%state%ice%m_frozen_diag)
-      !$acc update self(engine%state%ice%salt_flux_diag, engine%state%ice%fprec_ocn_diag)
-      !$acc update self(engine%state%surface_flux%heat_ice, engine%state%surface_flux%salt_ice)
-      !$acc update self(engine%state%surface_flux%sw_ice)
-      !$acc update self(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
-      !$acc update self(engine%state%surface_stress%stress_mag)
+      !$omp target update from(engine%state%ice%part_size, engine%state%ice%m_ice, engine%state%ice%m_snow)
+      !$omp target update from(engine%state%ice%aice, engine%state%ice%vice, engine%state%ice%vsno)
+      !$omp target update from(engine%state%ice%u_ice, engine%state%ice%v_ice)
+      !$omp target update from(engine%state%ice%frazil_heat, engine%state%ice%frzmlt, engine%state%ice%melt_potential)
+      !$omp target update from(engine%state%ice%fb, engine%state%ice%sst_seam, engine%state%ice%ssurf_seam)
+      !$omp target update from(engine%state%ice%tfw_seam, engine%state%ice%snow_part_ocn)
+      !$omp target update from(engine%state%ice%heat_flux_diag, engine%state%ice%sw_thru_diag)
+      !$omp target update from(engine%state%ice%m_melt_diag, engine%state%ice%m_frozen_diag)
+      !$omp target update from(engine%state%ice%salt_flux_diag, engine%state%ice%fprec_ocn_diag)
+      !$omp target update from(engine%state%surface_flux%heat_ice, engine%state%surface_flux%salt_ice)
+      !$omp target update from(engine%state%surface_flux%sw_ice)
+      !$omp target update from(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
+      !$omp target update from(engine%state%surface_stress%stress_mag)
       associate (s => engine%state%ice, cov => engine%state%metrics%cover_frac, &
                  sf => engine%state%surface_flux, ss => engine%state%surface_stress)
          ! category 0 is open water: the covered cells must stay 1 there
@@ -388,7 +388,7 @@ contains
       real(wp), intent(out) :: vice_front, vice_open, speed
       integer :: i, j, ng, others
 
-      !$acc update self(engine%state%ice%vice, engine%state%ice%u_ice, engine%state%ice%v_ice)
+      !$omp target update from(engine%state%ice%vice, engine%state%ice%u_ice, engine%state%ice%v_ice)
       cells = 0
       others = 0
       vice_front = 0.0_wp
@@ -573,9 +573,9 @@ contains
 
          ! The open-water hand-off is untouched, and the snapshot the ice feels is NOT masked under the shelf:
          ! the zero above is the hand-off's doing.
-         !$acc update self(engine%state%ice%tau_a_x, engine%state%ice%fxoc)
+         !$omp target update from(engine%state%ice%tau_a_x, engine%state%ice%fxoc)
          if (dyn == "cice_c") then
-            !$acc update self(engine%state%ice%dync%w%strocnxE, engine%state%ice%dync%w%aiE)
+            !$omp target update from(engine%state%ice%dync%w%strocnxE, engine%state%ice%dync%w%aiE)
          end if
          ng = engine%grid%nghost
          tau_a_max = 0.0_wp
@@ -636,7 +636,7 @@ contains
       type(ocean_engine_t), intent(inout) :: engine
       real(wp) :: mass
       integer :: i, j, ng
-      !$acc update self(engine%state%ice%part_size, engine%state%ice%m_ice, engine%state%ice%m_snow)
+      !$omp target update from(engine%state%ice%part_size, engine%state%ice%m_ice, engine%state%ice%m_snow)
       ng = engine%grid%nghost
       mass = 0.0_wp
       associate (s => engine%state%ice, area => engine%state%metrics%areaT)
@@ -698,12 +698,12 @@ contains
             call advance(engine, cfg, t, RATIO, ok)
             call check(error, ok, "the window ran")
             if (allocated(error)) exit run
-            !$acc update self(engine%state%surface_flux%heat_ice, engine%state%surface_flux%salt_ice)
-            !$acc update self(engine%state%surface_flux%sw_ice)
-            !$acc update self(engine%state%surface_flux%heat_cavity, engine%state%surface_flux%salt_cavity)
-            !$acc update self(engine%state%ice%m_frozen_diag, engine%state%ice%m_melt_diag)
-            !$acc update self(engine%state%ice%part_size, engine%state%ice%m_ice, engine%state%ice%m_snow)
-            !$acc update self(engine%state%multilayer%u_face_x_layer, engine%state%multilayer%v_face_y_layer)
+            !$omp target update from(engine%state%surface_flux%heat_ice, engine%state%surface_flux%salt_ice)
+            !$omp target update from(engine%state%surface_flux%sw_ice)
+            !$omp target update from(engine%state%surface_flux%heat_cavity, engine%state%surface_flux%salt_cavity)
+            !$omp target update from(engine%state%ice%m_frozen_diag, engine%state%ice%m_melt_diag)
+            !$omp target update from(engine%state%ice%part_size, engine%state%ice%m_ice, engine%state%ice%m_snow)
+            !$omp target update from(engine%state%multilayer%u_face_x_layer, engine%state%multilayer%v_face_y_layer)
             ! the windows before this one have reached the ocean
             ap_ice_h = ice_h
             ap_ice_s = ice_s
@@ -737,7 +737,7 @@ contains
          call ocean_totals(engine, h1, s1, v1)
          w1 = ice_water(engine)
          ! frazil: `heat_budget_frazil` sums h*dT of every clamp of the run (nothing drains it here)
-         !$acc update self(engine%state%ice%heat_budget_frazil)
+         !$omp target update from(engine%state%ice%heat_budget_frazil)
          frazil = 0.0_wp
          associate (hb => engine%state%ice%heat_budget_frazil, area => engine%state%metrics%areaT, &
                     eos => engine%state%eos)
@@ -855,9 +855,9 @@ contains
          if (allocated(error)) exit run
          call check_shelf_empty(error, engine, "snowfall and shortwave")
          if (allocated(error)) exit run
-         !$acc update self(engine%state%ice%atm_fprec, engine%state%ice%atm_sw_dn)
-         !$acc update self(engine%state%surface_flux%Q_heat, engine%state%surface_flux%Q_salt)
-         !$acc update self(engine%state%surface_flux%heat_cavity, engine%state%surface_flux%salt_cavity)
+         !$omp target update from(engine%state%ice%atm_fprec, engine%state%ice%atm_sw_dn)
+         !$omp target update from(engine%state%surface_flux%Q_heat, engine%state%surface_flux%Q_salt)
+         !$omp target update from(engine%state%surface_flux%heat_cavity, engine%state%surface_flux%salt_cavity)
          ng = engine%grid%nghost
          nbad = 0
          open_snow = 0.0_wp
@@ -884,9 +884,9 @@ contains
          call check(error, nbad == 0, "the ocean under the shelf gets the shelf's heat and salt only")
          if (allocated(error)) exit run
          allocate (tsfc(engine%grid%nx_total, engine%grid%ny_total, 1), source=0.0_wp)
-         !$acc enter data copyin(tsfc)
+         !$omp target enter data map(to: tsfc)
          call fill_ice_tsfc(engine%state, tsfc)
-         !$acc exit data copyout(tsfc)
+         !$omp target exit data map(always, from: tsfc)
          ntsfc = 0
          do j = ng + 1, ng + engine%grid%ny_phys
             do i = ng + 1, ng + engine%grid%nx_phys
@@ -924,10 +924,10 @@ contains
          if (allocated(error)) exit run
          call check_shelf_empty(error, engine, "supercooled")
          if (allocated(error)) exit run
-         !$acc update self(engine%state%cavity_flux%melt, engine%state%surface_flux%heat_cavity)
-         !$acc update self(engine%state%ice%heat_budget_frazil)
+         !$omp target update from(engine%state%cavity_flux%melt, engine%state%surface_flux%heat_cavity)
+         !$omp target update from(engine%state%ice%heat_budget_frazil)
          associate (idx_T => engine%state%multilayer%idx_temperature)
-            !$acc update self(engine%state%multilayer%tracers(idx_T)%c)
+            !$omp target update from(engine%state%multilayer%tracers(idx_T)%c)
          end associate
          ng = engine%grid%nghost
          nz = engine%state%multilayer%nz_ml
@@ -995,9 +995,9 @@ contains
       do e = 1, reg%n
          associate (en => reg%entries(e))
             if (en%device_mapped .and. en%rank == 2) then
-               !$acc update self(en%p2)
+               !$omp target update from(en%p2)
             else if (en%device_mapped .and. en%rank == 3) then
-               !$acc update self(en%p3)
+               !$omp target update from(en%p3)
             end if
             if (snap%n >= MAXF) error stop "test_sis2_cavity: raise MAXF"
             snap%n = snap%n + 1
@@ -1181,7 +1181,7 @@ contains
          ea%state%ice%part_size(ic, jc, 0) = 0.5_wp
          ea%state%ice%part_size(ic, jc, 1) = 0.5_wp
          ea%state%ice%m_ice(ic, jc, 1) = 50.0_wp
-         !$acc update device(ea%state%ice%part_size, ea%state%ice%m_ice)
+         !$omp target update to(ea%state%ice%part_size, ea%state%ice%m_ice)
          call ocean_state_restart_write(ea%state, ea%grid, ea%decomp, checkpoint_name(""), 0.0_wp, 0, ierr=ierr)
          call check(error, ierr == OCEAN_STATUS_OK, "checkpoint written")
       end if

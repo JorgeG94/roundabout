@@ -152,13 +152,13 @@ contains
       rig_mass = 0.0_wp
       rig_c = 0.0_wp
       rig_eo = 0.0_wp
-      !$acc enter data copyin(rig_mass, rig_c, rig_eo)
+      !$omp target enter data map(to: rig_mass, rig_c, rig_eo)
    end subroutine rigid_workspace_ensure
 
    subroutine barotropic_rigid_ice_cleanup()
       !! Release the rigid-ice workspaces (device mirror first).
       if (allocated(rig_mass)) then
-         !$acc exit data delete(rig_mass, rig_c, rig_eo)
+         !$omp target exit data map(delete: rig_mass, rig_c, rig_eo)
          deallocate (rig_mass, rig_c, rig_eo)
       end if
    end subroutine barotropic_rigid_ice_cleanup
@@ -176,11 +176,11 @@ contains
 
       call rigid_workspace_ensure(nx, ny)
       ig = 1.0_wp/g_earth
-      !$acc data present(p_surf, rig_mass)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=1:ny, i=1:nx)
          rig_mass(i, j) = max(p_surf(i, j), 0.0_wp)*ig
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
       call ocean_halo_centre(rig_mass, device_resident=.true.)
    end subroutine barotropic_rigid_ice_set_mass
 
@@ -203,7 +203,7 @@ contains
       integer :: i, j
       real(wp) :: mc, rig, hsum, s2, cmax, strength, he, hw, hn, hs
 
-      !$acc data present(mass, H_ref, dy_cu, dx_cv, idx_cu, idy_cv, iarea_t, f_corner, c)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=1:ny, i=1:nx) local(mc, rig, hsum, s2, cmax, strength, he, hw, hn, hs)
          c(i, j) = 0.0_wp
          if (i > 1 .and. i < nx .and. j > 1 .and. j < ny) then
@@ -229,12 +229,12 @@ contains
             end if
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine barotropic_rigid_ice_coef_impl
 
    pure function rigid_face_eff(m, m0) result(e)
       !! Effective rigid mass of a face, `(m - m0)^2/(m + m0)` above `m0`, else 0 [kg/m2].
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: m, m0
       real(wp) :: e
 
@@ -255,13 +255,13 @@ contains
       allocate (ch_lbuf(n), ch_gbuf(n))
       ch_lbuf = 0.0_wp
       ch_gbuf = 0.0_wp
-      !$acc enter data copyin(ch_lbuf)
+      !$omp target enter data map(to: ch_lbuf)
    end subroutine chapman_workspace_ensure
 
    subroutine chapman_workspace_cleanup()
       !! Release the Chapman line buffers (device mirror first).
       if (allocated(ch_lbuf)) then
-         !$acc exit data delete(ch_lbuf)
+         !$omp target exit data map(delete: ch_lbuf)
          deallocate (ch_lbuf)
       end if
       if (allocated(ch_gbuf)) deallocate (ch_gbuf)
@@ -304,7 +304,7 @@ contains
       integer, intent(in) :: n
       real(wp), intent(out) :: mean
 
-      !$acc update self(ch_lbuf(1:n))
+      !$omp target update from(ch_lbuf(1:n))
       if (ocean_halo_is_decomposed()) then
          call halo_allreduce_sum_vec(ch_lbuf, ch_gbuf, n)
       else
@@ -353,7 +353,7 @@ contains
       !! by the caller: `ieee_value(.., ieee_quiet_nan)` in this device routine
       !! instantiates the derived-type `ieee_quiet_nan` in device code, which
       !! segfaults nvfortran's fort2 under this file's (long) name.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: mode, ig, jg
       real(wp), intent(in) :: qnan
       real(wp) :: v
@@ -1175,14 +1175,8 @@ contains
       ! always-mapped promoted arrays are listed; the lazily mapped wetdry / BTCL / upstream-h
       ! components and `eta_forcing` keep implicit handling, since a blanket `default(present)`
       ! would fault the default configuration.
-      !$acc data present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
-      !$acc              bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
-      !$acc              bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
-      !$acc              bt_vbt, bt_vbt_prev, bt_rem_v, vbt_sum, vhbt_sum, &
-      !$acc              bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
-      !$acc              area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
-      !$acc              iarea_bu, iarea_t, idx_cu, idy_cv)
-      !$acc kernels async(1)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(j=1:ny, i=1:nx)
          eta_sum(i, j) = 0.0_wp
       end do
@@ -1194,7 +1188,7 @@ contains
          vbt_sum(i, j) = 0.0_wp
          vhbt_sum(i, j) = 0.0_wp
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
 
       ! Rigid sea ice: the dynamic surface-pressure coefficient of this solve (its stability cap uses
       ! this solve's dt_inner and bebt).  `barotropic_rigid_ice_set_mass` filled the mass this outer step.
@@ -1205,7 +1199,7 @@ contains
          if (size(rig_mass, 1) /= nx .or. size(rig_mass, 2) /= ny) then
             error stop "barotropic_substep_nonlinear: rigid_ice mass has the wrong extent"
          end if
-         !$acc wait(1)
+         ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
          call barotropic_rigid_ice_coef_impl(nx, ny, dt_inner, G, bebt, bt_work%rigid_mass0, bt_work%rigid_kv_rho, &
                                              bt_work%rigid_length, bt_work%rigid_const, rig_mass, bt_H_ref, dy_cu, &
                                              dx_cv, idx_cu, idy_cv, iarea_t, f_corner, rig_c)
@@ -1280,14 +1274,7 @@ contains
                                        bt_work%BTCL_u, bt_work%BTCL_v)
             end if
          end if
-         !$acc kernels async(1) &
-         !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
-         !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
-         !$acc           bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
-         !$acc           bt_vbt, bt_vbt_prev, bt_rem_v, vbt_sum, vhbt_sum, &
-         !$acc           bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
-         !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
-         !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
+         ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) &
          ! η-swap + ζ wall closure — one barrier sweep over the corner
          ! grid. Both must finish before Pass 2b reads η/ζ neighbours, and
          ! they write disjoint arrays (η centres vs ζ corner ring), so the
@@ -1420,7 +1407,7 @@ contains
          ! ---- Pass 2b: u_bt update at interior east faces ----
          ! `wd_*` exist only with `wd_on`, `eta_forcing` only with `tide_on`; otherwise
          ! same-shape arrays the impl never reads (or writes) under the false flag stand in.
-         !$acc end kernels
+         ! [acc->omp] dropped CUDA-graph wrapper: end kernels
          if (wd_on .and. tide_on) then
             call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
                                  tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
@@ -1450,14 +1437,7 @@ contains
                                  bt_H_ref, uhbt_sum, &
                                  rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
          end if
-         !$acc kernels async(1) &
-         !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
-         !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
-         !$acc           bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
-         !$acc           bt_vbt, bt_vbt_prev, bt_rem_v, vbt_sum, vhbt_sum, &
-         !$acc           bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
-         !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
-         !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
+         ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) &
          ! BC dispatch for west and east u-faces. has_w/has_e wrap the whole select-case: at an MPI
          ! seam (has_*=.false.) no physical-BC treatment fires, since OPEN/TIDAL/CLAMPED/CHAPMAN
          ! would impose global-domain values on an interior seam face (the halo exchange corrects
@@ -1620,7 +1600,7 @@ contains
          ! it makes a uniform-T seamount on px=2 go unstable (NaN); flat-bottom or f=0 tests cannot
          ! catch it. Gated on a real decomposition; single-rank keeps the async(1) queue un-drained
          ! (bit-identical).
-         !$acc end kernels
+         ! [acc->omp] dropped CUDA-graph wrapper: end kernels
          if (ib_on) then
             if (has_w .and. (bc_w == OBC_OPEN .or. bc_w == OBC_TIDAL)) then
                call bsn_obc_ib_u_impl(nx, ny, i_w_face, i_w_int, i_w_int + 1, -1.0_wp, G, dt_inner, use_ff, &
@@ -1647,7 +1627,7 @@ contains
          ! already covers Pass 2c's u_at_v consumption inside the wide band.
          if (.not. marchin .and. inhalo_k == 0 .and. ocean_halo_is_decomposed()) then
             call profiler_start("ocean_comms_bt")
-            !$acc wait(1)
+            ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
             call oh_count_bt_u_mid()
             call oh_count_suppress_on()
             call ocean_halo_face_x(bt_ubt)
@@ -1663,7 +1643,7 @@ contains
          ! march-in (`bt_halo > 0`), and a wait on an empty queue is free.
          if (dist_fold) then
             call profiler_start("ocean_comms_bt")
-            !$acc wait(1)
+            ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
             call ocean_fold_begin(2*grid%nghost, fold_ctx)
             call ocean_fold_pack(bt_eta, nx, ny, FOLD_STAG_T, ctx=fold_ctx)
             call ocean_fold_pack(bt_ubt, nx + 1, ny, FOLD_STAG_U, ctx=fold_ctx)
@@ -1703,14 +1683,7 @@ contains
                                  bt_H_ref, vhbt_sum, &
                                  rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
          end if
-         !$acc kernels async(1) &
-         !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
-         !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
-         !$acc           bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
-         !$acc           bt_vbt, bt_vbt_prev, bt_rem_v, vbt_sum, vhbt_sum, &
-         !$acc           bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
-         !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
-         !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
+         ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) &
          ! BC dispatch for south and north v-faces.  has_s/has_n wrap the
          ! ENTIRE select-case (same rationale as the west/east comment
          ! above): a seam face receives NO physical-BC treatment of any kind;
@@ -1869,7 +1842,7 @@ contains
             end do
          end if
 
-         !$acc end kernels
+         ! [acc->omp] dropped CUDA-graph wrapper: end kernels
          if (ib_on) then
             if (has_s .and. (bc_s == OBC_OPEN .or. bc_s == OBC_TIDAL)) then
                call bsn_obc_ib_v_impl(nx, ny, j_s_face, j_s_int, j_s_int + 1, -1.0_wp, G, dt_inner, use_ff, &
@@ -1898,19 +1871,12 @@ contains
          ! queue, so the split changes no result).
          if (dist_fold) then
             call profiler_start("ocean_comms_bt")
-            !$acc wait(1)
+            ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
             call ocean_fold_north_v_face(bt_vbt, nx, ny + 1, grid%nx_phys, grid%ny_phys, &
                                          ng_k, ctx=fold_ctx)
             call profiler_stop("ocean_comms_bt")
          end if
-         !$acc kernels async(1) &
-         !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
-         !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
-         !$acc           bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
-         !$acc           bt_vbt, bt_vbt_prev, bt_rem_v, vbt_sum, vhbt_sum, &
-         !$acc           bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
-         !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
-         !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
+         ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) &
          ! Time-mean accumulators — three disjoint, independent writes
          ! fused over the staggered union (η centres, u/v faces) with
          ! per-array index guards; one launch instead of three.
@@ -1928,7 +1894,7 @@ contains
                vbt_sum(i, j) = vbt_sum(i, j) + bt_vbt(i, j)
             end if
          end do
-         !$acc end kernels
+         ! [acc->omp] dropped CUDA-graph wrapper: end kernels
          ! End-of-substep ghost refresh. v1 path (marchin=.false.): drain async(1), then ONE packed
          ! exchange per substep (`ocean_halo_packed_wide` at model ghost width; same strips and
          ! corner route as the three sequential exchanges it replaced). March-in path: ONE packed
@@ -1945,7 +1911,7 @@ contains
             inhalo_phase = mod(n, inhalo_k)
             if (inhalo_phase == 0 .or. n == n_steps) then
                call profiler_start("ocean_comms_bt")
-               !$acc wait(1)
+               ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
                if (bebt > 0.0_wp .and. n < n_steps .and. ocean_halo_is_decomposed()) then
                   ! The previous-substep velocities ride the same packed round.
                   call ocean_halo_packed_wide(grid%nghost, bt_eta, bt_ubt, bt_vbt, &
@@ -1972,7 +1938,7 @@ contains
          else if (marchin) then
             if (mod(n, num_cycles) == 0 .and. n < n_steps) then
                call profiler_start("ocean_comms_bt")
-               !$acc wait(1)
+               ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
                if (bebt > 0.0_wp) then
                   ! Pass 1's BEBT projection reads `ubt_prev`/`vbt_prev` in the
                   ! ghost band; they are stashed from the locally marched u
@@ -2012,7 +1978,7 @@ contains
             end if
          else
             call profiler_start("ocean_comms_bt")
-            !$acc wait(1)
+            ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
             call ocean_halo_packed_wide(grid%nghost, bt_eta, bt_ubt, bt_vbt)
             call profiler_stop("ocean_comms_bt")
          end if
@@ -2022,7 +1988,7 @@ contains
       ! See barotropic_substep_linear for the Hallberg 2009 rationale.
       ! Stays on async(1) from the fast loop; one drain after the time-mean.
       inv_n = 1.0_wp/real(n_steps, wp)
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(j=1:ny, i=1:nx)
          bt_eta_end(i, j) = bt_eta(i, j)
       end do
@@ -2044,9 +2010,9 @@ contains
          bt_vbt(i, j) = vbt_sum(i, j)*inv_n
          bt_vhbt(i, j) = vhbt_sum(i, j)*inv_n
       end do
-      !$acc end kernels
-      !$acc wait(1)   ! single drain: the whole substep ran on async(1)
-      !$acc end data
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: wait (1) ! single drain: the whole substep ran on async(1)
+      ! [acc->omp] dropped clause-less end target data
       ! Exit seam freshen.  The accumulators above add each substep's η/u/v
       ! BEFORE that substep's packed exchange, so a seam ghost of the time
       ! mean holds this rank's own (inexact) ghost-row march, not the
@@ -2151,10 +2117,7 @@ contains
       real(wp) :: ubt_R, vbt_N, h_up_w, h_up_e, h_up_f, cmax_f, u_cap_f
       real(wp) :: out_rate, out_vol, avail_v, th_face, div_h_u, d_new
 
-      !$acc kernels async(1) &
-      !$acc   present(bt_ubt, bt_ubt_prev, bt_vbt, bt_vbt_prev, bt_H_ref, bt_eta, dy_cu, &
-      !$acc           dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, area_cu, area_cv, uhbt_sum, &
-      !$acc           vhbt_sum, bt_eta_new, bt_ke_centre, bt_zeta_corner)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) &
       do concurrent(j=1:ny, i=1:nx + 1) &
          local(ubt_R, iw_f, ie_f, h_up_w, h_up_e, h_up_f, cmax_f, u_cap_f)
          ubt_R = (1.0_wp + bebt)*bt_ubt(i, j) - bebt*bt_ubt_prev(i, j)
@@ -2243,7 +2206,7 @@ contains
                iarea_bu(i, j)
          end if
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine bsn_pass1w_impl
 
    subroutine bsn_pass1_impl(nx, ny, ilo_c, ihi_c, jlo_c, jhi_c, bebt, dt_inner, use_bct_k, use_uph_k, &
@@ -2271,10 +2234,7 @@ contains
       real(wp) :: flux_x_R, flux_x_L, flux_y_N, flux_y_S, div_h_u
       logical :: in_band
 
-      !$acc kernels async(1) &
-      !$acc   present(bt_H_ref, bt_eta, bt_ubt, bt_ubt_prev, bt_vbt, bt_vbt_prev, dy_cu, &
-      !$acc           dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, area_cu, area_cv, bt_eta_new, &
-      !$acc           uhbt_sum, vhbt_sum, bt_ke_centre, bt_zeta_corner)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) &
       do concurrent(j=1:ny, i=1:nx) &
          local(h_face_E, h_face_W, h_face_N, h_face_S, &
                ubt_R, ubt_L, vbt_N, vbt_S, &
@@ -2367,7 +2327,7 @@ contains
          end if
          end if   ! in_band
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine bsn_pass1_impl
 
    subroutine bsn_pass1_bct_impl(nx, ny, ilo_c, ihi_c, jlo_c, jhi_c, bebt, dt_inner, use_bct_k, use_uph_k, &
@@ -2398,10 +2358,7 @@ contains
       real(wp) :: flux_x_R, flux_x_L, flux_y_N, flux_y_S, div_h_u
       logical :: in_band
 
-      !$acc kernels async(1) &
-      !$acc   present(bt_H_ref, bt_eta, bt_ubt, bt_ubt_prev, bt_vbt, bt_vbt_prev, dy_cu, &
-      !$acc           dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, area_cu, area_cv, bt_eta_new, &
-      !$acc           uhbt_sum, vhbt_sum, bt_ke_centre, bt_zeta_corner)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) &
       do concurrent(j=1:ny, i=1:nx) &
          local(h_face_E, h_face_W, h_face_N, h_face_S, &
                ubt_R, ubt_L, vbt_N, vbt_S, &
@@ -2496,7 +2453,7 @@ contains
          end if
          end if   ! in_band
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine bsn_pass1_bct_impl
 
    subroutine bsn_obc_ib_u_impl(nx, ny, i_face, i_int, i_in2, sgn, G, dt_inner, use_ff, idx_cu, bt_H_ref, &
@@ -2514,7 +2471,7 @@ contains
       integer :: j
       real(wp) :: D_int, cfl, ib_in
 
-      !$acc kernels async(1) present(bt_ubt, bt_eta, eta_ib, bt_H_ref, idx_cu)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) present(bt_ubt, bt_eta, eta_ib, bt_H_ref, idx_cu)
       do concurrent(j=1:ny) local(D_int, cfl, ib_in)
          D_int = max(bt_H_ref(i_int, j) + bt_eta(i_int, j), 1.0e-6_wp)
          if (use_ff) then
@@ -2525,7 +2482,7 @@ contains
          end if
          bt_ubt(i_face, j) = bt_ubt(i_face, j) - sgn*sqrt(G/D_int)*ib_in
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine bsn_obc_ib_u_impl
 
    subroutine bsn_obc_ib_v_impl(nx, ny, j_face, j_int, j_in2, sgn, G, dt_inner, use_ff, idy_cv, bt_H_ref, &
@@ -2539,7 +2496,7 @@ contains
       integer :: i
       real(wp) :: D_int, cfl, ib_in
 
-      !$acc kernels async(1) present(bt_vbt, bt_eta, eta_ib, bt_H_ref, idy_cv)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) present(bt_vbt, bt_eta, eta_ib, bt_H_ref, idy_cv)
       do concurrent(i=1:nx) local(D_int, cfl, ib_in)
          D_int = max(bt_H_ref(i, j_int) + bt_eta(i, j_int), 1.0e-6_wp)
          if (use_ff) then
@@ -2550,7 +2507,7 @@ contains
          end if
          bt_vbt(i, j_face) = bt_vbt(i, j_face) - sgn*sqrt(G/D_int)*ib_in
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine bsn_obc_ib_v_impl
 
    subroutine bsn_obc_file_u_impl(nx, ny, i_face, i_int, sgn, G, use_ff, bt_H_ref, bt_eta, u_ext, eta_ext, bt_ubt)
@@ -2570,12 +2527,12 @@ contains
       real(wp) :: D_int, part
 
       part = merge(0.5_wp, 1.0_wp, use_ff)
-      !$acc kernels async(1) present(bt_ubt, bt_eta, bt_H_ref, u_ext, eta_ext)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) present(bt_ubt, bt_eta, bt_H_ref, u_ext, eta_ext)
       do concurrent(j=1:ny) local(D_int)
          D_int = max(bt_H_ref(i_int, j) + bt_eta(i_int, j), 1.0e-6_wp)
          bt_ubt(i_face, j) = bt_ubt(i_face, j) + part*(u_ext(j) - sgn*sqrt(G/D_int)*eta_ext(j))
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine bsn_obc_file_u_impl
 
    subroutine bsn_obc_file_v_impl(nx, ny, j_face, j_int, sgn, G, use_ff, bt_H_ref, bt_eta, v_ext, eta_ext, bt_vbt)
@@ -2589,12 +2546,12 @@ contains
       real(wp) :: D_int, part
 
       part = merge(0.5_wp, 1.0_wp, use_ff)
-      !$acc kernels async(1) present(bt_vbt, bt_eta, bt_H_ref, v_ext, eta_ext)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) present(bt_vbt, bt_eta, bt_H_ref, v_ext, eta_ext)
       do concurrent(i=1:nx) local(D_int)
          D_int = max(bt_H_ref(i, j_int) + bt_eta(i, j_int), 1.0e-6_wp)
          bt_vbt(i, j_face) = bt_vbt(i, j_face) + part*(v_ext(i) - sgn*sqrt(G/D_int)*eta_ext(i))
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine bsn_obc_file_v_impl
 
    subroutine bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, tide_on, &
@@ -2619,9 +2576,7 @@ contains
       integer :: i, j
       real(wp) :: zeta_at_u, f_at_u, v_at_u, ke_grad_x, d_eta, wet_l, wet_r, zb_l, zb_r, open_f
 
-      !$acc kernels async(1) &
-      !$acc   present(bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
-      !$acc           idx_cu, bt_eta, bt_rem_u, force_u, bt_H_ref, rig_c, rig_eo)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) &
       do concurrent(j=1:ny, i=2:nx) &
          local(zeta_at_u, f_at_u, v_at_u, ke_grad_x, d_eta, &
                wet_l, wet_r, zb_l, zb_r, open_f)
@@ -2684,7 +2639,7 @@ contains
          bt_ubt(i, j) = merge(clamped_u_w, bt_ubt(i, j), ucw .and. i == i_w_face)
          bt_ubt(i, j) = merge(clamped_u_e, bt_ubt(i, j), uce .and. i == i_e_face)
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine bsn_pass2b_impl
 
    subroutine bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, tide_on, &
@@ -2708,9 +2663,7 @@ contains
       integer :: i, j
       real(wp) :: zeta_at_v, f_at_v, u_at_v, ke_grad_y, d_eta, wet_l, wet_r, zb_l, zb_r, open_f
 
-      !$acc kernels async(1) &
-      !$acc   present(bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
-      !$acc           idy_cv, bt_eta, bt_rem_v, force_v, bt_H_ref, rig_c, rig_eo)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) &
       do concurrent(j=2:ny, i=1:nx) &
          local(zeta_at_v, f_at_v, u_at_v, ke_grad_y, d_eta, &
                wet_l, wet_r, zb_l, zb_r, open_f)
@@ -2760,7 +2713,7 @@ contains
          bt_vbt(i, j) = merge(clamped_v_s, bt_vbt(i, j), vcs .and. j == j_s_face)
          bt_vbt(i, j) = merge(clamped_v_n, bt_vbt(i, j), vcn .and. j == j_n_face)
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine bsn_pass2c_impl
 
    subroutine bsn_rig_eo_impl(nx, ny, dt_inner, bt_H_ref, bt_eta, bt_ubt, bt_vbt, dy_cu, dx_cv, iarea_t, &
@@ -2778,7 +2731,7 @@ contains
       integer :: i, j
       real(wp) :: h_face_E, h_face_W, h_face_N, h_face_S, div_h_u
 
-      !$acc kernels async(1) present(bt_H_ref, bt_eta, iarea_t, bt_ubt, dy_cu, bt_vbt, dx_cv, rig_eo)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) present(bt_H_ref, bt_eta, iarea_t, bt_ubt, dy_cu, bt_vbt, dx_cv, rig_eo)
       do concurrent(j=1:ny, i=1:nx) local(h_face_E, h_face_W, h_face_N, h_face_S, div_h_u)
          h_face_E = bt_H_ref(i, j) + bt_eta(i, j)
          h_face_W = h_face_E
@@ -2793,7 +2746,7 @@ contains
                    iarea_t(i, j)
          rig_eo(i, j) = -dt_inner*div_h_u
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine bsn_rig_eo_impl
 
    subroutine barotropic_substep_nonlinear_interior(grid, metrics, bt_work, f_corner, &
@@ -2826,7 +2779,7 @@ contains
          ! bt_rem weights.  (One rank: the fast loop's own periodic wrap
          ! covers it, the off path exchanges none of these.)
          call profiler_start("ocean_comms_bt")
-         !$acc wait(1)
+         ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
          call ocean_halo_packed_wide(grid%nghost, bt_work%bt_eta, bt_work%bt_ubt, bt_work%bt_vbt, &
                                      xa=bt_work%F_bt_u_fast, xb=bt_work%bt_rem_u, &
                                      ya=bt_work%F_bt_v_fast, yb=bt_work%bt_rem_v)
@@ -2877,8 +2830,8 @@ contains
       integer :: i, j
       real(wp) :: qnan
       qnan = ieee_value(1.0_wp, ieee_quiet_nan)
-      !$acc wait(1)
-      !$acc kernels async(1) present(bt_ubt_prev, bt_vbt_prev)
+      ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) present(bt_ubt_prev, bt_vbt_prev)
       do concurrent(j=1:ny, i=1:nx + 1)
          if ((pz_w .and. i <= pz) .or. (pz_e .and. i > nx + 1 - pz) .or. &
              (pz_s .and. j <= pz) .or. (pz_n .and. j > ny - pz)) then
@@ -2891,8 +2844,8 @@ contains
             bt_vbt_prev(i, j) = poison_value(pmode, i + ioff, j + joff + 4000, qnan)
          end if
       end do
-      !$acc end kernels
-      !$acc wait(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
    end subroutine wide_poison_prev
 
    subroutine inhalo_poison_ghosts(nx, ny, bt_eta, bt_ubt, bt_vbt, pmode, pz, &
@@ -2908,8 +2861,8 @@ contains
       integer :: i, j
       real(wp) :: qnan
       qnan = ieee_value(1.0_wp, ieee_quiet_nan)
-      !$acc wait(1)
-      !$acc kernels async(1) present(bt_eta, bt_ubt, bt_vbt)
+      ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1) present(bt_eta, bt_ubt, bt_vbt)
       do concurrent(j=1:ny, i=1:nx)
          if ((pz_w .and. i <= pz) .or. (pz_e .and. i > nx - pz) .or. &
              (pz_s .and. j <= pz) .or. (pz_n .and. j > ny - pz)) then
@@ -2928,8 +2881,8 @@ contains
             bt_vbt(i, j) = poison_value(pmode, i + ioff + 2000, j + joff, qnan)
          end if
       end do
-      !$acc end kernels
-      !$acc wait(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
    end subroutine inhalo_poison_ghosts
 
 end module rdb_barotropic_substep

@@ -261,10 +261,15 @@ contains
       type(ice_obc_t), intent(inout) :: this
       integer :: k
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%aicen, this%vicen, this%vsnon, this%Tsfcn)
-      !$acc enter data copyin(this%qicen, this%sicen, this%qsnon, this%aice0)
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
+      !$omp target enter data map(to: this%aicen, this%vicen, this%vsnon, this%Tsfcn)
+      !$omp target enter data map(to: this%qicen, this%sicen, this%qsnon, this%aice0)
       if (this%any_file) then
-         !$acc enter data copyin(this%sprof)
+         !$omp target enter data map(to: this%sprof)
          do k = 1, 4
             call line_enter_data(this%line(k))
          end do
@@ -276,18 +281,26 @@ contains
       !! Map one line.
       type(ice_obc_line_t), intent(inout) :: line
       if (line%n == 0) return
-      !$acc enter data copyin(line%a, line%v, line%s, line%t)
-      !$acc enter data copyin(line%aicen, line%vicen, line%vsnon, line%Tsfcn)
-      !$acc enter data copyin(line%qicen, line%sicen, line%qsnon, line%aice0)
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: line)
+#endif
+      !$omp target enter data map(to: line%a, line%v, line%s, line%t)
+      !$omp target enter data map(to: line%aicen, line%vicen, line%vsnon, line%Tsfcn)
+      !$omp target enter data map(to: line%qicen, line%sicen, line%qsnon, line%aice0)
    end subroutine line_enter_data
 
    subroutine line_exit_data(line)
       !! Unmap one line.
       type(ice_obc_line_t), intent(inout) :: line
       if (line%n == 0) return
-      !$acc exit data delete(line%qicen, line%sicen, line%qsnon, line%aice0)
-      !$acc exit data delete(line%aicen, line%vicen, line%vsnon, line%Tsfcn)
-      !$acc exit data delete(line%a, line%v, line%s, line%t)
+      !$omp target exit data map(delete: line%qicen, line%sicen, line%qsnon, line%aice0)
+      !$omp target exit data map(delete: line%aicen, line%vicen, line%vsnon, line%Tsfcn)
+      !$omp target exit data map(delete: line%a, line%v, line%s, line%t)
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: line)
+#endif
    end subroutine line_exit_data
 
    subroutine obc_exit_data(this)
@@ -310,11 +323,14 @@ contains
          do k = 1, 4
             call line_exit_data(this%line(k))
          end do
-         !$acc exit data delete(this%sprof)
+         !$omp target exit data map(delete: this%sprof)
       end if
-      !$acc exit data delete(this%qicen, this%sicen, this%qsnon, this%aice0)
-      !$acc exit data delete(this%aicen, this%vicen, this%vsnon, this%Tsfcn)
+      !$omp target exit data map(delete: this%qicen, this%sicen, this%qsnon, this%aice0)
+      !$omp target exit data map(delete: this%aicen, this%vicen, this%vsnon, this%Tsfcn)
       this%mapped = .false.
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine obc_exit_data_impl
 
    subroutine obc_destroy(this)
@@ -699,7 +715,7 @@ contains
 
    pure function line_index(l, n, wrap) result(m)
       !! Cell of a global line of `n` for the along-edge index `l`: wrapped on a periodic axis, else the nearest one.
-      !$acc routine seq
+      !$omp declare target
       integer, value :: l, n
       logical, value :: wrap
       integer :: m
@@ -742,7 +758,7 @@ contains
    pure function line_value_ok(a, v, s, t) result(ok)
       !! The four values of a cell are an ice state: a fill value, a percentage or kelvins are not.
       !! `line_has_ice` holds a written-out copy of this test: change both together.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: a, v, s, t
       logical :: ok
 
@@ -826,7 +842,7 @@ contains
       !! `LINE_A_MIN` with volume. The test of `line_value_ok` is written out here, not called: nvfortran (26.11 in
       !! CI, 26.9 here) at -O2 and up on CPU drops the copy-in of the `value` dummies of an inlined helper that calls
       !! another function when the actual is a derived-type component (`line%a`), and every cell read as open water.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: a, v, s, t
       logical :: yes
 
@@ -863,7 +879,7 @@ contains
 
    pure function free_drift(u_ocn, tau, tau_t, drag) result(u)
       !! Free drift along one axis; `tau_t` is the wind stress across it.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: u_ocn, tau, tau_t, drag
       real(wp) :: u, mag
 

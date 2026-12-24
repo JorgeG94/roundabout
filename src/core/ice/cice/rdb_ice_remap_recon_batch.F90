@@ -128,9 +128,14 @@ contains
       !! Non-polymorphic body of `rb_enter_data`.
       type(remap_recon_batch_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
       if (.not. this%pooled) then
-         !$acc enter data copyin(this%mx, this%my)
-         !$acc enter data copyin(this%tc, this%tx, this%ty)
+         !$omp target enter data map(to: this%mx, this%my)
+         !$omp target enter data map(to: this%tc, this%tx, this%ty)
       end if
       this%mapped = .true.
    end subroutine rb_enter_data_impl
@@ -153,10 +158,13 @@ contains
       type(remap_recon_batch_t), intent(inout) :: this
       if (.not. this%mapped) return
       if (.not. this%pooled) then
-         !$acc exit data delete(this%mx, this%my)
-         !$acc exit data delete(this%tc, this%tx, this%ty)
+         !$omp target exit data map(delete: this%mx, this%my)
+         !$omp target exit data map(delete: this%tc, this%tx, this%ty)
       end if
       this%mapped = .false.
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine rb_exit_data_impl
 
    subroutine rb_destroy(this)
@@ -273,7 +281,7 @@ contains
 
       nbad = 0
       nhm = 0
-      !$acc data present(hm, aim, trm)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=0:ncat, j=js:je, i=is:ie) local(nt) reduce(+:nbad, nhm)
          if (.not. ieee_is_finite(aim(i, j, n))) nbad = nbad + 1
          if (n == 0) then
@@ -289,7 +297,7 @@ contains
             end do
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_input_check_impl
 
    subroutine remap_recon_batch(ws, rb, is, ie, js, je, nlo, nhi, puny, hm, cfg)
@@ -333,7 +341,7 @@ contains
       logical :: tpar
       integer :: nbits, pbits, pcur
 
-      !$acc data present(tracer_type, depend, hm, aim, trm, mx, my, tc, tx, ty)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(b=1:nhi - nlo + 1, j=js:je, i=is:ie) local(n, mm, mcv, gx, gy, mxav, myav, tm, tgx, tgy, tcv, mtx, mty, &
                                                 w2, w3, w7, pc, pnw, pn, pne, pw, pe, psw, ps, pse, nt, p, tpar, nbits, pbits, pcur)
          n = nlo + b - 1
@@ -443,7 +451,7 @@ contains
             end do
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_recon_batch_impl
 
 end module rdb_ice_remap_recon_batch

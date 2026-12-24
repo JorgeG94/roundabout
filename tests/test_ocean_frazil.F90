@@ -112,18 +112,18 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_sea_ice_t), intent(inout) :: ice
 
-      !$acc enter data copyin(ms)
+      !$omp target enter data map(to: ms)
       call ms%enter_data()
       call ice%enter_data()
       call ice_frazil_accumulate(grid, eos, ms, ice%frazil_heat, &
                                  ice%heat_budget_frazil)
       associate (hT => ms%tracers(ms%idx_temperature)%c, &
                  fz => ice%frazil_heat, fb => ice%heat_budget_frazil)
-         !$acc update self(hT, fz, fb)
+         !$omp target update from(hT, fz, fb)
       end associate
       call ice%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
    end subroutine run_frazil
 
    subroutine teardown(ms, eos, ice)
@@ -502,7 +502,7 @@ contains
          jp = grid%nghost + 2
          allocate (mask(grid%nx_total, grid%ny_total), source=1.0_wp)
          mask(1:ic, :) = 0.0_wp
-         !$acc enter data copyin(ms, mask)
+         !$omp target enter data map(to: ms, mask)
          call ms%enter_data()
          call ice%enter_data()
          if (kernel == 1) then
@@ -513,13 +513,13 @@ contains
          end if
          associate (hT => ms%tracers(ms%idx_temperature)%c, &
                     fz => ice%frazil_heat, fb => ice%heat_budget_frazil)
-            !$acc update self(hT, fz, fb)
+            !$omp target update from(hT, fz, fb)
             kept = all(hT(ic, jp, :) == T_SUPER) .and. fz(ic, jp) == 0.0_wp .and. fb(ic, jp, 1) == 0.0_wp
             froze = hT(io, jp, NZ) > T_SUPER .and. fz(io, jp) > 0.0_wp .and. fb(io, jp, 1) > 0.0_wp
          end associate
          call ice%exit_data()
          call ms%exit_data()
-         !$acc exit data delete(ms, mask)
+         !$omp target exit data map(delete: ms, mask)
          deallocate (mask)
          call teardown(ms, eos, ice)
          call check(error, kept, trim(label)//": the masked cell keeps T, bank and budget")
@@ -539,18 +539,18 @@ contains
       type(ocean_sea_ice_t), intent(inout) :: ice
       logical, intent(in) :: pdep, reclaim
 
-      !$acc enter data copyin(ms)
+      !$omp target enter data map(to: ms)
       call ms%enter_data()
       call ice%enter_data()
       call ice_frazil_accumulate_column(grid, eos, ms, ice%frazil_heat, &
                                         ice%heat_budget_frazil, pdep, reclaim)
       associate (hT => ms%tracers(ms%idx_temperature)%c, &
                  fz => ice%frazil_heat, fb => ice%heat_budget_frazil)
-         !$acc update self(hT, fz, fb)
+         !$omp target update from(hT, fz, fb)
       end associate
       call ice%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
    end subroutine run_column
 
    subroutine test_col_pressure(error)
@@ -757,10 +757,10 @@ contains
       c(1, 2, 1) = -1.0_wp
       wet(3, 2) = 0.0_wp
       c(3, 2, NK) = -8.0_wp
-      !$acc enter data copyin(c, h, wet, kt)
+      !$omp target enter data map(to: c, h, wet, kt)
       call bound_salinity_top_impl(c, h, wet, SMIN, kt, NK, NX, NY)
-      !$acc update self(c)
-      !$acc exit data delete(c, h, wet, kt)
+      !$omp target update from(c)
+      !$omp target exit data map(delete: c, h, wet, kt)
       call check(error, abs(c(1, 1, NK) - SMIN) < 1.0e-14_wp, &
                  "negative S raised to min_salinity")
       if (allocated(error)) return
@@ -830,13 +830,13 @@ contains
          frz = 0.0_wp
          zero2 = 0.0_wp
          ie = 0_int32
-         !$acc enter data copyin(c_t, c_s, h, wet, kt, frz, zero2, ie) create(sst, sss, sss_o, tfa, frzo)
+         !$omp target enter data map(to: c_t, c_s, h, wet, kt, frz, zero2, ie) map(alloc: sst, sss, sss_o, tfa, frzo)
          if (bound) call bound_salinity_top_impl(c_s, h, wet, s_min, kt, NK, 1, 1)
          call ice_import_ocean_impl(c_t, c_s, h, wet, kt, frz, .false., ci%depressT, ci%Tocnfrz, &
                                     ICE_TFRZ_LINEAR_SALT, 0.0_wp, 0, NK, 1, 1, sst, sss, sss_o, tfa, frzo, ie, &
                                     .false., zero2, 0.0_wp, 1.0_wp, zero2, 0.0_wp)
-         !$acc update self(tfa)
-         !$acc exit data delete(c_t, c_s, h, wet, kt, frz, zero2, ie, sst, sss, sss_o, tfa, frzo)
+         !$omp target update from(tfa)
+         !$omp target exit data map(delete: c_t, c_s, h, wet, kt, frz, zero2, ie, sst, sss, sss_o, tfa, frzo)
          tf = tfa(1, 1)
       end function import_tf
 

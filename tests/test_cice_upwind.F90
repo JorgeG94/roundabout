@@ -196,10 +196,10 @@ contains
    subroutine sim_map(s)
       type(sim_t), intent(inout) :: s
       if (s%mapped) return
-      !$acc enter data copyin(s%u, s%v, s%HTE, s%HTN, s%tarea, s%dxT, s%dyT, s%epm, s%npm, s%hm, s%Tf, s%hin_max)
-      !$acc enter data copyin(s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
-      !$acc enter data copyin(s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
-      !$acc enter data copyin(s%fresh, s%fsalt, s%fhocn, s%ice_err)
+      !$omp target enter data map(to: s%u, s%v, s%HTE, s%HTN, s%tarea, s%dxT, s%dyT, s%epm, s%npm, s%hm, s%Tf, s%hin_max)
+      !$omp target enter data map(to: s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
+      !$omp target enter data map(to: s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
+      !$omp target enter data map(to: s%fresh, s%fsalt, s%fhocn, s%ice_err)
       call s%w%enter_data()
       s%mapped = .true.
    end subroutine sim_map
@@ -208,27 +208,27 @@ contains
       type(sim_t), intent(inout) :: s
       if (.not. s%mapped) return
       call s%w%exit_data()
-      !$acc exit data delete(s%u, s%v, s%HTE, s%HTN, s%tarea, s%dxT, s%dyT, s%epm, s%npm, s%hm, s%Tf, s%hin_max)
-      !$acc exit data delete(s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
-      !$acc exit data delete(s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
-      !$acc exit data delete(s%fresh, s%fsalt, s%fhocn, s%ice_err)
+      !$omp target exit data map(delete: s%u, s%v, s%HTE, s%HTN, s%tarea, s%dxT, s%dyT, s%epm, s%npm, s%hm, s%Tf, s%hin_max)
+      !$omp target exit data map(delete: s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
+      !$omp target exit data map(delete: s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
+      !$omp target exit data map(delete: s%fresh, s%fsalt, s%fhocn, s%ice_err)
       s%mapped = .false.
    end subroutine sim_unmap
 
    subroutine sim_push(s)
       !! Host to device: every array the host may have edited.
       type(sim_t), intent(inout) :: s
-      !$acc update device(s%u, s%v, s%HTE, s%HTN, s%tarea, s%dxT, s%dyT, s%epm, s%npm, s%hm, s%Tf, s%hin_max)
-      !$acc update device(s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
-      !$acc update device(s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
-      !$acc update device(s%fresh, s%fsalt, s%fhocn, s%ice_err)
+      !$omp target update to(s%u, s%v, s%HTE, s%HTN, s%tarea, s%dxT, s%dyT, s%epm, s%npm, s%hm, s%Tf, s%hin_max)
+      !$omp target update to(s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
+      !$omp target update to(s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
+      !$omp target update to(s%fresh, s%fsalt, s%fhocn, s%ice_err)
    end subroutine sim_push
 
    subroutine sim_pull(s)
       type(sim_t), intent(inout) :: s
-      !$acc update self(s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
-      !$acc update self(s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
-      !$acc update self(s%fresh, s%fsalt, s%fhocn, s%ice_err)
+      !$omp target update from(s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, s%sicen, s%qsnon)
+      !$omp target update from(s%aice, s%vice, s%vsno, s%Tsfc_c, s%qice_c, s%sice_c, s%qsno_c)
+      !$omp target update from(s%fresh, s%fsalt, s%fhocn, s%ice_err)
    end subroutine sim_pull
 
    subroutine sim_step(s, dt, post, res, wrap)
@@ -1226,7 +1226,7 @@ write (error_unit, "(a,es10.3,a,es10.3,a,es10.3)") "  [upwind] category emptied 
       call sim_step(s, 8000.0_wp, ICE_TRANSPORT_POST_NONE, res)
       call check(error, res%stepped, "zero velocity: stepped")
       if (allocated(error)) return
-      !$acc update self(s%w%a%aim, s%w%a%trm, s%w%b%aim, s%w%b%trm)
+      !$omp target update from(s%w%a%aim, s%w%a%trm, s%w%b%aim, s%w%b%trm)
       wp_pack = 0.0_wp
       do j = s%js, s%je
          do i = s%is, s%ie
@@ -1458,7 +1458,7 @@ write (error_unit, "(a,es10.3,a,es10.3,a,es10.3)") "  [upwind] category emptied 
                           s%sicen, s%qsnon, ierr)
       call transport_pack(s%w%b, s%p%c, 4, 1, 1, s%nx, 1, s%ny, s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, &
                           s%sicen, s%qsnon, ierr, thick_floor=PUNY)
-      !$acc update self(s%w%a%aim, s%w%a%trm, s%w%b%aim, s%w%b%trm)
+      !$omp target update from(s%w%a%aim, s%w%a%trm, s%w%b%aim, s%w%b%trm)
       nbit = 0
       do n = 1, 3
          do j = 1, s%ny
@@ -1479,7 +1479,7 @@ write (error_unit, "(a,es10.3,a,es10.3,a,es10.3)") "  [upwind] category emptied 
       end if
       call transport_pack(s%w%b, s%p%c, 4, 1, 1, s%nx, 1, s%ny, s%aice0, s%aicen, s%vicen, s%vsnon, s%Tsfcn, s%qicen, &
                           s%sicen, s%qsnon, ierr, thick_floor=UPWIND_THICK_FLOOR)
-      !$acc update self(s%w%b%aim, s%w%b%trm)
+      !$omp target update from(s%w%b%aim, s%w%b%trm)
       nsl = 0
       do nt = 1, s%w%ntrace
          if (s%w%b%trm(6, 5, nt, 2) /= 0.0_wp) nsl = nsl + 1

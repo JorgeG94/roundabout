@@ -4580,7 +4580,7 @@ contains
          call engine_step_ice(engine, cfg, DT, t, ierr=ierr)
          if (ierr /= OCEAN_STATUS_OK) exit
          if (engine%state%icec%is_init) then
-            !$acc update self(engine%state%icec%flux%dardg1dt)
+            !$omp target update from(engine%state%icec%flux%dardg1dt)
             snap%ridge_act = snap%ridge_act + sum(abs(engine%state%icec%flux%dardg1dt( &
                                                       engine%grid%nghost + 1:engine%grid%nghost + engine%grid%nx_phys, &
                                                       engine%grid%nghost + 1:engine%grid%nghost + engine%grid%ny_phys)))
@@ -4602,7 +4602,7 @@ contains
       cur_n_inner = cfg%ocean%bt%n_inner
       snap%bt_halo = cfg%ocean%bt%bt_halo
       if (engine%state%surface_flux%fw_mass .and. ierr == OCEAN_STATUS_OK) then
-         !$acc update self(engine%state%multilayer%h_layer, engine%state%surface_flux%fw_net)
+         !$omp target update from(engine%state%multilayer%h_layer, engine%state%surface_flux%fw_net)
          snap%fw_pd_total = engine%state%multilayer%fw_n_passdown_total
          snap%fw_h_total1 = sum(engine%state%multilayer%h_layer( &
                                 engine%grid%nghost + 1:engine%grid%nghost + engine%grid%nx_phys, &
@@ -4655,7 +4655,7 @@ contains
                  vf => engine%state%multilayer%v_face_y_layer, &
                  huf => engine%state%multilayer%hu_face_x_layer, &
                  hvf => engine%state%multilayer%hv_face_y_layer)
-         !$acc update device(uf, vf, huf, hvf)
+         !$omp target update to(uf, vf, huf, hvf)
       end associate
    end subroutine poison_velocity_ghosts
    subroutine set_wd_edges(label)
@@ -4677,7 +4677,7 @@ contains
       integer :: i, j, ig, jg, ng, nxo, nyo
       logical :: in_i, in_j, was, now, in_e, in_ec
 
-      !$acc update self(engine%state%dyn%bt_work%wd_wet_dyn)
+      !$omp target update from(engine%state%dyn%bt_work%wd_wet_dyn)
       ng = engine%grid%nghost
       nxo = engine%grid%nx_phys
       nyo = engine%grid%ny_phys
@@ -4734,10 +4734,10 @@ contains
       type(snap_t), intent(inout) :: s
       integer :: i, j, ng, nz
 
-      !$acc update self(engine%state%cavity_flux%melt, engine%state%cavity_flux%ustar, engine%state%cavity_flux%t_b)
-      !$acc update self(engine%state%surface_stress%stress_shelf, engine%state%tdrag%stress_top)
-      !$acc update self(engine%state%tdrag%cover_u, engine%state%tdrag%cover_v)
-      !$acc update self(engine%state%multilayer%wet_mask)
+      !$omp target update from(engine%state%cavity_flux%melt, engine%state%cavity_flux%ustar, engine%state%cavity_flux%t_b)
+      !$omp target update from(engine%state%surface_stress%stress_shelf, engine%state%tdrag%stress_top)
+      !$omp target update from(engine%state%tdrag%cover_u, engine%state%tdrag%cover_v)
+      !$omp target update from(engine%state%multilayer%wet_mask)
       call push_field(s, "cav:melt", engine%state%cavity_flux%melt)
       call push_field(s, "cav:ustar", engine%state%cavity_flux%ustar)
       call push_field(s, "cav:t_b", engine%state%cavity_flux%t_b)
@@ -4749,8 +4749,8 @@ contains
       call push_field(s, "img:k_top_u", real(engine%state%multilayer%k_top_u, wp))
       call push_field(s, "img:k_top_v", real(engine%state%multilayer%k_top_v, wp))
 
-      !$acc update self(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
-      !$acc update self(engine%state%surface_stress%stress_mag)
+      !$omp target update from(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
+      !$omp target update from(engine%state%surface_stress%stress_mag)
       call push_field(s, "img:tau_x", engine%state%surface_stress%tau_x)
       call push_field(s, "img:tau_y", engine%state%surface_stress%tau_y)
       call push_field(s, "cav:stress_mag", engine%state%surface_stress%stress_mag)
@@ -4808,7 +4808,7 @@ contains
       character(len=8) :: num
 
       if (allocated(engine%state%wombatlite%dg)) then
-         !$acc update self(engine%state%wombatlite%dg)
+         !$omp target update from(engine%state%wombatlite%dg)
          do islot = 1, size(engine%state%wombatlite%dg, 4)
             write (num, '(i0)') islot
             s%n = s%n + 1
@@ -4818,14 +4818,14 @@ contains
          end do
       end if
       if (allocated(engine%state%wombatlite%htotal)) then
-         !$acc update self(engine%state%wombatlite%htotal)
+         !$omp target update from(engine%state%wombatlite%htotal)
          s%n = s%n + 1
          if (s%n > MAXF) error stop "test_ocean_decomp_bitid_mpi: raise MAXF"
          s%f(s%n)%tag = "wl:htotal"
          s%f(s%n)%a = engine%state%wombatlite%htotal
       end if
       if (allocated(engine%state%wombatlite%wsink)) then
-         !$acc update self(engine%state%wombatlite%wsink)
+         !$omp target update from(engine%state%wombatlite%wsink)
          s%n = s%n + 1
          if (s%n > MAXF) error stop "test_ocean_decomp_bitid_mpi: raise MAXF"
          s%f(s%n)%tag = "wl:wsink"
@@ -4851,7 +4851,7 @@ contains
       character(len=*), intent(in) :: tag
       real(wp), allocatable, intent(inout) :: a(:, :)
       if (.not. allocated(a)) return
-      !$acc update self(a)
+      !$omp target update from(a)
       call push_field(s, tag, a)
    end subroutine push_wl_2d
 
@@ -4862,12 +4862,12 @@ contains
       type(ocean_engine_t), intent(inout), target :: engine
       type(snap_t), intent(inout) :: s
 
-      !$acc update self(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
-      !$acc update self(engine%state%surface_stress%stress_mag)
-      !$acc update self(engine%state%ice%aice0, engine%state%ice%aice)
-      !$acc update self(engine%state%ice%tau_a_x, engine%state%ice%tau_a_y)
-      !$acc update self(engine%state%surface_flux%heat_ice, engine%state%surface_flux%salt_ice)
-      !$acc update self(engine%state%surface_flux%sw_ice)
+      !$omp target update from(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
+      !$omp target update from(engine%state%surface_stress%stress_mag)
+      !$omp target update from(engine%state%ice%aice0, engine%state%ice%aice)
+      !$omp target update from(engine%state%ice%tau_a_x, engine%state%ice%tau_a_y)
+      !$omp target update from(engine%state%surface_flux%heat_ice, engine%state%surface_flux%salt_ice)
+      !$omp target update from(engine%state%surface_flux%sw_ice)
       call push_field(s, "img:ss_tau_x", engine%state%surface_stress%tau_x)
       call push_field(s, "img:ss_tau_y", engine%state%surface_stress%tau_y)
       call push_field(s, "img:ss_mag", engine%state%surface_stress%stress_mag)
@@ -4880,32 +4880,32 @@ contains
       call push_field(s, "img:tau_a_y", engine%state%ice%tau_a_y)
       if (engine%state%icec%fast%is_init) then
          ! landfast ice: the flag's ghosts stop the seam faces; the force on the solid earth is a diagnostic
-         !$acc update self(engine%state%icec%fast%fast_T, engine%state%icec%fast%groundE, engine%state%icec%fast%groundN)
+         !$omp target update from(engine%state%icec%fast%fast_T, engine%state%icec%fast%groundE, engine%state%icec%fast%groundN)
          call push_field(s, "img:fast_T", engine%state%icec%fast%fast_T)
          call push_field(s, "fast_groundE", engine%state%icec%fast%groundE)
          call push_field(s, "fast_groundN", engine%state%icec%fast%groundN)
       end if
       if (engine%state%ice_frazil%idx > 0) then
          associate (c => engine%state%multilayer%tracers(engine%state%ice_frazil%idx)%c)
-            !$acc update self(c)
+            !$omp target update from(c)
             call push_field(s, "img:frazil_bed", c(:, :, 1))
             call push_field(s, "img:frazil_top", c(:, :, size(c, 3)))
          end associate
       end if
       if (engine%state%surface_flux%fw_mass) then
          ! real mass: the ice's water and weight arrive in the seam ghosts the mass step and the seam read
-         !$acc update self(engine%state%surface_flux%seaice_melt, engine%state%surface_flux%fw_net)
+         !$omp target update from(engine%state%surface_flux%seaice_melt, engine%state%surface_flux%fw_net)
          call push_field(s, "img:seaice_melt", engine%state%surface_flux%seaice_melt)
          call push_field(s, "img:fw_net", engine%state%surface_flux%fw_net)
       end if
       if (engine%state%surface_flux%ice_load) then
-         !$acc update self(engine%state%surface_flux%p_ice_load, engine%state%surface_flux%p_surf)
+         !$omp target update from(engine%state%surface_flux%p_ice_load, engine%state%surface_flux%p_surf)
          call push_field(s, "img:p_ice_load", engine%state%surface_flux%p_ice_load)
          call push_field(s, "img:p_surf", engine%state%surface_flux%p_surf)
       end if
       if (engine%state%surface_flux%atm_load) then
          ! the atmosphere's pressure (written on owned cells by the bulk forcing) must reach the seam ghosts
-         !$acc update self(engine%state%surface_flux%p_surf_atm)
+         !$omp target update from(engine%state%surface_flux%p_surf_atm)
          call push_field(s, "img:p_surf_atm", engine%state%surface_flux%p_surf_atm)
       end if
    end subroutine add_cice_images
@@ -5254,9 +5254,9 @@ contains
       do pass = 1, 2
          associate (L => engine%state%icec%ledger, c => engine%state%ice%cice, w => engine%state%icec%work)
             if (pass == 2 .and. rank == nprocs - 1) then
-               !$acc update self(c%vicen)   ! the host copy is stale after the device steps: pull, poke, push
+               !$omp target update from(c%vicen)   ! the host copy is stale after the device steps: pull, poke, push
                c%vicen(ng + 2, ng + 2, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
-               !$acc update device(c%vicen)
+               !$omp target update to(c%vicen)
             end if
             call L%begin(c, DT, w%fsnow, w%frain, w%flw, .false.)
             call L%probe(ICE_LT_RIDGING, c, engine%state%icec%flux)
@@ -5465,11 +5465,11 @@ contains
       integer, intent(in) :: ng, nxp, nyp
       real(wp), intent(in) :: val
       real(wp), allocatable :: keep(:, :)
-      !$acc update self(a)
+      !$omp target update from(a)
       keep = a(ng + 1:ng + nxp, ng + 1:ng + nyp)
       a = val
       a(ng + 1:ng + nxp, ng + 1:ng + nyp) = keep
-      !$acc update device(a)
+      !$omp target update to(a)
    end subroutine poison_ghosts_2d
 
    subroutine poison_ghosts_3d(a, ng, nxp, nyp, val)
@@ -5478,11 +5478,11 @@ contains
       integer, intent(in) :: ng, nxp, nyp
       real(wp), intent(in) :: val
       real(wp), allocatable :: keep(:, :, :)
-      !$acc update self(a)
+      !$omp target update from(a)
       keep = a(ng + 1:ng + nxp, ng + 1:ng + nyp, :)
       a = val
       a(ng + 1:ng + nxp, ng + 1:ng + nyp, :) = keep
-      !$acc update device(a)
+      !$omp target update to(a)
    end subroutine poison_ghosts_3d
 
    subroutine check_wl_carbonate_fault()
@@ -5556,16 +5556,16 @@ contains
    subroutine update_self_h(h)
       !! Host copy of the layer thicknesses refreshed from the device.
       real(wp), intent(inout) :: h(:, :, :)
-      !$acc update self(h)
+      !$omp target update from(h)
    end subroutine update_self_h
 
    subroutine poison_one_cell(a, i, j, k)
       !! NaN into one cell of `a` (host copy refreshed from the device first, pushed after).
       real(wp), intent(inout) :: a(:, :, :)
       integer, intent(in) :: i, j, k
-      !$acc update self(a)
+      !$omp target update from(a)
       a(i, j, k) = ieee_value(1.0_wp, ieee_quiet_nan)
-      !$acc update device(a)
+      !$omp target update to(a)
    end subroutine poison_one_cell
 
    subroutine check_icecav_restart_refusal(label)
@@ -5696,9 +5696,9 @@ contains
       if (kind == 1 .and. rank == nprocs - 1) then
          ! the LAST rank (a non-zero global offset), so the global first-offender index must be decoded right
          expect = [(2 - 1)*NX_G + 2 + engine%grid%i_offset_global]
-         !$acc update self(engine%state%ice%cice%aicen)   ! the host copy is stale after the device steps
+         !$omp target update from(engine%state%ice%cice%aicen)   ! the host copy is stale after the device steps
          engine%state%ice%cice%aicen(ng + 2, ng + 2, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
-         !$acc update device(engine%state%ice%cice%aicen)
+         !$omp target update to(engine%state%ice%cice%aicen)
       end if
       if (kind == 2 .and. rank == nprocs - 1) engine%state%icec%oin%nx = 0
       call ice_cice_bind(engine%state, engine%grid)
@@ -5831,9 +5831,9 @@ contains
             if (en%rank == 0) cycle     ! rank-local host scalars (Chapman corners)
             if (en%device_mapped) then
                if (en%rank == 2) then
-                  !$acc update self(en%p2)
+                  !$omp target update from(en%p2)
                else
-                  !$acc update self(en%p3)
+                  !$omp target update from(en%p3)
                end if
             end if
             s%n = s%n + 1
@@ -5847,7 +5847,7 @@ contains
             end if
          end associate
       end do
-      !$acc update self(engine%state%dyn%bt_work%bt_eta_end)
+      !$omp target update from(engine%state%dyn%bt_work%bt_eta_end)
       s%n = s%n + 1
       if (s%n > MAXF) error stop "test_ocean_decomp_bitid_mpi: raise MAXF"
       s%f(s%n)%tag = "bt_eta_end"
@@ -5858,8 +5858,8 @@ contains
       ! restart state; snapshot them so `compare` (owned) and `compare_ghosts`
       ! (seam ghost images) cover them.
       if (allocated(engine%state%dyn%bt_work%wd_wet_dyn)) then
-         !$acc update self(engine%state%dyn%bt_work%wd_open_u, engine%state%dyn%bt_work%wd_open_v)
-         !$acc update self(engine%state%dyn%bt_work%bt_uhbt, engine%state%dyn%bt_work%bt_vhbt)
+         !$omp target update from(engine%state%dyn%bt_work%wd_open_u, engine%state%dyn%bt_work%wd_open_v)
+         !$omp target update from(engine%state%dyn%bt_work%bt_uhbt, engine%state%dyn%bt_work%bt_vhbt)
          s%n = s%n + 1
          if (s%n > MAXF) error stop "test_ocean_decomp_bitid_mpi: raise MAXF"
          s%f(s%n)%tag = "wd_open_u"

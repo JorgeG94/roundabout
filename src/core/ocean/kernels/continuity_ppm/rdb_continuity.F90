@@ -542,6 +542,11 @@ contains
 
    subroutine continuity_enter_data_impl(this)
       type(continuity_t), intent(inout) :: this
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
       call scratch_3d_buffer_enter_data_impl(this%h_face_left_x)
       call scratch_3d_buffer_enter_data_impl(this%h_face_right_x)
       call scratch_3d_buffer_enter_data_impl(this%h_face_left_y)
@@ -552,16 +557,16 @@ contains
       call scratch_3d_buffer_enter_data_impl(this%h_pair_prev)
       ! Attach the optional windowed-advection accumulators when allocated.
       if (allocated(this%uhtr)) then
-         !$acc enter data copyin(this%uhtr, this%vhtr)
+         !$omp target enter data map(to: this%uhtr, this%vhtr)
       end if
       ! Attach the optional windowed-drain workspace when allocated.
       if (allocated(this%hprev_work)) then
-         !$acc enter data create(this%h_win_start)
+         !$omp target enter data map(alloc: this%h_win_start)
          call device_fill(this%h_win_start, 0.0_wp)
-         !$acc enter data copyin(this%hprev_work)
+         !$omp target enter data map(to: this%hprev_work)
       end if
       if (allocated(this%tb_bud)) then
-         !$acc enter data copyin(this%tb_bud)
+         !$omp target enter data map(to: this%tb_bud)
       end if
    end subroutine continuity_enter_data_impl
 
@@ -576,11 +581,11 @@ contains
    subroutine continuity_exit_data_impl(this)
       type(continuity_t), intent(inout) :: this
       if (allocated(this%hprev_work)) then
-         !$acc exit data delete(this%hprev_work)
-         !$acc exit data delete(this%h_win_start)
+         !$omp target exit data map(delete: this%hprev_work)
+         !$omp target exit data map(delete: this%h_win_start)
       end if
       if (allocated(this%uhtr)) then
-         !$acc exit data delete(this%vhtr, this%uhtr)
+         !$omp target exit data map(delete: this%vhtr, this%uhtr)
       end if
       call scratch_3d_buffer_exit_data_impl(this%mt_h_new)
       call scratch_3d_buffer_exit_data_impl(this%mt_grounded)
@@ -591,8 +596,11 @@ contains
       call scratch_3d_buffer_exit_data_impl(this%h_face_left_y)
       call scratch_3d_buffer_exit_data_impl(this%h_face_right_y)
       if (allocated(this%tb_bud)) then
-         !$acc exit data delete(this%tb_bud)
+         !$omp target exit data map(delete: this%tb_bud)
       end if
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine continuity_exit_data_impl
 
    pure subroutine continuity_compute_fluxes_barotropic(grid, metrics, this, bs)
@@ -2814,7 +2822,7 @@ contains
                                                   nx_phys, ny_phys, nghost, per_x, per_y, no_wait=.true.)
             end do
          end if
-         !$acc wait(1)
+         ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
       end if
       ! Mid-Lie-split north fold (Appendix A): re-fold the centre fields
       ! (h_layer + tracers) AFTER the periodic wrap so the meridional
@@ -3064,7 +3072,7 @@ contains
                                                   nx_phys, ny_phys, nghost, per_x, per_y, no_wait=.true.)
             end do
          end if
-         !$acc wait(1)
+         ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
       end if
       if (present(bc)) call ocean_fold_wrap_centre_3d_state(grid, bc, ms)
 
@@ -3973,7 +3981,7 @@ contains
    end subroutine tracer_advect_one_impl
 
    pure elemental function ppm_mirror_h(h_nbr, h_loc, w_nbr) result(h_out)
-      !$acc routine seq
+      !$omp declare target
       !! Mirror-h at a land neighbour (MOM6's reflected-coast PPM): substitute the
       !! LOCAL thickness (or tracer) for a land neighbour's held floor value, so
       !! the PPM parabola sees a flat, reflected coast.  Branchless:
@@ -3990,7 +3998,7 @@ contains
    end function ppm_mirror_h
 
    pure elemental function ppm_h3_face_flux(Tm, Tc, Tp, w3, U, cfl) result(F)
-      !$acc routine seq
+      !$omp declare target
       !! Tracer flux through the face of cell `c` the flow leaves (`U >= 0`:
       !! right face; `U < 0`: left), `ppm_h3` scheme, width-3 stencil from `Tm`,
       !! `Tc`, `Tp`.  Huynh (1997) 3rd-order edge values
@@ -4033,7 +4041,7 @@ contains
    end function ppm_h3_face_flux
 
    pure elemental function volcfl_face(h_edge, dh, curv3, cfl) result(h_face)
-      !$acc routine seq
+      !$omp declare target
       !! MOM6 swept-volume continuity-PPM face thickness (Lin & Rood): integrates
       !! the donor's parabola over the swept volume instead of sampling the edge,
       !!   `h_face = h_edge + CFL·(0.5·dh + curv3·(CFL − 1.5))`.
@@ -4051,7 +4059,7 @@ contains
    end function volcfl_face
 
    pure subroutine ppm_limited_slope(h_im1, h_i, h_ip1, dh)
-      !$acc routine seq
+      !$omp declare target
       !! Van Leer monotonized centred slope for cell i.  Returns 0
       !! at local extrema (sign change between left and right
       !! differences) and the slope-limited centred derivative
@@ -4078,7 +4086,7 @@ contains
    end subroutine ppm_limited_slope
 
    pure subroutine ppm_cell_limiter(h_centre, h_left, h_right)
-      !$acc routine seq
+      !$omp declare target
       !! Colella-Woodward 1984 eq 1.10 monotonic limiter on the parabola in one
       !! cell.  A local extremum (`h_centre` outside the neighbours' range)
       !! flattens it to `h_left = h_right = h_centre`; an overshoot at one edge
@@ -4103,7 +4111,7 @@ contains
    end subroutine ppm_cell_limiter
 
    pure subroutine ppm_limit_pos(h_centre, h_left, h_right, h_min)
-      !$acc routine seq
+      !$omp declare target
       !! Positivity-preserving limiter on the PPM reconstruction (MOM6
       !! `PPM_limit_pos`).  If the parabola has an interior minimum that dips below
       !! `h_min`, shrink `h_left` / `h_right` toward `h_centre` so the minimum sits
@@ -4347,7 +4355,7 @@ contains
                                       per_x, per_y, fold_n, no_wait=.true., skip_halo=.true.)
                call drain_wrap_centre(this%pa6, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                       per_x, per_y, fold_n, no_wait=.true., skip_halo=.true.)
-               !$acc wait(1)
+               ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
                call drain_swept_flux_x(nx, ny, nz, metrics%areaT, this%uhh_x, &
                                        this%hprev_work, this%pal, this%par, this%pa6, &
                                        this%tr_flux_x)
@@ -4381,10 +4389,10 @@ contains
             ! The PPM / WENO paths run synchronous kernels (parabola wraps, fold, conc fill) inside
             ! this loop: drain the async update before the next tracer touches the shared work arrays.
             if (.not. this%tracer_h3) then
-               !$acc wait(1)
+               ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
             end if
          end do
-         !$acc wait(1)
+         ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
          ! Every tracer's ghosts at once: one batched exchange (bitwise the per-tracer exchanges
          ! -- no tracer reads another's ghosts inside the loop), then each field's local
          ! periodic wrap + fold in the original halo -> wrap -> fold order.
@@ -4443,7 +4451,7 @@ contains
                                       per_x, per_y, fold_n, no_wait=.true., skip_halo=.true.)
                call drain_wrap_centre(this%pa6, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                       per_x, per_y, fold_n, no_wait=.true., skip_halo=.true.)
-               !$acc wait(1)
+               ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
                call drain_swept_flux_y(nx, ny, nz, metrics%areaT, this%uhh_y, &
                                        this%hprev_work, this%pal, this%par, this%pa6, &
                                        this%tr_flux_y)
@@ -4472,10 +4480,10 @@ contains
             ! The PPM / WENO paths run synchronous kernels (parabola wraps, fold, conc fill) inside
             ! this loop: drain the async update before the next tracer touches the shared work arrays.
             if (.not. this%tracer_h3) then
-               !$acc wait(1)
+               ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
             end if
          end do
-         !$acc wait(1)
+         ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
          ! Every tracer's ghosts at once: one batched exchange (bitwise the per-tracer exchanges
          ! -- no tracer reads another's ghosts inside the loop), then each field's local
          ! periodic wrap + fold in the original halo -> wrap -> fold order.
@@ -4673,7 +4681,7 @@ contains
       real(wp), intent(inout) :: F(nx + 1, ny, nz, nb)
       integer :: i, j, k, t, ic, im, ip
       real(wp) :: u, vol, t0, tm, tp, w3
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(t=1:nb, k=1:nz, j=1:ny)
          F(1, j, k, t) = 0.0_wp
          F(nx + 1, j, k, t) = 0.0_wp
@@ -4705,7 +4713,7 @@ contains
             end do
          end if
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine drain_flux_x_h3_batch
 
    pure subroutine drain_flux_y_h3_batch(nx, ny, nz, nb, areaT, uhh, hprev, trb, wet_T, F)
@@ -4716,7 +4724,7 @@ contains
       real(wp), intent(inout) :: F(nx, ny + 1, nz, nb)
       integer :: i, j, k, t, jc, jm, jp
       real(wp) :: u, vol, t0, tm, tp, w3
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(t=1:nb, k=1:nz, i=1:nx)
          F(i, 1, k, t) = 0.0_wp
          F(i, ny + 1, k, t) = 0.0_wp
@@ -4748,7 +4756,7 @@ contains
             end do
          end if
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine drain_flux_y_h3_batch
 
    pure subroutine drain_update_x_batch(nx, ny, nz, nb, iareaT, F, uhh, hprev, w, bud, trb, heat_adv, salt_adv)
@@ -4763,7 +4771,7 @@ contains
       real(wp), intent(inout) :: trb(nx, ny, nz, nb), heat_adv(nx, ny, nz), salt_adv(nx, ny, nz)
       integer :: i, j, k, t
       real(wp) :: div_u, div_f, h_new
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new, t)
          if (uhh(i, j, k) == 0.0_wp .and. uhh(i + 1, j, k) == 0.0_wp) cycle
          div_u = (uhh(i + 1, j, k) - uhh(i, j, k))*iareaT(i, j)
@@ -4788,7 +4796,7 @@ contains
             end if
          end do
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine drain_update_x_batch
 
    pure subroutine drain_update_y_batch(nx, ny, nz, nb, iareaT, F, uhh, hprev, w, bud, trb, heat_adv, salt_adv)
@@ -4801,7 +4809,7 @@ contains
       real(wp), intent(inout) :: trb(nx, ny, nz, nb), heat_adv(nx, ny, nz), salt_adv(nx, ny, nz)
       integer :: i, j, k, t
       real(wp) :: div_u, div_f, h_new
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new, t)
          if (uhh(i, j, k) == 0.0_wp .and. uhh(i, j + 1, k) == 0.0_wp) cycle
          div_u = (uhh(i, j + 1, k) - uhh(i, j, k))*iareaT(i, j)
@@ -4826,7 +4834,7 @@ contains
             end if
          end do
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine drain_update_y_batch
 
    subroutine drain_refresh_batch(this, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n, dir)
@@ -5554,7 +5562,7 @@ contains
       !! `d = -1` (u<0, downwind toward -i).  Gathers the mirrored/clamped
       !! stencil in downwind-positive order and dispatches to the coastal
       !! swept-average face helper at the highest feasible rung.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nx, ny, nz, cc, jj, kk, d, avail_up, avail_down, rung_max
       real(wp), intent(in) :: tr(nx, ny, nz), wet_T(nx, ny)
       real(wp), intent(in) :: cfl
@@ -5602,7 +5610,7 @@ contains
                                   avail_up, avail_down, rung_max, cfl) result(conc)
       !! Meridional analogue of weno_face_conc_x.  `cc` is the donor cell
       !! (j-index); the stencil steps along j with `d = +1` (u>0) / `-1` (u<0).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nx, ny, nz, ii, cc, kk, d, avail_up, avail_down, rung_max
       real(wp), intent(in) :: tr(nx, ny, nz), wet_T(nx, ny)
       real(wp), intent(in) :: cfl
@@ -5766,7 +5774,7 @@ contains
       integer :: i, j, k, ic, im, ip
       real(wp) :: u, vol, t0, tm, tp, w3
       ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(k=1:nz, j=1:ny)
          F(1, j, k) = 0.0_wp
          F(nx + 1, j, k) = 0.0_wp
@@ -5792,7 +5800,7 @@ contains
             F(i, j, k) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
          end if
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine drain_swept_flux_x_h3
 
    pure subroutine drain_swept_flux_y_h3(nx, ny, nz, areaT, uhh, hprev, tr, wet_T, F)
@@ -5807,7 +5815,7 @@ contains
       integer :: i, j, k, jc, jm, jp
       real(wp) :: u, vol, t0, tm, tp, w3
       ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(k=1:nz, i=1:nx)
          F(i, 1, k) = 0.0_wp
          F(i, ny + 1, k) = 0.0_wp
@@ -5833,7 +5841,7 @@ contains
             F(i, j, k) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
          end if
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine drain_swept_flux_y_h3
 
    pure subroutine drain_update_tracer_x(nx, ny, nz, iareaT, F, uhh, hprev, c)
@@ -5851,7 +5859,7 @@ contains
       integer :: i, j, k
       real(wp) :: div_u, div_f, h_new
       ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new)
          ! No transport on either face this pass: c (and the budget) change by exactly 0.
          if (uhh(i, j, k) == 0.0_wp .and. uhh(i + 1, j, k) == 0.0_wp) cycle
@@ -5862,7 +5870,7 @@ contains
             c(i, j, k) = c(i, j, k) + (c(i, j, k)*div_u - div_f)/h_new
          end if
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine drain_update_tracer_x
 
    pure subroutine drain_update_tracer_y(nx, ny, nz, iareaT, F, uhh, hprev, c)
@@ -5880,7 +5888,7 @@ contains
       integer :: i, j, k
       real(wp) :: div_u, div_f, h_new
       ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new)
          ! No transport on either face this pass: c (and the budget) change by exactly 0.
          if (uhh(i, j, k) == 0.0_wp .and. uhh(i, j + 1, k) == 0.0_wp) cycle
@@ -5891,7 +5899,7 @@ contains
             c(i, j, k) = c(i, j, k) + (c(i, j, k)*div_u - div_f)/h_new
          end if
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine drain_update_tracer_y
 
    pure subroutine drain_update_tracer_x_budget(nx, ny, nz, iareaT, F, uhh, hprev, w, c, budget_adv)
@@ -5911,7 +5919,7 @@ contains
       integer :: i, j, k
       real(wp) :: div_u, div_f, h_new
       ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new)
          ! No transport on either face this pass: c (and the budget) change by exactly 0.
          if (uhh(i, j, k) == 0.0_wp .and. uhh(i + 1, j, k) == 0.0_wp) cycle
@@ -5923,7 +5931,7 @@ contains
          end if
          budget_adv(i, j, k) = budget_adv(i, j, k) - w*div_f
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine drain_update_tracer_x_budget
 
    pure subroutine drain_update_tracer_y_budget(nx, ny, nz, iareaT, F, uhh, hprev, w, c, budget_adv)
@@ -5943,7 +5951,7 @@ contains
       integer :: i, j, k
       real(wp) :: div_u, div_f, h_new
       ! Async on queue 1: the drain issues a whole half-pass of tracers, then waits once.
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div_u, div_f, h_new)
          ! No transport on either face this pass: c (and the budget) change by exactly 0.
          if (uhh(i, j, k) == 0.0_wp .and. uhh(i, j + 1, k) == 0.0_wp) cycle
@@ -5955,7 +5963,7 @@ contains
          end if
          budget_adv(i, j, k) = budget_adv(i, j, k) - w*div_f
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine drain_update_tracer_y_budget
 
    pure subroutine drain_update_h_x(nx, ny, nz, iareaT, uhh, hprev)

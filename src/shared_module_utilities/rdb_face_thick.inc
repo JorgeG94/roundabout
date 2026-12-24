@@ -7,7 +7,7 @@
 ! `.true.`: harmonic mean `2 h_a h_b / (h_a + h_b)` (better conditioned beside a thin layer), with the
 ! `1e-30` armour on the sum. Needs `wp` from the consumer.
 pure function rdb_ft_face_thick(h_a, h_b, use_harmonic) result(dz)
-   !$acc routine seq
+   !$omp declare target
    real(wp), intent(in) :: h_a, h_b
    logical, intent(in) :: use_harmonic
    real(wp) :: dz

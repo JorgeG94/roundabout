@@ -261,9 +261,9 @@ contains
       do e = 1, reg%n
          associate (en => reg%entries(e))
             if (en%device_mapped .and. en%rank == 2) then
-               !$acc update self(en%p2)
+               !$omp target update from(en%p2)
             else if (en%device_mapped .and. en%rank == 3) then
-               !$acc update self(en%p3)
+               !$omp target update from(en%p3)
             end if
             snap(e)%tag = en%tag
             select case (en%rank)
@@ -315,7 +315,7 @@ contains
          c%aicen(ng + i0:ng + i1, :, :) = 0.0_wp
          c%vicen(ng + i0:ng + i1, :, :) = 0.0_wp
          c%vsnon(ng + i0:ng + i1, :, :) = 0.0_wp
-         !$acc update device(c%aicen, c%vicen, c%vsnon)
+         !$omp target update to(c%aicen, c%vicen, c%vsnon)
       end associate
       call ice_cice_post_enter(engine%state, engine%grid)
    end subroutine clear_ice
@@ -333,12 +333,12 @@ contains
       associate (s => engine%state)
          s%ice%dync%strairxE = taux
          s%ice%dync%strairyN = tauy
-         !$acc update self(s%ice%cice%aice)
+         !$omp target update from(s%ice%cice%aice)
          s%ice%cice%aice_init = s%ice%cice%aice
-         !$acc update device(s%ice%dync%strairxE, s%ice%dync%strairyN, s%ice%cice%aice_init)
+         !$omp target update to(s%ice%dync%strairxE, s%ice%dync%strairyN, s%ice%cice%aice_init)
          if (present(uocn)) then
             s%multilayer%u_face_x_layer = uocn
-            !$acc update device(s%multilayer%u_face_x_layer)
+            !$omp target update to(s%multilayer%u_face_x_layer)
          end if
          cat%ncat = s%ice%cice%ncat
          cat%wind_on_faces = .true.
@@ -349,9 +349,9 @@ contains
             call ice_dyn_c_step(engine%grid, s%metrics, s%coriolis_adv%f_corner, s%barotropic%b, s%ice_cgrid, s%ice, &
                                 s%multilayer, s%bc, DT, cat=cat, fast=s%icec%fast)
          end do
-         !$acc update self(s%ice%u_ice, s%ice%v_ice, s%ice%dync%w%strocnxE, s%ice%dync%w%aiE)
+         !$omp target update from(s%ice%u_ice, s%ice%v_ice, s%ice%dync%w%strocnxE, s%ice%dync%w%aiE)
          if (s%icec%fast%is_init) then
-            !$acc update self(s%icec%fast%groundE, s%icec%fast%groundN, s%icec%fast%fast_T)
+            !$omp target update from(s%icec%fast%groundE, s%icec%fast%groundN, s%icec%fast%fast_T)
          end if
       end associate
    end subroutine solve_ice
@@ -599,7 +599,7 @@ contains
       ! the ocean has barely moved: the stress it gets is the open-water share of the wind less a drag
       ! the closed form gives from the velocity the solver read
       associate (s => e%state)
-         !$acc update self(s%surface_stress%tau_x, s%ice%dync%w%aiE, s%ice%dync%uocnE, s%ice%dync%w%strocnxE)
+         !$omp target update from(s%surface_stress%tau_x, s%ice%dync%w%aiE, s%ice%dync%uocnE, s%ice%dync%w%strocnxE)
          rhow = s%ice%cice%p%c%rhow
          cw = s%ice%dync%p%dyn%cdn_ocn
          worst = 0.0_wp
@@ -662,7 +662,7 @@ contains
       j0 = ng + 1
       j1 = ng + c%ny
       associate (w => e%state%ice%dync%w, f => e%state%icec%fast)
-         !$acc update self(w%forcexE, w%forceyN, w%strocnyN, w%fmE, w%fmN, w%vvelE, w%uvelN)
+         !$omp target update from(w%forcexE, w%forceyN, w%strocnyN, w%fmE, w%fmN, w%vvelE, w%uvelN)
          fx = sum(w%forcexE(i0:i1, j0:j1) + w%strocnxE(i0:i1, j0:j1) + w%fmE(i0:i1, j0:j1)*w%vvelE(i0:i1, j0:j1))
          fy = sum(w%forceyN(i0:i1, j0:j1) + w%strocnyN(i0:i1, j0:j1) - w%fmN(i0:i1, j0:j1)*w%uvelN(i0:i1, j0:j1))
          gx = sum(f%groundE(i0:i1, j0:j1))
@@ -727,16 +727,16 @@ contains
       ng = e%grid%nghost
       associate (s => e%state)
          if (plain_corners) then
-            !$acc update self(s%ice_cgrid%uvm)
+            !$omp target update from(s%ice_cgrid%uvm)
             s%icec%fast%uvm_fast = s%ice_cgrid%uvm
-            !$acc update device(s%icec%fast%uvm_fast)
+            !$omp target update to(s%icec%fast%uvm_fast)
          end if
          t = 0.0_wp
          do n = 1, 12
             call advance(e, cfg, t, 1, ok)
             call check(error, ok, "step")
             if (allocated(error)) return
-            !$acc update self(s%ice%cice%vice, s%icec%flux%vice_th)
+            !$omp target update from(s%ice%cice%vice, s%icec%flux%vice_th)
             do j = 2, c%ny - 1
                do i = 1, c%nx
                   d = abs(s%ice%cice%vice(ng + i, ng + j) - s%icec%flux%vice_th(ng + i, ng + j))
@@ -949,7 +949,7 @@ contains
          call solve_ice(e, 60, merge(tau, 0.0_wp, leg <= 2), merge(tau, 0.0_wp, leg > 2))
          i = e%grid%nghost + 3
          associate (s => e%state)
-            !$acc update self(s%ice%dync%w%strocnyN)
+            !$omp target update from(s%ice%dync%w%strocnyN)
             if (leg <= 2) then
                u = s%ice%u_ice(i + 1, i)
                g = s%icec%fast%groundE(i, i)
@@ -1096,7 +1096,7 @@ contains
          call advance(e, cfg, t, 1, ok)
          call check(error, ok, "step")
          if (allocated(error)) return
-         !$acc update self(e%state%icec%fast%fast_T, e%state%ice%u_ice)
+         !$omp target update from(e%state%icec%fast%fast_T, e%state%ice%u_ice)
          associate (ft => e%state%icec%fast%fast_T, u => e%state%ice%u_ice)
             n1 = count(ft(ng + 8:ng + 11, ng + 6:ng + 9) > 0.5_wp)
             n2 = count(ft(ng + 16:ng + 18, ng + 6:ng + 9) > 0.5_wp)
@@ -1136,20 +1136,20 @@ contains
       frac(1, 1) = -999.0_wp               ! a ghost
       frac(5, 5) = -999.0_wp               ! land
       ft = 0.0_wp
-      !$acc enter data copyin(frac, hm, ft)
+      !$omp target enter data map(to: frac, hm, ft)
       call fast_flag_map_impl(N, N, 2, N - 1, 2, N - 1, 0.6_wp, frac, hm, ft, nbad)
-      !$acc update self(ft)
+      !$omp target update from(ft)
       call check(error, nbad == 0_int64 .and. ft(2, 2) == 1.0_wp .and. sum(ft) == 1.0_wp, "good values")
       if (.not. allocated(error)) then
          frac(2, 3) = 1.0e20_wp
          frac(3, 3) = -0.1_wp
          frac(4, 4) = ieee_value(1.0_wp, ieee_quiet_nan)
-         !$acc update device(frac)
+         !$omp target update to(frac)
          call fast_flag_map_impl(N, N, 2, N - 1, 2, N - 1, 0.6_wp, frac, hm, ft, nbad)
-         !$acc update self(ft)
+         !$omp target update from(ft)
          call check(error, nbad == 3_int64 .and. sum(ft) == 1.0_wp, "three bad values")
       end if
-      !$acc exit data delete(frac, hm, ft)
+      !$omp target exit data map(delete: frac, hm, ft)
       if (allocated(error)) return
       one = 0.0_wp
       call check(error, c%nx == size(one, 1) .and. c%ny == size(one, 2), "the default grid")
@@ -1184,7 +1184,7 @@ contains
       call ind%init(grid, cfg)
       call ind%enter_data()
       allocate (u(11, 10), v(10, 11), a(10, 10), g(10, 10), z(10, 10), source=0.0_wp)
-      !$acc enter data copyin(u, v, a, g, z)
+      !$omp target enter data map(to: u, v, a, g, z)
       slow = 1
       slow([3, 7, 8]) = 0
       do day = 1, 20
@@ -1195,10 +1195,10 @@ contains
             a = 0.9_wp
             a(5, 5) = 0.1_wp
             g = 1.0e-3_wp*day      ! m per step
-            !$acc update device(u, a, g)
+            !$omp target update to(u, a, g)
             call ice_fast_ind_step(ind, u, v, a, g, z, 900.0_wp)
          end do
-         !$acc update self(ind%hist, ind%prod)
+         !$omp target update from(ind%hist, ind%prod)
          want = sum(slow(max(1, day - 10):day))
          n = fast_count_days(ind%hist(4, 4), ind%window)
          call check(error, n == want, "qualifying days of the last 11 on day "//inum(day))
@@ -1218,19 +1218,19 @@ contains
       do k = 1, 124
          call ice_fast_ind_step(ind, u, v, a, g, z, 7000.0_wp)
       end do
-      !$acc update self(ind%hist)
+      !$omp target update from(ind%hist)
       call check(error, fast_count_days(ind%hist(6, 6), ind%window) == 10, "days do not drift with the step")
       if (allocated(error)) return
       ! 24 still days kept with the longest window, then 12 moving and 11 still days counted with a window of 11
       ind%window = 24
       a = 0.9_wp
-      !$acc update device(a)
+      !$omp target update to(a)
       do k = 1, 24 + 23
          if (k == 25) ind%window = 11
          u = merge(1.0e-2_wp, 0.0_wp, k > 24 .and. k <= 36)
-         !$acc update device(u)
+         !$omp target update to(u)
          call ice_fast_ind_step(ind, u, v, a, g, z, 86400.0_wp)
-         !$acc update self(ind%hist)
+         !$omp target update from(ind%hist)
          if (k <= 24) then
             want = min(24, k + 10)      ! with the ten days before
          else
@@ -1241,7 +1241,7 @@ contains
                     ind%hist(6, 6) < 2.0_wp**24, "history after a shorter window, day "//inum(k))
          if (allocated(error)) return
       end do
-      !$acc exit data delete(u, v, a, g, z)
+      !$omp target exit data map(delete: u, v, a, g, z)
       call ind%destroy()
    end subroutine test_indicator
 
@@ -1274,8 +1274,8 @@ contains
          call advance(e, cfg, t, 1, ok)
          call check(error, ok, "step")
          if (allocated(error)) return
-         !$acc update self(e%state%ice%u_ice, e%state%ice%v_ice, e%state%ice%cice%aice)
-         !$acc update self(e%state%icec%flux%congel, e%state%icec%flux%frazil_vol)
+         !$omp target update from(e%state%ice%u_ice, e%state%ice%v_ice, e%state%ice%cice%aice)
+         !$omp target update from(e%state%icec%flux%congel, e%state%icec%flux%frazil_vol)
          do j = 1, c%ny
             do i = 1, c%nx
                ms(i, j) = ms(i, j) + cell_speed(e, i, j)/NSTEP
@@ -1285,7 +1285,7 @@ contains
          mg = mg + (e%state%icec%flux%congel(i0:i1, j0:j1) + e%state%icec%flux%frazil_vol(i0:i1, j0:j1))/(NSTEP*DT)
       end do
       associate (ind => e%state%icec%fast_ind)
-         !$acc update self(ind%speed, ind%aice, ind%grow)
+         !$omp target update from(ind%speed, ind%aice, ind%grow)
          write (*, '(a,3es11.3)') "ice_fast indicator: largest mean speed, concentration, growth ", maxval(ms), &
             maxval(ma), maxval(mg)
          call check(error, maxval(ms) > 1.0e-2_wp .and. maxval(ma) > 0.5_wp .and. maxval(mg) > 0.0_wp, &
@@ -1307,9 +1307,9 @@ contains
       real(wp), intent(inout) :: buf(:, :, :)
 
       buf = -999.0_wp
-      !$acc enter data copyin(buf)
+      !$omp target enter data map(to: buf)
       call fast_fill(e%state, id, buf)
-      !$acc exit data copyout(buf)
+      !$omp target exit data map(always, from: buf)
    end subroutine fill_checked
 
    subroutine test_diagnostics(error)
@@ -1345,9 +1345,9 @@ contains
       call advance(e, cfg, t, 145, ok)
       call check(error, ok, "a day of steps")
       if (allocated(error)) return
-      !$acc update self(e%state%icec%fast%groundE, e%state%icec%fast%groundN, e%state%ice%cice%vice)
-      !$acc update self(e%state%icec%fast_ind%prod, e%state%ice_cgrid%tarea, e%state%ice_cgrid%earea)
-      !$acc update self(e%state%ice_cgrid%narea)
+      !$omp target update from(e%state%icec%fast%groundE, e%state%icec%fast%groundN, e%state%ice%cice%vice)
+      !$omp target update from(e%state%icec%fast_ind%prod, e%state%ice_cgrid%tarea, e%state%ice_cgrid%earea)
+      !$omp target update from(e%state%ice_cgrid%narea)
       allocate (b(e%grid%nx_total, e%grid%ny_total, 1))
       associate (f => e%state%icec%fast, cg => e%state%ice_cgrid, vice => e%state%ice%cice%vice, &
                  prod => e%state%icec%fast_ind%prod)
@@ -1393,7 +1393,7 @@ contains
       call advance(e, cfg, t, 1, ok)
       call check(error, ok, "step, map")
       if (allocated(error)) return
-      !$acc update self(e%state%ice%cice%aice)
+      !$omp target update from(e%state%ice%cice%aice)
       call fill_checked(e, FD_MAP, b)
       call check(error, all(b(p0:p1, q0:q1, 1) == 1.0_wp) .and. abs(b(i0 + 1, j0 + 1, 1) - 0.4_wp) < 1.0e-6_wp, "fast_map")
       if (allocated(error)) return

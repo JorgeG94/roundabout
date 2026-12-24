@@ -323,7 +323,7 @@ contains
       dg = SENT
       plain = pool
       call wl_eco_cell_diag(p, dtsb, nsub, temp, salt, .false., rb, rm, hp, co3, co2, oc, oa, x, nfix, leak, dgc)
-      !$acc data copyin(h, t, s, zw, rbv, rmv, hbl, hpv, co3v, co2v, ocv, oav, p, m) copy(pool, dg, plain)
+      !$omp target data map(to: h, t, s, zw, rbv, rmv, hbl, hpv, co3v, co2v, ocv, oav, p, m) map(tofrom: pool, dg, plain)
       call wl_eco_diag_impl(1, 1, NZ, p, dtsb, nsub, h, t, s, hbl, zw, rbv, rmv, hpv, co3v, co2v, ocv, oav, &
                             pool(:, :, :, WL_NO3), pool(:, :, :, WL_PHY), pool(:, :, :, WL_PHYFE), &
                             pool(:, :, :, WL_O2), pool(:, :, :, WL_ZOO), pool(:, :, :, WL_ZOOFE), &
@@ -337,7 +337,7 @@ contains
                        plain(:, :, :, WL_DET), plain(:, :, :, WL_DETFE), plain(:, :, :, WL_CACO3), &
                        plain(:, :, :, WL_DIC), plain(:, :, :, WL_ALK), plain(:, :, :, WL_FE), &
                        plain(:, :, :, WL_PCHL))
-      !$acc end data
+      !$omp end target data
       call check(error, all(plain == pool), "the plain and the diagnostic kernels advance the pools bitwise alike")
       if (allocated(error)) return
       do k = 2, NZ
@@ -463,10 +463,10 @@ contains
       ktop = NZ
       pco2 = -1.0_wp
       csurf = -1.0_wp
-      !$acc data copyin(h, zw, t, s, no3, dic, alk, ktop) copy(pco2, csurf)
+      !$omp target data map(to: h, zw, t, s, no3, dic, alk, ktop) map(tofrom: pco2, csurf)
       call wl_gasex_surface_diag_impl(2, 1, NZ, 1, 2, 1, 1, .false., SIL_SURF, h, ktop, zw, t, s, no3, dic, &
                                       alk, pco2, csurf)
-      !$acc end data
+      !$omp end target data
       call wl_carbonate_cell(15.0_wp, 34.5_wp, 2.05e-3_wp, 2.3e-3_wp, 8.0e-6_wp/16.0_wp, SIL_SURF, 40.0_wp, r_h, r_co2, &
                              r_hco3, r_co3, r_oc, r_oa, r_al, r_pco2, nit, ok)
       call check(error, ok, "reference solve converged")
@@ -699,7 +699,7 @@ contains
       do n = 1, WL_NTRACER
          ia = ea%state%wombatlite%idx(n)
          ib = eb%state%wombatlite%idx(n)
-         !$acc update self(ea%state%multilayer%tracers(ia)%c, eb%state%multilayer%tracers(ib)%c)
+         !$omp target update from(ea%state%multilayer%tracers(ia)%c, eb%state%multilayer%tracers(ib)%c)
          if (any(ea%state%multilayer%tracers(ia)%c /= eb%state%multilayer%tracers(ib)%c)) same = .false.
       end do
       call check(error, same, "the 13 tracers must be bitwise equal with and without diagnostics")
@@ -709,9 +709,9 @@ contains
 
       ! Device mapping: the slab and the stored fields come back with component updates only (the components
       ! spelled out, never an aggregate or an associate name), then are read from host copies.
-      !$acc update self(eb%state%wombatlite%dg, eb%state%wombatlite%htotal, eb%state%wombatlite%stf_dic)
-      !$acc update self(eb%state%wombatlite%wsink, eb%state%wombatlite%pco2_s, eb%state%wombatlite%csurf_s)
-      !$acc update self(eb%state%wombatlite%co2s, eb%state%multilayer%h_layer, eb%state%wombatlite%det_sediment)
+      !$omp target update from(eb%state%wombatlite%dg, eb%state%wombatlite%htotal, eb%state%wombatlite%stf_dic)
+      !$omp target update from(eb%state%wombatlite%wsink, eb%state%wombatlite%pco2_s, eb%state%wombatlite%csurf_s)
+      !$omp target update from(eb%state%wombatlite%co2s, eb%state%multilayer%h_layer, eb%state%wombatlite%det_sediment)
       dg = eb%state%wombatlite%dg
       ht = eb%state%wombatlite%htotal
       sd = eb%state%wombatlite%stf_dic
@@ -730,10 +730,10 @@ contains
       ns = eb%state%wombatlite%dg_slot(WLD_PHY_LNIT)
       call check(error, ns > 0, "phy_lnit has a slot")
       if (allocated(error)) return
-      !$acc data create(buf)
+      !$omp target data map(alloc: buf)
       call fill_wombatlite_diag(eb%state, wl_diag_index("phy_lnit"), buf)
-      !$acc update self(buf)
-      !$acc end data
+      !$omp target update from(buf)
+      !$omp end target data
       same = .true.
       do k = 1, nz
          do j = 1, ny
@@ -755,10 +755,10 @@ contains
                  maxval(dg(:, :, :, eb%state%wombatlite%dg_slot(WLD_FESINKS))) > 0.0_wp, "grazing and iron sinks are active")
       if (allocated(error)) return
       ! stored 3-D fields
-      !$acc data create(buf)
+      !$omp target data map(alloc: buf)
       call fill_wombatlite_diag(eb%state, wl_diag_index("htotal"), buf)
-      !$acc update self(buf)
-      !$acc end data
+      !$omp target update from(buf)
+      !$omp end target data
       same = .true.
       do k = 1, nz
          do j = 1, ny
@@ -769,10 +769,10 @@ contains
       end do
       call check(error, same .and. maxval(ht) > 0.0_wp, "htotal fill = the stored field")
       if (allocated(error)) return
-      !$acc data create(buf)
+      !$omp target data map(alloc: buf)
       call fill_wombatlite_diag(eb%state, wl_diag_index("caco3_vmove"), buf)
-      !$acc update self(buf)
-      !$acc end data
+      !$omp target update from(buf)
+      !$omp end target data
       v = eb%state%wombatlite%p%wcaco3/eb%state%wombatlite%p%wdetbio
       same = .true.
       do k = 1, nz
@@ -785,10 +785,10 @@ contains
       call check(error, same .and. maxval(ws) > 0.0_wp, "caco3_vmove = detritus speed x wcaco3/wdetbio")
       if (allocated(error)) return
       ! 2-D fields: wet columns carry the stored value, land is NaN
-      !$acc data create(buf2)
+      !$omp target data map(alloc: buf2)
       call fill_wombatlite_diag(eb%state, wl_diag_index("dic_stf"), buf2)
-      !$acc update self(buf2)
-      !$acc end data
+      !$omp target update from(buf2)
+      !$omp end target data
       same = .true.
       do j = 1, ny
          do i = 1, nx
@@ -802,10 +802,10 @@ contains
       call check(error, same, "dic_stf fill = stored flux in wet columns, NaN on land")
       if (allocated(error)) return
       ! csurf is the unscaled CO2* (mol kg-1) of the surface layer (owned cells), the carbonate solve the fields of the source step also hold
-      !$acc data create(buf2)
+      !$omp target data map(alloc: buf2)
       call fill_wombatlite_diag(eb%state, wl_diag_index("dic_csurf"), buf2)
-      !$acc update self(buf2)
-      !$acc end data
+      !$omp target update from(buf2)
+      !$omp end target data
       same = .true.
       do j = 4, ny - 3
          do i = 4, nx - 3
@@ -828,12 +828,12 @@ contains
       if (allocated(error)) return
       ! dic_stf is OM3's `stf`: the gas flux plus the load flux (runoff, virtual flux) when the slot holds it
       allocate (eb%state%wombatlite%ld_dic(nx, ny), source=0.25_wp)
-      !$acc enter data copyin(eb%state%wombatlite%ld_dic)
-      !$acc data create(buf2)
+      !$omp target enter data map(to: eb%state%wombatlite%ld_dic)
+      !$omp target data map(alloc: buf2)
       call fill_wombatlite_diag(eb%state, wl_diag_index("dic_stf"), buf2)
-      !$acc update self(buf2)
-      !$acc end data
-      !$acc exit data delete(eb%state%wombatlite%ld_dic)
+      !$omp target update from(buf2)
+      !$omp end target data
+      !$omp target exit data map(delete: eb%state%wombatlite%ld_dic)
       deallocate (eb%state%wombatlite%ld_dic)
       same = .true.
       do j = 1, ny

@@ -97,30 +97,30 @@ contains
       t => cc%ms%tracers(cc%ms%idx_temperature)%c
       h => cc%ms%h_layer
       associate (ms => cc%ms, bank => cc%bank, budget => cc%budget)
-         !$acc enter data copyin(ms)
+         !$omp target enter data map(to: ms)
          call ms%enter_data()
          call cc%fz%enter_data()
-         !$acc enter data copyin(bank, budget)
+         !$omp target enter data map(to: bank, budget)
          do n = 1, nsteps
             if (present(feed)) then
-               !$acc update self(c)
+               !$omp target update from(c)
                c(:, :, 1) = c(:, :, 1) + feed*DT/(RHO_WATER*h(:, :, 1))
-               !$acc update device(c)
+               !$omp target update to(c)
             end if
             call ice_frazil_suspended_step(cc%fz, ms, cc%eos, DT, bank, budget)
             if (present(kd_lid)) then
-               !$acc update self(c, cc%fz%surfacing)
+               !$omp target update from(c, cc%fz%surfacing)
                c(:, :, NZ) = c(:, :, NZ) + cc%fz%surfacing*DT/(RHO_WATER*h(:, :, NZ))
                call mix(c, h, kd_lid*DT)
-               !$acc update device(c)
+               !$omp target update to(c)
             end if
          end do
-         !$acc update self(c, t, bank, budget)
-         !$acc update self(cc%fz%surfacing)
-         !$acc exit data delete(bank, budget)
+         !$omp target update from(c, t, bank, budget)
+         !$omp target update from(cc%fz%surfacing)
+         !$omp target exit data map(delete: bank, budget)
          call cc%fz%exit_data()
          call ms%exit_data()
-         !$acc exit data delete(ms)
+         !$omp target exit data map(delete: ms)
       end associate
    end subroutine run
 
@@ -450,14 +450,14 @@ contains
       cl%ms%tracers(cl%ms%idx_temperature)%c = cc%ms%tracers(cc%ms%idx_temperature)%c
       call run(cc, 40)
       associate (ms => cl%ms, bank => cl%bank, budget => cl%budget)
-         !$acc enter data copyin(ms)
+         !$omp target enter data map(to: ms)
          call ms%enter_data()
-         !$acc enter data copyin(bank, budget)
+         !$omp target enter data map(to: bank, budget)
          call ice_frazil_accumulate_column(cl%grid, cl%eos, ms, bank, budget, .false., .false.)
-         !$acc update self(bank)
-         !$acc exit data delete(bank, budget)
+         !$omp target update from(bank)
+         !$omp target exit data map(delete: bank, budget)
          call ms%exit_data()
-         !$acc exit data delete(ms)
+         !$omp target exit data map(delete: ms)
       end associate
       i = NG + 3
       j = NG + 3
@@ -600,13 +600,13 @@ contains
       i = NG + 1
       j = NG + 1
       associate (ms => cc%ms)
-         !$acc enter data copyin(ms)
+         !$omp target enter data map(to: ms)
          call ms%enter_data()
          call cc%fz%enter_data()
-         !$acc enter data copyin(b3, b2, wet)
+         !$omp target enter data map(to: b3, b2, wet)
          call frazil_supercooling(cc%fz, ms, cc%eos, wet, miss, b3)
          call frazil_inventory(cc%fz, ms, wet, miss, b2)
-         !$acc update self(b3, b2)
+         !$omp target update from(b3, b2)
          p = GRAVITY*cc%eos%rho0*(2.5_wp + 25.0_wp + 0.5_wp*H_VANISHED)
          sc = eos_freezing_point(cc%eos, S0, p) - eos_freezing_point(cc%eos, S0, 0.0_wp)
          call check(error, sc < 0.0_wp .and. abs(b3(i, j, 2) - sc) < 1.0e-10_wp, "supercooling at the layer pressure")
@@ -615,12 +615,12 @@ contains
          if (.not. allocated(error)) call check(error, abs(b2(i, j, 1) - RHO_WATER*35.0_wp*2.0e-4_wp) < 1.0e-10_wp, "inventory")
          if (.not. allocated(error)) call check(error, ieee_is_nan(b2(1, 1, 1)), "land is missing")
          call frazil_surfacing(cc%fz, wet, miss, b2)
-         !$acc update self(b2)
+         !$omp target update from(b2)
          if (.not. allocated(error)) call check(error, abs(b2(i, j, 1)) <= 0.0_wp, "no surfacing before the first step")
-         !$acc exit data delete(b3, b2, wet)
+         !$omp target exit data map(delete: b3, b2, wet)
          call cc%fz%exit_data()
          call ms%exit_data()
-         !$acc exit data delete(ms)
+         !$omp target exit data map(delete: ms)
       end associate
       call teardown(cc)
    end subroutine test_diagnostics

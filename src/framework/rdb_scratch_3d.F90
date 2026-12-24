@@ -139,10 +139,15 @@ contains
       !     before the map): `copyin` of the host payload, zero cold or the restored value warm;
       !   * every other buffer: `create` + a device zero fill (`rdb_lazy_fill`), host twin untouched.
       ! Both give the device the same values as the old `source = 0` + `copyin`.
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
       if (this%host_payload) then
-         !$acc enter data copyin(this%data)
+         !$omp target enter data map(to: this%data)
       else
-         !$acc enter data create(this%data)
+         !$omp target enter data map(alloc: this%data)
          call device_fill(this%data, 0.0_wp)
       end if
    end subroutine scratch_3d_buffer_enter_data_impl
@@ -161,7 +166,10 @@ contains
       !! intermediates.  No-op when never allocated.
       type(scratch_3d_buffer_t), intent(inout) :: this
       if (.not. allocated(this%data)) return
-      !$acc exit data delete(this%data)
+      !$omp target exit data map(delete: this%data)
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine scratch_3d_buffer_exit_data_impl
 
    pure function scratch_3d_buffer_bytes(this) result(nbytes)

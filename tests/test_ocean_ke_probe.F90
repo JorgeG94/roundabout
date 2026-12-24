@@ -190,13 +190,13 @@ contains
             end do
          end do
       end do
-      !$acc enter data copyin(h, u, v, fx, fy, kec, iu, iv)
+      !$omp target enter data map(to: h, u, v, fx, fy, kec, iu, iv)
       call ke_regions_efp_local(h, u, v, nx, ny, NZ, NG, NXG, NYG, 0, 0, &
                                 NXG, NYG, RIM, EAST, per_x, per_y, kt)
       call coradv_split_efp_local(h, u, v, fx, fy, kec, iu, iv, nx, ny, NZ, NG, &
                                   NXG, NYG, 0, 0, NXG, NYG, RIM, EAST, DT, &
                                   per_x, per_y, ct)
-      !$acc exit data delete(h, u, v, fx, fy, kec, iu, iv)
+      !$omp target exit data map(delete: h, u, v, fx, fy, kec, iu, iv)
    end subroutine probe_partials
 
    ! ---------------------------------------------------------------------------
@@ -423,7 +423,7 @@ contains
       ms%nz_ml = NZ
       call ms%init(grid)
       call fill_ms_state(ms, .true., .true.)
-      !$acc enter data copyin(ms)
+      !$omp target enter data map(to: ms)
       call ms%enter_data()
       call ensure_comm()
       call probe_partials(.true., .true., kt, ct)
@@ -454,7 +454,7 @@ contains
       full2 = probe%prev_full
 
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
       call ms%destroy()
 
       call check(error, gated%have_prev .and. gated%header_done, &
@@ -520,12 +520,12 @@ contains
             end do
          end do
       end do
-      !$acc enter data copyin(ms)
+      !$omp target enter data map(to: ms)
       call ms%enter_data()
       call cor%enter_data()
       ! The scratch payloads map as `create` plus a device zero fill (`rdb_lazy_fill`), so the host
       ! fill above must be pushed explicitly.
-      !$acc update device(cor%ke_centre%data, cor%pv_flux_x%data, cor%pv_flux_y%data)
+      !$omp target update to(cor%ke_centre%data, cor%pv_flux_x%data, cor%pv_flux_y%data)
       call ensure_comm()
 
       probe = ke_probe_t()
@@ -542,7 +542,7 @@ contains
 
       call cor%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
       call ms%destroy()
       call cor%destroy()
       call destroy_cartesian_metrics(metrics)

@@ -439,12 +439,12 @@ contains
 
       o1 = o(:, :, :, 1); o2 = o(:, :, :, 2); o3 = o(:, :, :, 3); o4 = o(:, :, :, 4)
       o5 = o(:, :, :, 5); o6 = o(:, :, :, 6); o7 = o(:, :, :, 7); o8 = o(:, :, :, 8)
-      !$acc enter data copyin(t, s, dic, alk, phos, z, hl, o1, o2, o3, o4, o5, o6, o7, o8, st)
+      !$omp target enter data map(to: t, s, dic, alk, phos, z, hl, o1, o2, o3, o4, o5, o6, o7, o8, st)
       call wl_carbonate_field_impl(nx, ny, nz, ia, ib, ja, jb, hl, t, s, dic, alk, phos, SIL_OM3, z, o1, o2, o3, o4, o5, &
                                    o6, o7, o8, st)
       call wl_carbonate_count_failed(nx, ny, nz, ia, ib, ja, jb, st, nfail)
-      !$acc update self(o1, o2, o3, o4, o5, o6, o7, o8, st)
-      !$acc exit data delete(t, s, dic, alk, phos, z, hl, o1, o2, o3, o4, o5, o6, o7, o8, st)
+      !$omp target update from(o1, o2, o3, o4, o5, o6, o7, o8, st)
+      !$omp target exit data map(delete: t, s, dic, alk, phos, z, hl, o1, o2, o3, o4, o5, o6, o7, o8, st)
       o(:, :, :, 1) = o1; o(:, :, :, 2) = o2; o(:, :, :, 3) = o3; o(:, :, :, 4) = o4
       o(:, :, :, 5) = o5; o(:, :, :, 6) = o6; o(:, :, :, 7) = o7; o(:, :, :, 8) = o8
    end subroutine field_call

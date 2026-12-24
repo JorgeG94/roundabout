@@ -220,8 +220,8 @@ contains
       s = 0.0_wp
       if (.not. h%state%ice%enable) return
       ng = h%grid%nghost
-      !$acc update self(h%state%surface_flux%heat_ice, h%state%surface_flux%sw_ice)
-      !$acc update self(h%state%surface_flux%salt_ice)
+      !$omp target update from(h%state%surface_flux%heat_ice, h%state%surface_flux%sw_ice)
+      !$omp target update from(h%state%surface_flux%salt_ice)
       q = h%state%surface_flux%heat_ice(ng + 1:ng + NX, ng + 1:ng + NY) + &
           h%state%surface_flux%sw_ice(ng + 1:ng + NX, ng + 1:ng + NY)
       s = h%state%surface_flux%salt_ice(ng + 1:ng + NX, ng + 1:ng + NY)
@@ -334,7 +334,7 @@ contains
 
       ng = h%grid%nghost
       call pull(h)
-      !$acc update self(h%state%surface_flux%accum)
+      !$omp target update from(h%state%surface_flux%accum)
       associate (sf => h%state%surface_flux, i0 => ng + 1, i1 => ng + NX, j0 => ng + 1, j1 => ng + NY)
          if (deferred) then
             q = sf%accum(i0:i1, j0:j1, 7) + sf%accum_n*sf%Q_heat_const
@@ -750,13 +750,13 @@ contains
    subroutine pull(h)
       !! Device -> host of the net fluxes and of the caller's components.
       type(ocean_handle_t), pointer, intent(in) :: h
-      !$acc update self(h%state%surface_flux%Q_heat, h%state%surface_flux%Q_salt)
+      !$omp target update from(h%state%surface_flux%Q_heat, h%state%surface_flux%Q_salt)
       if (allocated(h%state%surface_flux%Q_salt_tracer)) then
-         !$acc update self(h%state%surface_flux%Q_salt_tracer)
+         !$omp target update from(h%state%surface_flux%Q_salt_tracer)
       end if
       ! The components exist only with `enable_components`.
       if (allocated(h%state%surface_flux%heat_added)) then
-         !$acc update self(h%state%surface_flux%heat_added, h%state%surface_flux%salt_flux)
+         !$omp target update from(h%state%surface_flux%heat_added, h%state%surface_flux%salt_flux)
       end if
    end subroutine pull
 
@@ -797,20 +797,20 @@ contains
       integer(c_int) :: status
 
       call external_flux(2, q, s)
-      !$acc update self(h%state%surface_flux%Q_heat)
+      !$omp target update from(h%state%surface_flux%Q_heat)
       before = h%state%surface_flux%Q_heat
       status = rdb_ocean_set_heat_flux(handle, q, int(NX, c_int), int(NY, c_int))
       call check(error, status == merge(OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_OK, heat_bad), what//": heat status")
       if (allocated(error)) return
-      !$acc update self(h%state%surface_flux%Q_heat)
+      !$omp target update from(h%state%surface_flux%Q_heat)
       call check(error, all(h%state%surface_flux%Q_heat == before) .eqv. heat_bad, what//": Q_heat")
       if (allocated(error)) return
-      !$acc update self(h%state%surface_flux%Q_salt)
+      !$omp target update from(h%state%surface_flux%Q_salt)
       before = h%state%surface_flux%Q_salt
       status = rdb_ocean_set_salt_flux(handle, s, int(NX, c_int), int(NY, c_int))
       call check(error, status == merge(OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_OK, salt_bad), what//": salt status")
       if (allocated(error)) return
-      !$acc update self(h%state%surface_flux%Q_salt)
+      !$omp target update from(h%state%surface_flux%Q_salt)
       call check(error, all(h%state%surface_flux%Q_salt == before) .eqv. salt_bad, what//": Q_salt")
    end subroutine expect_refusal
 
@@ -929,7 +929,7 @@ contains
          ! What the files would have written.
          h%state%surface_flux%heat_added = 3.0_wp
          h%state%surface_flux%salt_flux = 0.01_wp
-         !$acc update device(h%state%surface_flux%heat_added, h%state%surface_flux%salt_flux)
+         !$omp target update to(h%state%surface_flux%heat_added, h%state%surface_flux%salt_flux)
          h%state%data_forcing%id_heat = 1
          h%state%data_forcing%id_salt = 1
          call expect_no_op(error, handle, h, "files")
@@ -984,7 +984,7 @@ contains
             call give_flux(error, handle, q, s)
             if (allocated(error)) exit
             ng = h%grid%nghost
-            !$acc update self(h%state%surface_flux%Q_heat, h%state%surface_flux%Q_salt)
+            !$omp target update from(h%state%surface_flux%Q_heat, h%state%surface_flux%Q_salt)
             ! `Q_heat` takes the new flux as new minus old: equal to round-off.
             same = all(abs(h%state%surface_flux%Q_heat(ng + 1:ng + NX, ng + 1:ng + NY) - q) <= &
                        4.0_wp*epsilon(1.0_wp)*abs(q)) .and. &

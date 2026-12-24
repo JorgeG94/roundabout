@@ -103,7 +103,7 @@ contains
       call sf%enter_data()
       ! (1) no cap
       call ocean_surface_flux_assemble_p_surf(sf)
-      !$acc update self(sf%p_surf)
+      !$omp target update from(sf%p_surf)
       p_nocap = sf%p_surf
       col_nocap = href(is_, js_) - (p_nocap(is_, js_) - SEED)/(RHO0*GB)
       call check(error, abs(col_nocap - (11.2_wp - LOAD_M)) < 1.0e-9_wp .and. col_nocap < HMIN, &
@@ -112,7 +112,7 @@ contains
       ! (2) the cap
       call ocean_surface_flux_set_ice_ground(sf, href, RHO0, GB, HMIN)
       call ocean_surface_flux_assemble_p_surf(sf)
-      !$acc update self(sf%p_surf)
+      !$omp target update from(sf%p_surf)
       col_cap = href(is_, js_) - (sf%p_surf(is_, js_) - SEED)/(RHO0*GB)
       expect = SEED + RHO0*GB*(11.2_wp - HMIN)
       call check(error, sf%p_surf(is_, js_) == expect, "the shoal floats rho0 g (H - h_min), exactly")
@@ -123,15 +123,15 @@ contains
                  "a deep cell (ghosts included) carries the whole load, bitwise")
       if (allocated(error)) return
       ! (3) the floated load of the cold-start balance
-      !$acc enter data create(pf)
+      !$omp target enter data map(alloc: pf)
       call ocean_surface_flux_ice_load_floating(sf, pf)
-      !$acc update self(pf)
-      !$acc exit data delete(pf)
+      !$omp target update from(pf)
+      !$omp target exit data map(delete: pf)
       call check(error, pf(is_, js_) == expect - SEED .and. pf(is_ + 1, js_) == RHO0*GB*LOAD_M, &
                  "the cold start lowers the sea surface by the floated load")
       if (allocated(error)) return
       ! (4) the carried weight
-      !$acc update self(sf%p_ice_load)
+      !$omp target update from(sf%p_ice_load)
       call check(error, all(sf%p_ice_load == RHO0*GB*LOAD_M), "p_ice_load keeps the full weight")
       if (allocated(error)) return
       call sf%exit_data()
@@ -217,11 +217,11 @@ contains
       subroutine coef(m, hh, cc)
          real(wp), intent(inout) :: m(NX, NY), hh(NX, NY), cc(NX, NY)
 
-         !$acc enter data copyin(m, hh, dy_cu, dx_cv, idx_cu, idy_cv, iarea, fc) create(cc)
+         !$omp target enter data map(to: m, hh, dy_cu, dx_cv, idx_cu, idy_cv, iarea, fc) map(alloc: cc)
          call barotropic_rigid_ice_coef_impl(NX, NY, DTBT, G, BEBT, M0, KVR, RL, CDYN, m, hh, dy_cu, dx_cv, idx_cu, &
                                              idy_cv, iarea, fc, cc)
-         !$acc update self(cc)
-         !$acc exit data delete(m, hh, dy_cu, dx_cv, idx_cu, idy_cv, iarea, fc, cc)
+         !$omp target update from(cc)
+         !$omp target exit data map(delete: m, hh, dy_cu, dx_cv, idx_cu, idy_cv, iarea, fc, cc)
       end subroutine coef
    end subroutine test_rigid_ice_coefficient
 
@@ -253,12 +253,12 @@ contains
       end do
 
       call psurf%enter_data()
-      !$acc enter data copyin(p_surf, eta_tide)
-      !$acc update device(p_surf, eta_tide)
+      !$omp target enter data map(to: p_surf, eta_tide)
+      !$omp target update to(p_surf, eta_tide)
 
       ! --- no tide: eta_seam == eta_ib == -p_surf/(rho0 g) ---
       call p_surf_update_seam(psurf, p_surf, g_bt)
-      !$acc update self(psurf%eta_ib, psurf%eta_seam)
+      !$omp target update from(psurf%eta_ib, psurf%eta_seam)
       maxdev = 0.0_wp
       maxdev_wrongsign = 0.0_wp
       do j = 1, ny
@@ -297,7 +297,7 @@ contains
 
       ! --- with tide: eta_seam == eta_ib + eta_tide (exact additive) ---
       call p_surf_update_seam(psurf, p_surf, g_bt, eta_tide=eta_tide)
-      !$acc update self(psurf%eta_ib, psurf%eta_seam)
+      !$omp target update from(psurf%eta_ib, psurf%eta_seam)
       maxdev = 0.0_wp
       do j = 1, ny
          do i = 1, nx
@@ -314,7 +314,7 @@ contains
    subroutine cleanup_fold(psurf, p_surf, eta_tide)
       type(ocean_p_surf_t), intent(inout) :: psurf
       real(wp), allocatable, intent(inout) :: p_surf(:, :), eta_tide(:, :)
-      !$acc exit data delete(p_surf, eta_tide)
+      !$omp target exit data map(delete: p_surf, eta_tide)
       call psurf%exit_data()
       call psurf%destroy()
       deallocate (p_surf, eta_tide)
@@ -460,7 +460,7 @@ contains
       psurf%rho0 = eos%rho0
       call p_surf_configure(psurf, nx, ny)
 
-      !$acc enter data copyin(ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn, sf, psurf)
+      !$omp target enter data map(to: ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn, sf, psurf)
       call ms%enter_data()
       call ct%enter_data()
       call cor%enter_data()
@@ -482,7 +482,7 @@ contains
                                    sf=sf, psurf=psurf)
       end do
 
-      !$acc update self(ms%u_face_x_layer)
+      !$omp target update from(ms%u_face_x_layer)
       ! Mean signed u over interior u-faces (away from the walls).
       usum = 0.0_wp
       ni = 0
@@ -510,9 +510,9 @@ contains
       call cor%exit_data()
       call ct%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn, sf, psurf)
+      !$omp target exit data map(delete: ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn, sf, psurf)
       call metrics%exit_data()
-      !$acc exit data delete(metrics)
+      !$omp target exit data map(delete: metrics)
 
       call check(error, mean_u == mean_u, "mean_u is NaN")
 
@@ -608,7 +608,7 @@ contains
       psurf%rho0 = eos%rho0
       call p_surf_configure(psurf, nx, ny)
 
-      !$acc enter data copyin(ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn, sf, psurf)
+      !$omp target enter data map(to: ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn, sf, psurf)
       call ms%enter_data()
       call ct%enter_data()
       call cor%enter_data()
@@ -630,7 +630,7 @@ contains
                                    sf=sf, psurf=psurf)
       end do
 
-      !$acc update self(ms%u_face_x_layer, ms%v_face_y_layer, dyn%bt_work%bt_eta)
+      !$omp target update from(ms%u_face_x_layer, ms%v_face_y_layer, dyn%bt_work%bt_eta)
       ! C-grid faces are staggered (u has nx+1 in dim 1, v has ny+1 in
       ! dim 2), so take the arrays' own shapes via source-only allocation.
       allocate (eta_out, source=dyn%bt_work%bt_eta)
@@ -651,9 +651,9 @@ contains
       call cor%exit_data()
       call ct%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn, sf, psurf)
+      !$omp target exit data map(delete: ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn, sf, psurf)
       call metrics%exit_data()
-      !$acc exit data delete(metrics)
+      !$omp target exit data map(delete: metrics)
 
       call check(error, all(eta_out == eta_out), "eta_out is NaN")
 

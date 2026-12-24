@@ -77,7 +77,7 @@ contains
       Ts_d = 0.0_wp
       tf_d = 0.0_wp
       bad_d = -1
-      !$acc enter data copyin(Ti, Si, Tsn) create(q_d, Tb_d, qs_d, Ts_d, tf_d, bad_d)
+      !$omp target enter data map(to: Ti, Si, Tsn) map(alloc: q_d, Tb_d, qs_d, Ts_d, tf_d, bad_d)
       do concurrent(i=1:N) local(b, b2)
          q_d(i) = ice_q_from_T(Ti(i), Si(i), c, .true.)
          call ice_T_from_q(q_d(i), Si(i), c, .true., Tb_d(i), b)
@@ -86,8 +86,8 @@ contains
          Ts_d(i) = ice_Tsno_from_q(qs_d(i), c)
          call ice_sea_freezing_temperature(Si(i), ICE_TFRZ_LINEAR_SALT, c%depressT, c%Tocnfrz, tf_d(i), b2)
       end do
-      !$acc update self(q_d, Tb_d, qs_d, Ts_d, tf_d, bad_d)
-      !$acc exit data delete(Ti, Si, Tsn, q_d, Tb_d, qs_d, Ts_d, tf_d, bad_d)
+      !$omp target update from(q_d, Tb_d, qs_d, Ts_d, tf_d, bad_d)
+      !$omp target exit data map(delete: Ti, Si, Tsn, q_d, Tb_d, qs_d, Ts_d, tf_d, bad_d)
 
       nbad = sum(bad_d)
       call check(error, nbad == 0 .and. sum(bad_h) == 0, "no flags raised")

@@ -380,8 +380,8 @@ contains
       real(wp) :: m
       integer :: i, j, ng, ncov
 
-      !$acc update self(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
-      !$acc update self(engine%state%surface_stress%stress_mag)
+      !$omp target update from(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
+      !$omp target update from(engine%state%surface_stress%stress_mag)
       ng = engine%grid%nghost
       m = 0.0_wp
       ncov = 0
@@ -556,11 +556,11 @@ contains
 
       call ss%enter_data()
       call raw%enter_data()
-      !$acc enter data copyin(cover)
+      !$omp target enter data map(to: cover)
       call ocean_seam_refresh_surface_stress(raw, grid, bc)
       call ocean_seam_refresh_surface_stress(ss, grid, bc, cover_frac=cover)
-      !$acc update self(raw%tau_x, raw%tau_y, ss%tau_x, ss%tau_y, ss%stress_mag)
-      !$acc exit data delete(cover)
+      !$omp target update from(raw%tau_x, raw%tau_y, ss%tau_x, ss%tau_y, ss%stress_mag)
+      !$omp target exit data map(delete: cover)
       call ss%exit_data()
       call raw%exit_data()
 
@@ -632,8 +632,8 @@ contains
          call advance(engine, cfg, t, 3*RATIO, ok)
          call check(error, ok, label//": the steps ran")
          if (allocated(error)) exit run
-         !$acc update self(engine%state%surface_flux%Q_heat, engine%state%surface_flux%Q_salt)
-         !$acc update self(engine%state%surface_flux%heat_cavity, engine%state%surface_flux%salt_cavity)
+         !$omp target update from(engine%state%surface_flux%Q_heat, engine%state%surface_flux%Q_salt)
+         !$omp target update from(engine%state%surface_flux%heat_cavity, engine%state%surface_flux%salt_cavity)
          ng = engine%grid%nghost
          associate (sf => engine%state%surface_flux, cov => engine%state%metrics%cover_frac)
             do jp = 1, NYP
@@ -706,7 +706,7 @@ contains
             call check(error, ierr == OCEAN_STATUS_OK, "the step ran")
             if (allocated(error)) exit run
             t = t + DT
-            !$acc update self(engine%state%surface_flux%Q_heat, engine%state%surface_flux%Q_salt)
+            !$omp target update from(engine%state%surface_flux%Q_heat, engine%state%surface_flux%Q_salt)
             under = 0.0_wp
             err_open = 0.0_wp
             associate (sf => engine%state%surface_flux, cov => engine%state%metrics%cover_frac)
@@ -751,7 +751,7 @@ contains
       !! `update self` on `tracers(is)%c` when only the directive uses `is`, and then copies nothing, silently.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(inout) :: c(nx, ny, nz)
-      !$acc update self(c)
+      !$omp target update from(c)
    end subroutine salinity_to_host
 
    subroutine runoff_case(error, mode, latent_shelf, melt)
@@ -796,10 +796,10 @@ contains
             call advance(engine, cfg, t, RATIO, ok)
             call check(error, ok, "the window ran")
             if (allocated(error)) exit run
-            !$acc update self(engine%state%surface_flux%heat_cavity, engine%state%surface_flux%salt_cavity)
+            !$omp target update from(engine%state%surface_flux%heat_cavity, engine%state%surface_flux%salt_cavity)
             if (mass) then
-               !$acc update self(engine%state%cavity_flux%melt, engine%state%cavity_flux%t_b)
-               !$acc update self(engine%state%cavity_flux%active)
+               !$omp target update from(engine%state%cavity_flux%melt, engine%state%cavity_flux%t_b)
+               !$omp target update from(engine%state%cavity_flux%active)
             end if
             call salinity_to_host(engine%state%multilayer%tracers(is)%c, engine%grid%nx_total, &
                                   engine%grid%ny_total, engine%state%multilayer%nz_ml)
@@ -918,8 +918,8 @@ contains
       call advance(engine, cfg, t, RATIO, ok)
       call check(error, ok, mode//": the window ran")
       if (.not. allocated(error)) then
-         !$acc update self(engine%state%surface_flux%Q_heat, engine%state%surface_flux%Q_salt)
-         !$acc update self(engine%state%surface_flux%lrunoff, engine%state%surface_flux%frunoff)
+         !$omp target update from(engine%state%surface_flux%Q_heat, engine%state%surface_flux%Q_salt)
+         !$omp target update from(engine%state%surface_flux%lrunoff, engine%state%surface_flux%frunoff)
          ng = engine%grid%nghost
          qh = engine%state%surface_flux%Q_heat
          qs = engine%state%surface_flux%Q_salt
@@ -988,7 +988,7 @@ contains
       call check(error, ok, "two windows ran")
       if (.not. allocated(error)) then
          is = engine%state%multilayer%idx_salinity
-         !$acc update self(engine%state%multilayer%tracers(is)%c, engine%state%multilayer%h_layer)
+         !$omp target update from(engine%state%multilayer%tracers(is)%c, engine%state%multilayer%h_layer)
          i = engine%grid%nghost + LIQ_SHELF(1)
          j = engine%grid%nghost + LIQ_SHELF(2)
          kt = engine%state%multilayer%k_top(i, j)

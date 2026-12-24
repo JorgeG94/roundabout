@@ -121,7 +121,7 @@ contains
       !! `copyin`: host zeros or the restart's values.
       type(ice_fast_ind_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%speed, this%aice, this%grow, this%hist, this%prod)
+      !$omp target enter data map(to: this%speed, this%aice, this%grow, this%hist, this%prod)
       this%mapped = .true.
    end subroutine ind_enter_data_impl
 
@@ -140,7 +140,7 @@ contains
       !! Non-polymorphic body of `ind_exit_data` (the restart path pulls the arrays itself).
       type(ice_fast_ind_t), intent(inout) :: this
       if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data delete(this%speed, this%aice, this%grow, this%hist, this%prod)
+      !$omp target exit data map(delete: this%speed, this%aice, this%grow, this%hist, this%prod)
       this%mapped = .false.
    end subroutine ind_exit_data_impl
 
@@ -262,7 +262,7 @@ contains
 
    pure function fast_count_days(hist, window) result(n)
       !! Number of qualifying days in the packed history.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: hist
       integer, value :: window
       integer :: n

@@ -92,7 +92,7 @@ contains
       need_i = max(nints, reserve_int, 1_int64)
       if (allocated(fld_pool)) then
          if (size(fld_pool, kind=int64) < need_r) then
-            !$acc exit data delete(fld_pool)
+            !$omp target exit data map(delete: fld_pool)
             deallocate (fld_pool)
          end if
       end if
@@ -100,17 +100,17 @@ contains
       ! worth initialising, and leaving the host pages untouched keeps them uncommitted.
       if (.not. allocated(fld_pool)) then
          allocate (fld_pool(need_r))
-         !$acc enter data create(fld_pool)
+         !$omp target enter data map(alloc: fld_pool)
       end if
       if (allocated(fld_ipool)) then
          if (size(fld_ipool, kind=int64) < need_i) then
-            !$acc exit data delete(fld_ipool)
+            !$omp target exit data map(delete: fld_ipool)
             deallocate (fld_ipool)
          end if
       end if
       if (.not. allocated(fld_ipool)) then
          allocate (fld_ipool(need_i))
-         !$acc enter data create(fld_ipool)
+         !$omp target enter data map(alloc: fld_ipool)
       end if
 
       if (poison_mode < 0) poison_mode = poison_from_environment()
@@ -140,11 +140,11 @@ contains
    subroutine field_pool_cleanup()
       !! Release both pools and forget the reserved sizes (engine exit-data path).
       if (allocated(fld_pool)) then
-         !$acc exit data delete(fld_pool)
+         !$omp target exit data map(delete: fld_pool)
          deallocate (fld_pool)
       end if
       if (allocated(fld_ipool)) then
-         !$acc exit data delete(fld_ipool)
+         !$omp target exit data map(delete: fld_ipool)
          deallocate (fld_ipool)
       end if
       reserve_real = 0_int64

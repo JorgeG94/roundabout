@@ -215,7 +215,7 @@ contains
       !! capped at `f_max*h` (`h` the live column depth).  A degenerate
       !! column (U, <h^2>, N_b or Nbar^2 not positive) returns the cap.
       !! `!$acc routine seq` so the column kernel may call it on device.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: u, h2, n_b, nbar2, h
          !! RMS tidal speed (m/s), roughness variance (m^2), near-bed N
          !! (s^-1), column-mean N^2 (s^-2), column depth (m).
@@ -282,20 +282,25 @@ contains
 
    subroutine ocean_tidal_mixing_enter_data_impl(this)
       type(ocean_tidal_mixing_t), intent(inout) :: this
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
       if (allocated(this%e_in)) then
-         !$acc enter data copyin(this%e_in)
+         !$omp target enter data map(to: this%e_in)
       end if
       if (allocated(this%tideamp)) then
-         !$acc enter data copyin(this%tideamp)
+         !$omp target enter data map(to: this%tideamp)
       end if
       if (allocated(this%h2)) then
-         !$acc enter data copyin(this%h2)
+         !$omp target enter data map(to: this%h2)
       end if
       if (allocated(this%c_e)) then
-         !$acc enter data copyin(this%c_e)
+         !$omp target enter data map(to: this%c_e)
       end if
       if (allocated(this%kd_int)) then
-         !$acc enter data copyin(this%kd_int)
+         !$omp target enter data map(to: this%kd_int)
       end if
    end subroutine ocean_tidal_mixing_enter_data_impl
 
@@ -310,20 +315,23 @@ contains
    subroutine ocean_tidal_mixing_exit_data_impl(this)
       type(ocean_tidal_mixing_t), intent(inout) :: this
       if (allocated(this%kd_int)) then
-         !$acc exit data delete(this%kd_int)
+         !$omp target exit data map(delete: this%kd_int)
       end if
       if (allocated(this%c_e)) then
-         !$acc exit data delete(this%c_e)
+         !$omp target exit data map(delete: this%c_e)
       end if
       if (allocated(this%h2)) then
-         !$acc exit data delete(this%h2)
+         !$omp target exit data map(delete: this%h2)
       end if
       if (allocated(this%tideamp)) then
-         !$acc exit data delete(this%tideamp)
+         !$omp target exit data map(delete: this%tideamp)
       end if
       if (allocated(this%e_in)) then
-         !$acc exit data delete(this%e_in)
+         !$omp target exit data map(delete: this%e_in)
       end if
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine ocean_tidal_mixing_exit_data_impl
 
    subroutine ocean_tidal_mixing_set_e_uniform(this, e_value)
@@ -491,7 +499,7 @@ contains
       !! (`nx*ny` from a state field's `(i,j,1)` element), `n2_col` stride `ldn` (a workspace
       !! lane).  The thickness is floored at `H_VANISHED` here (idempotent on a floored column),
       !! so a caller can hand in the raw `h_layer`.
-      !$acc routine seq
+      !$omp declare target
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: rho0
       integer, intent(in) :: ldh, ldn
@@ -629,7 +637,7 @@ contains
       logical :: pz_col, mean_if
       real(wp) :: nb_int
 
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) &
          local(lane, blk, cell, i, j, k, kbed, e_col, h_tot, n_bot, tke_coef, h2c, e_cap, &
                inv_int, hz, tke_bot, tke_rem, z_top, frac_top, tke_lay, &
@@ -897,7 +905,7 @@ contains
             end if
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine tm_column_impl
 
    pure function ocean_tidal_mixing_bytes(this) result(nbytes)

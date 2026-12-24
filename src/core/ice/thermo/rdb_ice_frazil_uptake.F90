@@ -285,7 +285,7 @@ contains
       !! The snow slot (`m_snow`, local index 0) is untouched; the spend loop writes only `k = 1..nk`.
       !! With `m_lay(k) = 0` on entry the mixture reduces to `enth_frazil` and `ICE_BULK_SALINITY`. The
       !! SIS2 empty-column reset is not ported (unreachable: a spend always deposits mass).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nk
          !! Number of ice layers (declared first — decl-order).
       real(wp), intent(in) :: frazil

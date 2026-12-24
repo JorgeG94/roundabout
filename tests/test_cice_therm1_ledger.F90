@@ -98,7 +98,7 @@ contains
       call fx%enter_data()
       call wrk%enter_data()
       call rad%enter_data()
-      !$acc enter data copyin(area_a, Ssw)
+      !$omp target enter data map(to: area_a, Ssw)
       worst_w = 0.0_wp
       worst_s = 0.0_wp
       worst_h = 0.0_wp
@@ -129,12 +129,12 @@ contains
                rad%Iswabsn(:, :, n, k) = 0.08_wp*SWr*wk(k)/wsum
             end do
          end do
-         !$acc update device(wrk%potT, wrk%Qa, wrk%flw, wrk%fsnow, wrk%frzmlt, wrk%sst, rad%fswsfcn, rad%fswthrun, rad%fswintn, rad%Iswabsn)
+         !$omp target update to(wrk%potT, wrk%Qa, wrk%flw, wrk%fsnow, wrk%frzmlt, wrk%sst, rad%fswsfcn, rad%fswthrun, rad%fswintn, rad%Iswabsn)
 
          call ice_flux_zero(fx)
          call ice_save_init(st)
          call led%open(st, area_a, DT, 1)
-         !$acc update self(st%aicen_init)
+         !$omp target update from(st%aicen_init)
          call ice_step_therm1(st, fx, wrk, rad, Ssw, IC, IC, JC, JC, DT, istat)
          call check(error, istat, 0, "step accepted")
          if (allocated(error)) exit
@@ -148,11 +148,11 @@ contains
             end if
          end do
          fx%fswthru(IC, JC) = fthr
-         !$acc update device(fx%fswthru)
+         !$omp target update to(fx%fswthru)
          w_ext = DT*AREA*wrk%fsnow(IC, JC)*a0
          h_ext = DT*AREA*(a0*wrk%flw(IC, JC) - p%c%Lfresh*wrk%fsnow(IC, JC)*a0)
          call led%close(st, fx, area_a, w_ext, h_ext)
-         !$acc update self(st%ice_err)
+         !$omp target update from(st%ice_err)
          if (st%ice_err(IC, JC) /= 0_int32) then
             call test_failed(error, "error word raised during the season")
             exit
@@ -175,12 +175,12 @@ contains
          worst_h = max(worst_h, rh)
          bound = 1.1_wp*ICE_FERRMAX*DT*AREA*a0 + 1.0e-15_wp*led%scale(ICE_LEDGER_HEAT)
          worst_ratio = max(worst_ratio, abs(led%res(ICE_LEDGER_HEAT))/bound)
-         !$acc update self(fx%meltt)
+         !$omp target update from(fx%meltt)
          if (fx%meltt(IC, JC) > 1.0e-9_wp) nmelt = nmelt + 1
-         !$acc update self(st%vsnon)
+         !$omp target update from(st%vsnon)
          if (sum(st%vsnon(IC, JC, :)) > 0.0_wp) nsnow = nsnow + 1
       end do
-      !$acc exit data delete(area_a, Ssw)
+      !$omp target exit data map(delete: area_a, Ssw)
       call rad%exit_data()
       call wrk%exit_data()
 900   continue

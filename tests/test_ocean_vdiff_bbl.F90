@@ -70,9 +70,9 @@ contains
    subroutine map_in(ms, vd)
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_vdiff_t), intent(inout) :: vd
-      !$acc enter data copyin(ms)
+      !$omp target enter data map(to: ms)
       call ms%enter_data()
-      !$acc enter data copyin(vd)
+      !$omp target enter data map(to: vd)
       call vd%enter_data()
    end subroutine map_in
 
@@ -80,9 +80,9 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_vdiff_t), intent(inout) :: vd
       call vd%exit_data()
-      !$acc exit data delete(vd)
+      !$omp target exit data map(delete: vd)
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
    end subroutine map_out
 
    ! -----------------------------------------------------------------
@@ -524,7 +524,7 @@ contains
       call vdiff_bbl_configure(vd, form, cd, r_lin, &
                                10.0_wp, bg, 0.0_wp, .false., RHO0, 1.0e-4_wp)
       call map_in(ms, vd)
-      !$acc enter data copyin(f_c)
+      !$omp target enter data map(to: f_c)
    end subroutine bbl_case
 
    subroutine bbl_case_unmap(ms, vd, f_c)
@@ -534,7 +534,7 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_vdiff_t), intent(inout) :: vd
       real(wp), allocatable, intent(inout) :: f_c(:, :)
-      !$acc exit data delete(f_c)
+      !$omp target exit data map(delete: f_c)
       call map_out(ms, vd)
    end subroutine bbl_case_unmap
 
@@ -558,7 +558,7 @@ contains
       call bbl_case(grid, ms, vd, eos, f_c, 3, [100.0_wp, 100.0_wp, 100.0_wp], &
                     [5.0_wp, 5.0_wp, 5.0_wp], U0, F0, BBL_FORM_QUADRATIC, CD, 0.0_wp, BG)
       call vdiff_set_viscous_bbl(grid, vd, ms, eos, f_c)
-      !$acc update self(vd%kv_bbl_u, vd%bbl_thick_u, vd%kv_bbl_v, vd%bbl_thick_v)
+      !$omp target update from(vd%kv_bbl_u, vd%bbl_thick_u, vd%kv_bbl_v, vd%bbl_thick_v)
       ustar = sqrt(CD)*sqrt(U0*U0 + BG*BG)
       thick = 300.0_wp/(0.5_wp + sqrt(0.25_wp + (300.0_wp*2.0_wp*F0/ustar)**2))
       kv = sqrt(CD)*ustar*thick
@@ -598,7 +598,7 @@ contains
       call bbl_case(grid, ms, vd, eos, f_c, 2, [100.0_wp, 100.0_wp], [0.0_wp, 10.0_wp], &
                     0.0_wp, 0.0_wp, BBL_FORM_QUADRATIC, CD, 0.0_wp, BG)
       call vdiff_set_viscous_bbl(grid, vd, ms, eos, f_c)
-      !$acc update self(vd%kv_bbl_u, vd%bbl_thick_u)
+      !$omp target update from(vd%kv_bbl_u, vd%bbl_thick_u)
       ustar = sqrt(CD)*BG
       ustarsq = 400.0_wp*RHO0/GRAVITY*ustar*ustar
       press = RHO0*GRAVITY*200.0_wp
@@ -643,7 +643,7 @@ contains
       tp = 5.0_wp
       call bbl_case(grid, ms, vd, eos, f_c, NZ, hp, tp, U0, F0, BBL_FORM_QUADRATIC, CD, 0.0_wp, BG)
       call vdiff_set_viscous_bbl(grid, vd, ms, eos, f_c)
-      !$acc update self(vd%kv_bbl_u, vd%bbl_thick_u)
+      !$omp target update from(vd%kv_bbl_u, vd%bbl_thick_u)
       ustar = sqrt(CD)*sqrt(U0*U0 + BG*BG)
       thick = 301.0_wp/(0.5_wp + sqrt(0.25_wp + (301.0_wp*2.0_wp*F0/ustar)**2))
       kv = sqrt(CD)*ustar*thick
@@ -665,7 +665,7 @@ contains
       call bbl_case(grid, ms, vd, eos, f_c, NZ, hp, tp, 0.0_wp, 0.0_wp, BBL_FORM_QUADRATIC, CD, &
                     0.0_wp, BG)
       call vdiff_set_viscous_bbl(grid, vd, ms, eos, f_c)
-      !$acc update self(vd%bbl_thick_u)
+      !$omp target update from(vd%bbl_thick_u)
       ustar = sqrt(CD)*BG
       ustarsq = 400.0_wp*RHO0/GRAVITY*ustar*ustar
       call eos_density_derivs(eos, 0.0_wp, 35.0_wp, RHO0*GRAVITY*249.0_wp, drdt, drds)

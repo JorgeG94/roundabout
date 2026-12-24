@@ -265,10 +265,10 @@ contains
       cap = 0.0_wp
       ! a NaN wind in a GHOST cell must not matter (never read)
       u10sq(1, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
-      !$acc data copyin(h, zw, t, s, no3, dic, alk, o2, ktop, u10sq, openw, patm, hbl) copy(sd, so, kc, ko, cap)
+      !$omp target data map(to: h, zw, t, s, no3, dic, alk, o2, ktop, u10sq, openw, patm, hbl) map(tofrom: sd, so, kc, ko, cap)
       call wl_gasex_flux_impl(NX, NY, NZ, 2, 6, 2, 5, DT, RHO0, 4.0e-4_wp, 0.21_wp, .false., SIL_SURF, h, ktop, zw, t, s, &
                               no3, dic, alk, o2, u10sq, openw, patm, hbl, sd, so, kc, ko, cap)
-      !$acc end data
+      !$omp end target data
       ok_sign = .true.
       ok_ghost = .true.
       do j = 2, 5
@@ -328,12 +328,12 @@ contains
       cap = 0.0_wp
       dic0 = dic
       o20 = o2
-      !$acc data copyin(h, zw, t, s, no3, alk, ktop, u10sq, openw, patm, hbl) copy(dic, o2, sd, so, kc, ko, cap)
+      !$omp target data map(to: h, zw, t, s, no3, alk, ktop, u10sq, openw, patm, hbl) map(tofrom: dic, o2, sd, so, kc, ko, cap)
       call wl_gasex_flux_impl(NX, NY, NZ, 2, 6, 2, 5, DT, RHO0, 4.0e-4_wp, 0.21_wp, .false., SIL_SURF, h, ktop, zw, t, s, &
                               no3, dic, alk, o2, u10sq, openw, patm, hbl, sd, so, kc, ko, cap)
       call wl_gasex_count_nonfinite(NX, NY, 2, 6, 2, 5, sd, so, nfail)
       call wl_gasex_deposit_impl(NX, NY, NZ, 2, 6, 2, 5, DT, RHO0, h, ktop, sd, so, dic, o2)
-      !$acc end data
+      !$omp end target data
       call check(error, nfail, 0, "no non-finite flux on the clean block")
       if (allocated(error)) return
       worst = 0.0_wp
@@ -409,17 +409,17 @@ contains
       worst = 0.0_wp
       n_tau = nint(HL/kw/DT)
       tau_dev = 0.0_wp
-      !$acc data copyin(h, zw, t, s, no3, alk, ktop, u10sq, openw, patm, hbl) copy(dic, o2, sd, so, kc, ko, cap)
+      !$omp target data map(to: h, zw, t, s, no3, alk, ktop, u10sq, openw, patm, hbl) map(tofrom: dic, o2, sd, so, kc, ko, cap)
       do n = 1, NSTEP
          call wl_gasex_flux_impl(1, 1, 1, 1, 1, 1, 1, DT, RHO0, 4.0e-4_wp, 0.21_wp, .false., SIL_SURF, h, ktop, zw, t, s, &
                                  no3, dic, alk, o2, u10sq, openw, patm, hbl, sd, so, kc, ko, cap)
          call wl_gasex_deposit_impl(1, 1, 1, 1, 1, 1, 1, DT, RHO0, h, ktop, sd, so, dic, o2)
-         !$acc update self(o2)
+         !$omp target update from(o2)
          cn = o2(1, 1, 1)*RHO0
          worst = max(worst, abs((cn - ceq) - dev0*(1.0_wp - r)**n)/abs(dev0))
          if (n == n_tau) tau_dev = (cn - ceq)/dev0
       end do
-      !$acc end data
+      !$omp end target data
       call check(error, worst < 1.0e-12_wp, "O2 follows the discrete closed form c_eq + (c0 - c_eq)(1 - kw dt/h)^n")
       if (allocated(error)) return
       call check(error, abs(tau_dev - exp(-1.0_wp)) < 0.02_wp, "the deviation falls to 1/e after t = h/kw")
@@ -459,15 +459,15 @@ contains
       cap = 0.0_wp
       ceq = wl_o2_solubility(15.0_wp, 35.0_wp)*0.21_wp
       worst = 0.0_wp
-      !$acc data copyin(h, zw, t, s, no3, alk, ktop, u10sq, openw, patm, hbl) copy(dic, o2, sd, so, kc, ko, cap)
+      !$omp target data map(to: h, zw, t, s, no3, alk, ktop, u10sq, openw, patm, hbl) map(tofrom: dic, o2, sd, so, kc, ko, cap)
       do n = 1, 4
          call wl_gasex_flux_impl(1, 1, 1, 1, 1, 1, 1, DT, RHO0, 4.0e-4_wp, 0.21_wp, .false., SIL_SURF, h, ktop, zw, t, s, &
                                  no3, dic, alk, o2, u10sq, openw, patm, hbl, sd, so, kc, ko, cap)
          call wl_gasex_deposit_impl(1, 1, 1, 1, 1, 1, 1, DT, RHO0, h, ktop, sd, so, dic, o2)
-         !$acc update self(o2)
+         !$omp target update from(o2)
          worst = max(worst, abs(o2(1, 1, 1)*RHO0 - ceq)/ceq)
       end do
-      !$acc end data
+      !$omp end target data
       call check(error, worst < 1.0e-10_wp, "a thin layer reaches saturation in one step and stays (no overshoot)")
       if (allocated(error)) return
       c1 = wl_piston_cap(8.0e-5_wp, 10.0_wp, DT)
@@ -517,11 +517,11 @@ contains
          ko = 0.0_wp
          hbl = 0.0_wp
          cap = 0.0_wp
-         !$acc data copyin(h, zw, t, s, no3, dic, alk, o2, ktop, u10sq, openw, patm, hbl) copy(sd, so, kc, ko, cap)
+         !$omp target data map(to: h, zw, t, s, no3, dic, alk, o2, ktop, u10sq, openw, patm, hbl) map(tofrom: sd, so, kc, ko, cap)
          call wl_gasex_flux_impl(NX, NY, NZ, 1, NX, 1, NY, DT, RHO0, 4.0e-4_wp, 0.21_wp, .false., SIL_SURF, h, ktop, zw, t, &
                                  s, no3, dic, alk, o2, u10sq, openw, patm, hbl, sd, so, kc, ko, cap)
          call wl_gasex_count_nonfinite(NX, NY, 1, NX, 1, NY, sd, so, nfail)
-         !$acc end data
+         !$omp end target data
          call check(error, nfail, merge(1, 0, pass > 0), "exactly the poisoned cell is flagged")
          if (allocated(error)) return
       end do
@@ -556,10 +556,10 @@ contains
          u2 = -1.0_wp
          o = -1.0_wp
          pa = -1.0_wp
-         !$acc data copyin(wet, ang, uas, vas, psl, ow, uf, vf, h, ktop) copy(u2, o, pa)
+         !$omp target data map(to: wet, ang, uas, vas, psl, ow, uf, vf, h, ktop) map(tofrom: u2, o, pa)
          call wl_gasex_inputs_impl(NX, NY, NG, NXP, NYP, NZ, pass >= 2, wet, ang, uas, vas, psl, ow, uf, vf, h, ktop, &
                                    PA_PER_ATM_TEST, u2, o, pa)
-         !$acc end data
+         !$omp end target data
          expect = merge(25.0_wp, merge(20.0_wp, 18.0_wp, pass == 2), pass == 1)
          call check(error, abs(u2(3, 3) - expect) < 1.0e-12_wp, "squared wind (plain, relative, rotated + relative)")
          if (allocated(error)) return
@@ -573,10 +573,10 @@ contains
          if (allocated(error)) return
       end do
       ! The default (standard atmosphere) turns a standard sea-level pressure into exactly 1 atm.
-      !$acc data copyin(wet, ang, uas, vas, psl, ow, uf, vf, h, ktop) copy(u2, o, pa)
+      !$omp target data map(to: wet, ang, uas, vas, psl, ow, uf, vf, h, ktop) map(tofrom: u2, o, pa)
       call wl_gasex_inputs_impl(NX, NY, NG, NXP, NYP, NZ, .false., wet, ang, uas, vas, psl, ow, uf, vf, h, ktop, &
                                 WL_PA_PER_ATM_STD, u2, o, pa)
-      !$acc end data
+      !$omp end target data
       call check(error, pa(3, 3) == 1.0_wp, "101325 Pa is exactly 1 atm with the default pa_per_atm")
    end subroutine test_inputs
 
@@ -617,11 +617,11 @@ contains
          kc = 0.0_wp
          ko = 0.0_wp
          cap = 0.0_wp
-         !$acc data copyin(h, zw, t, s, no3, dic, alk, o2, ktop, u10sq, openw, patm, hbl) copy(sd, so, kc, ko, cap)
+         !$omp target data map(to: h, zw, t, s, no3, dic, alk, o2, ktop, u10sq, openw, patm, hbl) map(tofrom: sd, so, kc, ko, cap)
          call wl_gasex_flux_impl(1, 1, 2, 1, 1, 1, 1, dts(pass), RHO0, 4.0e-4_wp, 0.21_wp, .false., SIL_SURF, h, ktop, zw, &
                                  t, s, no3, dic, alk, o2, u10sq, openw, patm, hbl, sd, so, kc, ko, cap)
          call wl_gasex_count_capped(1, 1, 1, 1, 1, 1, cap, ncap)
-         !$acc end data
+         !$omp end target data
          call check(error, ncap, wantcap(pass), "number of capped owned cells")
          if (allocated(error)) return
          call check(error, abs(ko(1, 1) - want(pass)) <= 1.0e-14_wp*want(pass), "applied O2 piston velocity")
@@ -663,9 +663,9 @@ contains
       pa = 0.9885_wp
       awo = 0.0_wp
       awop = 0.0_wp
-      !$acc data copyin(u2, ow, pa) copy(awo, awop)
+      !$omp target data map(to: u2, ow, pa) map(tofrom: awo, awop)
       call wl_gasex_accumulate_impl(NX, NY, 1, NX, 1, NY, DT/(0.0_wp + DT), u2, ow, pa, awo, awop)
-      !$acc end data
+      !$omp end target data
       call check(error, all(awo == ow*u2) .and. all(awop == ow*u2*pa), "ratio 1: the means are the direct values, bitwise")
       if (allocated(error)) return
       ! ratio 4, constant
@@ -674,9 +674,9 @@ contains
       tacc = 0.0_wp
       do n_ = 1, N
          w = DT/(tacc + DT)
-         !$acc data copyin(u2, ow, pa) copy(awo, awop)
+         !$omp target data map(to: u2, ow, pa) map(tofrom: awo, awop)
          call wl_gasex_accumulate_impl(NX, NY, 1, NX, 1, NY, w, u2, ow, pa, awo, awop)
-         !$acc end data
+         !$omp end target data
          tacc = tacc + DT
       end do
       call check(error, all(awo == ow*u2) .and. all(awop == ow*u2*pa), &
@@ -697,31 +697,31 @@ contains
          ow = 1.0_wp - ice(n_)
          pa = pr(n_)
          w = DT/(tacc + DT)
-         !$acc data copyin(u2, ow, pa) copy(awo, awop)
+         !$omp target data map(to: u2, ow, pa) map(tofrom: awo, awop)
          call wl_gasex_accumulate_impl(NX, NY, 1, NX, 1, NY, w, u2, ow, pa, awo, awop)
-         !$acc end data
+         !$omp end target data
          tacc = tacc + DT
          sd = 0.0_wp
          so = 0.0_wp
          kc = 0.0_wp
          ko = 0.0_wp
-         !$acc data copyin(h, zw, t, s, no3, dic, alk, o2, ktop, u2, ow, pa, hbl) copy(sd, so, kc, ko, cap)
+         !$omp target data map(to: h, zw, t, s, no3, dic, alk, o2, ktop, u2, ow, pa, hbl) map(tofrom: sd, so, kc, ko, cap)
          call wl_gasex_flux_impl(NX, NY, 1, 1, 1, 1, 1, DT, RHO0, 1.2e-3_wp, 0.21_wp, .false., SIL_SURF, h, ktop, zw, t, s, &
                                  no3, dic, alk, o2, u2, ow, pa, hbl, sd, so, kc, ko, cap)
-         !$acc end data
+         !$omp end target data
          fsum_c = fsum_c + sd(1, 1)
          fsum_o = fsum_o + so(1, 1)
          fmax = max(fmax, abs(sd(1, 1)), abs(so(1, 1)))
       end do
-      !$acc data copyin(awo, awop) copy(eu, eo, ep)
+      !$omp target data map(to: awo, awop) map(tofrom: eu, eo, ep)
       call wl_gasex_effective_impl(NX, NY, 1, 1, 1, 1, awo, awop, eu, eo, ep)
-      !$acc end data
+      !$omp end target data
       sd = 0.0_wp
       so = 0.0_wp
-      !$acc data copyin(h, zw, t, s, no3, dic, alk, o2, ktop, eu, eo, ep, hbl) copy(sd, so, kc, ko, cap)
+      !$omp target data map(to: h, zw, t, s, no3, dic, alk, o2, ktop, eu, eo, ep, hbl) map(tofrom: sd, so, kc, ko, cap)
       call wl_gasex_flux_impl(NX, NY, 1, 1, 1, 1, 1, DT, RHO0, 1.2e-3_wp, 0.21_wp, .false., SIL_SURF, h, ktop, zw, t, s, &
                               no3, dic, alk, o2, eu, eo, ep, hbl, sd, so, kc, ko, cap)
-      !$acc end data
+      !$omp end target data
       call check(error, abs(sd(1, 1) - fsum_c/real(N, wp)) <= 1.0e-12_wp*fmax, "the CO2 flux of the mean inputs is the mean flux")
       if (allocated(error)) return
       call check(error, abs(so(1, 1) - fsum_o/real(N, wp)) <= 1.0e-12_wp*fmax, "the O2 flux of the mean inputs is the mean flux")
@@ -729,9 +729,9 @@ contains
       ! a window with no open-water wind: patm falls back to 1, zero flux
       awo = 0.0_wp
       awop = 0.0_wp
-      !$acc data copyin(awo, awop) copy(eu, eo, ep)
+      !$omp target data map(to: awo, awop) map(tofrom: eu, eo, ep)
       call wl_gasex_effective_impl(NX, NY, 1, 1, 1, 1, awo, awop, eu, eo, ep)
-      !$acc end data
+      !$omp end target data
       call check(error, eu(1, 1) == 0.0_wp .and. eo(1, 1) == 1.0_wp .and. ep(1, 1) == 1.0_wp, "empty window: no wind, patm = 1")
    end subroutine test_interval_mean
 
@@ -871,8 +871,8 @@ contains
       nsub = wl_nsub(dt, p%dt_npzd)
       dtsb = dt/real(nsub, wp)
 
-      !$acc data copyin(h, t, s, par0, hbl, u10sq, openw, patm, ktop) copy(zw, rb, rm, zeuph, hp, co3, co2, oc, oa, c, &
-      !$acc&            sd, so, kc, ko, cap)
+      !$omp target data map(to: h, t, s, par0, hbl, u10sq, openw, patm, ktop) map(tofrom: zw, rb, rm, zeuph, hp, co3, co2, oc, oa, c, &
+      !$omp&            sd, so, kc, ko, cap)
       call wl_light_impl(1, 1, nz, p%Rho_0, h, c(:, :, :, WL_PCHL), c(:, :, :, WL_DET), c(:, :, :, WL_CACO3), par0, &
                          hbl, zw, rb, rm, zeuph)
       call wl_gasex_flux_impl(1, 1, nz, 1, 1, 1, 1, dt, p%Rho_0, r%xco2, r%xo2, .false., SIL_SURF, h, ktop, zw, t, s, &
@@ -884,17 +884,17 @@ contains
                        c(:, :, :, WL_CACO3), c(:, :, :, WL_DIC), c(:, :, :, WL_ALK), c(:, :, :, WL_FE), &
                        c(:, :, :, WL_PCHL))
       call wl_dfe_floor_impl(1, 1, nz, p, h, c(:, :, :, WL_FE))
-      !$acc end data
+      !$omp end target data
       own = [sd(1, 1), so(1, 1), kc(1, 1), ko(1, 1)]
       if (mode == 2) then
          sd(1, 1) = r%flux(1)
          so(1, 1) = r%flux(2)
       end if
       if (mode > 0) then
-         !$acc data copyin(h, ktop, sd, so) copy(c)
+         !$omp target data map(to: h, ktop, sd, so) map(tofrom: c)
          call wl_gasex_deposit_impl(1, 1, nz, 1, 1, 1, 1, dt, p%Rho_0, h, ktop, sd, so, c(:, :, :, WL_DIC), &
                                     c(:, :, :, WL_O2))
-         !$acc end data
+         !$omp end target data
       end if
       do k = 1, nz
          do n = 1, WL_NTRACER
@@ -952,10 +952,10 @@ contains
       kcv = 0.0_wp
       kov = 0.0_wp
       cap = 0.0_wp
-      !$acc data copyin(h, zw, t, s, no3, dic, alk, o2, ktop, u10sq, openw, patm, hbl) copy(sdv, sov, kcv, kov, cap)
+      !$omp target data map(to: h, zw, t, s, no3, dic, alk, o2, ktop, u10sq, openw, patm, hbl) map(tofrom: sdv, sov, kcv, kov, cap)
       call wl_gasex_flux_impl(1, 1, 1, 1, 1, 1, 1, dt, p%Rho_0, r%xco2, r%xo2, .false., SIL_SURF, h, ktop, zw, t, s, &
                               no3, dic, alk, o2, u10sq, openw, patm, hbl, sdv, sov, kcv, kov, cap)
-      !$acc end data
+      !$omp end target data
       sd = sdv(1, 1)
       so = sov(1, 1)
       kc = kcv(1, 1)
@@ -1134,7 +1134,7 @@ contains
       call wl%enter_data()
       call ocean_wombatlite_gas_accumulate(grid, wl, 600.0_wp)
       call ocean_wombatlite_gas_accumulate(grid, wl, 600.0_wp)
-      !$acc update self(wl%gx_acc_wo, wl%gx_acc_wop)
+      !$omp target update from(wl%gx_acc_wo, wl%gx_acc_wop)
       call wl%exit_data()
       call check(error, wl%gx_n_acc == 2.0_wp .and. wl%gx_t_acc == 1200.0_wp, "two steps folded into the window")
       if (allocated(error)) return
@@ -1245,9 +1245,9 @@ contains
 
       associate (ms => e%state%multilayer, wl => e%state%wombatlite)
          do n = 1, size(ms%tracers)
-            !$acc update self(ms%tracers(n)%c)
+            !$omp target update from(ms%tracers(n)%c)
          end do
-         !$acc update self(ms%h_layer)
+         !$omp target update from(ms%h_layer)
          ng = e%grid%nghost
          nx = e%grid%nx_total - 2*ng
          ny = e%grid%ny_total - 2*ng
@@ -1317,7 +1317,7 @@ contains
          if (e%state%wombatlite%n_source_calls > nprev) then
             nprev = e%state%wombatlite%n_source_calls
             associate (wl => e%state%wombatlite)
-               !$acc update self(wl%stf_dic, wl%stf_o2)
+               !$omp target update from(wl%stf_dic, wl%stf_o2)
                do j = ng + 1, ng + ny
                   do i = ng + 1, ng + nx
                      flux_c = flux_c + e%state%metrics%areaT(i, j)*wl%stf_dic(i, j)*e%state%dyn%therm_dt(600.0_wp)

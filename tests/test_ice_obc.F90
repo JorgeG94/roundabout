@@ -243,9 +243,9 @@ contains
       type(ocean_engine_t), intent(inout), target :: engine
 
       associate (s => engine%state)
-         !$acc update self(s%ice%cice%aicen, s%ice%cice%vicen, s%ice%cice%aice, s%ice%cice%vice)
-         !$acc update self(s%ice%cice%vsnon, s%ice%cice%Tsfcn, s%ice%cice%aice0)
-         !$acc update self(s%ice%u_ice, s%ice%v_ice)
+         !$omp target update from(s%ice%cice%aicen, s%ice%cice%vicen, s%ice%cice%aice, s%ice%cice%vice)
+         !$omp target update from(s%ice%cice%vsnon, s%ice%cice%Tsfcn, s%ice%cice%aice0)
+         !$omp target update from(s%ice%u_ice, s%ice%v_ice)
       end associate
    end subroutine pull_ice
 
@@ -387,7 +387,7 @@ contains
       js = ng + 1
       je = ng + c%ny
       associate (s => e%state, ci => e%state%ice%cice)
-         !$acc update self(s%ice_cgrid%hm)
+         !$omp target update from(s%ice_cgrid%hm)
          wet_open = all(s%ice_cgrid%hm(1:ng, js:je) == 1.0_wp) .and. all(s%ice_cgrid%hm(is:ie, je + 1:) == 1.0_wp)
          dry_closed = all(s%ice_cgrid%hm(is:ie, 1:ng) == 0.0_wp) .and. all(s%ice_cgrid%hm(ie + 1:, js:je) == 0.0_wp)
          call check(error, wet_open, "ghosts beyond the open edges are wet for the ice")
@@ -444,9 +444,9 @@ contains
       associate (s => engine%state)
          s%ice%dync%strairxE = c%taux
          s%ice%dync%strairyN = c%tauy
-         !$acc update self(s%ice%cice%aice)
+         !$omp target update from(s%ice%cice%aice)
          s%ice%cice%aice_init = s%ice%cice%aice
-         !$acc update device(s%ice%dync%strairxE, s%ice%dync%strairyN, s%ice%cice%aice_init)
+         !$omp target update to(s%ice%dync%strairxE, s%ice%dync%strairyN, s%ice%cice%aice_init)
          cat%ncat = s%ice%cice%ncat
          cat%wind_on_faces = .true.
          cat%aice_init => s%ice%cice%aice_init
@@ -738,7 +738,7 @@ contains
                ng = e(k)%grid%nghost
                sf%p_surf_atm = 0.0_wp
                sf%p_surf_atm(ng + 1:ng + c%nx, ng + 1:ng + c%ny) = 101325.0_wp
-               !$acc update device(sf%p_surf_atm)
+               !$omp target update to(sf%p_surf_atm)
             end associate
          end if
          t = 0.0_wp
@@ -746,7 +746,7 @@ contains
          call check(error, ok, "steps")
          if (allocated(error)) return
          associate (ms => e(k)%state%multilayer)
-            !$acc update self(ms%u_face_x_layer, ms%v_face_y_layer)
+            !$omp target update from(ms%u_face_x_layer, ms%v_face_y_layer)
             ng = e(k)%grid%nghost
             umax(k) = max(maxval(abs(ms%u_face_x_layer(ng + 1:ng + c%nx + 1, ng + 1:ng + c%ny, :))), &
                           maxval(abs(ms%v_face_y_layer(ng + 1:ng + c%nx, ng + 1:ng + c%ny + 1, :))))
@@ -777,9 +777,9 @@ contains
       do e = 1, reg%n
          associate (en => reg%entries(e))
             if (en%device_mapped .and. en%rank == 2) then
-               !$acc update self(en%p2)
+               !$omp target update from(en%p2)
             else if (en%device_mapped .and. en%rank == 3) then
-               !$acc update self(en%p3)
+               !$omp target update from(en%p3)
             end if
             snap(e)%tag = en%tag
             select case (en%rank)
@@ -1148,9 +1148,9 @@ contains
          l%t(5) = 263.0_wp      ! kelvins
          l%v(7) = 1.0e30_wp     ! a fill value
          l%s(9) = -0.5_wp
-         !$acc update device(l%a, l%v, l%s, l%t)
+         !$omp target update to(l%a, l%v, l%s, l%t)
          call ice_obc_line_build(s%icec%obc, e%grid, s%ice%cice, s%ice_cgrid%hm, nbad)
-         !$acc update self(l%aicen, l%qicen, l%aice0)
+         !$omp target update from(l%aicen, l%qicen, l%aice0)
          call check(error, nbad == 4_int64, "the values that are no ice state are counted")
          if (.not. allocated(error)) then
             call check(error, all(l%aicen(3, :) == 0.0_wp) .and. l%aice0(3, 1) == 1.0_wp .and. &

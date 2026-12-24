@@ -2430,12 +2430,12 @@ contains
          nz = size(engine%state%multilayer%h_layer, 3)
          ! the water lowered is the FLOATED load (a grounded excess sits on the bed)
          allocate (p_float(nx, ny))
-         !$acc enter data create(p_float)
+         !$omp target enter data map(alloc: p_float)
          call ocean_surface_flux_ice_load_floating(engine%state%surface_flux, p_float)
          call p_surf_balance_ic_impl(nx, ny, nz, 1.0_wp/(engine%state%eos%rho0*engine%state%dyn%bt_work%g_bt), &
                                      p_float, engine%state%multilayer%wet_mask, &
                                      engine%state%multilayer%h_layer)
-         !$acc exit data delete(p_float)
+         !$omp target exit data map(delete: p_float)
          deallocate (p_float)
       end if
       call ocean_surface_flux_assemble_p_surf(engine%state%surface_flux)

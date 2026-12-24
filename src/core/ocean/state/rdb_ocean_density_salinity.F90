@@ -118,13 +118,13 @@ contains
          call density_salinity_cleanup()
       end if
       allocate (s_density(nx, ny, nz))
-      !$acc enter data create(s_density)
+      !$omp target enter data map(alloc: s_density)
    end subroutine ensure_shape
 
    subroutine density_salinity_cleanup()
       !! Unmap and free the array (engine exit-data path); safe when never used.
       if (.not. allocated(s_density)) return
-      !$acc exit data delete(s_density)
+      !$omp target exit data map(delete: s_density)
       deallocate (s_density)
    end subroutine density_salinity_cleanup
 

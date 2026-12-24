@@ -972,7 +972,7 @@ contains
 
       associate (hlayer => h%state%multilayer%h_layer, ng => h%grid%nghost, &
                  nxp => h%grid%nx_phys, nyp => h%grid%ny_phys)
-         !$acc update self(hlayer)
+         !$omp target update from(hlayer)
          if (handle_has_area(h)) then
             ! Curvilinear (spherical / supergrid / tripolar) cells differ
             ! in area, and `grid%dx*grid%dy` is a placeholder there (1 m^2
@@ -1642,12 +1642,12 @@ contains
                end do
             end do
          end do
-         !$acc update device(hl)
+         !$omp target update to(hl)
       end associate
       call ocean_eos_compute(h%state%eos, h%state%multilayer, &
                              active=h%state%dyn%enable_thermodynamics)
       associate (rl => h%state%multilayer%rho_layer)
-         !$acc update self(rl)
+         !$omp target update from(rl)
       end associate
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_set_h
@@ -1679,7 +1679,7 @@ contains
       ng = h%grid%nghost
       associate (uf => h%state%multilayer%u_face_x_layer)
          uf(ng + 1:ng + nx_p + 1, ng + 1:ng + ny_p, :) = real(u_data, wp)
-         !$acc update device(uf)
+         !$omp target update to(uf)
       end associate
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_set_u
@@ -1710,7 +1710,7 @@ contains
       ng = h%grid%nghost
       associate (vf => h%state%multilayer%v_face_y_layer)
          vf(ng + 1:ng + nx_p, ng + 1:ng + ny_p + 1, :) = real(v_data, wp)
-         !$acc update device(vf)
+         !$omp target update to(vf)
       end associate
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_set_v
@@ -1773,13 +1773,13 @@ contains
                                                h%state%bc%periodic_x, h%state%bc%periodic_y)
             call ocean_fold_wrap_eta_2d(h%grid, h%state%bc, b)
          end if
-         !$acc update device(b)
+         !$omp target update to(b)
       end associate
       ! The isopycnal slopes' bed datum is a copy of `b` (no-op when the
       ! slot is off); refresh it from the re-wrapped field.
       if (h%state%slopes%is_init) then
          call h%state%slopes%set_bathymetry(h%state%barotropic%b)
-         !$acc update device(h%state%slopes%bathy)
+         !$omp target update to(h%state%slopes%bathy)
       end if
 
       if (h%state%dyn%n_inner >= 1) then
@@ -1791,7 +1791,7 @@ contains
                                                   h%state%bc%periodic_x, h%state%bc%periodic_y)
                call ocean_fold_wrap_eta_2d(h%grid, h%state%bc, bref)
             end if
-            !$acc update device(bref)
+            !$omp target update to(bref)
          end associate
       end if
       status = int(OCEAN_STATUS_OK, c_int)
@@ -1843,14 +1843,14 @@ contains
          end if
          tx(ng + 1:ng + nx_p + 1, ng + 1:ng + ny_p) = real(taux_data, wp)
          ty(ng + 1:ng + nx_p, ng + 1:ng + ny_p + 1) = real(tauy_data, wp)
-         !$acc update device(tx, ty)
+         !$omp target update to(tx, ty)
       end associate
       ! Physical faces only were written: exchange / wrap / fold the ghost faces
       ! and re-derive `stress_mag` (the `u_*` KPP/EPBL read).
       call ocean_seam_refresh_surface_stress(h%state%surface_stress, h%grid, h%state%bc, &
                                              cover_frac=h%state%metrics%cover_frac)
       if (moving_ice) call blend_wind_with_moving_ice(h)
-      !$acc update self(h%state%surface_stress%tau_x, h%state%surface_stress%tau_y, h%state%surface_stress%stress_mag)
+      !$omp target update from(h%state%surface_stress%tau_x, h%state%surface_stress%tau_y, h%state%surface_stress%stress_mag)
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_set_wind
 
@@ -1877,10 +1877,10 @@ contains
       type(ocean_handle_t), pointer, intent(inout) :: h
 
       associate (ss => h%state%surface_stress, ice => h%state%ice)
-         !$acc update self(ss%tau_x, ss%tau_y)
+         !$omp target update from(ss%tau_x, ss%tau_y)
          ice%tau_a_x = ss%tau_x
          ice%tau_a_y = ss%tau_y
-         !$acc update device(ice%tau_a_x, ice%tau_a_y)
+         !$omp target update to(ice%tau_a_x, ice%tau_a_y)
          if (ice%dync%enable) then
             call ice_dyn_c_face_fraction(h%grid, h%state%bc, h%state%ice_cgrid, ice)
             call ice_ocean_stress_flux_c(h%state%metrics, ss, ice, h%grid, h%state%bc)
@@ -1947,12 +1947,12 @@ contains
             qh(ng + 1:ng + nx_p, ng + 1:ng + ny_p) = qh(ng + 1:ng + nx_p, ng + 1:ng + ny_p)* &
                                                      (1.0_wp - h%state%metrics%cover_frac(ng + 1:ng + nx_p, ng + 1:ng + ny_p))
          end if
-         !$acc update device(qh)
+         !$omp target update to(qh)
       end associate
       ! Physical cells only were written; KPP/EPBL read the ghost columns.
       ! (device-resident exchange, then the host copy follows)
       call ocean_halo_exchange_centre_field(h%state%surface_flux%Q_heat, h%grid, h%state%bc)
-      !$acc update self(h%state%surface_flux%Q_heat)
+      !$omp target update from(h%state%surface_flux%Q_heat)
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_set_heat_flux
 
@@ -2014,10 +2014,10 @@ contains
             qs(ng + 1:ng + nx_p, ng + 1:ng + ny_p) = qs(ng + 1:ng + nx_p, ng + 1:ng + ny_p)* &
                                                      (1.0_wp - h%state%metrics%cover_frac(ng + 1:ng + nx_p, ng + 1:ng + ny_p))
          end if
-         !$acc update device(qs)
+         !$omp target update to(qs)
       end associate
       call ocean_halo_exchange_centre_field(h%state%surface_flux%Q_salt, h%grid, h%state%bc)
-      !$acc update self(h%state%surface_flux%Q_salt)
+      !$omp target update from(h%state%surface_flux%Q_salt)
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_set_salt_flux
 
@@ -2116,10 +2116,10 @@ contains
       real(wp), intent(inout) :: slot(nx, ny)
       real(wp), intent(out), optional :: change(nx_p, ny_p)
 
-      !$acc update self(slot)
+      !$omp target update from(slot)
       if (present(change)) change = flux - slot(ng + 1:ng + nx_p, ng + 1:ng + ny_p)
       slot(ng + 1:ng + nx_p, ng + 1:ng + ny_p) = flux
-      !$acc update device(slot)
+      !$omp target update to(slot)
    end subroutine write_flux_component
 
    subroutine add_to_net_flux(h, change, q_net)
@@ -2133,7 +2133,7 @@ contains
       real(wp) :: share
 
       ng = h%grid%nghost
-      !$acc update self(q_net)
+      !$omp target update from(q_net)
       do j = 1, size(change, 2)
          do i = 1, size(change, 1)
             share = h%state%multilayer%wet_mask(ng + i, ng + j)
@@ -2141,9 +2141,9 @@ contains
             q_net(ng + i, ng + j) = q_net(ng + i, ng + j) + share*change(i, j)
          end do
       end do
-      !$acc update device(q_net)
+      !$omp target update to(q_net)
       call ocean_halo_exchange_centre_field(q_net, h%grid, h%state%bc)
-      !$acc update self(q_net)
+      !$omp target update from(q_net)
    end subroutine add_to_net_flux
 
    subroutine complete_short_interval(h)
@@ -2229,12 +2229,12 @@ contains
                end do
             end do
          end do
-         !$acc update device(conc)
+         !$omp target update to(conc)
       end associate
       call ocean_eos_compute(h%state%eos, h%state%multilayer, &
                              active=h%state%dyn%enable_thermodynamics)
       associate (rl => h%state%multilayer%rho_layer)
-         !$acc update self(rl)
+         !$omp target update from(rl)
       end associate
       h%host_is_current = .true.
       if (it == h%state%multilayer%idx_pseudo_salt) h%user_set_pseudo_salt = .true.
@@ -2676,19 +2676,19 @@ contains
       associate (ms => h%state%multilayer, bt => h%state%barotropic, &
                  bw => h%state%dyn%bt_work, ss => h%state%surface_stress, &
                  vm => h%state%vmix, mt => h%state%metrics, sf => h%state%surface_flux)
-         !$acc update self(ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, &
-         !$acc&            ms%hu_face_x_layer, ms%hv_face_y_layer, &
-         !$acc&            ms%w_interface, ms%rho_layer)
+         !$omp target update from(ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, &
+         !$omp&            ms%hu_face_x_layer, ms%hv_face_y_layer, &
+         !$omp&            ms%w_interface, ms%rho_layer)
          if (allocated(ms%tracers)) then
             do it = 1, size(ms%tracers)
-               !$acc update self(ms%tracers(it)%c)
+               !$omp target update from(ms%tracers(it)%c)
             end do
          end if
-         !$acc update self(bt%b, bw%bt_eta)
-         !$acc update self(ss%tau_x, ss%tau_y)
-         !$acc update self(sf%Q_heat, sf%Q_salt)
-         !$acc update self(vm%kv, vm%kt, vm%ks)
-         !$acc update self(mt%wet_T)
+         !$omp target update from(bt%b, bw%bt_eta)
+         !$omp target update from(ss%tau_x, ss%tau_y)
+         !$omp target update from(sf%Q_heat, sf%Q_salt)
+         !$omp target update from(vm%kv, vm%kt, vm%ks)
+         !$omp target update from(mt%wet_T)
       end associate
       h%host_is_current = .true.
    end subroutine ocean_handle_refresh_host

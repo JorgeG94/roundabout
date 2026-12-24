@@ -167,18 +167,18 @@ contains
       integer :: it
 
       call fill_all(ms, bt_work, ss)
-      !$acc update device(ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, &
-      !$acc&             bt_work%bt_eta, bt_work%bt_ubt, bt_work%bt_vbt, &
-      !$acc&             ss%tau_x, ss%tau_y)
+      !$omp target update to(ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, &
+      !$omp&             bt_work%bt_eta, bt_work%bt_ubt, bt_work%bt_vbt, &
+      !$omp&             ss%tau_x, ss%tau_y)
       do it = 1, size(ms%tracers)
-         !$acc update device(ms%tracers(it)%c)
+         !$omp target update to(ms%tracers(it)%c)
       end do
       call ocean_poison_ghost_bands(grid, ms, bt_work, ss, pw, pe, ps, pn)
-      !$acc update self(ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, &
-      !$acc&             bt_work%bt_eta, bt_work%bt_ubt, bt_work%bt_vbt, &
-      !$acc&             ss%tau_x, ss%tau_y)
+      !$omp target update from(ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, &
+      !$omp&             bt_work%bt_eta, bt_work%bt_ubt, bt_work%bt_vbt, &
+      !$omp&             ss%tau_x, ss%tau_y)
       do it = 1, size(ms%tracers)
-         !$acc update self(ms%tracers(it)%c)
+         !$omp target update from(ms%tracers(it)%c)
       end do
    end subroutine refill_poison_sync
 
@@ -270,7 +270,7 @@ contains
       call bt_work%init(grid)
       call ss%init(grid)
       call fill_all(ms, bt_work, ss)
-      !$acc enter data copyin(ms)
+      !$omp target enter data map(to: ms)
       call ms%enter_data()
       call bt_work%enter_data()
       call ss%enter_data()
@@ -298,7 +298,7 @@ contains
       call ss%exit_data()
       call bt_work%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
       call ss%destroy()
       call bt_work%destroy()
       call ms%destroy()

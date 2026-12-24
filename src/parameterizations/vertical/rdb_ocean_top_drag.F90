@@ -193,9 +193,9 @@ contains
       type(ocean_top_drag_t), intent(inout) :: this
       call scratch_3d_buffer_enter_data_impl(this%du_drag)
       call scratch_3d_buffer_enter_data_impl(this%dv_drag)
-      !$acc enter data copyin(this%cover_u, this%cover_v, this%cover_t, &
-      !$acc                   this%lambda_top_u, this%lambda_top_v, &
-      !$acc                   this%stress_top)
+      !$omp target enter data map(to: this%cover_u, this%cover_v, this%cover_t, &
+      !$omp                   this%lambda_top_u, this%lambda_top_v, &
+      !$omp                   this%stress_top)
    end subroutine ocean_top_drag_enter_data_impl
 
    subroutine ocean_top_drag_exit_data(this)
@@ -210,9 +210,9 @@ contains
       type(ocean_top_drag_t), intent(inout) :: this
       call scratch_3d_buffer_exit_data_impl(this%du_drag)
       call scratch_3d_buffer_exit_data_impl(this%dv_drag)
-      !$acc exit data delete(this%cover_u, this%cover_v, this%cover_t, &
-      !$acc                  this%lambda_top_u, this%lambda_top_v, &
-      !$acc                  this%stress_top)
+      !$omp target exit data map(delete: this%cover_u, this%cover_v, this%cover_t, &
+      !$omp                  this%lambda_top_u, this%lambda_top_v, &
+      !$omp                  this%stress_top)
    end subroutine ocean_top_drag_exit_data_impl
 
    ! ======================================================================
@@ -575,7 +575,7 @@ contains
       call tdrag_apply_impl(nx_face, ny_uface, nx_vface, ny_face, nz, dt, ms%u_face_x_layer, &
                             ms%v_face_y_layer, this%du_drag%data, this%dv_drag%data)
       if (lwait) then
-         !$acc wait(1)
+         ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
       end if
    end subroutine ocean_top_drag_apply_tendencies
 
@@ -589,7 +589,7 @@ contains
       real(wp), intent(in) :: du_drag(nx_face, ny_uface, nz), dv_drag(nx_vface, ny_face, nz)
       integer :: i, j, k
 
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
          u(i, j, k) = u(i, j, k) + &
                       dt*du_drag(i, j, k)
@@ -598,7 +598,7 @@ contains
          v(i, j, k) = v(i, j, k) + &
                       dt*dv_drag(i, j, k)
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine tdrag_apply_impl
 
    ! ======================================================================

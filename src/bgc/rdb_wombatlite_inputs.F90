@@ -156,7 +156,7 @@ contains
       integer :: i, j
 
       nfail = 0
-      !$acc parallel loop collapse(2) reduction(+:nfail)
+      !$omp target teams distribute parallel do collapse(2) reduction(+:nfail)
       do j = js, je
          do i = is, ie
             if (.not. ieee_is_finite(acc(i, j))) nfail = nfail + 1

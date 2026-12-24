@@ -6,7 +6,7 @@
 ! device-callable: do NOT add state, logging or impure code.
 
    pure subroutine rdb_svd_model_ct_derivs(T_pt_svd, S_sp_svd, SR_svd, CT_svd, dct_dpt_svd, dct_dsr_svd, cons_svd)
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: cons_svd
       real(wp), intent(in) :: T_pt_svd  !! Potential temperature, p_ref = 0 (degC).
       real(wp), intent(in) :: S_sp_svd  !! Practical salinity.
@@ -25,7 +25,7 @@
    end subroutine rdb_svd_model_ct_derivs
 
    pure subroutine rdb_svd_spv_point(T_pt_svd, S_sp_svd, p_svd, sv_svd, dsv_dt_model_svd, dsv_ds_model_svd, cons_svd)
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: cons_svd
       real(wp), intent(in) :: T_pt_svd, S_sp_svd, p_svd
       real(wp), intent(out) :: sv_svd, dsv_dt_model_svd, dsv_ds_model_svd
@@ -107,7 +107,7 @@
    end subroutine rdb_svd_spv_point
 
    pure subroutine rdb_svd_rho_point(T_pt_svd, S_sp_svd, p_svd, rho_svd, drho_dt_model_svd, drho_ds_model_svd, cons_svd)
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: cons_svd
       real(wp), intent(in) :: T_pt_svd, S_sp_svd, p_svd
       real(wp), intent(out) :: rho_svd, drho_dt_model_svd, drho_ds_model_svd
@@ -184,7 +184,7 @@
    end subroutine rdb_svd_rho_point
 
    pure subroutine rdb_svd_eos_specvol_derivs(eos_svd, T_svd, S_svd, p_svd, dsv_dt_svd, dsv_ds_svd)
-      !$acc routine seq
+      !$omp declare target
       type(eos_t), intent(in) :: eos_svd
       real(wp), intent(in) :: T_svd, S_svd
       real(wp), intent(in) :: p_svd

@@ -188,7 +188,7 @@ contains
          ms%nz_ml = NZ
          call ms%init(grid)
          n_before = size(ms%tracers)
-         !$acc enter data copyin(ms)
+         !$omp target enter data map(to: ms)
          call ms%enter_data()
          idx = -1
          call ms%register_passive_tracer(grid, "no3", "mol kg-1", "Nitrate", idx)
@@ -197,7 +197,7 @@ contains
          call check(error, size(ms%tracers) == n_before, "a refused registration must not grow the registry")
       end block checks
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
       call ms%destroy()
    end subroutine test_refuses_locked
 
@@ -354,22 +354,22 @@ contains
          call ocean_wombatlite_seed(ms, wl, wcfg)
          s_ic = ms%tracers(ms%idx_salinity)%c
 
-         !$acc enter data copyin(ms)
+         !$omp target enter data map(to: ms)
          call ms%enter_data()
-         !$acc enter data copyin(ct)
+         !$omp target enter data map(to: ct)
          call ct%enter_data()
-         !$acc enter data copyin(vd)
+         !$omp target enter data map(to: vd)
          call vd%enter_data()
          do step = 1, 50
             call continuity_tracer_step_split(grid, metrics, ct, ms, DT_ADV)
             call vdiff_apply_tracers(grid, vd, ms, DT_ADV)
          end do
          call vd%exit_data()
-         !$acc exit data delete(vd)
+         !$omp target exit data map(delete: vd)
          call ct%exit_data()
-         !$acc exit data delete(ct)
+         !$omp target exit data map(delete: ct)
          call ms%exit_data()
-         !$acc exit data delete(ms)
+         !$omp target exit data map(delete: ms)
 
          call check(error, maxval(abs(ms%tracers(ms%idx_salinity)%c - s_ic)) > 1.0e-3_wp, &
                     "S must have moved, else the tracking check is vacuous")
@@ -491,7 +491,7 @@ contains
          call advance(grid, state, sf)
       end do
       do it = 1, size(state%multilayer%tracers)
-         !$acc update self(state%multilayer%tracers(it)%c)
+         !$omp target update from(state%multilayer%tracers(it)%c)
       end do
       checks: block
          associate (tc => state%multilayer%tracers(state%multilayer%idx_temperature)%c)
@@ -558,7 +558,7 @@ contains
          call advance(gA, A, sfA)
          call advance(gB, B, sfB)
          do it = 1, size(A%multilayer%tracers)
-            !$acc update self(A%multilayer%tracers(it)%c, B%multilayer%tracers(it)%c)
+            !$omp target update from(A%multilayer%tracers(it)%c, B%multilayer%tracers(it)%c)
          end do
          do n = 1, WL_NTRACER
             it = A%wombatlite%idx(n)

@@ -640,7 +640,7 @@ contains
        !!
        !! GUARD: the `max()` is reached only after every input is PROVEN finite. Reversing that
        !! order would let a NaN velocity come out as `ustar_min` and give a plausible melt rate.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: u
          !! Far-field velocity component (m/s).
       real(wp), intent(in) :: v
@@ -690,7 +690,7 @@ contains
        !! Yung et al. (2025)). It also keeps `log()` off a negative argument: for `hj99` at strong
        !! suppression `Gamma_Turb -> infinity`, `gamma_s/gamma_t -> 1` and `S_b -> S_w`, leaving
        !! the destabilising temperature term to hold the sign.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: l_plus
          !! Viscous Obukhov scale, or `CAVITY_L_PLUS_NEUTRAL`.
       logical :: is_neutral
@@ -709,7 +709,7 @@ contains
        !! `eta* := 1`.
        !! GUARD: `|f| = 0` is refused (`CAVITY_MELT_NO_CORIOLIS`); bad log or denominator arguments
        !! are refused, not clamped.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: u_star
          !! Friction velocity (m/s), > 0.
       real(wp), intent(in) :: l_plus
@@ -808,7 +808,7 @@ contains
        !! NOTE: this law ignores `par%gamma_t_coeff` by design. Its neutral limit is its own cap, so
        !! a gate should check that limit, not the configured `Gamma_T`.
        !! GUARD: the `min()` caps are reached only after the power laws are proven finite.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: u_star
          !! Friction velocity (m/s), > 0.
       real(wp), intent(in) :: l_plus
@@ -846,7 +846,7 @@ contains
       !! Exchange-velocity dispatch with the Coriolis parameter taken from
       !! the bundle (`par%f_cor`).  Thin wrapper over
       !! `cavity_exchange_velocities_f`, which holds the dispatch.
-      !$acc routine seq
+      !$omp declare target
       type(ocean_cavity_exchange_t), intent(in) :: par
          !! Law selector + parameters.
       type(ocean_cavity_const_t), intent(in) :: const
@@ -888,7 +888,7 @@ contains
        !! `f_cor` is a separate scalar so a 2-D driver can pass per-column Coriolis without a
        !! modified `ocean_cavity_exchange_t` on device (nvfortran fails on its default initialisers
        !! in an OpenACC routine seq). `cavity_exchange_velocities` passes `par%f_cor`.
-      !$acc routine seq
+      !$omp declare target
       type(ocean_cavity_exchange_t), intent(in) :: par
          !! Law selector + parameters (its `f_cor` member is NOT read).
       real(wp), intent(in) :: f_cor
@@ -969,7 +969,7 @@ contains
       !! Ice temperature actually used: exactly zero when the mode ignores
       !! it, so an unset or stale `T_ice` cannot leak into an insulating
       !! run through `L_eff`.
-      !$acc routine seq
+      !$omp declare target
       type(ocean_cavity_ice_t), intent(in) :: ice
          !! Ice-conduction bundle.
       real(wp) :: T_ice
@@ -988,7 +988,7 @@ contains
       !! p. 1794: the heat-advection term is present for MELTING and
       !! exactly zero for FREEZING, which is what the paper prescribes
       !! rather than an approximation made here.
-      !$acc routine seq
+      !$omp declare target
       type(ocean_cavity_ice_t), intent(in) :: ice
          !! Ice-conduction bundle.
       logical, intent(in) :: melting
@@ -1048,7 +1048,7 @@ contains
        !! equal to the far field, interface temperature on the liquidus there. `m_mass` is exactly
        !! zero, so a failed column adds nothing to a budget. `T_b`/`S_b` inherit any NaN in
        !! `S_w`/`p_b` on purpose: the routine must not invent a finite state from corrupt input.
-      !$acc routine seq
+      !$omp declare target
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle — carries the liquidus coefficient set.
       real(wp), intent(in) :: S_w
@@ -1078,7 +1078,7 @@ contains
       !! two-equation form and has its own entry point
       !! (`cavity_two_equation`), while `gamma_s = 0` is not a limit of
       !! this system at all.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: T_w
          !! Far-field temperature (degC).
       real(wp), intent(in) :: S_w
@@ -1218,7 +1218,7 @@ contains
        !! the freezing point in one thermo step" law, which uses `max(0, .)` on the supercooled side
        !! and `p = 0`. The shipped sea-ice law thus has an implied exchange velocity that depends on
        !! resolution and timestep.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: T_w
          !! Far-field temperature (degC).
       real(wp), intent(in) :: S_w
@@ -1290,7 +1290,7 @@ contains
        !! SIGN CHECK: melting freshens the interface (stabilising) and cools it (destabilising). The
        !! salt term wins at seawater salinities, so melting gives `B_b < 0` and a POSITIVE Obukhov
        !! length.
-      !$acc routine seq
+      !$omp declare target
       type(ocean_cavity_const_t), intent(in) :: const
          !! Constants bundle — `g`, `alpha_T`, `beta_S`.
       real(wp), intent(in) :: T_w
@@ -1320,7 +1320,7 @@ contains
       !! Returns `CAVITY_L_PLUS_NEUTRAL` for a vanishing buoyancy flux —
       !! the `L -> +infinity` neutral limit, carried as a finite sentinel
       !! so no downstream arithmetic has to handle an actual infinity.
-      !$acc routine seq
+      !$omp declare target
       type(ocean_cavity_const_t), intent(in) :: const
          !! Constants bundle — `kappa_vk`.
       real(wp), intent(in) :: u_star
@@ -1342,7 +1342,7 @@ contains
       !! eq. (27) and Rosevear et al. (2022) eqs. (6)+(8) p. 2592.
       !! POSITIVE for melting.  Returns `CAVITY_L_PLUS_NEUTRAL` for a
       !! vanishing buoyancy flux.
-      !$acc routine seq
+      !$omp declare target
       type(ocean_cavity_const_t), intent(in) :: const
          !! Constants bundle — `nu`, `kappa_vk`.
       real(wp), intent(in) :: u_star
@@ -1371,7 +1371,7 @@ contains
        !! for both shipped ice modes, including at exactly zero melt. This is a DIAGNOSTIC: a
        !! reserved or invalid ice mode leaves `c_i_eff = kh = 0`, and the solver reports the
        !! refusal.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: T_w
          !! Far-field temperature (degC).
       real(wp), intent(in) :: T_b
@@ -1410,7 +1410,7 @@ contains
       !!                                          the phase change
       !!
       !! (E3) says these are equal; the unit tests assert it to round-off.
-      !$acc routine seq
+      !$omp declare target
       type(ocean_cavity_const_t), intent(in) :: const
          !! Constants bundle — `rho_w`.
       real(wp), intent(in) :: S_w
@@ -1435,7 +1435,7 @@ contains
       !! Solid-ice thickness rate (m/s) from the canonical mass flux,
       !! `m_ice = m_mass/rho_i`.  REPORTING ONLY — this is Jenkins,
       !! Nicholls & Corr (2010)'s `a_b` convention.
-      !$acc routine seq
+      !$omp declare target
       type(ocean_cavity_const_t), intent(in) :: const
          !! Constants bundle — `rho_i`.
       real(wp), intent(in) :: m_mass
@@ -1449,7 +1449,7 @@ contains
       !! mass flux, `m_weq = m_mass/rho_fw`.  REPORTING ONLY — this is
       !! ISOMIP+'s `m_w` (Asay-Davis et al. (2016) eq. (24) p. 2485), the
       !! number their figures are in.
-      !$acc routine seq
+      !$omp declare target
       type(ocean_cavity_const_t), intent(in) :: const
          !! Constants bundle — `rho_fw`.
       real(wp), intent(in) :: m_mass
@@ -1467,7 +1467,7 @@ contains
       !! `cavity_solve_melt`, before any early return, because the type
       !! carries no default initialisers (see its docstring: they would
       !! bar it from a `do concurrent` `local(...)` clause on gfortran).
-      !$acc routine seq
+      !$omp declare target
       type(ocean_cavity_solution_t), intent(out) :: sol
          !! Solution bundle, zeroed.
       sol%T_b = 0.0_wp
@@ -1495,7 +1495,7 @@ contains
       !! coefficients depend on L+, which in turn depends on melt rate via
       !! surface buoyancy forcing, iteration is required for convergence
       !! of the three-equation parameterisation solution."
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: law
          !! `CAVITY_LAW_*` code.
       logical :: is_implicit
@@ -1510,7 +1510,7 @@ contains
       !! `L+ = +infinity`, so `G = +infinity`.  Mapping it that way keeps
       !! the bisection bracket valid instead of taking `log()` of a
       !! negative number.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: lp_new
          !! `L+` re-diagnosed from the state this iterate produced.
       real(wp), intent(in) :: x
@@ -1531,7 +1531,7 @@ contains
       !! solve, the buoyancy flux the answer implies and the `L+` it
       !! re-diagnoses.  The fixed point of `x -> ln(L+_new)` is the
       !! solution of the implicit system.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x
          !! Trial `ln(L+)`.  At or above `CAVITY_LP_X_HI` the trial `L+`
          !! is the neutral sentinel.
@@ -1607,7 +1607,7 @@ contains
       !! `cavity_solve_melt_f` with the Coriolis parameter taken from the
       !! bundle (`par%f_cor`) — the scalar entry point every host caller
       !! and the kernel suite use.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: T_w
          !! Far-field temperature (degC).
       real(wp), intent(in) :: S_w
@@ -1647,7 +1647,7 @@ contains
        !! changes sign across the bracket. A destabilising interface (`B_b >= 0`) takes the neutral
        !! limit directly. Bisection, not Newton: the melt rate is continuous across that kink but
        !! its derivative is not. The column is re-evaluated once at the converged `L+`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: T_w
          !! Far-field temperature (degC).
       real(wp), intent(in) :: S_w
@@ -1820,7 +1820,7 @@ contains
       !! that keeps the solution BUNDLE inside the callee, so a
       !! `do concurrent` over columns needs no derived-type `local(...)`
       !! clause at all — each iteration writes its own array elements.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: T_w
          !! Far-field temperature (degC).
       real(wp), intent(in) :: S_w
@@ -1870,7 +1870,7 @@ contains
        !! call, not a second solve. `gamma_t`/`gamma_s` are reported from the converged state: under
        !! `hj99` or `yung25` they are implicit in it, so re-deriving them from `u*` alone would
        !! silently report the neutral values.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: T_w
          !! Far-field temperature (degC).
       real(wp), intent(in) :: S_w
@@ -1916,7 +1916,7 @@ contains
       !! per-column SCALAR — what `cavity_melt_columns_2d` calls, so no
       !! device code has to build a modified `ocean_cavity_exchange_t`
       !! (see `cavity_exchange_velocities_f`).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: T_w
          !! Far-field temperature (degC).
       real(wp), intent(in) :: S_w

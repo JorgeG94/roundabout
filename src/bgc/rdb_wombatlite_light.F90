@@ -57,7 +57,7 @@ contains
       !! Optical depth `ek_b = (Kd_chl + Kd_det + Kd_CaCO3) dz` of one layer for the blue, green and
       !! red bands (`ek1..3`). `pchl`, `det`, `caco3` in mol kg-1, `dz` in m, `rho0` the reference
       !! density converting to mg m-3 / kg m-3.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: pchl, det, caco3, dz, rho0
       real(wp), intent(out) :: ek1, ek2, ek3
       real(wp) :: cm, chl, ndet, carb, zchl, x

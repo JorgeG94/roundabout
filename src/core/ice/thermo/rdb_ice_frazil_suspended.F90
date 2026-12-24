@@ -165,7 +165,7 @@ contains
       !! Map the hand-off diagnostic (the parent state is mapped first).
       class(ice_frazil_suspended_t), intent(inout) :: this
       if (.not. allocated(this%surfacing)) return
-      !$acc enter data copyin(this%surfacing)
+      !$omp target enter data map(to: this%surfacing)
       this%mapped = .true.
    end subroutine frazil_suspended_enter_data
 
@@ -173,7 +173,7 @@ contains
       !! Unmap; safe when never mapped.
       class(ice_frazil_suspended_t), intent(inout) :: this
       if (.not. this%mapped) return
-      !$acc exit data delete(this%surfacing)
+      !$omp target exit data map(delete: this%surfacing)
       this%mapped = .false.
    end subroutine frazil_suspended_exit_data
 
@@ -319,7 +319,7 @@ contains
    end subroutine frazil_suspended_impl
 
    pure function frazil_conc_after(c0, c_eq, a_dt, seed) result(c1)
-      !$acc routine seq
+      !$omp declare target
       !! Exact step of `dc/dt = Gamma c (c_eq - c)` over `dt` (`a_dt = Gamma dt`), the logistic curve
       !! `x0/(exp(z) + a_dt x0 phi)`, `z = -a_dt c_eq`, `phi = (exp(z) - 1)/z`. `c_eq` is the crystal fraction
       !! at which the layer would sit at its freezing point: no step length crosses it. In supercooled

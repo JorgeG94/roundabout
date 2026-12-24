@@ -190,11 +190,16 @@ contains
    subroutine ocean_mle_enter_data_impl(this)
       type(ocean_mle_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc enter data copyin(this%b_ml, this%htot_ml)
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
+      !$omp target enter data map(to: this%b_ml, this%htot_ml)
       ! copyin, not create + fill: a warm restart restored the running mean on the host
       ! (a cold start holds the -1 sentinel from `init`).
-      !$acc enter data copyin(this%mld_filtered)
-      !$acc enter data copyin(this%uhml, this%vhml)
+      !$omp target enter data map(to: this%mld_filtered)
+      !$omp target enter data map(to: this%uhml, this%vhml)
    end subroutine ocean_mle_enter_data_impl
 
    subroutine ocean_mle_exit_data(this)
@@ -210,9 +215,12 @@ contains
       if (.not. this%is_init) return
       ! One exit directive per enter directive: on ifx each also holds a reference on
       ! `this`, and an unmatched one leaves it mapped over the next stack object.
-      !$acc exit data delete(this%vhml, this%uhml)
-      !$acc exit data delete(this%mld_filtered)
-      !$acc exit data delete(this%htot_ml, this%b_ml)
+      !$omp target exit data map(delete: this%vhml, this%uhml)
+      !$omp target exit data map(delete: this%mld_filtered)
+      !$omp target exit data map(delete: this%htot_ml, this%b_ml)
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine ocean_mle_exit_data_impl
 
    ! =================================================================
@@ -220,7 +228,7 @@ contains
    ! =================================================================
 
    pure function mle_mu_shape(sigma) result(mu)
-      !$acc routine seq
+      !$omp declare target
       !! FK08 second-order vertical structure function mu(sigma).
       !! sigma in [-1,0]: 0 = surface interface, -1 = ML base.  mu = 0 at
       !! sigma=0 (surface) and sigma <= -1 (ML base); peaks near sigma=-0.5.
@@ -236,7 +244,7 @@ contains
    end function mle_mu_shape
 
    pure function mle_timescale(f_abs, ustar, h_vel, ce, f_floor, use_mom_mixrate) result(ts)
-      !$acc routine seq
+      !$omp declare target
       !! FK restratification timescale [s]. Bare (default): `ts = Ce / max(|f|, f_floor)`, which
       !! reproduces FK08 `Psi_max` exactly.
       !!
@@ -259,7 +267,7 @@ contains
 
    pure function mle_bodner_timescale(f_abs, ustar, h_vel, b0_face, ds, &
                                       cr, mstar, nstar, min_wstar2) result(ts)
-      !$acc routine seq
+      !$omp declare target
       !! Bodner et al. (2023) frontogenesis-arrest MLE timescale [s]:
       !!     ts = Cr · ds · |f| · h / w'u'
       !! where the frontal-arrest length enters inline as `|f|·h/w'u'` and
@@ -301,7 +309,7 @@ contains
    end subroutine mle_layer_weights
 
    pure subroutine mle_layer_weights_l(ld, nz, h_vel, ha)
-      !$acc routine seq
+      !$omp declare target
       !! `mle_layer_weights` IN PLACE on a column of layer stride `ld`: `ha` holds the face
       !! thicknesses on entry and the weights on exit (each layer's thickness is read before its
       !! weight overwrites it).  `ld = (nx+1)*ny` / `nx*(ny+1)` walks a face column of
@@ -793,7 +801,7 @@ contains
    end subroutine mle_wall_y_impl
 
    pure function mle_face_ustar_x(nx, ny, tau_x, tau_y, rho0, i, j) result(ustar)
-      !$acc routine seq
+      !$omp declare target
       !! Friction velocity u* = sqrt(|tau|/rho0) at the u-face from the
       !! surface wind stress, averaged onto the face.  Only used by the
       !! FK11 mixrate form.  `tau_x`/`tau_y` are the surface stress; the
@@ -813,7 +821,7 @@ contains
    end function mle_face_ustar_x
 
    pure function mle_face_ustar_y(nx, ny, tau_x, tau_y, rho0, i, j) result(ustar)
-      !$acc routine seq
+      !$omp declare target
       !! u* at the v-face; mirror of `mle_face_ustar_x`.
       integer, intent(in) :: nx, ny
       real(wp), intent(in) :: tau_x(nx + 1, ny), tau_y(nx, ny + 1)

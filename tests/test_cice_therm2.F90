@@ -202,10 +202,10 @@ contains
       type(ice_flux_t), intent(inout) :: flux
       type(ice_step_work_t), intent(inout) :: work
 
-      !$acc update self(cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, cice%sicen, cice%qsnon)
-      !$acc update self(cice%aice, cice%vice, cice%vsno, cice%aice0, cice%ice_err)
-      !$acc update self(work%bank, work%Tsfc_c, work%qice_c, work%sice_c, work%qsno_c)
-      !$acc update self(flux%fresh, flux%fsalt, flux%fhocn, flux%meltl, flux%frazil_vol)
+      !$omp target update from(cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, cice%sicen, cice%qsnon)
+      !$omp target update from(cice%aice, cice%vice, cice%vsno, cice%aice0, cice%ice_err)
+      !$omp target update from(work%bank, work%Tsfc_c, work%qice_c, work%sice_c, work%qsno_c)
+      !$omp target update from(flux%fresh, flux%fsalt, flux%fhocn, flux%meltl, flux%frazil_vol)
       call work%exit_data()
       call flux%exit_data()
       call cice%exit_data()
@@ -250,11 +250,11 @@ contains
       real(wp), intent(inout) :: fresh(nx, ny)
       integer :: i, j
 
-      !$acc data present(wet, frain, aice, fresh)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=j_lo:j_hi, i=i_lo:i_hi)
          if (wet(i, j)) fresh(i, j) = fresh(i, j) + frain(i, j)*aice(i, j)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine rain_stage
 
    subroutine run_fused(st, p, dt, i_lo, i_hi, j_lo, j_hi, sal_in, fuse_bc)
@@ -1441,15 +1441,15 @@ contains
             cice%aicen = sv%a; cice%vicen = sv%v; cice%vsnon = sv%s; cice%Tsfcn = sv%T
             cice%qicen = sv%q; cice%sicen = sv%si; cice%qsnon = sv%qs; cice%aice = sv%aice; work%bank = sv%bank
             flux%fresh = 0.0_wp; flux%fsalt = 0.0_wp; flux%fhocn = 0.0_wp; flux%meltl = 0.0_wp; flux%frazil_vol = 0.0_wp
-            !$acc update device(cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, cice%sicen, cice%qsnon, cice%aice)
-            !$acc update device(work%bank, flux%fresh, flux%fsalt, flux%fhocn, flux%meltl, flux%frazil_vol)
+            !$omp target update to(cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, cice%sicen, cice%qsnon, cice%aice)
+            !$omp target update to(work%bank, flux%fresh, flux%fsalt, flux%fhocn, flux%meltl, flux%frazil_vol)
             t0 = wall_seconds()
             if (v == 3) then
                call staged_stages(cice, flux, work, p, 2400.0_wp, 1, nx, 1, ny, [1, 2, 3, 4, 5])
             else
                call ice_step_therm2(cice, flux, work, 1, nx, 1, ny, 2400.0_wp, v == 2)
             end if
-            !$acc wait
+            ! [acc->omp] dropped CUDA-graph wrapper: wait
             t1 = wall_seconds()
             if (k > 0) secs(v) = secs(v) + (t1 - t0)
          end do

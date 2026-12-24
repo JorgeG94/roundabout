@@ -328,28 +328,33 @@ contains
    subroutine ocean_meke_enter_data_impl(this)
       type(ocean_meke_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc enter data copyin(this%meke, this%kh_diff, this%le, this%ku)
-      !$acc enter data create(this%i_mass, this%depth_tot)
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
+      !$omp target enter data map(to: this%meke, this%kh_diff, this%le, this%ku)
+      !$omp target enter data map(alloc: this%i_mass, this%depth_tot)
       call device_fill(this%i_mass, 0.0_wp)
       call device_fill(this%depth_tot, 0.0_wp)
-      !$acc enter data copyin(this%bottom_fac2, this%barotr_fac2)
-      !$acc enter data create(this%src)
+      !$omp target enter data map(to: this%bottom_fac2, this%barotr_fac2)
+      !$omp target enter data map(alloc: this%src)
       call device_fill(this%src, 0.0_wp)
-      !$acc enter data create(this%uflux, this%vflux, this%del2)
+      !$omp target enter data map(alloc: this%uflux, this%vflux, this%del2)
       call device_fill(this%uflux, 0.0_wp)
       call device_fill(this%vflux, 0.0_wp)
       call device_fill(this%del2, 0.0_wp)
-      !$acc enter data copyin(this%f_centre)
-      !$acc enter data create(this%mass_ws, this%rd_ws)
+      !$omp target enter data map(to: this%f_centre)
+      !$omp target enter data map(alloc: this%mass_ws, this%rd_ws)
       call device_fill(this%mass_ws, 0.0_wp)
       call device_fill(this%rd_ws, 0.0_wp)
-      !$acc enter data create(this%u_bbl2, this%ke_diss_ws)
+      !$omp target enter data map(alloc: this%u_bbl2, this%ke_diss_ws)
       call device_fill(this%u_bbl2, 0.0_wp)
       call device_fill(this%ke_diss_ws, 0.0_wp)
-      !$acc enter data create(this%sn_u_ws, this%sn_v_ws)
+      !$omp target enter data map(alloc: this%sn_u_ws, this%sn_v_ws)
       call device_fill(this%sn_u_ws, 0.0_wp)
       call device_fill(this%sn_v_ws, 0.0_wp)
-      !$acc enter data create(this%baro_hu, this%baro_hv)
+      !$omp target enter data map(alloc: this%baro_hu, this%baro_hv)
       call device_fill(this%baro_hu, 0.0_wp)
       call device_fill(this%baro_hv, 0.0_wp)
    end subroutine ocean_meke_enter_data_impl
@@ -367,16 +372,19 @@ contains
       if (.not. this%is_init) return
       ! One exit directive per enter directive: on ifx each also holds a reference on
       ! `this`, and an unmatched one leaves it mapped over the next stack object.
-      !$acc exit data delete(this%baro_hu, this%baro_hv)
-      !$acc exit data delete(this%sn_u_ws, this%sn_v_ws)
-      !$acc exit data delete(this%u_bbl2, this%ke_diss_ws)
-      !$acc exit data delete(this%mass_ws, this%rd_ws)
-      !$acc exit data delete(this%f_centre)
-      !$acc exit data delete(this%uflux, this%vflux, this%del2)
-      !$acc exit data delete(this%src)
-      !$acc exit data delete(this%bottom_fac2, this%barotr_fac2)
-      !$acc exit data delete(this%i_mass, this%depth_tot)
-      !$acc exit data delete(this%meke, this%kh_diff, this%le, this%ku)
+      !$omp target exit data map(delete: this%baro_hu, this%baro_hv)
+      !$omp target exit data map(delete: this%sn_u_ws, this%sn_v_ws)
+      !$omp target exit data map(delete: this%u_bbl2, this%ke_diss_ws)
+      !$omp target exit data map(delete: this%mass_ws, this%rd_ws)
+      !$omp target exit data map(delete: this%f_centre)
+      !$omp target exit data map(delete: this%uflux, this%vflux, this%del2)
+      !$omp target exit data map(delete: this%src)
+      !$omp target exit data map(delete: this%bottom_fac2, this%barotr_fac2)
+      !$omp target exit data map(delete: this%i_mass, this%depth_tot)
+      !$omp target exit data map(delete: this%meke, this%kh_diff, this%le, this%ku)
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine ocean_meke_exit_data_impl
 
    subroutine ocean_meke_set_f_centre(this, grid, f_centre)
@@ -751,7 +759,7 @@ contains
 
    pure function meke_inv_lmix(ueddy, sn, beta, area, rd_over_dx, depth, cdrag, &
                                a_deform, a_rhines, a_eady, a_frict, a_grid) result(inv_l)
-      !$acc routine seq
+      !$omp declare target
       !! Harmonic inverse mixing length `1/Lmix = Sum aX/LX` over the five
       !! length scales (deformation, frictional, Rhines, Eady, grid).  Each
       !! scale is gated `aX*LX > 0` so a zero weight or a degenerate scale

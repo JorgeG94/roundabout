@@ -219,9 +219,9 @@ contains
       call check(error, ok, "steps")
       if (allocated(error)) return
       associate (ms => engine%state%multilayer, bw => engine%state%dyn%bt_work)
-         !$acc update self(ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, bw%bt_ubt_end, bw%bt_vbt_end)
+         !$omp target update from(ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, bw%bt_ubt_end, bw%bt_vbt_end)
          do it = 1, size(ms%tracers)
-            !$acc update self(ms%tracers(it)%c)
+            !$omp target update from(ms%tracers(it)%c)
          end do
       end associate
    end subroutine run_case
@@ -307,9 +307,9 @@ contains
          prof(:, s) = [(real(j, wp), j=1, N)] - 0.02_wp*Z(s)
       end do
       lay = -7.0_wp
-      !$acc data copyin(h3, bed, wet, prof, Z) copy(lay)
+      !$omp target data map(to: h3, bed, wet, prof, Z) map(tofrom: lay)
       call ocean_obc_profile_impl(.true., N, NZS, NL_, -NG, .false., 1, 1, NL_, NK, 2, 2, Z, h3, bed, wet, prof, lay)
-      !$acc end data
+      !$omp end target data
       ok = .true.
       do j = 1, NL_
          if (j == 5) cycle
@@ -337,9 +337,9 @@ contains
       do j = 1, N
          prof(j, :) = prof(j, :) + real(j, wp)
       end do
-      !$acc data copyin(h3, bed, wet, prof, Z) copy(lay)
+      !$omp target data map(to: h3, bed, wet, prof, Z) map(tofrom: lay)
       call ocean_obc_profile_impl(.true., N, NZS, NL_, -NG, .true., 1, 1, NL_, NK, 2, 1, Z, h3, bed, wet, prof, lay)
-      !$acc end data
+      !$omp end target data
       ok = .true.
       do j = 1, NL_
          if (j == 5) cycle
@@ -698,10 +698,10 @@ contains
       w = (43200.0_wp + 9.0_wp*DT)/86400.0_wp
       worst = 0.0_wp
       associate (bc => e%state%bc)
-         !$acc update self(bc%data_tracer_west, bc%data_tracer_east, bc%data_tracer_south, bc%data_tracer_north)
-         !$acc update self(bc%data_u_west, bc%data_u_east, bc%data_v_south, bc%data_v_north)
-         !$acc update self(bc%data_ub_west, bc%data_ub_east, bc%data_vb_south, bc%data_vb_north)
-         !$acc update self(bc%data_eta_west, bc%data_eta_east, bc%data_eta_south, bc%data_eta_north)
+         !$omp target update from(bc%data_tracer_west, bc%data_tracer_east, bc%data_tracer_south, bc%data_tracer_north)
+         !$omp target update from(bc%data_u_west, bc%data_u_east, bc%data_v_south, bc%data_v_north)
+         !$omp target update from(bc%data_ub_west, bc%data_ub_east, bc%data_vb_south, bc%data_vb_north)
+         !$omp target update from(bc%data_eta_west, bc%data_eta_east, bc%data_eta_south, bc%data_eta_north)
          it = e%state%multilayer%idx_temperature
          do l = 1, 14
             p = (1.0_wp - w)*pattern(l, 2) + w*pattern(l, 3)
@@ -749,9 +749,9 @@ contains
       do e = 1, reg%n
          associate (en => reg%entries(e))
             if (en%device_mapped .and. en%rank == 2) then
-               !$acc update self(en%p2)
+               !$omp target update from(en%p2)
             else if (en%device_mapped .and. en%rank == 3) then
-               !$acc update self(en%p3)
+               !$omp target update from(en%p3)
             end if
             snap(e)%tag = en%tag
             select case (en%rank)
@@ -894,7 +894,7 @@ contains
          l%s(5, 5) = 1.0e20_wp     ! a fill value
          l%u(7, 1) = 25.0_wp       ! cm/s
          l%eta(9, 1) = 1.0e20_wp
-         !$acc update device(l%t, l%s, l%u, l%eta)
+         !$omp target update to(l%t, l%s, l%u, l%eta)
          call ocean_obc_build(s%obc, e%grid, s%bc, ms%nz_ml, ms%h_layer, s%barotropic%b, ms%wet_mask, &
                               ms%idx_temperature, ms%idx_salinity, ms%idx_pseudo_salt, nbad)
          call check(error, nbad == 4_int64, "the values that are no ocean state are counted")

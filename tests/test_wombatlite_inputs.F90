@@ -229,13 +229,13 @@ contains
       lr = 3.0e-5_wp
       acc = 0.0_wp
       tacc = 0.0_wp
-      !$acc data copyin(lr) copy(acc)
+      !$omp target data map(to: lr) map(tofrom: acc)
       do n_ = 1, N
          w = DT/(tacc + DT)
          call wl_loads_accumulate_impl(NX, NY, 2, 4, 2, 3, w, lr, acc)
          tacc = tacc + DT
       end do
-      !$acc end data
+      !$omp end target data
       call check(error, all(acc(2:4, 2:3) == 3.0e-5_wp), "a constant runoff: the window mean is the constant, bitwise")
       if (allocated(error)) return
       call check(error, acc(1, 1) == 0.0_wp .and. acc(5, 4) == 0.0_wp, "cells outside the owned range are not written")
@@ -248,9 +248,9 @@ contains
          lr = vals(n_)
          sum_v = sum_v + vals(n_)
          w = DT/(tacc + DT)
-         !$acc data copyin(lr) copy(acc)
+         !$omp target data map(to: lr) map(tofrom: acc)
          call wl_loads_accumulate_impl(NX, NY, 2, 4, 2, 3, w, lr, acc)
-         !$acc end data
+         !$omp end target data
          tacc = tacc + DT
       end do
       call check(error, abs(acc(3, 3) - sum_v/real(N, wp)) <= 1.0e-18_wp, "a varying runoff: the window mean is the mean")
@@ -297,7 +297,7 @@ contains
       f2 = -1.0_wp
       f3 = -1.0_wp
       f4 = -1.0_wp
-      !$acc data copyin(h, ktop, lr, fres) copy(no3, det, dic, alk, acc, f1, f2, f3, f4)
+      !$omp target data map(to: h, ktop, lr, fres) map(tofrom: no3, det, dic, alk, acc, f1, f2, f3, f4)
       ! one step per window: `w = 1` into the zeroed mean gives the runoff itself, held over the calls
       call wl_loads_accumulate_impl(NX, NY, 2, 6, 2, 5, 1.0_wp, lr, acc)
       do n = 1, NCALL
@@ -305,7 +305,7 @@ contains
                                  acc, fres, f1, f2, f3, f4)
          call wl_loads_deposit_impl(NX, NY, NZ, 2, 6, 2, 5, DT, RHO0, .true., h, ktop, f1, f2, f3, f4, no3, det, dic, alk)
       end do
-      !$acc end data
+      !$omp end target data
       d(1) = content_change(NX, NY, NZ, 2, 6, 2, 5, h, no3, c0(1, :, :, :), AREA)
       d(2) = content_change(NX, NY, NZ, 2, 6, 2, 5, h, det, c0(2, :, :, :), AREA)
       d(3) = content_change(NX, NY, NZ, 2, 6, 2, 5, h, dic, c0(3, :, :, :), AREA)
@@ -391,10 +391,10 @@ contains
       call check(error, p > 0.0_wp .and. nsum < 0.0_wp, "the restoring flux has both signs")
       if (allocated(error)) return
       call sss_net_factors(p, nsum, fpos, fneg)
-      !$acc data copyin(h, ktop, c, tgt, wet, cover) copy(fexp)
+      !$omp target data map(to: h, ktop, c, tgt, wet, cover) map(tofrom: fexp)
       call sss_export_impl(NX, NY, NZ, c, h, tgt, wet, cover, .false., ktop, coef, 999.0_wp, .false., SSS_NET_SCALE, &
                            fpos, fneg, 0.0_wp, fexp)
-      !$acc end data
+      !$omp end target data
       s1 = 0.0_wp
       sabs = 0.0_wp
       do j = 2, 5
@@ -417,11 +417,11 @@ contains
       alk = 2.3e-3_wp
       det0 = det
       no30 = no3
-      !$acc data copyin(h, ktop, lr, fexp) copy(f1, f2, f3, f4, no3, det, dic, alk)
+      !$omp target data map(to: h, ktop, lr, fexp) map(tofrom: f1, f2, f3, f4, no3, det, dic, alk)
       call wl_loads_flux_impl(NX, NY, 2, 6, 2, 5, .false., .true., 0.0_wp, 0.0_wp, 0.0_wp, 0.0_wp, &
                               1.0_wp*(NO3G/SALG), 1.0_wp*(DICG/SALG), 1.0_wp*(ALKG/SALG), lr, fexp, f1, f2, f3, f4)
       call wl_loads_deposit_impl(NX, NY, NZ, 2, 6, 2, 5, DT, RHO0, .false., h, ktop, f1, f2, f3, f4, no3, det, dic, alk)
-      !$acc end data
+      !$omp end target data
       exact = .true.
       do j = 2, 5
          do i = 2, 6
@@ -486,12 +486,12 @@ contains
          c1 = c
          bud = 0.0_wp
          fexp = 0.0_wp
-         !$acc data copyin(h, ktop, tgt, wet, cover) copy(c1, bud, fexp) copyin(c)
+         !$omp target data map(to: h, ktop, tgt, wet, cover) map(tofrom: c1, bud, fexp) map(to: c)
          call sss_export_impl(NX, NY, NZ, c, h, tgt, wet, cover, .false., ktop, coef, 999.0_wp, .false., mode, &
                               fpos, fneg, shift, fexp)
          call sss_deposit_impl(NX, NY, NZ, c1, bud, h, tgt, wet, cover, .false., ktop, coef, 999.0_wp, .false., &
                                mode, fpos, fneg, shift, DT/RHO0)
-         !$acc end data
+         !$omp end target data
          do j = 2, 5
             do i = 2, 6
                kt = NZ - merge(1, 0, i == 4 .and. j == 3)
@@ -532,11 +532,11 @@ contains
       f2 = 7.0_wp
       f3 = 7.0_wp
       f4 = 7.0_wp
-      !$acc data copyin(h, ktop, lr, fr) copy(f1, f2, f3, f4, a, b, c, d)
+      !$omp target data map(to: h, ktop, lr, fr) map(tofrom: f1, f2, f3, f4, a, b, c, d)
       call wl_loads_flux_impl(NX, NY, 2, 6, 2, 5, .false., .false., 1.0_wp, 1.0_wp, 1.0_wp, 1.0_wp, 1.0_wp, 1.0_wp, 1.0_wp, &
                               lr, fr, f1, f2, f3, f4)
       call wl_loads_deposit_impl(NX, NY, NZ, 2, 6, 2, 5, 3600.0_wp, RHO0, .false., h, ktop, f1, f2, f3, f4, a, b, c, d)
-      !$acc end data
+      !$omp end target data
       call check(error, all(f1(2:6, 2:5) == 0.0_wp) .and. all(f2(2:6, 2:5) == 0.0_wp) .and. all(f3(2:6, 2:5) == 0.0_wp) &
                  .and. all(f4(2:6, 2:5) == 0.0_wp), "no input: all four fluxes are exactly zero")
       if (allocated(error)) return
@@ -576,24 +576,24 @@ contains
       if (allocated(error)) return
       allocate (sf%lrunoff(grid%nx_total, grid%ny_total), source=2.0e-5_wp)
       ! The accumulation kernel runs on the device of a GPU build (`mem:separate`): map the two arrays it touches.
-      !$acc enter data copyin(sf%lrunoff, wl%ld_acc_lr)
+      !$omp target enter data map(to: sf%lrunoff, wl%ld_acc_lr)
       call ocean_wombatlite_loads_accumulate(grid, sf, wl, 600.0_wp)
       call ocean_wombatlite_loads_accumulate(grid, sf, wl, 600.0_wp)
-      !$acc update self(wl%ld_acc_lr)
+      !$omp target update from(wl%ld_acc_lr)
       call check(error, wl%ld_n_acc == 2.0_wp .and. wl%ld_t_acc == 1200.0_wp, "two steps folded into the window")
       if (allocated(error)) return
       call check(error, wl%ld_acc_lr(3, 3) == 2.0e-5_wp .and. wl%ld_acc_lr(1, 1) == 0.0_wp, &
                  "the window mean is the constant on owned cells only")
       if (allocated(error)) return
       call ocean_wombatlite_step_inputs(grid, sf, wl, 1800.0_wp, 600.0_wp)
-      !$acc update self(wl%ld_acc_lr)
+      !$omp target update from(wl%ld_acc_lr)
       call check(error, wl%t_step_end == 2400.0_wp .and. wl%ld_n_acc == 3.0_wp, "the step input call stamps the time and folds")
       if (allocated(error)) return
       wl%runoff_loads = .false.
       wl%ld_n_acc = 0.0_wp
       call ocean_wombatlite_loads_accumulate(grid, sf, wl, 600.0_wp)
       call check(error, wl%ld_n_acc == 0.0_wp, "runoff_loads off: the accumulation is a no-op")
-      !$acc exit data delete(sf%lrunoff, wl%ld_acc_lr)
+      !$omp target exit data map(delete: sf%lrunoff, wl%ld_acc_lr)
       if (allocated(error)) return
       call wl%destroy()
       call check(error, wl%bytes() == 0_int64 .and. .not. allocated(wl%ld_no3) .and. .not. wl%runoff_loads, &
@@ -641,12 +641,12 @@ contains
       end do
       acc = 0.0_wp
       f_fe = -1.0_wp
-      !$acc data copyin(h, ktop, raw, wet) copy(fe, acc, f_fe)
+      !$omp target data map(to: h, ktop, raw, wet) map(tofrom: fe, acc, f_fe)
       call wl_dust_accumulate_impl(NX, NY, 2, 6, 2, 5, 1.0_wp, KF, raw, wet, acc)
       do n = 1, NCALL
          call wl_dust_deposit_impl(NX, NY, NZ, 2, 6, 2, 5, DT, RHO0, h, ktop, acc, f_fe, fe)
       end do
-      !$acc end data
+      !$omp end target data
       d = content_change(NX, NY, NZ, 2, 6, 2, 5, h, fe, fe0, AREA)
       expect = fsum*AREA*real(NCALL, wp)*DT
       call check(error, abs(d - expect) <= 1.0e-12_wp*expect, "iron inventory gains K F A n dt (relative error < 1e-12)")
@@ -701,10 +701,10 @@ contains
          raw(4, 3) = ieee_value(0.0_wp, ieee_quiet_nan)
          sum_v = sum_v + vals(n_)
          w = DT/(tacc + DT)
-         !$acc data copyin(raw, wet, ow) copy(acc, acc2)
+         !$omp target data map(to: raw, wet, ow) map(tofrom: acc, acc2)
          call wl_dust_accumulate_impl(NX, NY, 2, 4, 2, 3, w, KF, raw, wet, acc)
          call wl_dust_accumulate_ow_impl(NX, NY, 2, 4, 2, 3, w, KF, raw, wet, ow, acc2)
-         !$acc end data
+         !$omp end target data
          tacc = tacc + DT
       end do
       call check(error, abs(acc(3, 3) - KF*sum_v/real(N, wp)) <= 1.0e-12_wp*abs(KF*sum_v/real(N, wp)), &
@@ -720,9 +720,9 @@ contains
       acc(3, 2) = ieee_value(0.0_wp, ieee_quiet_nan)
       acc(2, 3) = ieee_value(0.0_wp, ieee_negative_inf)
       acc(1, 4) = ieee_value(0.0_wp, ieee_quiet_nan)   ! outside the owned range
-      !$acc data copyin(acc)
+      !$omp target data map(to: acc)
       call wl_dust_count_nonfinite(NX, NY, 2, 4, 2, 3, acc, nbad)
-      !$acc end data
+      !$omp end target data
       call check(error, nbad == 2, "a NaN and an infinity on owned cells are counted, a NaN outside the range is not")
    end subroutine test_dust_window
 
@@ -1411,9 +1411,9 @@ contains
 
       associate (ms => e%state%multilayer, wl => e%state%wombatlite)
          do n = 1, size(ms%tracers)
-            !$acc update self(ms%tracers(n)%c)
+            !$omp target update from(ms%tracers(n)%c)
          end do
-         !$acc update self(ms%h_layer)
+         !$omp target update from(ms%h_layer)
          ng = e%grid%nghost
          nx = e%grid%nx_total - 2*ng
          ny = e%grid%ny_total - 2*ng
@@ -1505,7 +1505,7 @@ contains
             nprev = e%state%wombatlite%n_source_calls
             associate (wl => e%state%wombatlite)
                if (allocated(wl%ld_dic)) then
-                  !$acc update self(wl%ld_dic, wl%ld_det, wl%vf_restore)
+                  !$omp target update from(wl%ld_dic, wl%ld_det, wl%vf_restore)
                   sdic = 0.0_wp
                   sabs = 0.0_wp
                   do j = ng + 1, ng + ny
@@ -1529,7 +1529,7 @@ contains
                   if (present(x_read)) x_read(nprev) = wl%xco2_applied
                end if
                if (allocated(wl%stf_dic)) then
-                  !$acc update self(wl%stf_dic)
+                  !$omp target update from(wl%stf_dic)
                   do j = ng + 1, ng + ny
                      do i = ng + 1, ng + nx
                         flux_c = flux_c + e%state%metrics%areaT(i, j)*wl%stf_dic(i, j)*e%state%dyn%therm_dt(600.0_wp)
@@ -1543,7 +1543,7 @@ contains
       if (present(dep_abs)) dep_abs = dsum
       if (present(dcol)) then
          associate (ms => e%state%multilayer, wl => e%state%wombatlite)
-            !$acc update self(ms%tracers(wl%idx(WL_DIC))%c, ms%h_layer)
+            !$omp target update from(ms%tracers(wl%idx(WL_DIC))%c, ms%h_layer)
             do j = ng + 1, ng + ny
                do i = ng + 1, ng + nx
                   do k = 1, ms%nz_ml
@@ -1841,11 +1841,11 @@ contains
                  "a second slot registers its own field")
       if (allocated(error)) return
 
-      !$acc enter data copyin(reader)
+      !$omp target enter data map(to: reader)
       call reader%enter_data()
       call wl%enter_data()
       call wl2%enter_data()
-      !$acc enter data copyin(wet, openw)
+      !$omp target enter data map(to: wet, openw)
       t1 = 15.5_wp*DAY                 ! the middle of January: record 1 exactly
       t2 = (31.0_wp + 14.5_wp)*DAY     ! the middle of a 29-day February: record 2 (clim day 45)
       call ocean_data_input_update_all(reader, t1)
@@ -1854,7 +1854,7 @@ contains
       call ocean_data_input_update_all(reader, t2)
       call wombatlite_dust_apply(wl, reader, grid, wet, t=t2, dt=600.0_wp)
       call wombatlite_dust_apply(wl2, reader, grid, wet, openw, t=t2, dt=600.0_wp)
-      !$acc update self(wl%dust_acc, wl%dust_raw, wl2%dust_acc)
+      !$omp target update from(wl%dust_acc, wl%dust_raw, wl2%dust_acc)
       ok = .true.
       do j = 1, NY
          do i = 1, NX
@@ -1878,11 +1878,11 @@ contains
       if (allocated(error)) return
       call check(error, wl%dust_n_acc == 2.0_wp .and. wl%dust_t_acc == 1200.0_wp, "two steps folded into the window")
       if (allocated(error)) return
-      !$acc exit data delete(wet, openw)
+      !$omp target exit data map(delete: wet, openw)
       call wl2%exit_data()
       call wl%exit_data()
       call reader%exit_data()
-      !$acc exit data delete(reader)
+      !$omp target exit data map(delete: reader)
       call reader%destroy()
 
       ! A missing file and a missing variable are refused by configure (ierr set, nothing registered).
@@ -1992,7 +1992,7 @@ contains
             nprev = e%state%wombatlite%n_source_calls
             associate (wl => e%state%wombatlite)
                if (allocated(wl%ld_fe)) then
-                  !$acc update self(wl%ld_fe)
+                  !$omp target update from(wl%ld_fe)
                   do j = 1, ny
                      do i = 1, nx
                         flux = flux + e%state%metrics%areaT(i + ng, j + ng)*wl%ld_fe(i + ng, j + ng)* &
@@ -2008,7 +2008,7 @@ contains
       call iron_total(e, fe1)
       if (present(fe_field)) then
          associate (ms => e%state%multilayer, wl => e%state%wombatlite)
-            !$acc update self(ms%tracers(wl%idx(WL_FE))%c)
+            !$omp target update from(ms%tracers(wl%idx(WL_FE))%c)
             do k = 1, 4
                fe_field(:, :, k) = ms%tracers(wl%idx(WL_FE))%c(ng + 1:ng + nx, ng + 1:ng + ny, k)
             end do
@@ -2029,9 +2029,9 @@ contains
 
       associate (ms => e%state%multilayer, wl => e%state%wombatlite)
          do n = 1, size(ms%tracers)
-            !$acc update self(ms%tracers(n)%c)
+            !$omp target update from(ms%tracers(n)%c)
          end do
-         !$acc update self(ms%h_layer)
+         !$omp target update from(ms%h_layer)
          ng = e%grid%nghost
          nx = e%grid%nx_total - 2*ng
          ny = e%grid%ny_total - 2*ng

@@ -867,11 +867,11 @@ contains
       fr = 0.0_wp; fs = 0.0_wp; fh = 0.0_wp   ! zero start: an increment ~1e-13 on a 0.3 base would lose its digits
       aice = 0.0_wp; vice = 0.0_wp; vsno = 0.0_wp; aice0 = 0.0_wp; Tc = 0.0_wp; qc = 0.0_wp; sc = 0.0_wp; qsc = 0.0_wp
       ierr = 0_int32
-      !$acc enter data copyin(hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
+      !$omp target enter data map(to: hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
       call ice_cleanup_itd_step(nx, ny, NCAT, nilyr, 1, 1, nx, 1, ny, p, hin_loc, dt, Tf2, .true., .true., .true., a, v, s, Tsfcn, &
                                 qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
-      !$acc update self(a, v, s, Tsfcn, qicen, sicen, qsnon, aice, aice0, fr, fs, fh, ierr)
-      !$acc exit data delete(hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
+      !$omp target update from(a, v, s, Tsfcn, qicen, sicen, qsnon, aice, aice0, fr, fs, fh, ierr)
+      !$omp target exit data map(delete: hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
       nbad = 0; ncl = 0; nzap = 0; nexc = 0
       wm = 0.0_wp; ws = 0.0_wp; we = 0.0_wp
       do j = 1, ny
@@ -978,11 +978,11 @@ contains
       Tf2 = TF
       fr = 0.0_wp; fs = 0.0_wp; fh = 0.0_wp
       aice = 0.0_wp; aice0 = 0.0_wp; vice = 0.0_wp; vsno = 0.0_wp; Tc = 0.0_wp; qc = 0.0_wp; sc = 0.0_wp; qsc = 0.0_wp
-      !$acc enter data copyin(hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
+      !$omp target enter data map(to: hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
       call ice_cleanup_itd_step(nx, ny, NCAT, nilyr, 1, 1, nx, 1, ny, p, hin_loc, dt, Tf2, .true., .true., .true., a, v, s, Tsfcn, &
                                 qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
-      !$acc update self(a, v, s, Tsfcn, qicen, sicen, qsnon, aice, aice0, fr, fs, fh, ierr)
-      !$acc exit data delete(hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
+      !$omp target update from(a, v, s, Tsfcn, qicen, sicen, qsnon, aice, aice0, fr, fs, fh, ierr)
+      !$omp target exit data map(delete: hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
       nbad = 0; wm = 0.0_wp; ws = 0.0_wp; we = 0.0_wp; nzap = 0
       f0 = 0.0_wp
       do j = 1, ny
@@ -1453,11 +1453,11 @@ contains
       aice = -777.0_wp; vice = -777.0_wp; vsno = -777.0_wp; aice0 = -777.0_wp
       Tc = -777.0_wp; qc = -777.0_wp; sc = -777.0_wp; qsc = -777.0_wp
       ierr = 0_int32
-      !$acc enter data copyin(hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
+      !$omp target enter data map(to: hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
       call ice_cleanup_itd_step(nx, ny, NCAT, nilyr, 1, 2, nx - 1, 2, ny - 1, p, hin_loc, dt, Tf2, .true., .true., .true., a, v, &
                                 s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
-      !$acc update self(a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
-      !$acc exit data delete(hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
+      !$omp target update from(a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
+      !$omp target exit data map(delete: hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
       nring = 0; nflip = 0
       wv = 0.0_wp; wi = 0; wj = 0; wn = ''
       do j = 1, ny
@@ -1681,21 +1681,21 @@ contains
       fr = 0.0_wp; fs = 0.0_wp; fh = 0.0_wp
       aice = 0.0_wp; vice = 0.0_wp; vsno = 0.0_wp; aice0 = 0.0_wp; Tc = 0.0_wp; qc = 0.0_wp; sc = 0.0_wp; qsc = 0.0_wp
       ierr = 0_int32
-      !$acc enter data copyin(hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
+      !$omp target enter data map(to: hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
       secs = 0.0_wp
       do k = 0, nrep
-         !$acc kernels present(a, v, s, Tsfcn, qicen, sicen, qsnon, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
+         ! [acc->omp] dropped CUDA-graph wrapper: kernels present(a, v, s, Tsfcn, qicen, sicen, qsnon, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
          a = a_s; v = v_s; s = s_s; Tsfcn = T_s; qicen = q_s; sicen = si_s; qsnon = qs_s
-         !$acc end kernels
+         ! [acc->omp] dropped CUDA-graph wrapper: end kernels
          t0 = wall_seconds()
          call ice_cleanup_itd_step(nx, ny, NCAT, nilyr, 1, 1, nx, 1, ny, p, hin_loc, 3600.0_wp, Tf2, .true., .true., agg, a, v, s, &
                                    Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr)
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
          t1 = wall_seconds()
          if (k > 0) secs = secs + (t1 - t0)
       end do
-      !$acc update self(ierr)
-      !$acc exit data delete(hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
+      !$omp target update from(ierr)
+      !$omp target exit data map(delete: hin_loc, Tf2, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, vice, vsno, aice0, Tc, qc, sc, qsc, fr, fs, fh, ierr, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
       write (output_unit, '(a,i0,a,f10.3,a,es11.3,a)') "cleanup sweep 512x512x5x7, state ", kind, ": ", &
          secs/real(nrep, wp)*1.0e3_wp, " ms/sweep, ", real(nx*ny, wp)*real(nrep, wp)/secs, " cells/s"
       call check(error, all(ierr == 0_int32), "no error bit")

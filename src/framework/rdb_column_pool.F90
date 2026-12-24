@@ -67,7 +67,7 @@ contains
       if (present(nints)) need_i = max(need_i, nints)
       if (allocated(col_pool)) then
          if (size(col_pool, kind=int64) < need_r) then
-            !$acc exit data delete(col_pool)
+            !$omp target exit data map(delete: col_pool)
             deallocate (col_pool)
          end if
       end if
@@ -76,17 +76,17 @@ contains
       ! first-touch up to GiBs of host pages per rank for nothing.
       if (.not. allocated(col_pool)) then
          allocate (col_pool(need_r))
-         !$acc enter data create(col_pool)
+         !$omp target enter data map(alloc: col_pool)
       end if
       if (allocated(col_ipool)) then
          if (size(col_ipool, kind=int64) < need_i) then
-            !$acc exit data delete(col_ipool)
+            !$omp target exit data map(delete: col_ipool)
             deallocate (col_ipool)
          end if
       end if
       if (.not. allocated(col_ipool)) then
          allocate (col_ipool(need_i))
-         !$acc enter data create(col_ipool)
+         !$omp target enter data map(alloc: col_ipool)
       end if
 
       if (poison_mode < 0) poison_mode = poison_from_environment()
@@ -105,11 +105,11 @@ contains
    subroutine column_pool_cleanup()
       !! Release both pools and forget the reserved sizes (engine exit-data path).
       if (allocated(col_pool)) then
-         !$acc exit data delete(col_pool)
+         !$omp target exit data map(delete: col_pool)
          deallocate (col_pool)
       end if
       if (allocated(col_ipool)) then
-         !$acc exit data delete(col_ipool)
+         !$omp target exit data map(delete: col_ipool)
          deallocate (col_ipool)
       end if
       reserve_real = 0_int64

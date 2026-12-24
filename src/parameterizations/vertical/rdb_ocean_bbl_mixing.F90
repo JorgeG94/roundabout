@@ -165,17 +165,22 @@ contains
    subroutine ocean_bbl_mixing_enter_data_impl(this)
       !! Non-polymorphic body of `ocean_bbl_mixing_enter_data`.
       type(ocean_bbl_mixing_t), intent(inout) :: this
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
       if (allocated(this%ustar_bbl)) then
-         !$acc enter data copyin(this%ustar_bbl)
+         !$omp target enter data map(to: this%ustar_bbl)
       end if
       if (allocated(this%ke_loss_bbl)) then
-         !$acc enter data copyin(this%ke_loss_bbl)
+         !$omp target enter data map(to: this%ke_loss_bbl)
       end if
       if (allocated(this%f_abs_h)) then
-         !$acc enter data copyin(this%f_abs_h)
+         !$omp target enter data map(to: this%f_abs_h)
       end if
       if (allocated(this%kd_int)) then
-         !$acc enter data copyin(this%kd_int)
+         !$omp target enter data map(to: this%kd_int)
       end if
    end subroutine ocean_bbl_mixing_enter_data_impl
 
@@ -196,17 +201,20 @@ contains
       !! Non-polymorphic body of `ocean_bbl_mixing_exit_data`.
       type(ocean_bbl_mixing_t), intent(inout) :: this
       if (allocated(this%kd_int)) then
-         !$acc exit data delete(this%kd_int)
+         !$omp target exit data map(delete: this%kd_int)
       end if
       if (allocated(this%f_abs_h)) then
-         !$acc exit data delete(this%f_abs_h)
+         !$omp target exit data map(delete: this%f_abs_h)
       end if
       if (allocated(this%ke_loss_bbl)) then
-         !$acc exit data delete(this%ke_loss_bbl)
+         !$omp target exit data map(delete: this%ke_loss_bbl)
       end if
       if (allocated(this%ustar_bbl)) then
-         !$acc exit data delete(this%ustar_bbl)
+         !$omp target exit data map(delete: this%ustar_bbl)
       end if
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine ocean_bbl_mixing_exit_data_impl
 
    pure function ocean_bbl_mixing_bytes(this) result(nbytes)
@@ -390,7 +398,7 @@ contains
                                       kd_max, kd)
       !! `bbl_column_sweep` on strided columns: `h` and `n2` have layer stride `ld` (a workspace
       !! lane), `kd` interface stride `ldk` (`nx*ny` from `kd_int(i,j,1)`).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ld, ldk
       integer, intent(in) :: nz, kbed
       real(wp), intent(in) :: h((nz - 1)*ld + 1), n2((nz - 1)*ld + 1)
@@ -550,7 +558,7 @@ contains
 
       integer :: w, lane, blk, cell, i, j, k
 
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -587,7 +595,7 @@ contains
             end if
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine bbl_mixing_column_kernel
 
    ! =================================================================

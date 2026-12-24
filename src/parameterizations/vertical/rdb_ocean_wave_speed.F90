@@ -214,26 +214,31 @@ contains
 
    subroutine ocean_wave_speed_enter_data_impl(this)
       type(ocean_wave_speed_t), intent(inout) :: this
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
       if (allocated(this%f_centre)) then
-         !$acc enter data copyin(this%f_centre)
+         !$omp target enter data map(to: this%f_centre)
       end if
       if (allocated(this%beta_centre)) then
-         !$acc enter data copyin(this%beta_centre)
+         !$omp target enter data map(to: this%beta_centre)
       end if
       if (allocated(this%cg1)) then
-         !$acc enter data copyin(this%cg1)
+         !$omp target enter data map(to: this%cg1)
       end if
       if (allocated(this%cg1_ebt)) then
-         !$acc enter data copyin(this%cg1_ebt)
+         !$omp target enter data map(to: this%cg1_ebt)
       end if
       if (allocated(this%ebt_struct)) then
-         !$acc enter data copyin(this%ebt_struct)
+         !$omp target enter data map(to: this%ebt_struct)
       end if
       if (allocated(this%rd)) then
-         !$acc enter data copyin(this%rd)
+         !$omp target enter data map(to: this%rd)
       end if
       if (allocated(this%rd_over_dx)) then
-         !$acc enter data copyin(this%rd_over_dx)
+         !$omp target enter data map(to: this%rd_over_dx)
       end if
    end subroutine ocean_wave_speed_enter_data_impl
 
@@ -248,26 +253,29 @@ contains
    subroutine ocean_wave_speed_exit_data_impl(this)
       type(ocean_wave_speed_t), intent(inout) :: this
       if (allocated(this%rd_over_dx)) then
-         !$acc exit data delete(this%rd_over_dx)
+         !$omp target exit data map(delete: this%rd_over_dx)
       end if
       if (allocated(this%rd)) then
-         !$acc exit data delete(this%rd)
+         !$omp target exit data map(delete: this%rd)
       end if
       if (allocated(this%ebt_struct)) then
-         !$acc exit data delete(this%ebt_struct)
+         !$omp target exit data map(delete: this%ebt_struct)
       end if
       if (allocated(this%cg1_ebt)) then
-         !$acc exit data delete(this%cg1_ebt)
+         !$omp target exit data map(delete: this%cg1_ebt)
       end if
       if (allocated(this%cg1)) then
-         !$acc exit data delete(this%cg1)
+         !$omp target exit data map(delete: this%cg1)
       end if
       if (allocated(this%beta_centre)) then
-         !$acc exit data delete(this%beta_centre)
+         !$omp target exit data map(delete: this%beta_centre)
       end if
       if (allocated(this%f_centre)) then
-         !$acc exit data delete(this%f_centre)
+         !$omp target exit data map(delete: this%f_centre)
       end if
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine ocean_wave_speed_exit_data_impl
 
    subroutine ocean_wave_speed_build_static(this, grid, metrics, f_centre)
@@ -361,7 +369,7 @@ contains
    pure subroutine wavespeed_mode_core(ldi, nz, nzw, h_rak, rho_rak, rho0, use_ebt, cg1, &
                                        cg1_ebt, wsl)
       !! The column solve of `wavespeed_mode_column` on a workspace lane.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ldi
          !! Layer stride of `h_rak` / `rho_rak` (1, or `nx*ny` for a column
          !! of an `(nx,ny,nz)` field passed from its `(i,j,1)` element).
@@ -489,7 +497,7 @@ contains
       !! EBT eigenvalue + structure on the committed stack (see
       !! `wavespeed_mode_column`).  `hc(1:kc)` are the merged thicknesses
       !! (surface-down); `h_rak(1:nz)` the raw bottom-up ones.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ldi, nz, nzw, kc
       real(wp), intent(in) :: h_rak((nz - 1)*ldi + 1)
       real(wp), intent(out) :: cg1_ebt
@@ -604,7 +612,7 @@ contains
    pure integer function sturm_count(nzw, wsl, kc, lam) result(n_chg)
       !! Number of Sturm-sequence sign changes (eigenvalues < lam) via
       !! the three-term determinant recursion with dynamic rescaling.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nzw
       real(wp), intent(in) :: wsl(WS_LANES, W_NSLOT, nzw)
          !! Workspace lane holding Igu / Igl.
@@ -641,7 +649,7 @@ contains
 
    pure integer function det_sign(nzw, wsl, kc, lam) result(sgn)
       !! Sign of det(M(lam)) on rows 2..kc (Sturm/Hallberg recursion).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nzw
       real(wp), intent(in) :: wsl(WS_LANES, W_NSLOT, nzw)
          !! Workspace lane holding Igu / Igl.
@@ -674,7 +682,7 @@ contains
       !! Reduces to cg1/|f| away from the equator and sqrt(cg1/(2*beta))
       !! at f=0; a small inside-sqrt guard + denominator floor handle
       !! f = beta = 0.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: cg1, fabs, beta
       real(wp) :: rd
       real(wp) :: denom
@@ -774,7 +782,7 @@ contains
       if (nzw < nz + 1 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
          error stop "wavespeed_compute_impl: workspace smaller than nz+1 levels x nwork workers"
       end if
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, cg1_v, rd_v, ebt_v, wet)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -807,7 +815,7 @@ contains
             end if
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine wavespeed_compute_impl
 
    pure function wavespeed_ws_nwork(ncol) result(nwork)

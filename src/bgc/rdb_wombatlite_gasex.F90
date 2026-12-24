@@ -89,7 +89,7 @@ contains
 
    pure function wl_sc_co2(t) result(sc)
       !! Schmidt number of CO2 in seawater, Wanninkhof (2014) Table 1 (`t` in degC): 668 at 20 degC.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: t
       real(wp) :: sc
       sc = 2116.8_wp + t*(-136.25_wp + t*(4.7353_wp + t*(-0.092307_wp + t*0.0007555_wp)))
@@ -97,7 +97,7 @@ contains
 
    pure function wl_sc_o2(t) result(sc)
       !! Schmidt number of O2 in seawater, Wanninkhof (2014) Table 1 (`t` in degC): 568 at 20 degC.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: t
       real(wp) :: sc
       sc = 1920.4_wp + t*(-135.6_wp + t*(5.2122_wp + t*(-0.10939_wp + t*0.00093777_wp)))
@@ -109,7 +109,7 @@ contains
       !! + C0 S^2` with `Ts = ln((298.15 - t)/(273.15 + t))`, `C*` in cm3 dm-3, divided by the molar volume
       !! and by `WL_XO2_SOL`. NaN for a non-finite input (a `min`/`max` would turn it into a bound under `-fast`).
       !! At 10 degC, S = 35: `C* = 6.3147673` cm3 dm-3 = 0.2820150 mol m-3 (x 0.20946 below `alpha`).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: t, s
       real(wp) :: alpha, tt, ss, ts, lnc
 
@@ -128,7 +128,7 @@ contains
    pure function wl_piston_velocity(u10sq, openw, sc) result(kw)
       !! Piston velocity (m s-1): `openw * 0.31/3.6e5 * u10sq * sqrt(660/Sc)`. `Sc` is floored at 1 (a polynomial
       !! outside its range must not divide by a non-positive number); non-finite `sc` or `u10sq` gives NaN.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: u10sq, openw, sc
       real(wp) :: kw, scf
 
@@ -150,7 +150,7 @@ contains
       !! the explicit deposit diverged in the vanishing coastal layers of the island test basin. It does not
       !! guarantee a layer below saturation: the ecosystem changes `o2`/`dic` between flux and deposit, and a top
       !! layer thinner than `h` takes `h/h_top` of the deviation.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: kw, h, dt
       real(wp) :: kc, kcap
 
@@ -166,7 +166,7 @@ contains
    pure function wl_gas_flux(kw, alpha, p_air, patm, csurf) result(f)
       !! OCMIP-2 flux `kw (alpha p_air patm - csurf)` (mol m-2 s-1, positive into the ocean); `p_air` the mole fraction
       !! and `patm` the sea-level pressure in atm.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: kw, alpha, p_air, patm, csurf
       real(wp) :: f
       f = kw*(alpha*p_air*patm - csurf)
@@ -242,7 +242,7 @@ contains
       !! at 0 (a non-finite one stays NaN, never clamped); silicate `sil`; pressure from the lower-interface depth
       !! `zw` (m). Returns CO2* (`r_co2`, mol kg-1), its solubility (`r_al`, mol kg-1 atm-1), the aqueous pCO2
       !! (`r_pco2`, uatm) and whether the solve succeeded (`good`).
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: convert
       real(wp), intent(in) :: sil, temp, salt, no3, dic, alk, zw
       real(wp), intent(out) :: tt, ss, r_co2, r_al, r_pco2
@@ -330,7 +330,7 @@ contains
       integer :: i, j
 
       nfail = 0
-      !$acc parallel loop collapse(2) reduction(+:nfail)
+      !$omp target teams distribute parallel do collapse(2) reduction(+:nfail)
       do j = js, je
          do i = is, ie
             if (.not. (ieee_is_finite(stf_dic(i, j)) .and. ieee_is_finite(stf_o2(i, j)))) nfail = nfail + 1
@@ -346,7 +346,7 @@ contains
       integer :: i, j
 
       ncap = 0
-      !$acc parallel loop collapse(2) reduction(+:ncap)
+      !$omp target teams distribute parallel do collapse(2) reduction(+:ncap)
       do j = js, je
          do i = is, ie
             if (capped(i, j) > 0.5_wp) ncap = ncap + 1

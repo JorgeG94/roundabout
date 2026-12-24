@@ -7,7 +7,7 @@
 ! `rdb_remap_column` and must not import these procedure names from `rdb_remap_column`.
 
    pure subroutine boundary_half_jump(h_self, h_nbr, dq_up, d)
-      !$acc routine seq
+      !$omp declare target
       !! Linear-exact half-jump across a BOUNDARY cell (k=1 or k=nz), where a centred stencil
       !! has no second neighbour. `dq_up` is the cell-mean increment toward the SURFACE across
       !! the two cell centres, `(h_self+h_nbr)/2` apart; the half-jump is
@@ -33,7 +33,7 @@
    end subroutine boundary_half_jump
 
    pure subroutine remap_close_column_l(ld, nz, dz_old, dz_new, k_hint, z_old, z_new)
-      !$acc routine seq
+      !$omp declare target
       !! Close one target column onto its source total, BIT FOR BIT. A target total differing
       !! from the source by round-off would delete the source's top sliver or dilute the top
       !! cell, a one-signed drift per call (cf. White & Adcroft (2008)).
@@ -117,7 +117,7 @@
    end subroutine remap_close_column_l
 
    pure subroutine plm_slope_nonuniform(h_l, h_c, h_r, q_l, q_c, q_r, slope)
-      !$acc routine seq
+      !$omp declare target
       !! Thickness-weighted PLM slope: Colella & Woodward (1984) eq (1.7) with the (1.8) bound
       !! (MOM6's `PLM_slope_cw`). Returns the HALF-jump across the cell (`q_hat(xi) = q +
       !! slope*(2*xi - 1)`, i.e. half CW84's `delta a_j`). Linear-exact for a profile linear in
@@ -161,7 +161,7 @@
    end subroutine plm_slope_nonuniform
 
    pure subroutine ppm_edge_two_cell(h_l, h_r, q_l, q_r, edge)
-      !$acc routine seq
+      !$omp declare target
       !! Thickness-weighted two-cell interface value — the non-uniform
       !! generalisation of `0.5*(q_l + q_r)`.
       !!
@@ -185,7 +185,7 @@
    end subroutine ppm_edge_two_cell
 
    pure subroutine ppm_jump_nonuniform(h_l, h_c, h_r, q_l, q_c, q_r, dq)
-      !$acc routine seq
+      !$omp declare target
       !! Colella & Woodward (1984) eq (1.7): thickness-weighted second-order jump `delta a` across
       !! the cell, consumed by (1.6). Returned UNLIMITED, deliberately: the CW limiter that
       !! `remap_column_ppm` runs over the assembled edges (step 2) does the limiting, and leaving
@@ -213,7 +213,7 @@
    end subroutine ppm_jump_nonuniform
 
    pure subroutine ppm_edge_nonuniform(h0, h1, h2, h3, q1, q2, dq1, dq2, edge)
-      !$acc routine seq
+      !$omp declare target
       !! Colella & Woodward (1984) eq (1.6): the fourth-order interface value
       !! between cells 1 and 2 on a NON-UNIFORM stencil `h0,h1,h2,h3`.
       !!
@@ -255,7 +255,7 @@
 
    pure subroutine remap_column_l(method, ld, nz, nzw, dz_old, dz_new, q_old, q_new, &
                                   bnd_extrap, nonunif, wsl)
-      !$acc routine seq
+      !$omp declare target
       !! `remap_column` on lane-strided columns: the dispatcher a kernel with a
       !! warp-blocked workspace calls.  `wsl` is that lane's `REMAP_NSLOT`
       !! scratch slots (actual argument `ws(lane, 1, s0, blk)`), each `nzw >=
@@ -304,7 +304,7 @@
    end subroutine remap_column_l
 
    pure subroutine remap_column_pcm_l(ld, nz, dz_old, dz_new, q_old, q_new, z_old, z_new)
-      !$acc routine seq
+      !$omp declare target
       !! Piecewise-constant (donor cell) remap. Diffusive, guaranteed monotone.
       integer, intent(in) :: ld
          !! Lane stride: 1 for a plain column, `WS_LANES` for one lane of a
@@ -364,7 +364,7 @@
 
    pure subroutine remap_column_plm_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif, &
                                       z_old, z_new, slope)
-      !$acc routine seq
+      !$omp declare target
       !! Piecewise-linear (minmod-limited) remap. Monotone (no new extrema).
       !! Per old layer k: q_hat(xi) = q(k) + slope(k)*(2*xi - 1), xi in [0,1],
       !! slope(k) = 0.5*minmod(q(k+1)-q(k), q(k)-q(k-1)).
@@ -489,7 +489,7 @@
 
    pure subroutine remap_column_ppm_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif, &
                                       z_old, z_new, q_L, q_R, q6, dq_cw)
-      !$acc routine seq
+      !$omp declare target
       !! Piecewise-parabolic (Colella & Woodward 1984) remap. Per old layer k, xi in [0,1]:
       !!   q_hat(xi) = q_L + xi*(q_R - q_L + q6*(1 - xi)), q6 = 6*q_bar - 3*(q_L+q_R)
       !! Edges: 4th-order interp + CW monotonicity limiting; boundary layers fall back to
@@ -723,7 +723,7 @@
 
    pure subroutine remap_column_ppm_h4_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, &
                                          nonunif, z_old, z_new, q_L, q_R, q6)
-      !$acc routine seq
+      !$omp declare target
       !! PPM with non-uniform 4th-order (H4) edge values (White & Adcroft 2008).
       !! As `remap_column_ppm` but the interior edge estimate is the
       !! thickness-weighted exactly-4th-order stencil (reduces to PPM's
@@ -1009,7 +1009,7 @@
    end subroutine remap_column_ppm_h4_l
 
    pure subroutine pqm_solve_diag_dominant(ld, n, al, ac, au, r, x, c1)
-      !$acc routine seq
+      !$omp declare target
       !! Diagonally-dominant tridiagonal solve; central diagonal supplied as the
       !! OFFSET `ac` from `al + au` (full pivot = ac + al + au). Never divides by
       !! zero for positive-definite ac, al, au (White & Adcroft 2008).
@@ -1052,7 +1052,7 @@
    end subroutine pqm_solve_diag_dominant
 
    pure subroutine pqm_end_value_h4(dz, u, csys)
-      !$acc routine seq
+      !$omp declare target
       !! One-sided 4th-order polynomial fit of the cell averages `u` to the
       !! four boundary layers `dz` (thicknesses, must be positive), returning
       !! the four coefficients `csys` of the fit (White & Adcroft 2008,
@@ -1126,7 +1126,7 @@
    pure subroutine remap_column_pqm_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif, &
                                       z_old, z_new, ev_l, ev_r, es_l, es_r, pa, pb, pc, pd, pe, &
                                       tri_l, tri_c, tri_u, tri_b, tri_x, c1)
-      !$acc routine seq
+      !$omp declare target
       !! Piecewise-quartic (PQM_IH4IH3) conservative remap (White & Adcroft 2008).
       !! Implicit-h4 edge VALUES + implicit-h3 edge SLOPES (each a
       !! diagonally-dominant tridiagonal solve with one-sided 4-cell boundary

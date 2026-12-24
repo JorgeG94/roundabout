@@ -150,15 +150,20 @@ contains
       !! Non-polymorphic body of `fast_enter_data`.
       type(ice_fast_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%fast_T, this%uvm_fast, this%groundE, this%groundN)
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
+      !$omp target enter data map(to: this%fast_T, this%uvm_fast, this%groundE, this%groundN)
       if (this%bergs) then
-         !$acc enter data copyin(this%berg_lambda)
+         !$omp target enter data map(to: this%berg_lambda)
       end if
       if (this%map) then
-         !$acc enter data copyin(this%map_frac)
+         !$omp target enter data map(to: this%map_frac)
       end if
       if (this%force) then
-         !$acc enter data copyin(this%tholdE, this%tholdN)
+         !$omp target enter data map(to: this%tholdE, this%tholdN)
       end if
       this%mapped = .true.
    end subroutine fast_enter_data_impl
@@ -179,16 +184,19 @@ contains
       type(ice_fast_t), intent(inout) :: this
       if (.not. this%is_init .or. .not. this%mapped) return
       if (this%force) then
-         !$acc exit data delete(this%tholdE, this%tholdN)
+         !$omp target exit data map(delete: this%tholdE, this%tholdN)
       end if
       if (this%map) then
-         !$acc exit data delete(this%map_frac)
+         !$omp target exit data map(delete: this%map_frac)
       end if
       if (this%bergs) then
-         !$acc exit data delete(this%berg_lambda)
+         !$omp target exit data map(delete: this%berg_lambda)
       end if
-      !$acc exit data delete(this%fast_T, this%uvm_fast, this%groundE, this%groundN)
+      !$omp target exit data map(delete: this%fast_T, this%uvm_fast, this%groundE, this%groundN)
       this%mapped = .false.
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine fast_exit_data_impl
 
    subroutine fast_destroy(this)

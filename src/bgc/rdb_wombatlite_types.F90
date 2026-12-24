@@ -690,35 +690,40 @@ contains
       !! `sources`. Component arrays are mapped one by one, never the aggregate.
       class(ocean_wombatlite_t), intent(inout) :: this
       if (.not. allocated(this%zw)) return
+      ! [acc->omp] map the parent first: libomptarget refuses to extend
+      ! a partially mapped struct (see map_parent_first in acc_to_omp.py).
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target enter data map(to: this)
+#endif
       if (allocated(this%dg)) then
-         !$acc enter data copyin(this%dg)
+         !$omp target enter data map(to: this%dg)
       end if
       if (allocated(this%pco2_s)) then
-         !$acc enter data copyin(this%pco2_s, this%csurf_s)
+         !$omp target enter data map(to: this%pco2_s, this%csurf_s)
       end if
-      !$acc enter data copyin(this%zw, this%radbio, this%radmld, this%htotal, this%co3, this%co2s, &
-      !$acc&                  this%omega_c, this%omega_a, this%zeuphot, this%par0, this%hbl)
+      !$omp target enter data map(to: this%zw, this%radbio, this%radmld, this%htotal, this%co3, this%co2s, &
+      !$omp&                  this%omega_c, this%omega_a, this%zeuphot, this%par0, this%hbl)
       if (allocated(this%ld_no3)) then
-         !$acc enter data copyin(this%ld_no3, this%ld_det, this%ld_dic, this%ld_alk)
+         !$omp target enter data map(to: this%ld_no3, this%ld_det, this%ld_dic, this%ld_alk)
       end if
       if (allocated(this%ld_acc_lr)) then
-         !$acc enter data copyin(this%ld_acc_lr)
+         !$omp target enter data map(to: this%ld_acc_lr)
       end if
       if (allocated(this%dust_raw)) then
-         !$acc enter data copyin(this%dust_raw, this%dust_acc, this%ld_fe)
+         !$omp target enter data map(to: this%dust_raw, this%dust_acc, this%ld_fe)
       end if
       if (allocated(this%vf_restore)) then
-         !$acc enter data copyin(this%vf_restore)
+         !$omp target enter data map(to: this%vf_restore)
       end if
       if (allocated(this%gx_u10sq)) then
-         !$acc enter data copyin(this%gx_u10sq, this%gx_openw, this%gx_patm, this%gx_acc_wo, this%gx_acc_wop, &
-         !$acc&                  this%gx_capped, this%stf_dic, this%stf_o2, this%kw_co2, this%kw_o2)
+         !$omp target enter data map(to: this%gx_u10sq, this%gx_openw, this%gx_patm, this%gx_acc_wo, this%gx_acc_wop, &
+         !$omp&                  this%gx_capped, this%stf_dic, this%stf_o2, this%kw_co2, this%kw_o2)
       end if
       if (allocated(this%wsink)) then
-         !$acc enter data copyin(this%wsink, this%sk_cp, this%sk_rhs, this%kd, this%det_sediment, &
-         !$acc&                  this%detfe_sediment, this%caco3_sediment, this%dep_det, this%dep_detfe, &
-         !$acc&                  this%dep_caco3, this%bury_c, this%bury_fe, this%bury_caco3, &
-         !$acc&                  this%fe_sed_floor)
+         !$omp target enter data map(to: this%wsink, this%sk_cp, this%sk_rhs, this%kd, this%det_sediment, &
+         !$omp&                  this%detfe_sediment, this%caco3_sediment, this%dep_det, this%dep_detfe, &
+         !$omp&                  this%dep_caco3, this%bury_c, this%bury_fe, this%bury_caco3, &
+         !$omp&                  this%fe_sed_floor)
       end if
    end subroutine wombatlite_enter_data
 
@@ -727,35 +732,38 @@ contains
       class(ocean_wombatlite_t), intent(inout) :: this
       if (.not. allocated(this%zw)) return
       if (allocated(this%ld_no3)) then
-         !$acc exit data delete(this%ld_no3, this%ld_det, this%ld_dic, this%ld_alk)
+         !$omp target exit data map(delete: this%ld_no3, this%ld_det, this%ld_dic, this%ld_alk)
       end if
       if (allocated(this%ld_acc_lr)) then
-         !$acc exit data delete(this%ld_acc_lr)
+         !$omp target exit data map(delete: this%ld_acc_lr)
       end if
       if (allocated(this%dust_raw)) then
-         !$acc exit data delete(this%dust_raw, this%dust_acc, this%ld_fe)
+         !$omp target exit data map(delete: this%dust_raw, this%dust_acc, this%ld_fe)
       end if
       if (allocated(this%vf_restore)) then
-         !$acc exit data delete(this%vf_restore)
+         !$omp target exit data map(delete: this%vf_restore)
       end if
       if (allocated(this%gx_u10sq)) then
-         !$acc exit data delete(this%gx_u10sq, this%gx_openw, this%gx_patm, this%gx_acc_wo, this%gx_acc_wop, &
-         !$acc&                 this%gx_capped, this%stf_dic, this%stf_o2, this%kw_co2, this%kw_o2)
+         !$omp target exit data map(delete: this%gx_u10sq, this%gx_openw, this%gx_patm, this%gx_acc_wo, this%gx_acc_wop, &
+         !$omp&                 this%gx_capped, this%stf_dic, this%stf_o2, this%kw_co2, this%kw_o2)
       end if
       if (allocated(this%wsink)) then
-         !$acc exit data delete(this%wsink, this%sk_cp, this%sk_rhs, this%kd, this%det_sediment, &
-         !$acc&                 this%detfe_sediment, this%caco3_sediment, this%dep_det, this%dep_detfe, &
-         !$acc&                 this%dep_caco3, this%bury_c, this%bury_fe, this%bury_caco3, &
-         !$acc&                 this%fe_sed_floor)
+         !$omp target exit data map(delete: this%wsink, this%sk_cp, this%sk_rhs, this%kd, this%det_sediment, &
+         !$omp&                 this%detfe_sediment, this%caco3_sediment, this%dep_det, this%dep_detfe, &
+         !$omp&                 this%dep_caco3, this%bury_c, this%bury_fe, this%bury_caco3, &
+         !$omp&                 this%fe_sed_floor)
       end if
       if (allocated(this%dg)) then
-         !$acc exit data delete(this%dg)
+         !$omp target exit data map(delete: this%dg)
       end if
       if (allocated(this%pco2_s)) then
-         !$acc exit data delete(this%pco2_s, this%csurf_s)
+         !$omp target exit data map(delete: this%pco2_s, this%csurf_s)
       end if
-      !$acc exit data delete(this%zw, this%radbio, this%radmld, this%htotal, this%co3, this%co2s, &
-      !$acc&                 this%omega_c, this%omega_a, this%zeuphot, this%par0, this%hbl)
+      !$omp target exit data map(delete: this%zw, this%radbio, this%radmld, this%htotal, this%co3, this%co2s, &
+      !$omp&                 this%omega_c, this%omega_a, this%zeuphot, this%par0, this%hbl)
+#ifndef __INTEL_LLVM_COMPILER
+      !$omp target exit data map(release: this)
+#endif
    end subroutine wombatlite_exit_data
 
    pure subroutine wombatlite_destroy(this)
