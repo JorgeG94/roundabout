@@ -8945,6 +8945,24 @@ class OceanAtmSlab(Group):
         vmin=0.0,
     )
 
+    advection = Bool(
+        'advection',
+        doc='Carry the slab temperature and humidity with the file 10 m wind',
+        units='',
+        required=False,
+        default=True,
+    )
+
+    wind_max = Real(
+        'wind_max',
+        doc='Largest wind speed the advection sub-steps are sized for; a stronger wind stops the run',
+        units='m/s',
+        required=False,
+        default=60.0,
+        has_min=True,
+        vmin=1.0,
+    )
+
 
 class OceanBulkFlux(Group):
     """`[ocean.bulk_flux]` -- Monin-Obukhov bulk-flux kernel (Large & Yeager 2004/2009)."""
@@ -9709,4 +9727,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 74
-N_KNOBS = 1063
+N_KNOBS = 1065

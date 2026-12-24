@@ -4,8 +4,8 @@ module rdb_atm_slab
     !! specific humidity `q` (kg/kg), after Deremble, Wienders and Dewar (2013, Mon. Wea. Rev.,
     !! CheapAML):
     !!
-    !!     dT/dt = H/(rho cp h) - (T - T_r)/tau
-    !!     dq/dt = E/(rho h)    - (q - q_r)/tau
+    !!     dT/dt + u.grad(T) = H/(rho cp h) - (T - T_r)/tau
+    !!     dq/dt + u.grad(q) = E/(rho h)    - (q - q_r)/tau
     !!
     !! `T_r`, `q_r` are the file `tas`/`huss`, `tau` is `relax_time`, `rho` the ideal-gas density of the
     !! slab at the file `psl`. `H` (W/m^2) and `E` (kg/m^2/s) are POSITIVE UPWARD, into the air:
@@ -19,14 +19,24 @@ module rdb_atm_slab
     !! reference height. Radiation, wind, pressure and precipitation stay prescribed.
     !!
     !! Not related to the "slab-atmosphere restoring filler" of `rdb_ice_atm_forcing`.
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
    use rdb_atm_state, only: atm_state_t
    use rdb_config, only: config_t
-   use rdb_constants, only: wp
+   use rdb_constants, only: wp, H_DIV_EPS
+   use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t
+   use rdb_grid_reduce, only: grid_allreduce_max, grid_allreduce_min
    use rdb_mem_report, only: arr_bytes
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_bulk_flux, only: BULK_CP_AIR, BULK_GAS_CONST_AIR, BULK_TVQ_AIR
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_centre_vector_pair
+   use rdb_ocean_halo, only: ocean_halo_centre
+   use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field
    use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_ocean_status, only: OCEAN_STATUS_ERR_SETUP
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    use rdb_safe_math, only: safe_exp
    implicit none
@@ -37,6 +47,12 @@ module rdb_atm_slab
    public :: atm_slab_configure
    public :: atm_slab_publish
    public :: atm_slab_advance
+
+   real(wp), parameter, public :: ATM_SLAB_CFL = 0.5_wp
+      !! Largest Courant number per direction of a sub-step at the wind `wind_max`. At 1/2 a cell with
+      !! outflow or inflow through both faces of a direction still gains no new extremum.
+   real(wp), parameter :: LAG_TRANSFER_COEF = 2.0e-3_wp
+      !! Transfer coefficient of the explicit-lag warning (`atm_slab_configure`): the upper end of `C_H`.
 
    type :: atm_slab_t
       !! Slab state and per-step scratch. Every array is `(nx_total, ny_total)`, allocated and
@@ -49,6 +65,14 @@ module rdb_atm_slab
          !! Layer height (m).
       real(wp) :: relax_time = 0.0_wp
          !! Relaxation time (s); 0 holds the slab at the reference.
+      logical :: advection = .false.
+         !! `[ocean.atm_slab] advection`: carry the slab with the 10 m wind.
+      real(wp) :: wind_max = 0.0_wp
+         !! Wind speed (m/s) the sub-steps are sized for; a stronger wind stops the run.
+      real(wp) :: dt_max = 0.0_wp
+         !! Outer step (s) the sub-steps are sized for.
+      integer :: n_sub = 1
+         !! Advection sub-steps per outer step, fixed at configure and equal on every rank.
       real(wp) :: valid = 0.0_wp
          !! 1 once `temp`/`humi` hold a state, 0 before (cold start: the first publish assigns the
          !! reference). Restart scalar, OPTIONAL on read: an older checkpoint starts the slab cold.
@@ -60,19 +84,30 @@ module rdb_atm_slab
          !! The file `tas`/`huss` of this step, saved before the overwrite.
       real(wp), allocatable :: active(:, :)
          !! 1 where the slab evolves: wet and not under an ice shelf. 0 elsewhere, where it holds the
-         !! reference at all times (land, shelf-covered cells, ghosts).
+         !! reference at all times (land, shelf-covered cells, ghosts beyond the edge of the domain).
+         !! Ghosts at a tile seam, a periodic edge or the fold carry their owner's value.
       real(wp), allocatable :: shf(:, :)
          !! `H`, sensible heat received from the surface (W/m^2, + upward).
       real(wp), allocatable :: evap(:, :)
          !! `E`, vapour received from the surface (kg/m^2/s, + upward).
       real(wp), allocatable :: relax_heat(:, :)
          !! Heat the relaxation added this step (W/m^2, + warms the air). Diagnostic.
+      real(wp), allocatable :: u_c(:, :), v_c(:, :)
+         !! Cell-centred wind on the model axes (m/s). Advection scratch, like the next three.
+      real(wp), allocatable :: uflx(:, :), vflx(:, :)
+         !! Wind times face length (m^2/s): `(nx_total+1, ny_total)` and `(nx_total, ny_total+1)`; face
+         !! `i` is the west (south) face of cell `i`.
+      real(wp), allocatable :: work(:, :)
+         !! A field between the two sweeps of a sub-step.
    contains
       procedure, non_overridable :: enter_data => atm_slab_enter_data
       procedure, non_overridable :: exit_data => atm_slab_exit_data
       procedure, non_overridable :: bytes => atm_slab_bytes
       procedure, non_overridable :: destroy => atm_slab_destroy
    end type atm_slab_t
+
+   ! Position-independent sin/cos for the grid-angle rotation of the wind (as `rdb_ocean_bulk_forcing`).
+#include "rdb_safe_math_consts.inc"
 
 contains
 
@@ -98,6 +133,9 @@ contains
       if (.not. this%enable) return
       !$acc enter data copyin(this%temp, this%humi, this%temp_ref, this%humi_ref, this%active)
       !$acc enter data copyin(this%shf, this%evap, this%relax_heat)
+      if (this%advection) then
+         !$acc enter data copyin(this%u_c, this%v_c, this%uflx, this%vflx, this%work)
+      end if
       this%on_device = .true.
    end subroutine atm_slab_enter_data_impl
 
@@ -117,6 +155,9 @@ contains
       type(atm_slab_t), intent(inout) :: this
       if (.not. this%enable) return
       if (.not. this%on_device) return
+      if (this%advection) then
+         !$acc exit data delete(this%u_c, this%v_c, this%uflx, this%vflx, this%work)
+      end if
       !$acc exit data delete(this%shf, this%evap, this%relax_heat)
       !$acc exit data delete(this%temp, this%humi, this%temp_ref, this%humi_ref, this%active)
       this%on_device = .false.
@@ -129,7 +170,9 @@ contains
       if (.not. this%enable) return
       nbytes = arr_bytes(this%temp) + arr_bytes(this%humi) + arr_bytes(this%temp_ref) &
                + arr_bytes(this%humi_ref) + arr_bytes(this%active) + arr_bytes(this%shf) &
-               + arr_bytes(this%evap) + arr_bytes(this%relax_heat)
+               + arr_bytes(this%evap) + arr_bytes(this%relax_heat) &
+               + arr_bytes(this%u_c) + arr_bytes(this%v_c) + arr_bytes(this%uflx) &
+               + arr_bytes(this%vflx) + arr_bytes(this%work)
    end function atm_slab_bytes
 
    subroutine atm_slab_destroy(this)
@@ -143,6 +186,12 @@ contains
       if (allocated(this%shf)) deallocate (this%shf)
       if (allocated(this%evap)) deallocate (this%evap)
       if (allocated(this%relax_heat)) deallocate (this%relax_heat)
+      if (allocated(this%u_c)) deallocate (this%u_c)
+      if (allocated(this%v_c)) deallocate (this%v_c)
+      if (allocated(this%uflx)) deallocate (this%uflx)
+      if (allocated(this%vflx)) deallocate (this%vflx)
+      if (allocated(this%work)) deallocate (this%work)
+      this%advection = .false.
       this%enable = .false.
       this%valid = 0.0_wp
       this%nx_total = 0
@@ -165,6 +214,9 @@ contains
       if (.not. this%enable) return
       this%height = cfg%ocean%atm_slab%height
       this%relax_time = cfg%ocean%atm_slab%relax_time
+      this%advection = cfg%ocean%atm_slab%advection
+      this%wind_max = cfg%ocean%atm_slab%wind_max
+      this%dt_max = cfg%dt_fixed
       this%valid = 0.0_wp
       nx = grid%nx_total
       ny = grid%ny_total
@@ -178,18 +230,35 @@ contains
       allocate (this%shf(nx, ny), source=0.0_wp)
       allocate (this%evap(nx, ny), source=0.0_wp)
       allocate (this%relax_heat(nx, ny), source=0.0_wp)
+      if (this%advection) then
+         allocate (this%u_c(nx, ny), source=0.0_wp)
+         allocate (this%v_c(nx, ny), source=0.0_wp)
+         allocate (this%uflx(nx + 1, ny), source=0.0_wp)
+         allocate (this%vflx(nx, ny + 1), source=0.0_wp)
+         allocate (this%work(nx, ny), source=0.0_wp)
+      end if
    end subroutine atm_slab_init
 
-   subroutine atm_slab_configure(grid, metrics, this)
-      !! Host-side, once, AFTER the land mask and the shelf cover are final and BEFORE `enter_data`:
-      !! which owned cells evolve.
+   subroutine atm_slab_configure(grid, metrics, bc, rank, this)
+      !! Host-side, once, AFTER the land mask, the shelf cover, the halo and the fold are set up and BEFORE
+      !! `enter_data`: which cells evolve, and the number of advection sub-steps
+      !! `ceiling(wind_max dt/(CFL d_min))`. `d_min` is the smallest cell area over adjacent face length of
+      !! the whole domain, so the count does not depend on the decomposition. Collective with advection.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
+      type(ocean_bc_state_t), intent(in) :: bc
+      integer, intent(in) :: rank
       type(atm_slab_t), intent(inout) :: this
       integer :: i, j, ng
+      real(wp) :: d_loc, d_min
 
       if (.not. this%enable) return
       ng = grid%nghost
+      if (rank == 0 .and. LAG_TRANSFER_COEF*20.0_wp*this%dt_max > this%height) then
+         call logger%warning("[ocean.atm_slab] height = "//to_string(this%height)//" m is thin for dt = "// &
+                             to_string(this%dt_max)//" s: at 20 m/s the air exchanges more than its own heat "// &
+                             "content with the surface in one step, and the explicit coupling oscillates")
+      end if
       do j = ng + 1, ng + grid%ny_phys
          do i = ng + 1, ng + grid%nx_phys
             if (metrics%wet_T(i, j) > 0.5_wp) this%active(i, j) = 1.0_wp
@@ -198,6 +267,24 @@ contains
             end if
          end do
       end do
+      if (.not. this%advection) return
+
+      call ocean_halo_exchange_centre_field(this%active, grid, bc, device_resident=.false.)
+      d_loc = huge(1.0_wp)
+      do j = ng + 1, ng + grid%ny_phys
+         do i = ng + 1, ng + grid%nx_phys
+            if (this%active(i, j) < 0.5_wp) cycle
+            d_loc = min(d_loc, metrics%areaT(i, j)/max(metrics%dyCu(i, j), metrics%dyCu(i + 1, j), &
+                                                       metrics%dxCv(i, j), metrics%dxCv(i, j + 1)))
+         end do
+      end do
+      call grid_allreduce_min(grid, d_loc, d_min)
+      this%n_sub = max(1, ceiling(this%wind_max*this%dt_max/(ATM_SLAB_CFL*d_min)))
+      if (rank == 0) then
+         call logger%info("Slab atmosphere: "//to_string(this%n_sub)//" advection sub-step(s) per outer step "// &
+                          "(wind_max = "//to_string(this%wind_max)//" m/s, narrowest cell "// &
+                          to_string(d_min)//" m)")
+      end if
    end subroutine atm_slab_configure
 
    ! ======================================================================
@@ -248,11 +335,16 @@ contains
       end do
    end subroutine atm_slab_publish_impl
 
-   subroutine atm_slab_advance(grid, atm, sf, dt, this, ice_fsens, ice_evap)
+   subroutine atm_slab_advance(grid, metrics, bc, atm, sf, dt, this, ice_fsens, ice_evap, ierr)
       !! Advance the slab by one outer step with the surface fluxes of that step. After the ice step
       !! and before `engine_step_finalize` (which replaces the flux components by their interval means
       !! at `dt_therm_ratio > 1`). The air therefore answers the surface with a lag of one step.
+      !!
+      !! Order: advection, surface fluxes, relaxation. With `relax_time = 0` the result is the reference, so
+      !! the advection is skipped. Collective with advection.
       type(hgrid_t), intent(in) :: grid
+      type(ocean_metrics_t), intent(in) :: metrics
+      type(ocean_bc_state_t), intent(in) :: bc
       type(atm_state_t), intent(in) :: atm
       type(ocean_surface_flux_t), intent(in) :: sf
       real(wp), intent(in) :: dt
@@ -261,15 +353,25 @@ contains
          !! Sensible heat into the sea ice (W/m^2 of cell area, + DOWN), owned cells.
       real(wp), intent(in), optional :: ice_evap(grid%nx_total, grid%ny_total)
          !! Vapour onto the sea ice (kg/m^2/s of cell area, + condensation), owned cells.
+      integer, intent(out), optional :: ierr
+         !! `OCEAN_STATUS_ERR_SETUP`, on every rank, when the wind exceeds `wind_max` anywhere or `dt` the
+         !! configured step; the slab is then unchanged. Absent: `error stop`.
       integer :: nx, ny, ng, nxp, nyp
+      logical :: ok
       real(wp) :: decay
 
+      if (present(ierr)) ierr = 0
       if (.not. this%enable) return
       nx = grid%nx_total
       ny = grid%ny_total
       ng = grid%nghost
       nxp = grid%nx_phys
       nyp = grid%ny_phys
+
+      if (this%advection .and. this%relax_time > 0.0_wp) then
+         call atm_slab_advect(grid, metrics, bc, atm, dt, this, ok, ierr)
+         if (.not. ok) return
+      end if
 
       call atm_slab_gather_impl(nx, ny, ng, nxp, nyp, this%active, sf%q_sens, sf%evap, this%shf, this%evap)
       if (present(ice_fsens) .and. present(ice_evap)) then
@@ -283,6 +385,252 @@ contains
                                 this%active, atm%psl, this%shf, this%evap, this%temp_ref, this%humi_ref, &
                                 this%temp, this%humi, this%relax_heat)
    end subroutine atm_slab_advance
+
+   ! ======================================================================
+   ! Advection
+   ! ======================================================================
+
+   subroutine atm_slab_advect(grid, metrics, bc, atm, dt, this, ok, ierr)
+      !! Carry `temp` and `humi` with the wind of this step, held over the `n_sub` sub-steps.
+      !!
+      !! `ds/dt = -(div(U s) - s div(U))/A` with `U` the face wind times the face length: a constant field stays
+      !! constant to the bit under any wind. Each sub-step is an x and a y sweep, their order alternating with
+      !! the sub-step index, of the van Leer limited, time-centred face value (`atm_slab_face_value`): second
+      !! order on smooth fields, and no new extremum at a Courant number of at most 1/2 per direction.
+      !! It conserves the sum over cells exactly only when the wind is uniform along the grid lines.
+      !!
+      !! The first sweep also covers two ghost lines on either side, so one centre exchange per field and
+      !! sub-step is enough. Ghosts beyond the edge of the domain hold the reference of the nearest owned cell.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_metrics_t), intent(in) :: metrics
+      type(ocean_bc_state_t), intent(in) :: bc
+      type(atm_state_t), intent(in) :: atm
+      real(wp), intent(in) :: dt
+      type(atm_slab_t), intent(inout) :: this
+      logical, intent(out) :: ok
+      integer, intent(out), optional :: ierr
+      integer :: nx, ny, ng, nxp, nyp, isub
+      real(wp) :: speed_loc, speed, dt_sub
+
+      if (present(ierr)) ierr = 0
+      ok = .false.
+      nx = grid%nx_total
+      ny = grid%ny_total
+      ng = grid%nghost
+      nxp = grid%nx_phys
+      nyp = grid%ny_phys
+
+      if (dt > this%dt_max*(1.0_wp + 1.0e-9_wp)) then
+         call fail("[ocean.atm_slab] an outer step of "//to_string(dt)//" s is longer than [time] dt_fixed = "// &
+                   to_string(this%dt_max)//" s, which the advection sub-steps were sized for", &
+                   ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
+      call atm_slab_wind_centre_impl(nx, ny, ng, nxp, nyp, metrics%angle_dx, atm%uas, atm%vas, this%u_c, this%v_c)
+      speed_loc = atm_slab_max_speed(nx, ny, ng, nxp, nyp, this%u_c, this%v_c)
+      call grid_allreduce_max(grid, speed_loc, speed)
+      ! The reduced value is the same on every rank, so every rank stops (or none).
+      if (.not. (speed <= this%wind_max)) then
+         call fail("[ocean.atm_slab] the 10 m wind reaches "//to_string(speed)//" m/s, above wind_max = "// &
+                   to_string(this%wind_max)//" m/s (or it is not finite): the advection sub-steps are sized "// &
+                   "for wind_max; raise it, or correct the wind files", ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
+
+      call ocean_halo_centre(this%u_c)
+      call ocean_halo_centre(this%v_c)
+      call ocean_fold_wrap_centre_vector_pair(grid, bc, this%u_c, this%v_c)
+      call atm_slab_transport_impl(nx, ny, metrics%dyCu, metrics%dxCv, this%u_c, this%v_c, this%uflx, this%vflx)
+      call atm_slab_extend_impl(nx, ny, ng, nxp, nyp, this%temp_ref, this%temp)
+      call atm_slab_extend_impl(nx, ny, ng, nxp, nyp, this%humi_ref, this%humi)
+
+      dt_sub = dt/real(this%n_sub, wp)
+      do isub = 1, this%n_sub
+         call ocean_halo_exchange_centre_field(this%temp, grid, bc)
+         call ocean_halo_exchange_centre_field(this%humi, grid, bc)
+         call atm_slab_sweeps(grid, metrics, dt_sub, mod(isub, 2) == 1, this%active, this%uflx, this%vflx, &
+                              this%work, this%temp)
+         call atm_slab_sweeps(grid, metrics, dt_sub, mod(isub, 2) == 1, this%active, this%uflx, this%vflx, &
+                              this%work, this%humi)
+      end do
+      ok = .true.
+   end subroutine atm_slab_advect
+
+   subroutine atm_slab_sweeps(grid, metrics, dt, x_first, active, uflx, vflx, work, s)
+      !! One sub-step of one field: two one-dimensional sweeps, out of place through `work`. The first
+      !! covers two ghost lines on each side across its direction, the second the owned cells.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_metrics_t), intent(in) :: metrics
+      real(wp), intent(in) :: dt
+      logical, intent(in) :: x_first
+      real(wp), intent(in) :: active(grid%nx_total, grid%ny_total)
+      real(wp), intent(in) :: uflx(grid%nx_total + 1, grid%ny_total), vflx(grid%nx_total, grid%ny_total + 1)
+      real(wp), intent(inout) :: work(grid%nx_total, grid%ny_total), s(grid%nx_total, grid%ny_total)
+      integer :: nx, ny, i1, i2, j1, j2
+
+      nx = grid%nx_total
+      ny = grid%ny_total
+      i1 = grid%nghost + 1
+      i2 = grid%nghost + grid%nx_phys
+      j1 = grid%nghost + 1
+      j2 = grid%nghost + grid%ny_phys
+      if (x_first) then
+         call atm_slab_sweep_x_impl(nx, ny, i1, i2, j1 - 2, j2 + 2, dt, metrics%areaT, active, uflx, s, work)
+         call atm_slab_sweep_y_impl(nx, ny, i1, i2, j1, j2, dt, metrics%areaT, active, vflx, work, s)
+      else
+         call atm_slab_sweep_y_impl(nx, ny, i1 - 2, i2 + 2, j1, j2, dt, metrics%areaT, active, vflx, s, work)
+         call atm_slab_sweep_x_impl(nx, ny, i1, i2, j1, j2, dt, metrics%areaT, active, uflx, work, s)
+      end if
+   end subroutine atm_slab_sweeps
+
+   pure subroutine atm_slab_wind_centre_impl(nx, ny, ng, nxp, nyp, angle_dx, uas, vas, u_c, v_c)
+      !! The 10 m wind rotated to the model axes (the rotation of `bulk_forcing_core_impl`). `atm_state_t` has
+      !! no valid ghosts, so each ghost takes the nearest physical cell; the exchange then overwrites the
+      !! ghosts that have an owner.
+      integer, intent(in) :: nx, ny, ng, nxp, nyp
+      real(wp), intent(in) :: angle_dx(nx, ny), uas(nx, ny), vas(nx, ny)
+      real(wp), intent(inout) :: u_c(nx, ny), v_c(nx, ny)
+      integer :: i, j, ip, jp
+      real(wp) :: cos_a, sin_a
+
+      do concurrent(j=1:ny, i=1:nx) local(ip, jp, cos_a, sin_a)
+         ip = min(max(i, ng + 1), ng + nxp)
+         jp = min(max(j, ng + 1), ng + nyp)
+         cos_a = rdb_sm_cos(angle_dx(ip, jp))
+         sin_a = rdb_sm_sin(angle_dx(ip, jp))
+         u_c(i, j) = cos_a*uas(ip, jp) + sin_a*vas(ip, jp)
+         v_c(i, j) = -sin_a*uas(ip, jp) + cos_a*vas(ip, jp)
+      end do
+   end subroutine atm_slab_wind_centre_impl
+
+   function atm_slab_max_speed(nx, ny, ng, nxp, nyp, u_c, v_c) result(speed)
+      !! Largest wind speed over the physical cells of this rank; larger than any bound when one is not
+      !! finite (a plain `max` would drop a NaN).
+      integer, intent(in) :: nx, ny, ng, nxp, nyp
+      real(wp), intent(in) :: u_c(nx, ny), v_c(nx, ny)
+      real(wp) :: speed, w
+      integer :: i, j
+
+      speed = 0.0_wp
+      !$acc parallel loop collapse(2) reduction(max:speed) private(w) present(u_c, v_c)
+      do j = ng + 1, ng + nyp
+         do i = ng + 1, ng + nxp
+            w = u_c(i, j)*u_c(i, j) + v_c(i, j)*v_c(i, j)
+            if (.not. ieee_is_finite(w)) w = huge(w)
+            speed = max(speed, sqrt(w))
+         end do
+      end do
+   end function atm_slab_max_speed
+
+   pure subroutine atm_slab_extend_impl(nx, ny, ng, nxp, nyp, src, dst)
+      !! Ghosts of `dst` = `src` at the nearest physical cell; the physical cells of `dst` keep their value.
+      integer, intent(in) :: nx, ny, ng, nxp, nyp
+      real(wp), intent(in) :: src(nx, ny)
+      real(wp), intent(inout) :: dst(nx, ny)
+      integer :: i, j, ip, jp
+
+      do concurrent(j=1:ny, i=1:nx) local(ip, jp)
+         ip = min(max(i, ng + 1), ng + nxp)
+         jp = min(max(j, ng + 1), ng + nyp)
+         if (ip /= i .or. jp /= j) dst(i, j) = src(ip, jp)
+      end do
+   end subroutine atm_slab_extend_impl
+
+   pure subroutine atm_slab_transport_impl(nx, ny, dy_u, dx_v, u_c, v_c, uflx, vflx)
+      !! Face wind (mean of the two cells) times the full face length: the air crosses the coast, so no land
+      !! mask. The outermost faces have one neighbour in the array and are not used.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: dy_u(nx + 1, ny), dx_v(nx, ny + 1), u_c(nx, ny), v_c(nx, ny)
+      real(wp), intent(inout) :: uflx(nx + 1, ny), vflx(nx, ny + 1)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=2:nx)
+         uflx(i, j) = 0.5_wp*(u_c(i - 1, j) + u_c(i, j))*dy_u(i, j)
+      end do
+      do concurrent(j=2:ny, i=1:nx)
+         vflx(i, j) = 0.5_wp*(v_c(i, j - 1) + v_c(i, j))*dx_v(i, j)
+      end do
+   end subroutine atm_slab_transport_impl
+
+   pure function atm_slab_face_value(s_up2, s_up, s_dn, swept, area_up) result(s_face)
+      !! Time-mean value crossing a face over a step: the upwind cell plus `(1 - c)/2` of its van Leer (1974)
+      !! limited difference, 0 at an extremum, with `c = swept/area_up` its Courant number (taken as 1 at
+      !! most: an upwind land cell may be smaller than the sub-steps were sized for). The arguments follow
+      !! the wind, so a mirrored field gives the same bits.
+      !$acc routine seq
+      real(wp), intent(in) :: s_up2, s_up, s_dn
+      real(wp), intent(in) :: swept
+         !! Area crossing the face in the step, `|U| dt`.
+      real(wp), intent(in) :: area_up
+      real(wp) :: s_face, d_up, d_dn, cour
+
+      d_up = s_up - s_up2
+      d_dn = s_dn - s_up
+      cour = min(1.0_wp, swept/max(area_up, H_DIV_EPS))
+      s_face = s_up
+      if (d_up*d_dn > 0.0_wp) s_face = s_up + (1.0_wp - cour)*d_up*d_dn/(d_up + d_dn)
+   end function atm_slab_face_value
+
+   pure subroutine atm_slab_sweep_x_impl(nx, ny, i1, i2, j1, j2, dt, area, active, uflx, src, dst)
+      !! `dst = src - dt/A [U_e (s_e - s) - U_w (s_w - s)]` on `(i1:i2, j1:j2)`; a copy where not active.
+      !! Reads `src` two cells to either side in x.
+      integer, intent(in) :: nx, ny, i1, i2, j1, j2
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: area(nx, ny), active(nx, ny), uflx(nx + 1, ny), src(nx, ny)
+      real(wp), intent(inout) :: dst(nx, ny)
+      integer :: i, j
+      real(wp) :: s_w, s_e
+
+      do concurrent(j=j1:j2, i=i1:i2) local(s_w, s_e)
+         if (active(i, j) > 0.5_wp) then
+            if (uflx(i, j) >= 0.0_wp) then
+               s_w = atm_slab_face_value(src(i - 2, j), src(i - 1, j), src(i, j), uflx(i, j)*dt, area(i - 1, j))
+            else
+               s_w = atm_slab_face_value(src(i + 1, j), src(i, j), src(i - 1, j), -uflx(i, j)*dt, area(i, j))
+            end if
+            if (uflx(i + 1, j) >= 0.0_wp) then
+               s_e = atm_slab_face_value(src(i - 1, j), src(i, j), src(i + 1, j), uflx(i + 1, j)*dt, area(i, j))
+            else
+               s_e = atm_slab_face_value(src(i + 2, j), src(i + 1, j), src(i, j), -uflx(i + 1, j)*dt, area(i + 1, j))
+            end if
+            dst(i, j) = src(i, j) - dt/area(i, j)*(uflx(i + 1, j)*(s_e - src(i, j)) - uflx(i, j)*(s_w - src(i, j)))
+         else
+            dst(i, j) = src(i, j)
+         end if
+      end do
+   end subroutine atm_slab_sweep_x_impl
+
+   pure subroutine atm_slab_sweep_y_impl(nx, ny, i1, i2, j1, j2, dt, area, active, vflx, src, dst)
+      !! The y twin of `atm_slab_sweep_x_impl`.
+      integer, intent(in) :: nx, ny, i1, i2, j1, j2
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: area(nx, ny), active(nx, ny), vflx(nx, ny + 1), src(nx, ny)
+      real(wp), intent(inout) :: dst(nx, ny)
+      integer :: i, j
+      real(wp) :: s_s, s_n
+
+      do concurrent(j=j1:j2, i=i1:i2) local(s_s, s_n)
+         if (active(i, j) > 0.5_wp) then
+            if (vflx(i, j) >= 0.0_wp) then
+               s_s = atm_slab_face_value(src(i, j - 2), src(i, j - 1), src(i, j), vflx(i, j)*dt, area(i, j - 1))
+            else
+               s_s = atm_slab_face_value(src(i, j + 1), src(i, j), src(i, j - 1), -vflx(i, j)*dt, area(i, j))
+            end if
+            if (vflx(i, j + 1) >= 0.0_wp) then
+               s_n = atm_slab_face_value(src(i, j - 1), src(i, j), src(i, j + 1), vflx(i, j + 1)*dt, area(i, j))
+            else
+               s_n = atm_slab_face_value(src(i, j + 2), src(i, j + 1), src(i, j), -vflx(i, j + 1)*dt, area(i, j + 1))
+            end if
+            dst(i, j) = src(i, j) - dt/area(i, j)*(vflx(i, j + 1)*(s_n - src(i, j)) - vflx(i, j)*(s_s - src(i, j)))
+         else
+            dst(i, j) = src(i, j)
+         end if
+      end do
+   end subroutine atm_slab_sweep_y_impl
+
+   ! ======================================================================
+   ! Column
+   ! ======================================================================
 
    pure subroutine atm_slab_gather_impl(nx, ny, ng, nxp, nyp, active, q_sens, evap_ocn, shf, evap)
       !! Upward fluxes from the open water: the signs of `q_sens` and `evap` (both + into the ocean)
@@ -357,5 +705,9 @@ contains
          end if
       end do
    end subroutine atm_slab_column_impl
+
+#include "rdb_safe_math_core.inc"
+
+#include "rdb_safe_math_trig.inc"
 
 end module rdb_atm_slab

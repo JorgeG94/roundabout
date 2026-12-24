@@ -9,11 +9,19 @@
 !!   column_response: air relaxes to the sea temperature over `h/(C_H U)`, first order in dt.
 !!   relaxation_exact: no flux: `T_r + (T - T_r) exp(-t/tau)` whatever the step.
 !!   heat_water_budget: `rho cp h dT` = heat received + relaxation heating, water likewise.
+!!   fetch_response: steady air blown over a warm sea, `T_s - (T_s - T_0) exp(-x C_H/h)`, converging.
+!!   advection_order: a sine carried once round a periodic box, second order in the mean error.
+!!   advection_bounds: a sharp front under a strong, divergent wind makes no new extremum.
+!!   advection_constant: a constant field keeps its bits under a divergent wind.
+!!   advection_budget: in a periodic box advection moves heat and water only; fluxes still close.
+!!   wind_across_the_fold: the face wind on the fold line is the mean of both sides, the mirror cell reversed.
+!!   wind_verdict: a wind above `wind_max`, or not finite, returns an error and leaves the slab alone.
 !!   inactive_cells: land and shelf-covered cells hold the reference.
 !!   gather_ice_engine: `H`, `E` = minus (ocean + CICE) fluxes, cell by cell.
 !!   diagnostics: `aslab_*` register only when named, and copy the slab fields.
 !!   refusals: each `[ocean.atm_slab]` reason in `validate_config`.
 module test_ocean_atm_slab
+   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use ocean_test_metrics, only: make_cartesian_metrics, destroy_cartesian_metrics
@@ -22,12 +30,15 @@ module test_ocean_atm_slab
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_constants, only: wp
+   use rdb_decomp, only: decomp_t, decomp_init
    use rdb_grid, only: hgrid_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_bulk_flux, only: BULK_CP_AIR, BULK_GAS_CONST_AIR, BULK_TVQ_AIR
    use rdb_ocean_diag, only: parse_diag_spec
    use rdb_ocean_diag_fills, only: register_default_diags
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, engine_step, engine_step_ice, &
                                engine_step_finalize, engine_exit_data, engine_teardown
+   use rdb_ocean_halo, only: ocean_halo_init, ocean_halo_destroy
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_restart, only: restart_registry_t
    use rdb_ocean_state, only: ocean_state_build_restart_registry
@@ -50,6 +61,7 @@ module test_ocean_atm_slab
       !! Everything one kernel test needs.
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
+      type(ocean_bc_state_t) :: bc
       type(atm_state_t) :: atm
       type(ocean_surface_flux_t) :: sf
       type(atm_slab_t) :: slab
@@ -79,6 +91,13 @@ contains
                   new_unittest("atm_slab_column_response", test_column_response), &
                   new_unittest("atm_slab_relaxation_exact", test_relaxation_exact), &
                   new_unittest("atm_slab_heat_water_budget", test_heat_water_budget), &
+                  new_unittest("atm_slab_fetch_response", test_fetch_response), &
+                  new_unittest("atm_slab_advection_order", test_advection_order), &
+                  new_unittest("atm_slab_advection_bounds", test_advection_bounds), &
+                  new_unittest("atm_slab_advection_constant", test_advection_constant), &
+                  new_unittest("atm_slab_advection_budget", test_advection_budget), &
+                  new_unittest("atm_slab_wind_across_the_fold", test_wind_fold), &
+                  new_unittest("atm_slab_wind_verdict", test_wind_verdict), &
                   new_unittest("atm_slab_inactive_cells", test_inactive_cells), &
                   new_unittest("atm_slab_gather_ice_engine", test_gather_ice_engine), &
                   new_unittest("atm_slab_diagnostics", test_diagnostics), &
@@ -90,16 +109,39 @@ contains
    ! Kernel bed
    ! =================================================================
 
-   subroutine make_bed(b, relax_time, height, land_i, shelf_i)
-      !! A configured slab, its atmosphere (290 K, 8 g/kg) and flux slot, all mapped.
+   subroutine make_bed(b, relax_time, height, land_i, shelf_i, dims, dx, dt, periodic, fold)
+      !! A configured slab, its atmosphere (290 K, 8 g/kg, no wind) and flux slot, all mapped. With `dims` the
+      !! slab is advected.
       type(bed_t), intent(inout) :: b
       real(wp), intent(in) :: relax_time, height
       integer, intent(in), optional :: land_i, shelf_i
          !! Physical column that is land / under an ice shelf.
+      integer, intent(in), optional :: dims(2)
+         !! Physical cells in x and y (default `NXP`, `NYP`).
+      real(wp), intent(in), optional :: dx, dt
+         !! Cell size (m) and outer step (s).
+      logical, intent(in), optional :: periodic
+         !! Both directions; default walls.
+      logical, intent(in), optional :: fold
+         !! Periodic in x with the tripolar fold in the north.
       real(wp), allocatable :: wet(:, :)
-      integer :: nx, ny
+      type(decomp_t) :: decomp
+      real(wp) :: cell
+      integer :: nx, ny, np(2)
+      logical :: per
 
-      call b%grid%init(NXP, NYP, NG, 1.0e4_wp, 1.0e4_wp)
+      np = [NXP, NYP]
+      if (present(dims)) np = dims
+      cell = 1.0e4_wp
+      if (present(dx)) cell = dx
+      per = .false.
+      if (present(periodic)) per = periodic
+      call ensure_comm()
+      call decomp_init(decomp, np(1), np(2), 1, 1, 0)
+      b%bc%north_fold = .false.
+      if (present(fold)) b%bc%north_fold = fold
+      call ocean_halo_init(decomp, NG, per .or. b%bc%north_fold, per)
+      call b%grid%init(np(1), np(2), NG, cell, cell)
       nx = b%grid%nx_total
       ny = b%grid%ny_total
       allocate (wet(nx, ny), source=1.0_wp)
@@ -108,7 +150,9 @@ contains
       allocate (b%atm%tas(nx, ny), source=0.0_wp)
       allocate (b%atm%huss(nx, ny), source=0.0_wp)
       allocate (b%atm%psl(nx, ny), source=0.0_wp)
-      b%atm%psl(NG + 1:NG + NXP, NG + 1:NG + NYP) = PSL
+      allocate (b%atm%uas(nx, ny), source=0.0_wp)
+      allocate (b%atm%vas(nx, ny), source=0.0_wp)
+      b%atm%psl(NG + 1:NG + np(1), NG + 1:NG + np(2)) = PSL
       call set_file(b, 290.0_wp, 8.0e-3_wp)
       call b%sf%init(b%grid)
       call b%sf%set_components(b%grid, .true.)
@@ -116,6 +160,9 @@ contains
       b%cfg%ocean%atm_slab%enable = .true.
       b%cfg%ocean%atm_slab%relax_time = relax_time
       b%cfg%ocean%atm_slab%height = height
+      b%cfg%ocean%atm_slab%advection = present(dims)
+      b%cfg%ocean%atm_slab%wind_max = 40.0_wp
+      if (present(dt)) b%cfg%dt_fixed = dt
       call atm_slab_init(b%cfg, b%grid, b%slab)
       if (present(shelf_i)) then
          ! Host fields only: `atm_slab_configure` reads them once.
@@ -124,9 +171,9 @@ contains
          b%metrics%cover_frac(NG + shelf_i, :) = 1.0_wp
          b%metrics%use_cavity = .true.
       end if
-      call atm_slab_configure(b%grid, b%metrics, b%slab)
+      call atm_slab_configure(b%grid, b%metrics, b%bc, 1, b%slab)
       !$acc enter data copyin(b)
-      !$acc enter data copyin(b%atm%tas, b%atm%huss, b%atm%psl)
+      !$acc enter data copyin(b%atm%tas, b%atm%huss, b%atm%psl, b%atm%uas, b%atm%vas)
       call b%sf%enter_data()
       call b%slab%enter_data()
    end subroutine make_bed
@@ -136,20 +183,28 @@ contains
       call b%slab%destroy()
       call b%sf%exit_data()
       call b%sf%destroy()
-      !$acc exit data delete(b%atm%tas, b%atm%huss, b%atm%psl)
+      !$acc exit data delete(b%atm%tas, b%atm%huss, b%atm%psl, b%atm%uas, b%atm%vas)
       !$acc exit data delete(b)
-      deallocate (b%atm%tas, b%atm%huss, b%atm%psl)
+      deallocate (b%atm%tas, b%atm%huss, b%atm%psl, b%atm%uas, b%atm%vas)
+      call ocean_halo_destroy()
       b%metrics%use_cavity = .false.
       call destroy_cartesian_metrics(b%metrics)
    end subroutine free_bed
+
+   subroutine ensure_comm()
+      if (comm_inited) return
+      call comm_env_init()
+      call comm_env_setup_roles(.false.)
+      comm_inited = .true.
+   end subroutine ensure_comm
 
    subroutine set_file(b, t0, q0)
       !! What `atm_state_update` leaves: physical cells filled (with a small cell-dependent part), ghosts 0.
       type(bed_t), intent(inout) :: b
       real(wp), intent(in) :: t0, q0
       integer :: i, j
-      do j = 1, NYP
-         do i = 1, NXP
+      do j = 1, b%grid%ny_phys
+         do i = 1, b%grid%nx_phys
             b%atm%tas(NG + i, NG + j) = t0 + 0.1_wp*real(i, wp) - 0.03_wp*real(j, wp)
             b%atm%huss(NG + i, NG + j) = q0*(1.0_wp + 0.01_wp*real(i*j, wp))
          end do
@@ -185,11 +240,11 @@ contains
          call make_bed(b, 100.0_wp, 500.0_wp)
          b%cfg%ocean%atm_slab%enable = .false.
          call atm_slab_init(b%cfg, b%grid, off)
-         call atm_slab_configure(b%grid, b%metrics, off)
+         call atm_slab_configure(b%grid, b%metrics, b%bc, 1, off)
          t0 = b%atm%tas
          q0 = b%atm%huss
          call atm_slab_publish(b%grid, b%atm, off)
-         call atm_slab_advance(b%grid, b%atm, b%sf, 600.0_wp, off)
+         call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, 600.0_wp, off)
          !$acc update self(b%atm%tas, b%atm%huss)
          call check(error,.not. allocated(off%temp) .and. off%bytes() == 0_int64, &
                     "a slab that is off must allocate nothing")
@@ -234,7 +289,7 @@ contains
             call check(error, same_bits(b%atm%tas, t0) .and. same_bits(b%atm%huss, q0), &
                        "relax_time = 0 must keep the bits of the file tas/huss")
             if (allocated(error)) exit checks
-            call atm_slab_advance(b%grid, b%atm, b%sf, 3600.0_wp, b%slab)
+            call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, 3600.0_wp, b%slab)
          end do
       end block checks
       call free_bed(b)
@@ -262,7 +317,7 @@ contains
                call atm_slab_publish(b%grid, b%atm, b%slab)
                !$acc update self(b%atm%tas, b%atm%huss)
                call bulk_like(b, TS, CHU)
-               call atm_slab_advance(b%grid, b%atm, b%sf, dt, b%slab)
+               call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, dt, b%slab)
                call set_file(b, 290.0_wp, 8.0e-3_wp)
                !$acc update device(b%atm%tas, b%atm%huss)
             end do
@@ -286,8 +341,8 @@ contains
       type(bed_t), intent(inout) :: b
       real(wp), intent(in) :: ts, chu
       integer :: i, j
-      do j = NG + 1, NG + NYP
-         do i = NG + 1, NG + NXP
+      do j = NG + 1, NG + b%grid%ny_phys
+         do i = NG + 1, NG + b%grid%nx_phys
             b%sf%q_sens(i, j) = -rho_of(b%atm%tas(i, j), b%atm%huss(i, j))*BULK_CP_AIR*chu*(ts - b%atm%tas(i, j))
             b%sf%evap(i, j) = 0.0_wp
          end do
@@ -315,7 +370,7 @@ contains
             t_ref = b%atm%tas(ic, jc)
             q_ref = b%atm%huss(ic, jc)
             call atm_slab_publish(b%grid, b%atm, b%slab)
-            call atm_slab_advance(b%grid, b%atm, b%sf, DT, b%slab)
+            call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, DT, b%slab)
          end do
          !$acc update self(b%slab%temp, b%slab%humi)
          fac = exp(-3.0_wp*DT/TAU)
@@ -353,7 +408,7 @@ contains
             !$acc update device(b%sf%q_sens, b%sf%evap)
             call atm_slab_publish(b%grid, b%atm, b%slab)
             !$acc update self(b%atm%tas, b%atm%huss)
-            call atm_slab_advance(b%grid, b%atm, b%sf, DT, b%slab)
+            call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, DT, b%slab)
             !$acc update self(b%slab%temp, b%slab%humi, b%slab%relax_heat, b%slab%shf)
             gain = 0.0_wp
             given = 0.0_wp
@@ -383,6 +438,331 @@ contains
       call free_bed(b)
    end subroutine test_heat_water_budget
 
+   ! =================================================================
+   ! Advection
+   ! =================================================================
+
+   subroutine put_air(b, t, q, u, v)
+      !! Overwrite the file atmosphere (physical cells) and send it to the device.
+      type(bed_t), intent(inout) :: b
+      real(wp), intent(in) :: t(:, :), q(:, :), u(:, :), v(:, :)
+      integer :: i2, j2
+      i2 = NG + b%grid%nx_phys
+      j2 = NG + b%grid%ny_phys
+      b%atm%tas(NG + 1:i2, NG + 1:j2) = t
+      b%atm%huss(NG + 1:i2, NG + 1:j2) = q
+      b%atm%uas(NG + 1:i2, NG + 1:j2) = u
+      b%atm%vas(NG + 1:i2, NG + 1:j2) = v
+      !$acc update device(b%atm%tas, b%atm%huss, b%atm%uas, b%atm%vas)
+   end subroutine put_air
+
+   subroutine test_fetch_response(error)
+      !! Wind along x off a coast at 280 K over water at 290 K, run to the steady state on 20 and 40 cells at
+      !! the same Courant number. The analytical profile is Deremble, Wienders and Dewar's (2013) fetch balance
+      !! `u dT/dx = C_H u (T_s - T)/h`; the flux step is split from the advection, so the error is first order.
+      !! Bound: 1.5 % of the 10 K contrast on the fine grid (measured 0.107 K, 0.199 K on the coarse one).
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: U = 10.0_wp, CH = 1.5e-3_wp, H = 300.0_wp, TS = 290.0_wp, T0 = 280.0_wp
+      real(wp), parameter :: LENGTH = 4.0e5_wp
+      type(bed_t) :: b
+      real(wp), allocatable :: flat(:, :)
+      real(wp) :: err(2), dx, dt, x
+      integer :: l, n, nxc, i
+
+      checks: block
+         do l = 1, 2
+            nxc = 20*l
+            dx = LENGTH/real(nxc, wp)
+            dt = 0.25_wp*dx/U
+            call make_bed(b, 1.0e30_wp, H, dims=[nxc, 4], dx=dx, dt=dt)
+            allocate (flat(nxc, 4), source=1.0_wp)
+            do n = 1, 12*nxc
+               call put_air(b, T0*flat, 2.0e-3_wp*flat, U*flat, 0.0_wp*flat)
+               call atm_slab_publish(b%grid, b%atm, b%slab)
+               !$acc update self(b%atm%tas, b%atm%huss)
+               call bulk_like(b, TS, CH*U)
+               call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, dt, b%slab)
+            end do
+            !$acc update self(b%slab%temp)
+            err(l) = 0.0_wp
+            do i = 1, nxc
+               x = (real(i, wp) - 0.5_wp)*dx
+               err(l) = max(err(l), abs(b%slab%temp(NG + i, NG + 2) - (TS - (TS - T0)*exp(-x*CH/H))))
+            end do
+            deallocate (flat)
+            if (l < 2) call free_bed(b)
+         end do
+         write (*, '(a,2es12.4)') "   fetch response, largest error (K) on 20 and 40 cells:", err
+         call check(error, err(2) < 0.15_wp, "the steady air must follow the exponential fetch response")
+         if (allocated(error)) exit checks
+         call check(error, err(1)/err(2) > 1.7_wp, "the fetch response must converge with resolution")
+      end block checks
+      call free_bed(b)
+   end subroutine test_fetch_response
+
+   subroutine test_advection_order(error)
+      !! `sin x sin y` carried once along the diagonal of a periodic box, on 24 and 48 cells.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: U = 20.0_wp, BOX = 1.2e6_wp, TWO_PI = 6.283185307179586_wp
+      type(bed_t) :: b
+      real(wp), allocatable :: t(:, :), one(:, :)
+      real(wp) :: err(2), dx, dt
+      integer :: l, n, nc, i, j
+
+      checks: block
+         do l = 1, 2
+            nc = 24*l
+            dx = BOX/real(nc, wp)
+            dt = BOX/U/real(4*nc, wp)
+            call make_bed(b, 1.0e30_wp, 500.0_wp, dims=[nc, nc], dx=dx, dt=dt, periodic=.true.)
+            allocate (t(nc, nc), one(nc, nc))
+            one = 1.0_wp
+            do j = 1, nc
+               do i = 1, nc
+                  t(i, j) = 285.0_wp + 5.0_wp*sin(TWO_PI*(real(i, wp) - 0.5_wp)/real(nc, wp))* &
+                            sin(TWO_PI*(real(j, wp) - 0.5_wp)/real(nc, wp))
+               end do
+            end do
+            call put_air(b, t, 1.0e-3_wp*one, U*one, U*one)
+            call atm_slab_publish(b%grid, b%atm, b%slab)
+            do n = 1, 4*nc
+               call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, dt, b%slab)
+            end do
+            !$acc update self(b%slab%temp)
+            err(l) = sum(abs(b%slab%temp(NG + 1:NG + nc, NG + 1:NG + nc) - t))/real(nc*nc, wp)
+            deallocate (t, one)
+            if (l < 2) call free_bed(b)
+         end do
+         write (*, '(a,2es12.4)') "   one revolution, mean error (K) on 24 and 48 cells:", err
+         call check(error, err(1)/err(2) > 3.0_wp, "smooth advection must be close to second order")
+      end block checks
+      call free_bed(b)
+   end subroutine test_advection_order
+
+   subroutine test_advection_bounds(error)
+      !! A square of warm, moist air (300 K, 15 g/kg in 270 K, 1 g/kg) in a cellular wind of up to `wind_max`, with
+      !! convergence and divergence. Bound: round-off of the temperature.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NC = 24
+      real(wp), parameter :: TWO_PI = 6.283185307179586_wp
+      type(bed_t) :: b
+      real(wp) :: t(NC, NC), q(NC, NC), u(NC, NC), v(NC, NC), a, c
+      integer :: i, j, n
+
+      checks: block
+         call make_bed(b, 1.0e30_wp, 500.0_wp, dims=[NC, NC], dx=2.0e4_wp, dt=1200.0_wp, periodic=.true.)
+         call check(error, b%slab%n_sub == 5, "ceiling(40 m/s 1200 s/(0.5 20 km)) = 5 sub-steps")
+         if (allocated(error)) exit checks
+         t = 270.0_wp
+         q = 1.0e-3_wp
+         t(8:15, 6:14) = 300.0_wp
+         q(8:15, 6:14) = 1.5e-2_wp
+         do j = 1, NC
+            do i = 1, NC
+               a = TWO_PI*real(i, wp)/real(NC, wp)
+               c = TWO_PI*real(j, wp)/real(NC, wp)
+               u(i, j) = 28.0_wp*sin(a)*cos(2.0_wp*c)
+               v(i, j) = 28.0_wp*cos(3.0_wp*a + c)
+            end do
+         end do
+         call put_air(b, t, q, u, v)
+         call atm_slab_publish(b%grid, b%atm, b%slab)
+         do n = 1, 60
+            call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, 1200.0_wp, b%slab)
+            !$acc update self(b%slab%temp, b%slab%humi)
+            associate (tt => b%slab%temp(NG + 1:NG + NC, NG + 1:NG + NC), qq => b%slab%humi(NG + 1:NG + NC, NG + 1:NG + NC))
+               call check(error, minval(tt) > 270.0_wp - 1.0e-11_wp .and. maxval(tt) < 300.0_wp + 1.0e-11_wp, &
+                          "advection made a new temperature extremum")
+               if (allocated(error)) exit checks
+               call check(error, minval(qq) > 1.0e-3_wp - 1.0e-16_wp .and. maxval(qq) < 1.5e-2_wp + 1.0e-16_wp, &
+                          "advection made a new humidity extremum")
+               if (allocated(error)) exit checks
+            end associate
+         end do
+         call check(error, any(abs(b%slab%temp(NG + 1:NG + NC, NG + 1:NG + NC) - t) > 5.0_wp), "the front must have moved")
+      end block checks
+      call free_bed(b)
+   end subroutine test_advection_bounds
+
+   subroutine test_advection_constant(error)
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NC = 12
+      type(bed_t) :: b
+      real(wp) :: t(NC, NC), q(NC, NC), u(NC, NC), v(NC, NC)
+      real(wp), allocatable :: t_end(:, :), q_end(:, :)
+      integer :: i, j, n
+
+      checks: block
+         call make_bed(b, 7200.0_wp, 500.0_wp, dims=[NC, NC], dx=2.0e4_wp, dt=900.0_wp)
+         t = 283.7_wp
+         q = 7.3e-3_wp
+         do j = 1, NC
+            do i = 1, NC
+               u(i, j) = 3.0_wp*real(i - 6, wp)
+               v(i, j) = -2.0_wp*real(j - 5, wp) + real(i, wp)
+            end do
+         end do
+         call put_air(b, t, q, u, v)
+         call atm_slab_publish(b%grid, b%atm, b%slab)
+         do n = 1, 10
+            call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, 900.0_wp, b%slab)
+         end do
+         !$acc update self(b%slab%temp, b%slab%humi)
+         t_end = b%slab%temp(NG + 1:NG + NC, NG + 1:NG + NC)
+         q_end = b%slab%humi(NG + 1:NG + NC, NG + 1:NG + NC)
+         call check(error, same_bits(t_end, t) .and. same_bits(q_end, q), "a constant field must keep its bits")
+      end block checks
+      call free_bed(b)
+   end subroutine test_advection_constant
+
+   subroutine test_advection_budget(error)
+      !! Periodic box, uniform wind. Each step runs twice from the same state: without fluxes (`t_star`, the air
+      !! after advection), whose sums over the box must not change, and with fluxes, whose gain
+      !! `sum rho cp h (T - t_star)` must be `sum H dt`, and the water likewise. `rho` is that of `t_star`.
+      !! Bounds: round-off of 20 steps of a sum of 144 cells.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NC = 12
+      real(wp), parameter :: H = 300.0_wp, DT = 1200.0_wp
+      type(bed_t) :: b
+      real(wp) :: t(NC, NC), q(NC, NC), one(NC, NC), rho(NC, NC), shf(NC, NC), evp(NC, NC)
+      real(wp), allocatable :: t0(:, :), q0(:, :), t_star(:, :), q_star(:, :)
+      real(wp) :: d_heat, d_water, d_sum_t, d_sum_q
+      integer :: i, j, n, a, c
+
+      a = NG + 1
+      c = NG + NC
+      checks: block
+         call make_bed(b, 1.0e30_wp, H, dims=[NC, NC], dx=1.5e4_wp, dt=DT, periodic=.true.)
+         do j = 1, NC
+            do i = 1, NC
+               t(i, j) = 280.0_wp + 6.0_wp*sin(real(i, wp)) + 2.0_wp*cos(real(2*j, wp))
+               q(i, j) = 5.0e-3_wp + 1.0e-3_wp*cos(real(i + j, wp))
+               shf(i, j) = 150.0_wp*sin(real(i*j, wp))
+               evp(i, j) = 4.0e-5_wp*(1.0_wp + cos(real(i - j, wp)))
+            end do
+         end do
+         one = 1.0_wp
+         call put_air(b, t, q, 13.0_wp*one, -21.0_wp*one)
+         call atm_slab_publish(b%grid, b%atm, b%slab)
+         d_heat = 0.0_wp
+         d_water = 0.0_wp
+         d_sum_t = 0.0_wp
+         d_sum_q = 0.0_wp
+         do n = 1, 20
+            !$acc update self(b%slab%temp, b%slab%humi)
+            t0 = b%slab%temp
+            q0 = b%slab%humi
+            call set_fluxes(b, 0.0_wp*shf, 0.0_wp*evp)
+            call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, DT, b%slab)
+            !$acc update self(b%slab%temp, b%slab%humi)
+            t_star = b%slab%temp
+            q_star = b%slab%humi
+            d_sum_t = max(d_sum_t, abs(sum(t_star(a:c, a:c)) - sum(t0(a:c, a:c))))
+            d_sum_q = max(d_sum_q, abs(sum(q_star(a:c, a:c)) - sum(q0(a:c, a:c))))
+            b%slab%temp = t0
+            b%slab%humi = q0
+            !$acc update device(b%slab%temp, b%slab%humi)
+            call set_fluxes(b, shf, evp)
+            call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, DT, b%slab)
+            !$acc update self(b%slab%temp, b%slab%humi)
+            do j = 1, NC
+               do i = 1, NC
+                  rho(i, j) = rho_of(t_star(NG + i, NG + j), q_star(NG + i, NG + j))
+               end do
+            end do
+            d_heat = max(d_heat, abs(sum(rho*BULK_CP_AIR*H*(b%slab%temp(a:c, a:c) - t_star(a:c, a:c))) - DT*sum(shf)))
+            d_water = max(d_water, abs(sum(rho*H*(b%slab%humi(a:c, a:c) - q_star(a:c, a:c))) - DT*sum(evp)))
+         end do
+         call check(error, d_sum_t < 1.0e-9_wp .and. d_sum_q < 1.0e-13_wp, "advection must keep the box sums of T and q")
+         if (allocated(error)) exit checks
+         call check(error, d_heat < 1.0e-9_wp*DT*sum(abs(shf)), "the box heat gain must be the heat received")
+         if (allocated(error)) exit checks
+         call check(error, d_water < 1.0e-11_wp*DT*sum(evp), "the box water gain must be the vapour received")
+      end block checks
+      call free_bed(b)
+   end subroutine test_advection_budget
+
+   subroutine set_fluxes(b, shf, evp)
+      !! Upward sensible heat and vapour, written with the signs of the ocean's surface-flux slot.
+      type(bed_t), intent(inout) :: b
+      real(wp), intent(in) :: shf(:, :), evp(:, :)
+      b%sf%q_sens(NG + 1:NG + b%grid%nx_phys, NG + 1:NG + b%grid%ny_phys) = -shf
+      b%sf%evap(NG + 1:NG + b%grid%nx_phys, NG + 1:NG + b%grid%ny_phys) = -evp
+      !$acc update device(b%sf%q_sens, b%sf%evap)
+   end subroutine set_fluxes
+
+   subroutine test_wind_fold(error)
+      !! The model axes turn by 180 degrees across the tripolar fold, so `v` of the mirror cell enters with the
+      !! opposite sign and the transport on the fold line is antisymmetric, bit for bit.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: DX = 2.0e4_wp
+      type(bed_t) :: b
+      real(wp) :: one(NXP, NYP), v(NXP, NYP), want
+      integer :: i, j, jf
+
+      checks: block
+         call make_bed(b, 3600.0_wp, 500.0_wp, dims=[NXP, NYP], dx=DX, dt=600.0_wp, fold=.true.)
+         one = 1.0_wp
+         do j = 1, NYP
+            do i = 1, NXP
+               v(i, j) = 3.0_wp*real(i, wp) + 0.7_wp*real(j*i, wp)
+            end do
+         end do
+         call put_air(b, 290.0_wp*one, 5.0e-3_wp*one, 4.0_wp*one, v)
+         call atm_slab_publish(b%grid, b%atm, b%slab)
+         call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, 600.0_wp, b%slab)
+         !$acc update self(b%slab%vflx)
+         jf = NG + NYP + 1
+         do i = 1, NXP
+            want = 0.5_wp*(v(i, NYP) - v(NXP + 1 - i, NYP))*DX
+            call check(error, abs(b%slab%vflx(NG + i, jf) - want) < 1.0e-9_wp .and. abs(want) > 1.0_wp, &
+                       "the fold-line face wind must be the two-sided mean")
+            if (allocated(error)) exit checks
+            call check(error, b%slab%vflx(NG + i, jf) + b%slab%vflx(NG + NXP + 1 - i, jf) == 0.0_wp, &
+                       "the fold-line transport must be antisymmetric")
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+      call free_bed(b)
+   end subroutine test_wind_fold
+
+   subroutine test_wind_verdict(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(bed_t) :: b
+      real(wp) :: one(NXP, NYP), u(NXP, NYP)
+      real(wp), allocatable :: t0(:, :)
+      integer :: k, ierr
+
+      checks: block
+         call make_bed(b, 3600.0_wp, 500.0_wp, dims=[NXP, NYP], dx=1.0e4_wp, dt=600.0_wp)
+         one = 1.0_wp
+         call put_air(b, 290.0_wp*one, 5.0e-3_wp*one, 39.9_wp*one, 0.0_wp*one)
+         call atm_slab_publish(b%grid, b%atm, b%slab)
+         call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, 600.0_wp, b%slab, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "a wind just below wind_max must pass")
+         if (allocated(error)) exit checks
+         call set_fluxes(b, 100.0_wp*one, 0.0_wp*one)
+         !$acc update self(b%slab%temp)
+         t0 = b%slab%temp
+         do k = 1, 2
+            u = 5.0_wp
+            u(NXP, NYP) = 40.1_wp
+            if (k == 2) u(NXP, NYP) = ieee_value(1.0_wp, ieee_quiet_nan)
+            call put_air(b, 290.0_wp*one, 5.0e-3_wp*one, u, 0.0_wp*one)
+            call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, 600.0_wp, b%slab, ierr=ierr)
+            call check(error, ierr /= OCEAN_STATUS_OK, "a wind above wind_max, or a NaN, must stop the run")
+            if (allocated(error)) exit checks
+            !$acc update self(b%slab%temp)
+            call check(error, same_bits(b%slab%temp, t0), "a refused step must leave the slab alone")
+            if (allocated(error)) exit checks
+         end do
+         call put_air(b, 290.0_wp*one, 5.0e-3_wp*one, 5.0_wp*one, 0.0_wp*one)
+         call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, 601.0_wp, b%slab, ierr=ierr)
+         call check(error, ierr /= OCEAN_STATUS_OK, "a step longer than dt_fixed must be refused")
+      end block checks
+      call free_bed(b)
+   end subroutine test_wind_verdict
+
    subroutine test_inactive_cells(error)
       type(error_type), allocatable, intent(out) :: error
       type(bed_t) :: b
@@ -394,7 +774,7 @@ contains
          b%sf%q_sens = -200.0_wp
          !$acc update device(b%sf%q_sens)
          call atm_slab_publish(b%grid, b%atm, b%slab)
-         call atm_slab_advance(b%grid, b%atm, b%sf, 1800.0_wp, b%slab)
+         call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, 1800.0_wp, b%slab)
          call set_file(b, 281.0_wp, 5.0e-3_wp)
          !$acc update device(b%atm%tas, b%atm%huss)
          t_file = b%atm%tas
@@ -455,7 +835,9 @@ contains
    function slab_nml(relax) result(nml)
       character(len=*), intent(in) :: relax
       character(len=:), allocatable :: nml
-      nml = "[ocean.atm_slab]"//NL//"enable = true"//NL//"height = 200.0"//NL//"relax_time = "//relax//NL
+      ! The synthetic wind reaches 67 m/s on this basin.
+      nml = "[ocean.atm_slab]"//NL//"enable = true"//NL//"height = 200.0"//NL//"relax_time = "//relax//NL// &
+            "wind_max = 100.0"//NL
    end function slab_nml
 
    function cice_nml() result(nml)
@@ -480,11 +862,7 @@ contains
       integer :: n, ierr
 
       ok = .false.
-      if (.not. comm_inited) then
-         call comm_env_init()
-         call comm_env_setup_roles(.false.)
-         comm_inited = .true.
-      end if
+      call ensure_comm()
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
       if (ierr /= OCEAN_STATUS_OK) return
       call validate_config(cfg, ierr)
@@ -715,6 +1093,8 @@ contains
                   .false., "the slab with the SIS2 ice")
       if (allocated(error)) return
       call expect(error, slab_nml("-1.0"), .false., "a negative relax_time")
+      if (allocated(error)) return
+      call expect(error, "[ocean.atm_slab]"//NL//"enable = true"//NL//"wind_max = 0.0"//NL, .false., "a zero wind_max")
       if (allocated(error)) return
       call expect(error, "[ocean.atm_slab]"//NL//"enable = true"//NL//"height = 0.0"//NL, .false., "a zero height")
       if (allocated(error)) return

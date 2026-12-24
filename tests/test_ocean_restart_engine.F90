@@ -205,7 +205,7 @@ contains
             ! 70 N: the synthetic air is 250 to 285 K there (it is far colder at the base case's 60 N).
             nml = swap(case_nml("fw_mass_r2"), "lat_south = 60.0", "lat_south = 70.0")
          end if
-         nml = nml//"[ocean.atm_slab]"//NL//"enable = true"//NL//"height = 200.0"//NL
+         nml = nml//"[ocean.atm_slab]"//NL//"enable = true"//NL//"height = 200.0"//NL//"wind_max = 100.0"//NL
          return
       end if
       select case (label)
