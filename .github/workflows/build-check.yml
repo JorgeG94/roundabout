@@ -1,0 +1,86 @@
+# Compile check on every pull request, with or without the `full-ci` label.
+#
+# The heavy workflows (portability, MPI, stability, compatibility matrix) run
+# on a PR only while it carries `full-ci` (see mpi.yml). That left a PR whose
+# head was never compiled: a rebase that applies without a textual conflict
+# can still break the build, e.g. a call added on the base to a routine whose
+# imports or arguments the PR moved (2026-12-23: the #469-#472 stack, rebased
+# onto a beta that had gained new call sites, did not compile). This job
+# builds the solver, the unit tests and the MPI tests with gfortran + OpenMPI
+# (the known-good leg of mpi.yml) and runs nothing, so it costs one short
+# runner job per push. Running nothing also skips the ctest-only checks
+# (rdb_check_no_vector_math). Not built here: benchmarks/ (RDB_BUILD_BENCHMARKS
+# is off by default), the RDB_NO_NETCDF and _OPENACC paths, tools/*.f90 and
+# the fpm aggregate tests/tester.F90. -O0 (appended last, so it wins over the
+# Release -O3) halves the compile time; nothing runs, so speed is all it costs.
+
+name: Build check (gfortran + OpenMPI)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: gfortran 15 + openmpi, build only
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Same setup as the gfortran leg of mpi.yml; see the comments there
+      # (libnetcdf only in the conda solve, CMake from pip).
+      - name: Set up compiler and MPI
+        uses: gha3mi/setup-fortran-conda@latest
+        with:
+          compiler: gfortran
+          compiler-version: "15"
+          mpi: openmpi
+          extra-packages: libnetcdf
+          checkout-repo: false
+
+      - name: Install a recent CMake
+        run: pip install --upgrade "cmake>=4.0"
+
+      - name: Report the toolchain
+        run: |
+          gfortran --version | head -1
+          mpirun --version | head -1
+          cmake --version | head -1
+
+      - name: Build netcdf-fortran
+        run: |
+          tools/build_netcdf_fortran.sh \
+            --fc gfortran \
+            --netcdf-c "$CONDA_PREFIX" \
+            --prefix "$HOME/netcdff"
+          echo "RDB_NETCDFF=$HOME/netcdff" >> "$GITHUB_ENV"
+
+      - name: Configure
+        run: |
+          cmake -B build -S . \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_Fortran_COMPILER=gfortran \
+                -DCMAKE_PREFIX_PATH="$RDB_NETCDFF;$CONDA_PREFIX" \
+                -DRDB_EXTRA_FORTRAN_FLAGS="-O0" \
+                -DRDB_ENABLE_MPI=ON \
+                -DRDB_ENABLE_MPI_TESTS=ON \
+                -DRDB_ENABLE_NETCDF=ON \
+                -DRDB_ENABLE_GPU=OFF \
+                -DRDB_ENABLE_TESTING=ON
+
+      # 2, as in mpi.yml: the test programs are many independent links, and a
+      # wider build has run the hosted runner out of memory (portability.yml).
+      - name: Build
+        run: cmake --build build --parallel 2

@@ -82,11 +82,17 @@ configuration is accepted and 3 when it is refused, logging each reason.
   closure, scheme or coordinate value, also runs the compatibility matrix:
   `python3 tests/regression/compat_matrix.py run --build-dir build_gfortran --jobs 4`.
   See `tests/regression/README.md`.
-- A PR gets pre-commit and the OpenMP lint only. The build, MPI, stability and
-  compatibility-matrix workflows run on a PR while it carries the `full-ci`
-  label, on every push to `beta`, and by hand (`workflow_dispatch`). The
-  maintainer adds the label before merging; until then your local runs are
-  the only evidence, so report them.
+- A PR gets pre-commit, the OpenMP lint and a gfortran + OpenMPI compile
+  (`build-check.yml`: builds the solver, the ctest unit tests and the MPI
+  tests, runs none). The portability, MPI, stability and compatibility-matrix
+  workflows run on a PR while it carries the `full-ci` label, on every push
+  to `beta`, and by hand (`workflow_dispatch`). The maintainer adds the label
+  before merging; until then your local runs are the only evidence of test
+  results, so report them. A rebase resets that evidence: the compile check
+  covers the new head (merged into its base), the tests do not. The compile
+  check does not re-run when `beta` moves, so a green check on a PR whose
+  base has since gained commits is stale; re-run it (or rebase) before
+  merging.
 
 Before committing:
 

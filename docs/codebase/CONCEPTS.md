@@ -97,7 +97,7 @@ The model is in [`rdb_docs/source/biogeochemistry.rst`](../../rdb_docs/source/bi
 | **WIP** | Work In Progress | A branch / commit that isn't ready to merge yet. |
 | **TODO** | "to do" | Inline marker for known follow-up work. Larger TODOs are tracked in the roadmap (`docs/ROADMAP_OCEAN.md`). |
 | **CMake** | Cross-platform Make | Roundabout's build system. See the CMake-options table in `AGENTS.md`. |
-| **CI** | Continuous Integration | Automated build + test. Roundabout's GitHub Actions run pre-commit and the OpenMP lint on every PR; the serial, MPI, stability and compatibility-matrix workflows run on a PR labelled `full-ci`, on every push to `beta`, and by hand. |
+| **CI** | Continuous Integration | Automated build + test. Roundabout's GitHub Actions run pre-commit, the OpenMP lint and a gfortran + OpenMPI compile check on every PR; the serial, MPI, stability and compatibility-matrix workflows run on a PR labelled `full-ci`, on every push to `beta`, and by hand. |
 | **MWE / MRE** | Minimal Working / Reproducing Example | Smallest possible code that demonstrates an issue — e.g. a throwaway `do concurrent` compiler-codegen reproducer used to isolate an NVHPC/flang bug. |
 
 ## Project glossary
