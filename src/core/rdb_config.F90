@@ -1577,6 +1577,11 @@ module rdb_config
          !! seed wet_mask=1 (real metrics) and the dynamic wd_wet_dyn gate handles
          !! their wetting/drying. Set to the expected tidal amplitude + surge. When
          !! enable=.false. this knob is inert (the LAND_DEPTH_THRESHOLD seed runs).
+      real(wp) :: heat_full_depth = 0.0_wp
+         !! Total depth (m) below which the surface heat flux ramps down linearly, as `D/heat_full_depth`:
+         !! a thinner column then warms or cools no faster than one of this depth.  The heat left out
+         !! never enters the model (no sediment heat store).  Salt is not scaled, so runoff given as a
+         !! virtual salt flux keeps its full effect.  `0` (default): off, the full flux on any wet column.
    end type ocean_wetdry_config_t
    type :: ocean_pgf_config_t
       character(len=16) :: form = "mont"

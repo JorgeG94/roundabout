@@ -693,6 +693,7 @@ per-path test names, and which closure is active in which regime — lives in
   configuration is bit-identical.
 - **Interior land masking** (static free-slip walls via metric-zeroing)
   and **dynamic wet/dry** (`[ocean.wetdry]`; sigma only, either split scheme,
+  optional `heat_full_depth` ramp on the surface heat of thin columns,
   positive-definite outflow limiter; decomposed on wall, periodic, Flather and
   tidal edges, see `docs/CAPABILITIES_AND_LIMITATIONS.md`).
 - **Sea ice** (`[ocean.ice]`, default off) — SIS2 port: Winton column

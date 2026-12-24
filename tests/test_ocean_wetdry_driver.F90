@@ -17,6 +17,8 @@
 !!      (`dry_depth < D < rewet_depth`) is characterised separately: the binary `wet_dyn` gate
 !!      applies the FULL flux into a mm-scale top layer with no thickness-aware throttle. The
 !!      magnitudes are asserted against the analytic `Q·dt/(ρ·cp·h_top)`.
+!!   3. `wetdry_heat_ramp`: `[ocean.wetdry] heat_full_depth` scales the heat deposit, and its
+!!      budget entry, by `min(1, D/heat_full_depth)`; the salt deposit is not scaled.
 module test_ocean_wetdry_driver
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY, VCOORD_SIGMA
@@ -53,7 +55,8 @@ contains
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
                   new_unittest("wetdry_tracer_conserv_cycle", test_tracer_conserv_cycle), &
-                  new_unittest("wetdry_sflux_gate", test_sflux_gate) &
+                  new_unittest("wetdry_sflux_gate", test_sflux_gate), &
+                  new_unittest("wetdry_heat_ramp", test_heat_ramp) &
                   ]
    end subroutine collect_ocean_wetdry_driver_tests
 
@@ -423,9 +426,8 @@ contains
 
          ! The gate gap is real and exercised: a held-wet band column
          ! warms by orders of magnitude more per step than a deep one
-         ! (D_DEEP/D_THIN ~ 1400x here).  This documents S1 — if a
-         ! thickness-aware throttle is ever added, this assertion (and
-         ! the analytic-identity ones above) must be revisited.
+         ! (D_DEEP/D_THIN ~ 1400x here).  This is the
+         ! default; `heat_full_depth` (`test_heat_ramp`) removes it.
          write (msg, '("sflux gate: thin/deep ΔT ratio=", es10.3, " (expected ~", es10.3, ")")') &
             dT_thin/dT_deep, htop_deep/htop_thin
          call check(error, dT_thin > 100.0_wp*dT_deep, trim(msg))
@@ -434,6 +436,73 @@ contains
       deallocate (wet_dyn, hT_ic, hS_ic)
       call sf%destroy(); call eos%destroy(); call ms%destroy()
    end subroutine test_sflux_gate
+
+   subroutine test_heat_ramp(error)
+      !! Columns of depth 0 (dry), 0.07, 0.5, 1.0 and 100 m under one heat and salt flux, with
+      !! `heat_full_depth = 1 m`.  Each wet column must take `Q dt/(rho0 cp) min(1, D/1 m)`,
+      !! mirrored in the heat budget, and the full salt flux.  Heating and cooling both ramp.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_surface_flux_t) :: sf
+      type(eos_t) :: eos
+      real(wp), allocatable :: wet_dyn(:, :), T_ic(:, :, :), S_ic(:, :, :)
+      integer, parameter :: NYP = 4, NZ = 4, NCOL = 5
+      real(wp), parameter :: DEPTH(NCOL) = [0.01_wp, 0.07_wp, 0.5_wp, 1.0_wp, 100.0_wp]
+      real(wp), parameter :: WET(NCOL) = [0.0_wp, 1.0_wp, 1.0_wp, 1.0_wp, 1.0_wp]
+      real(wp), parameter :: D_FULL = 1.0_wp, Q_HEAT = 100.0_wp, Q_SALT = 1.0e-4_wp
+      real(wp), parameter :: DT = 1200.0_wp, RTOL = 1.0e-10_wp
+      real(wp) :: q, heat, salt, heat_want, salt_want, booked, h_top, noise
+      character(len=200) :: msg
+      integer :: ic, j, ng, isign
+
+      ng = NGHOST
+      signs: do isign = 1, -1, -2
+         q = real(isign, wp)*Q_HEAT
+         call grid%init(NCOL, NYP, NGHOST, 1.0_wp, 1.0_wp)
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call eos%init(grid)
+         call sf%init(grid)
+         allocate (wet_dyn(grid%nx_total, grid%ny_total), source=1.0_wp)
+         ms%h_layer = D_FULL
+         ms%tracers(ms%idx_temperature)%c = eos%T_ref
+         ms%tracers(ms%idx_salinity)%c = eos%S_ref
+         ms%heat_budget_surface = 0.0_wp
+         do ic = 1, NCOL
+            do j = 1, grid%ny_total
+               call set_column(ms, ng + ic, j, NZ, DEPTH(ic)/real(NZ, wp), eos%T_ref, eos%S_ref)
+               wet_dyn(ng + ic, j) = WET(ic)
+            end do
+         end do
+         allocate (T_ic, source=ms%tracers(ms%idx_temperature)%c)
+         allocate (S_ic, source=ms%tracers(ms%idx_salinity)%c)
+         call sf%set_surface_flux_const(q, Q_SALT)
+         call run_apply_dyn(grid, sf, ms, wet_dyn, DT, heat_full_depth=D_FULL)
+
+         do ic = 1, NCOL
+            h_top = DEPTH(ic)/real(NZ, wp)
+            ! Round-off of differencing two stored concentrations.
+            noise = 8.0_wp*epsilon(1.0_wp)*max(eos%T_ref, eos%S_ref)*h_top
+            heat = col_dtop(ms, T_ic, ms%idx_temperature, ng + ic, ng, NYP, NZ)*h_top
+            salt = col_dtop(ms, S_ic, ms%idx_salinity, ng + ic, ng, NYP, NZ)*h_top
+            booked = sum(ms%heat_budget_surface(ng + ic, ng + 1, :))
+            heat_want = WET(ic)*q*DT/(sf%rho0*sf%cp)*min(1.0_wp, DEPTH(ic)/D_FULL)
+            salt_want = WET(ic)*Q_SALT*DT/sf%rho0
+            write (msg, '("heat ramp at D=", f7.2, " m: heat ", es12.5, " want ", es12.5, ", booked ", es12.5)') &
+               DEPTH(ic), heat, heat_want, booked
+            call check(error, abs(heat - heat_want) <= RTOL*Q_HEAT*DT/(sf%rho0*sf%cp) + noise .and. &
+                       abs(booked - heat_want) <= RTOL*Q_HEAT*DT/(sf%rho0*sf%cp), trim(msg))
+            if (allocated(error)) exit
+            call check(error, abs(salt - salt_want) <= RTOL*Q_SALT*DT/sf%rho0 + noise, &
+                       "heat ramp: the salt deposit was scaled")
+            if (allocated(error)) exit
+         end do
+         deallocate (wet_dyn, T_ic, S_ic)
+         call sf%destroy(); call eos%destroy(); call ms%destroy()
+         if (allocated(error)) exit signs
+      end do signs
+   end subroutine test_heat_ramp
 
    ! -----------------------------------------------------------------
    ! Helpers
@@ -564,21 +633,24 @@ contains
       dtop = acc/real(nyp, wp)
    end function col_dtop
 
-   subroutine run_apply_dyn(grid, sf, ms, wet_dyn, dt)
+   subroutine run_apply_dyn(grid, sf, ms, wet_dyn, dt, heat_full_depth)
       !! Device round-trip for the wet/dry-gated surface-flux apply.
       type(hgrid_t), intent(in) :: grid
       type(ocean_surface_flux_t), intent(inout) :: sf
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(inout) :: wet_dyn(:, :)
       real(wp), intent(in) :: dt
+      real(wp), intent(in), optional :: heat_full_depth
       !$acc enter data copyin(ms, sf, wet_dyn)
       call ms%enter_data()
       call sf%enter_data()
-      call ocean_surface_flux_apply_tracers(grid, sf, ms, dt, wet_dyn=wet_dyn)
+      call ocean_surface_flux_apply_tracers(grid, sf, ms, dt, wet_dyn=wet_dyn, &
+                                            heat_full_depth=heat_full_depth)
       associate (hT => ms%tracers(ms%idx_temperature)%c, &
                  hS => ms%tracers(ms%idx_salinity)%c)
          !$acc update self(hT, hS)
       end associate
+      !$acc update self(ms%heat_budget_surface)
       call sf%exit_data()
       call ms%exit_data()
       !$acc exit data delete(ms, sf, wet_dyn)

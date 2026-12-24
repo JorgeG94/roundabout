@@ -2345,7 +2345,8 @@ contains
          ! beside the east edge, one on the i-seam), under an M2-like TIDAL east
          ! edge: the shoreline and the shoals wet and dry with the tide, the
          ! open edge is split by py > 1 and the front reaches the corner where
-         ! the j seam meets it.  Sigma.
+         ! the j seam meets it.  Sigma.  Surface heat with the thin-column ramp
+         ! (`heat_full_depth`), which reads the total depth of every column.
          nml = common// &
                "[grid]"//NL// &
                "nx = "//trim(snx)//NL// &
@@ -2370,6 +2371,9 @@ contains
                "ppm_limit_pos = true"//NL// &
                "[ocean.wetdry]"//NL// &
                "enable = true"//NL// &
+               "heat_full_depth = 0.5"//NL// &
+               "[ocean.thermo]"//NL// &
+               "q_heat = 200.0"//NL// &
                "[ocean.bc]"//NL// &
                'west = "wall"'//NL// &
                'east = "tidal"'//NL// &

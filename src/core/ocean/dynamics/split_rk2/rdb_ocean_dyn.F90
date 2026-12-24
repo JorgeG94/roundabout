@@ -3651,7 +3651,8 @@ contains
       call profiler_start("ocean_thermo_sources")
       if (dyn%bt_work%wetdry_enable) then
          call ocean_surface_flux_apply_tracers(grid, sf, ms, therm_dt, active=.true., &
-                                               wet_dyn=dyn%bt_work%wd_wet_dyn)
+                                               wet_dyn=dyn%bt_work%wd_wet_dyn, &
+                                               heat_full_depth=dyn%bt_work%wd_heat_full_depth)
       else
          call ocean_surface_flux_apply_tracers(grid, sf, ms, therm_dt, active=.true.)
       end if
@@ -5361,7 +5362,8 @@ contains
       if (dyn%bt_work%wetdry_enable) then
          call ocean_surface_flux_apply_tracers(grid, sf, ms, therm_dt, &
                                                active=flux_active, &
-                                               wet_dyn=dyn%bt_work%wd_wet_dyn)
+                                               wet_dyn=dyn%bt_work%wd_wet_dyn, &
+                                               heat_full_depth=dyn%bt_work%wd_heat_full_depth)
       else
          call ocean_surface_flux_apply_tracers(grid, sf, ms, therm_dt, active=flux_active)
       end if

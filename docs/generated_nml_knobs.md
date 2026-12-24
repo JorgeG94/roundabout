@@ -1103,6 +1103,7 @@ Dynamic wetting/drying for the split-explicit barotropic substep.
 | `dry_depth` | `0.05` | m | Total-depth dry threshold |
 | `rewet_depth` | `0.1` | m | Hysteresis re-wet threshold (must exceed dry_depth) |
 | `land_margin` | `5.0` | m | Static-land headroom above rest MSL (intertidal cutoff) |
+| `heat_full_depth` | `0.0` | m | Below this total depth the surface heat flux ramps down linearly to zero, so thin water warms or cools no faster than a column of this depth (0 = off; must exceed dry_depth; refused with sea ice) |
 
 ### [ocean.pgf]
 
