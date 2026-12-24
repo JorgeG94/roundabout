@@ -741,6 +741,7 @@ contains
 
    pure function line_value_ok(a, v, s, t) result(ok)
       !! The four values of a cell are an ice state: a fill value, a percentage or kelvins are not.
+      !! `line_has_ice` holds a written-out copy of this test: change both together.
       !$acc routine seq
       real(wp), value :: a, v, s, t
       logical :: ok
@@ -821,12 +822,18 @@ contains
    end subroutine line_columns
 
    pure function line_has_ice(a, v, s, t) result(yes)
-      !! There is ice in a cell of a line (see `line_columns`).
+      !! There is ice in a cell of a line (see `line_columns`): `line_value_ok` and a concentration of at least
+      !! `LINE_A_MIN` with volume. The test of `line_value_ok` is written out here, not called: nvfortran (26.11 in
+      !! CI, 26.9 here) at -O2 and up on CPU drops the copy-in of the `value` dummies of an inlined helper that calls
+      !! another function when the actual is a derived-type component (`line%a`), and every cell read as open water.
       !$acc routine seq
       real(wp), value :: a, v, s, t
       logical :: yes
 
-      yes = line_value_ok(a, v, s, t)
+      yes = ieee_is_finite(a) .and. ieee_is_finite(v) .and. ieee_is_finite(s) .and. ieee_is_finite(t)
+      if (yes) yes = a >= -LINE_TOL .and. a <= 1.0_wp + LINE_TOL .and. v >= -LINE_TOL .and. s >= -LINE_TOL &
+                     .and. t > LINE_T_MIN .and. t < LINE_T_MAX
+      if (yes .and. a >= LINE_A_MIN) yes = v < LINE_H_MAX*a
       if (yes) yes = a >= LINE_A_MIN .and. v > 0.0_wp
    end function line_has_ice
 
