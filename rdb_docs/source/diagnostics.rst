@@ -605,6 +605,9 @@ them in ``diags``.
    * - ``aslab_evap``
      - kg m-2 s-1
      - Water vapour received from the ocean and the ice, positive upward.
+   * - ``aslab_cond``
+     - kg m-2 s-1
+     - Water condensed in the slab. It is not added to the precipitation.
 
 Biogeochemistry (WOMBAT-lite)
 -----------------------------

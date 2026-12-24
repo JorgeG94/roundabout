@@ -37,6 +37,7 @@ module rdb_ocean_bulk_flux
    public :: bulk_flux_config_n_iter_ok
    public :: bulk_flux_qsat_seawater
    public :: bulk_flux_qsat_ice
+   public :: bulk_flux_qsat_water
    public :: bulk_flux_cdn10_neutral
    public :: bulk_flux_longwave_up
    public :: bulk_flux_column
@@ -92,7 +93,7 @@ module rdb_ocean_bulk_flux
    real(wp), parameter :: BULK_QSAT_COEF_A = 640380.0_wp
       !! Saturation-humidity prefactor, kg/m^3 (Large & Pond 1982 /
       !! CORE-OMIP `bulk_flux_qsat_seawater` fit).
-   real(wp), parameter :: BULK_QSAT_COEF_B = 5107.4_wp
+   real(wp), parameter, public :: BULK_QSAT_COEF_B = 5107.4_wp
       !! Saturation-humidity Clausius-Clapeyron-like exponent constant,
       !! K (Large & Pond 1982 / CORE-OMIP `bulk_flux_qsat_seawater` fit).
    real(wp), parameter, public :: BULK_QSAT_ICE_COEF_A = 11637800.0_wp
@@ -177,6 +178,18 @@ contains
       real(wp) :: qsat
       qsat = BULK_QSAT_SALINITY_FACTOR*BULK_QSAT_COEF_A/rho_air*rdb_sm_exp(-BULK_QSAT_COEF_B/sst_k)
    end function bulk_flux_qsat_seawater
+
+   pure function bulk_flux_qsat_water(t_k, rho_air) result(qsat)
+      !! Saturation specific humidity over pure water (kg/kg): `bulk_flux_qsat_seawater` without its 0.98
+      !! salinity factor. For air away from the sea surface (the slab atmosphere's condensation).
+      !$acc routine seq
+      real(wp), intent(in) :: t_k
+         !! Air temperature, Kelvin.
+      real(wp), intent(in) :: rho_air
+         !! Ambient air density, kg/m^3.
+      real(wp) :: qsat
+      qsat = BULK_QSAT_COEF_A/rho_air*rdb_sm_exp(-BULK_QSAT_COEF_B/t_k)
+   end function bulk_flux_qsat_water
 
    pure function bulk_flux_qsat_ice(t_k, rho_air) result(qsat)
       !! Saturation specific humidity over ice/snow (kg/kg), the Large & Yeager (2004) sublimation
