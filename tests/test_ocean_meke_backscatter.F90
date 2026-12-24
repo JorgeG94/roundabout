@@ -369,20 +369,20 @@ contains
          allocate (ahx(nxt + 1, nyt, NZ), ahy(nxt, nyt + 1, NZ))
          ! (a) moderate: net = A0 + KU exactly.
          meke%ku = -KU
-         call apply_once(A0)
+         call apply_once(meke, A0)
          call check(error, abs(ahx(ii, jj, 1) - (A0 + KU)) < 1.0e-10_wp .and. &
                     abs(ahy(ii, jj, 1) - (A0 + KU)) < 1.0e-10_wp, &
                     "ku_visc_coeff > 0 adds its viscosity: net = A_resolved + |ku|")
          if (allocated(error)) exit checks
          ! (b) huge: capped at the stability bound.
          meke%ku = -KU_HUGE
-         call apply_once(A0)
+         call apply_once(meke, A0)
          call check(error, abs(ahx(ii, jj, 1) - a_max) < 1.0e-9_wp*a_max .and. &
                     abs(ahy(ii, jj, 1) - a_max) < 1.0e-9_wp*a_max, &
                     "a huge added viscosity is capped at the forward-Euler bound")
          if (allocated(error)) exit checks
          ! (c) a resolved value already above the bound is never reduced.
-         call apply_once(2.0_wp*a_max)
+         call apply_once(meke, 2.0_wp*a_max)
          call check(error, abs(ahx(ii, jj, 1) - 2.0_wp*a_max) < 1.0e-9_wp*a_max .and. &
                     abs(ahy(ii, jj, 1) - 2.0_wp*a_max) < 1.0e-9_wp*a_max, &
                     "the cap never lowers the resolved viscosity")
@@ -391,18 +391,22 @@ contains
       call meke%destroy()
       call destroy_cartesian_metrics(metrics)
    contains
-      subroutine apply_once(a_in)
+      subroutine apply_once(m, a_in)
+         !! Map the MEKE state, apply the backscatter once and read back the viscosities. `m` is a dummy, not the
+         !! host-associated `meke`: gfortran 15 -fopenmp crashes (internal compiler error) mapping a host-associated
+         !! derived type inside an internal procedure, as the OpenMP translation of this test does.
+         type(ocean_meke_t), intent(inout) :: m
          real(wp), intent(in) :: a_in
          ahx = a_in
          ahy = a_in
-         !$acc enter data copyin(meke)
-         call meke%enter_data()
+         !$acc enter data copyin(m)
+         call m%enter_data()
          !$acc enter data copyin(ahx, ahy)
-         call meke_backscatter_apply(grid, metrics, meke, DT, ahx, ahy)
+         call meke_backscatter_apply(grid, metrics, m, DT, ahx, ahy)
          !$acc update self(ahx, ahy)
          !$acc exit data delete(ahx, ahy)
-         call meke%exit_data()
-         !$acc exit data delete(meke)
+         call m%exit_data()
+         !$acc exit data delete(m)
       end subroutine apply_once
    end subroutine test_ku_visc_adds
 
