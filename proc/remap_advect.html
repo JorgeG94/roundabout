@@ -1,0 +1,2241 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>remap_advect &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>remap_advect
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">114 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_remap_flux.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_remap_flux.f90.html'>rdb_ice_remap_flux.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_remap_flux.html'>rdb_ice_remap_flux</a></li>
+            <li class="breadcrumb-item active" aria-current="page">remap_advect</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-gv">gv</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-i0~37">i0</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-i1~35">i1</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-j0~36">j0</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-j1~35">j1</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-lca">lca</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-lei">lei</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-les">les</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-lnc~2">lnc</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-lvi">lvi</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-lvs">lvs</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-nbb">nbb</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-nbe">nbe</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-nhi~9">nhi</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-nlo~9">nlo</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-nnn">nnn</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-rcfg">rcfg</a>
+            <a class="list-group-item" href="../proc/remap_advect.html#variable-sm~2">sm</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/remap_advect.html#src">remap_advect</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine remap_advect(ws, wso, gw, rb, fw, is, ie, js, je, dt, puny, u, v, dxU, dyU, HTE, HTN, tarea, earea, narea, epm, npm, uvm, hm, ice_err, nbad, nneg, ngeo, nrecon, nlaunch, ledger, cfg, seam)  
+</h2>
+    
+
+    <p>Advect the packed fields of <code>ws</code> into <code>wso</code> over owned cells <code>is:ie, js:je</code>: geometry (six launches and
+the error fold), the input check, then per category batch the fluxes, update and ledger. <code>cfg /= REMAP_CFG_OK</code>:
+nothing runs. <code>ngeo(1:3)</code> counts geometry cells raising <code>ICE_ERR_TRANSPORT_CFL</code>, <code>ICE_ERR_NONFINITE</code>,
+<code>ICE_ERR_TRANSPORT_CONSERV</code> on <code>is-1:ie, js-1:je</code> (also ORed into <code>ice_err</code>); any nonzero stops the run
+after the geometry. <code>nrecon</code> counts non-finite reconstruction reads: <code>wso</code> is untouched and the first owned
+cell is marked <code>ICE_ERR_NONFINITE</code>. <code>ledger</code> is <code>remap_ledger_t</code>; <code>nbad</code>, <code>nneg</code> as the upwind kernel.
+All arrays are device-present on offload builds.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ws~24"></span>
+              type(<a href='../type/transport_workspace_t.html'>transport_workspace_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ws</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wso~3"></span>
+              type(<a href='../type/transport_workspace_t.html'>transport_workspace_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wso</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-gw~4"></span>
+              type(<a href='../type/remap_geom_workspace_t.html'>remap_geom_workspace_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>gw</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rb~4"></span>
+              type(<a href='../type/remap_recon_batch_t.html'>remap_recon_batch_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rb</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fw~8"></span>
+              type(<a href='../type/remap_flux_workspace_t.html'>remap_flux_workspace_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fw</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is~93"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ie~96"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ie</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-js~89"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>js</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-je~90"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>je</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~153"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-puny~37"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>puny</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-u~41"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>u</strong>(ws%nx+1,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v~70"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v</strong>(ws%nx,ws%ny+1)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dxu~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dxU</strong>(ws%nx,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dyu~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dyU</strong>(ws%nx,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hte~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>HTE</strong>(ws%nx,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-htn~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>HTN</strong>(ws%nx,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tarea~20"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tarea</strong>(ws%nx,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-earea~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>earea</strong>(ws%nx,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-narea~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>narea</strong>(ws%nx,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-epm~13"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>epm</strong>(ws%nx,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-npm~13"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>npm</strong>(ws%nx,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-uvm~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>uvm</strong>(ws%nx,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hm~24"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hm</strong>(ws%nx,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ice_err~13"></span>
+              integer(kind=int32),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ice_err</strong>(ws%nx,ws%ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nbad~12"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nbad</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nneg~6"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nneg</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ngeo"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ngeo</strong>(3)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nrecon"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nrecon</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nlaunch"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nlaunch</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ledger~4"></span>
+              type(<a href='../type/remap_ledger_t.html'>remap_ledger_t</a>),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ledger</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cfg~346"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cfg</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-seam~10"></span>
+              type(<a href='../type/transport_seam_t.html'>transport_seam_t</a>),
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>seam</strong></td>
+            <td>
+                <p>The decomposition (module <code>rdb_ice_transport_seam</code>; default one rank, no fold).  With it
+<code>ngeo</code>, <code>nrecon</code>, <code>nbad</code>, <code>nneg</code> and <code>cfg</code> are GLOBAL (the same on every rank, so a stop
+is a stop everywhere) and the fold-row fluxes of every batch are paired before the
+update; <code>ledger</code> stays the sum over this rank&rsquo;s owned cells.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~remap_advect~~CallsGraph Pages: 1 -->
+<svg id="procremap_advectCallsGraph" width="641pt" height="520pt"
+ viewBox="0.00 0.00 641.00 520.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~remap_advect~~CallsGraph" class="graph" transform="scale(0.6899 0.6899) rotate(0) translate(4 750.32)">
+<title>proc~~remap_advect~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-750.32 925.12,-750.32 925.12,4 -4,4"/>
+<!-- proc~remap_advect -->
+<g id="proc~~remap_advect~~CallsGraph_node1" class="node">
+<title>proc~remap_advect</title>
+<polygon fill="none" stroke="black" points="87.27,-470.27 0,-470.27 0,-446 87.27,-446 87.27,-470.27"/>
+<text xml:space="preserve" text-anchor="middle" x="43.63" y="-454.53" font-family="Helvetica,sans-Serif" font-size="10.50">remap_advect</text>
+</g>
+<!-- proc~recon_table_ok -->
+<g id="proc~~remap_advect~~CallsGraph_node2" class="node">
+<title>proc~recon_table_ok</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node2"><a xlink:href="../proc/recon_table_ok.html" xlink:title="recon_table_ok">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="411.81,-635.27 320.04,-635.27 320.04,-611 411.81,-611 411.81,-635.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-619.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">recon_table_ok</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~recon_table_ok -->
+<g id="proc~~remap_advect~~CallsGraph_edge1" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~recon_table_ok</title>
+<path fill="none" stroke="#ff0000" d="M47.19,-470.55C53.87,-499.52 74.83,-571.52 123.27,-603.13 178.33,-639.07 256.16,-638.6 308.48,-632.77"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="308.89,-636.25 318.38,-631.56 308.03,-629.3 308.89,-636.25"/>
+</g>
+<!-- proc~remap_edge_cells -->
+<g id="proc~~remap_advect~~CallsGraph_node3" class="node">
+<title>proc~remap_edge_cells</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node3"><a xlink:href="../proc/remap_edge_cells.html" xlink:title="remap_edge_cells">
+<polygon fill="#d9534f" stroke="#d9534f" points="238.29,-430.27 130.77,-430.27 130.77,-406 238.29,-406 238.29,-430.27"/>
+<text xml:space="preserve" text-anchor="middle" x="184.53" y="-414.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_edge_cells</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~remap_edge_cells -->
+<g id="proc~~remap_advect~~CallsGraph_edge2" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~remap_edge_cells</title>
+<path fill="none" stroke="#ff0000" d="M87.44,-445.81C100.52,-442.04 115.09,-437.84 128.85,-433.88"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="129.57,-437.32 138.21,-431.19 127.63,-430.59 129.57,-437.32"/>
+</g>
+<!-- proc~remap_flux_integrals -->
+<g id="proc~~remap_advect~~CallsGraph_node4" class="node">
+<title>proc~remap_flux_integrals</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node4"><a xlink:href="../proc/remap_flux_integrals.html" xlink:title="remap_flux_integrals">
+<polygon fill="#d9534f" stroke="#d9534f" points="245.79,-108.27 123.27,-108.27 123.27,-84 245.79,-84 245.79,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="184.53" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_flux_integrals</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~remap_flux_integrals -->
+<g id="proc~~remap_advect~~CallsGraph_edge3" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~remap_flux_integrals</title>
+<path fill="none" stroke="#ff0000" d="M47.19,-445.73C55.33,-407.46 82.5,-288.19 123.27,-196.13 135.85,-167.73 154.97,-137.49 168.29,-117.79"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="171.02,-119.99 173.8,-109.77 165.25,-116.03 171.02,-119.99"/>
+</g>
+<!-- proc~remap_geometry -->
+<g id="proc~~remap_advect~~CallsGraph_node5" class="node">
+<title>proc~remap_geometry</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node5"><a xlink:href="../proc/remap_geometry.html" xlink:title="remap_geometry">
+<polygon fill="#d9534f" stroke="#d9534f" points="236.04,-329.27 133.02,-329.27 133.02,-305 236.04,-305 236.04,-329.27"/>
+<text xml:space="preserve" text-anchor="middle" x="184.53" y="-313.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_geometry</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~remap_geometry -->
+<g id="proc~~remap_advect~~CallsGraph_edge4" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~remap_geometry</title>
+<path fill="none" stroke="#ff0000" d="M56.96,-445.62C81.01,-421.21 134.39,-367.02 163.55,-337.42"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="165.84,-340.08 170.37,-330.5 160.86,-335.16 165.84,-340.08"/>
+</g>
+<!-- proc~remap_geometry_errors_impl -->
+<g id="proc~~remap_advect~~CallsGraph_node6" class="node">
+<title>proc~remap_geometry_errors_impl</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node6"><a xlink:href="../proc/remap_geometry_errors_impl.html" xlink:title="remap_geometry_errors_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="450.06,-471.27 281.79,-471.27 281.79,-447 450.06,-447 450.06,-471.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-455.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_geometry_errors_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~remap_geometry_errors_impl -->
+<g id="proc~~remap_advect~~CallsGraph_edge5" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~remap_geometry_errors_impl</title>
+<path fill="none" stroke="#ff0000" d="M87.5,-458.27C133.94,-458.41 209.51,-458.65 270.06,-458.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="270.04,-462.34 280.05,-458.87 270.06,-455.34 270.04,-462.34"/>
+</g>
+<!-- proc~remap_input_check -->
+<g id="proc~~remap_advect~~CallsGraph_node7" class="node">
+<title>proc~remap_input_check</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node7"><a xlink:href="../proc/remap_input_check.html" xlink:title="remap_input_check">
+<polygon fill="#d9534f" stroke="#d9534f" points="242.04,-594.27 127.02,-594.27 127.02,-570 242.04,-570 242.04,-594.27"/>
+<text xml:space="preserve" text-anchor="middle" x="184.53" y="-578.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_input_check</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~remap_input_check -->
+<g id="proc~~remap_advect~~CallsGraph_edge6" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~remap_input_check</title>
+<path fill="none" stroke="#ff0000" d="M50.9,-470.48C62.39,-491.93 88.84,-536.19 123.27,-561.13 124.81,-562.25 126.42,-563.31 128.07,-564.32"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="126.16,-567.27 136.64,-568.83 129.42,-561.08 126.16,-567.27"/>
+</g>
+<!-- proc~remap_ledger_cells_impl -->
+<g id="proc~~remap_advect~~CallsGraph_node8" class="node">
+<title>proc~remap_ledger_cells_impl</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node8"><a xlink:href="../proc/remap_ledger_cells_impl.html" xlink:title="remap_ledger_cells_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="437.68,-719.27 294.16,-719.27 294.16,-695 437.68,-695 437.68,-719.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-703.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_ledger_cells_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~remap_ledger_cells_impl -->
+<g id="proc~~remap_advect~~CallsGraph_edge7" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~remap_ledger_cells_impl</title>
+<path fill="none" stroke="#ff0000" d="M45.26,-470.62C47.8,-507.14 60.53,-614.49 123.27,-666.13 167.25,-702.34 231.32,-711.89 282.44,-712.76"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="282.27,-716.26 292.29,-712.81 282.31,-709.26 282.27,-716.26"/>
+</g>
+<!-- proc~remap_ledger_impl -->
+<g id="proc~~remap_advect~~CallsGraph_node9" class="node">
+<title>proc~remap_ledger_impl</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node9"><a xlink:href="../proc/remap_ledger_impl.html" xlink:title="remap_ledger_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="423.06,-677.27 308.79,-677.27 308.79,-653 423.06,-653 423.06,-677.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-661.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_ledger_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~remap_ledger_impl -->
+<g id="proc~~remap_advect~~CallsGraph_edge8" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~remap_ledger_impl</title>
+<path fill="none" stroke="#ff0000" d="M46.1,-470.39C50.69,-502.95 67.97,-591.96 123.27,-633.13 172.92,-670.11 244.72,-675.28 297.15,-672.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="297.07,-676.43 306.86,-672.37 296.67,-669.44 297.07,-676.43"/>
+</g>
+<!-- proc~remap_recon_batch -->
+<g id="proc~~remap_advect~~CallsGraph_node10" class="node">
+<title>proc~remap_recon_batch</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node10"><a xlink:href="../proc/remap_recon_batch.html" xlink:title="remap_recon_batch">
+<polygon fill="#d9534f" stroke="#d9534f" points="242.79,-229.27 126.27,-229.27 126.27,-205 242.79,-205 242.79,-229.27"/>
+<text xml:space="preserve" text-anchor="middle" x="184.53" y="-213.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_recon_batch</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~remap_recon_batch -->
+<g id="proc~~remap_advect~~CallsGraph_edge9" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~remap_recon_batch</title>
+<path fill="none" stroke="#ff0000" d="M49.57,-445.91C60.94,-418.31 90.49,-349.38 123.27,-296.13 135.92,-275.58 152.75,-253.88 165.41,-238.44"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="168.01,-240.79 171.71,-230.87 162.62,-236.32 168.01,-240.79"/>
+</g>
+<!-- proc~remap_update -->
+<g id="proc~~remap_advect~~CallsGraph_node11" class="node">
+<title>proc~remap_update</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node11"><a xlink:href="../proc/remap_update.html" xlink:title="remap_update">
+<polygon fill="#d9534f" stroke="#d9534f" points="228.91,-552.27 140.14,-552.27 140.14,-528 228.91,-528 228.91,-552.27"/>
+<text xml:space="preserve" text-anchor="middle" x="184.53" y="-536.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_update</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~remap_update -->
+<g id="proc~~remap_advect~~CallsGraph_edge10" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~remap_update</title>
+<path fill="none" stroke="#ff0000" d="M57.88,-470.62C72.79,-484.12 98.22,-505.53 123.27,-519.13 125.78,-520.5 128.4,-521.8 131.08,-523.04"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="129.64,-526.23 140.21,-526.92 132.37,-519.79 129.64,-526.23"/>
+</g>
+<!-- proc~seam_pair_fold_flux -->
+<g id="proc~~remap_advect~~CallsGraph_node12" class="node">
+<title>proc~seam_pair_fold_flux</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node12"><a xlink:href="../proc/seam_pair_fold_flux.html" xlink:title="seam_pair_fold_flux">
+<polygon fill="#d9534f" stroke="#d9534f" points="243.16,-510.27 125.89,-510.27 125.89,-486 243.16,-486 243.16,-510.27"/>
+<text xml:space="preserve" text-anchor="middle" x="184.53" y="-494.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">seam_pair_fold_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~seam_pair_fold_flux -->
+<g id="proc~~remap_advect~~CallsGraph_edge11" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~seam_pair_fold_flux</title>
+<path fill="none" stroke="#ff0000" d="M87.44,-470.46C100.52,-474.23 115.09,-478.43 128.85,-482.39"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="127.63,-485.68 138.21,-485.08 129.57,-478.95 127.63,-485.68"/>
+</g>
+<!-- proc~seam_sum_int -->
+<g id="proc~~remap_advect~~CallsGraph_node13" class="node">
+<title>proc~seam_sum_int</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node13"><a xlink:href="../proc/seam_sum_int.html" xlink:title="seam_sum_int">
+<polygon fill="#d9534f" stroke="#d9534f" points="409.56,-24.27 322.29,-24.27 322.29,0 409.56,0 409.56,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">seam_sum_int</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~seam_sum_int -->
+<g id="proc~~remap_advect~~CallsGraph_edge12" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~seam_sum_int</title>
+<path fill="none" stroke="#ff0000" d="M45.45,-445.89C49.64,-386.7 70.59,-130.88 123.27,-75.14 136.24,-61.41 243.42,-37.2 310.62,-23.12"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="311.29,-26.56 320.37,-21.1 309.86,-19.71 311.29,-26.56"/>
+</g>
+<!-- proc~seam_sum_one -->
+<g id="proc~~remap_advect~~CallsGraph_node14" class="node">
+<title>proc~seam_sum_one</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node14"><a xlink:href="../proc/seam_sum_one.html" xlink:title="seam_sum_one">
+<polygon fill="#d9534f" stroke="#d9534f" points="231.54,-25.27 137.52,-25.27 137.52,-1 231.54,-1 231.54,-25.27"/>
+<text xml:space="preserve" text-anchor="middle" x="184.53" y="-9.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">seam_sum_one</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_advect&#45;&gt;proc~seam_sum_one -->
+<g id="proc~~remap_advect~~CallsGraph_edge13" class="edge">
+<title>proc~remap_advect&#45;&gt;proc~seam_sum_one</title>
+<path fill="none" stroke="#ff0000" d="M45.46,-445.83C49.81,-383.96 71.93,-107.14 123.27,-41.13 126.02,-37.6 129.32,-34.49 132.95,-31.76"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="134.62,-34.85 141.2,-26.55 130.88,-28.93 134.62,-34.85"/>
+</g>
+<!-- proc~remap_edge_cells_impl -->
+<g id="proc~~remap_advect~~CallsGraph_node20" class="node">
+<title>proc~remap_edge_cells_impl</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node20"><a xlink:href="../proc/remap_edge_cells_impl.html" xlink:title="remap_edge_cells_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="624.7,-432.27 488.68,-432.27 488.68,-408 624.7,-408 624.7,-432.27"/>
+<text xml:space="preserve" text-anchor="middle" x="556.69" y="-416.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_edge_cells_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_edge_cells&#45;&gt;proc~remap_edge_cells_impl -->
+<g id="proc~~remap_advect~~CallsGraph_edge14" class="edge">
+<title>proc~remap_edge_cells&#45;&gt;proc~remap_edge_cells_impl</title>
+<path fill="none" stroke="#ff7500" d="M238.57,-418.42C301,-418.76 405.25,-419.32 477.08,-419.71"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="476.79,-423.21 486.81,-419.76 476.83,-416.21 476.79,-423.21"/>
+</g>
+<!-- proc~remap_flux_east_impl -->
+<g id="proc~~remap_advect~~CallsGraph_node21" class="node">
+<title>proc~remap_flux_east_impl</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node21"><a xlink:href="../proc/remap_flux_east_impl.html" xlink:title="remap_flux_east_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="429.43,-108.27 302.41,-108.27 302.41,-84 429.43,-84 429.43,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_flux_east_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_flux_integrals&#45;&gt;proc~remap_flux_east_impl -->
+<g id="proc~~remap_advect~~CallsGraph_edge15" class="edge">
+<title>proc~remap_flux_integrals&#45;&gt;proc~remap_flux_east_impl</title>
+<path fill="none" stroke="#ffeb00" d="M246.26,-96.14C260.6,-96.14 276.05,-96.14 290.9,-96.14"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="290.6,-99.64 300.6,-96.14 290.6,-92.64 290.6,-99.64"/>
+</g>
+<!-- proc~remap_flux_north_impl -->
+<g id="proc~~remap_advect~~CallsGraph_node22" class="node">
+<title>proc~remap_flux_north_impl</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node22"><a xlink:href="../proc/remap_flux_north_impl.html" xlink:title="remap_flux_north_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="432.43,-66.27 299.41,-66.27 299.41,-42 432.43,-42 432.43,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_flux_north_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_flux_integrals&#45;&gt;proc~remap_flux_north_impl -->
+<g id="proc~~remap_advect~~CallsGraph_edge16" class="edge">
+<title>proc~remap_flux_integrals&#45;&gt;proc~remap_flux_north_impl</title>
+<path fill="none" stroke="#ffeb00" d="M239.35,-83.53C258.42,-79.07 280.08,-74 299.98,-69.34"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="300.73,-72.76 309.66,-67.07 299.13,-65.94 300.73,-72.76"/>
+</g>
+<!-- proc~remap_corner_velocity -->
+<g id="proc~~remap_advect~~CallsGraph_node17" class="node">
+<title>proc~remap_corner_velocity</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node17"><a xlink:href="../proc/remap_corner_velocity.html" xlink:title="remap_corner_velocity">
+<polygon fill="#d9534f" stroke="#d9534f" points="432.43,-350.27 299.41,-350.27 299.41,-326 432.43,-326 432.43,-350.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-334.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_corner_velocity</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_geometry&#45;&gt;proc~remap_corner_velocity -->
+<g id="proc~~remap_advect~~CallsGraph_edge17" class="edge">
+<title>proc~remap_geometry&#45;&gt;proc~remap_corner_velocity</title>
+<path fill="none" stroke="#9cff00" d="M236.46,-323.1C252.43,-324.97 270.44,-327.07 287.8,-329.11"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="287.25,-332.57 297.59,-330.25 288.07,-325.61 287.25,-332.57"/>
+</g>
+<!-- proc~remap_departure_points -->
+<g id="proc~~remap_advect~~CallsGraph_node18" class="node">
+<title>proc~remap_departure_points</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node18"><a xlink:href="../proc/remap_departure_points.html" xlink:title="remap_departure_points">
+<polygon fill="#d9534f" stroke="#d9534f" points="627.33,-390.27 486.06,-390.27 486.06,-366 627.33,-366 627.33,-390.27"/>
+<text xml:space="preserve" text-anchor="middle" x="556.69" y="-374.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_departure_points</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_geometry&#45;&gt;proc~remap_departure_points -->
+<g id="proc~~remap_advect~~CallsGraph_edge18" class="edge">
+<title>proc~remap_geometry&#45;&gt;proc~remap_departure_points</title>
+<path fill="none" stroke="#9cff00" d="M208.09,-329.62C227.12,-339.5 255.4,-352.67 281.79,-359.13 345.22,-374.68 419.21,-379.03 474.28,-379.71"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="474.2,-383.21 484.23,-379.79 474.26,-376.21 474.2,-383.21"/>
+</g>
+<!-- proc~remap_edge_areas -->
+<g id="proc~~remap_advect~~CallsGraph_node19" class="node">
+<title>proc~remap_edge_areas</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node19"><a xlink:href="../proc/remap_edge_areas.html" xlink:title="remap_edge_areas">
+<polygon fill="#d9534f" stroke="#d9534f" points="422.31,-266.27 309.54,-266.27 309.54,-242 422.31,-242 422.31,-266.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-250.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_edge_areas</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_geometry&#45;&gt;proc~remap_edge_areas -->
+<g id="proc~~remap_advect~~CallsGraph_edge19" class="edge">
+<title>proc~remap_geometry&#45;&gt;proc~remap_edge_areas</title>
+<path fill="none" stroke="#9cff00" d="M211.22,-304.55C230.35,-295.52 257.29,-283.51 281.79,-275.13 287.42,-273.21 293.33,-271.37 299.28,-269.64"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="299.84,-273.12 308.53,-267.06 297.96,-266.38 299.84,-273.12"/>
+</g>
+<!-- proc~remap_locate_east -->
+<g id="proc~~remap_advect~~CallsGraph_node25" class="node">
+<title>proc~remap_locate_east</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node25"><a xlink:href="../proc/remap_locate_east.html" xlink:title="remap_locate_east">
+<polygon fill="#d9534f" stroke="#d9534f" points="421.93,-224.27 309.91,-224.27 309.91,-200 421.93,-200 421.93,-224.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-208.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_locate_east</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_geometry&#45;&gt;proc~remap_locate_east -->
+<g id="proc~~remap_advect~~CallsGraph_edge20" class="edge">
+<title>proc~remap_geometry&#45;&gt;proc~remap_locate_east</title>
+<path fill="none" stroke="#9cff00" d="M196.32,-304.53C212.83,-286.04 246.23,-251.76 281.79,-233.13 287.15,-230.33 292.9,-227.88 298.78,-225.76"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="299.61,-229.17 308.02,-222.73 297.43,-222.52 299.61,-229.17"/>
+</g>
+<!-- proc~remap_locate_north -->
+<g id="proc~~remap_advect~~CallsGraph_node26" class="node">
+<title>proc~remap_locate_north</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node26"><a xlink:href="../proc/remap_locate_north.html" xlink:title="remap_locate_north">
+<polygon fill="#d9534f" stroke="#d9534f" points="424.93,-308.27 306.91,-308.27 306.91,-284 424.93,-284 424.93,-308.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-292.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_locate_north</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_geometry&#45;&gt;proc~remap_locate_north -->
+<g id="proc~~remap_advect~~CallsGraph_edge21" class="edge">
+<title>proc~remap_geometry&#45;&gt;proc~remap_locate_north</title>
+<path fill="none" stroke="#9cff00" d="M236.46,-311.17C254.73,-309.03 275.66,-306.58 295.24,-304.29"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="295.56,-307.78 305.09,-303.14 294.75,-300.83 295.56,-307.78"/>
+</g>
+<!-- local -->
+<g id="proc~~remap_advect~~CallsGraph_node15" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="753.09,-452.27 699.09,-452.27 699.09,-428 753.09,-428 753.09,-452.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.09" y="-436.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~remap_geometry_errors_impl&#45;&gt;local -->
+<g id="proc~~remap_advect~~CallsGraph_edge22" class="edge">
+<title>proc~remap_geometry_errors_impl&#45;&gt;local</title>
+<path fill="none" stroke="#27ff00" d="M450.45,-454.7C525.17,-450.74 631.28,-445.11 687.21,-442.14"/>
+<polygon fill="#27ff00" stroke="#27ff00" points="687.37,-445.64 697.17,-441.62 687,-438.65 687.37,-445.64"/>
+</g>
+<!-- reduce -->
+<g id="proc~~remap_advect~~CallsGraph_node30" class="node">
+<title>reduce</title>
+<polygon fill="#777777" stroke="#777777" points="583.69,-592.27 529.69,-592.27 529.69,-568 583.69,-568 583.69,-592.27"/>
+<text xml:space="preserve" text-anchor="middle" x="556.69" y="-576.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">reduce</text>
+</g>
+<!-- proc~remap_geometry_errors_impl&#45;&gt;reduce -->
+<g id="proc~~remap_advect~~CallsGraph_edge23" class="edge">
+<title>proc~remap_geometry_errors_impl&#45;&gt;reduce</title>
+<path fill="none" stroke="#27ff00" d="M386.42,-471.63C419.76,-493 487.92,-536.69 526.81,-561.62"/>
+<polygon fill="#27ff00" stroke="#27ff00" points="524.45,-564.26 534.75,-566.71 528.22,-558.37 524.45,-564.26"/>
+</g>
+<!-- proc~remap_input_check&#45;&gt;proc~recon_table_ok -->
+<g id="proc~~remap_advect~~CallsGraph_edge24" class="edge">
+<title>proc~remap_input_check&#45;&gt;proc~recon_table_ok</title>
+<path fill="none" stroke="#00ff4e" d="M240.33,-594.66C262,-599.61 286.9,-605.3 308.71,-610.29"/>
+<polygon fill="#00ff4e" stroke="#00ff4e" points="307.79,-613.67 318.32,-612.48 309.35,-606.84 307.79,-613.67"/>
+</g>
+<!-- proc~remap_input_check_impl -->
+<g id="proc~~remap_advect~~CallsGraph_node23" class="node">
+<title>proc~remap_input_check_impl</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node23"><a xlink:href="../proc/remap_input_check_impl.html" xlink:title="remap_input_check_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="437.68,-593.27 294.16,-593.27 294.16,-569 437.68,-569 437.68,-593.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-577.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_input_check_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_input_check&#45;&gt;proc~remap_input_check_impl -->
+<g id="proc~~remap_advect~~CallsGraph_edge25" class="edge">
+<title>proc~remap_input_check&#45;&gt;proc~remap_input_check_impl</title>
+<path fill="none" stroke="#00ff4e" d="M242.29,-581.82C255.04,-581.75 268.83,-581.67 282.39,-581.6"/>
+<polygon fill="#00ff4e" stroke="#00ff4e" points="282.21,-585.1 292.19,-581.54 282.17,-578.1 282.21,-585.1"/>
+</g>
+<!-- proc~remap_ledger_cells_impl&#45;&gt;local -->
+<g id="proc~~remap_advect~~CallsGraph_edge26" class="edge">
+<title>proc~remap_ledger_cells_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ffc4" d="M397.59,-719.64C450.02,-738.81 557.93,-768.36 627.33,-719.13 712,-659.09 723.9,-519.78 725.17,-463.93"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="728.67,-464.03 725.28,-453.99 721.67,-463.95 728.67,-464.03"/>
+</g>
+<!-- proc~remap_ledger_cell -->
+<g id="proc~~remap_advect~~CallsGraph_node24" class="node">
+<title>proc~remap_ledger_cell</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node24"><a xlink:href="../proc/remap_ledger_cell.html" xlink:title="remap_ledger_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="611.58,-710.27 501.81,-710.27 501.81,-686 611.58,-686 611.58,-710.27"/>
+<text xml:space="preserve" text-anchor="middle" x="556.69" y="-694.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_ledger_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_ledger_cells_impl&#45;&gt;proc~remap_ledger_cell -->
+<g id="proc~~remap_advect~~CallsGraph_edge27" class="edge">
+<title>proc~remap_ledger_cells_impl&#45;&gt;proc~remap_ledger_cell</title>
+<path fill="none" stroke="#00ffc4" d="M438.02,-703.75C455.09,-702.93 473.24,-702.07 490.05,-701.26"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="490.11,-704.77 499.93,-700.79 489.77,-697.77 490.11,-704.77"/>
+</g>
+<!-- proc~remap_ledger_impl&#45;&gt;local -->
+<g id="proc~~remap_advect~~CallsGraph_edge28" class="edge">
+<title>proc~remap_ledger_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00c4ff" d="M423.35,-668.65C480.05,-669.31 567.39,-662.19 627.33,-619.13 681.16,-580.47 708.54,-502.64 719.37,-463.6"/>
+<polygon fill="#00c4ff" stroke="#00c4ff" points="722.72,-464.62 721.87,-454.06 715.95,-462.84 722.72,-464.62"/>
+</g>
+<!-- proc~remap_ledger_impl&#45;&gt;proc~remap_ledger_cell -->
+<g id="proc~~remap_advect~~CallsGraph_edge29" class="edge">
+<title>proc~remap_ledger_impl&#45;&gt;proc~remap_ledger_cell</title>
+<path fill="none" stroke="#00c4ff" d="M423.31,-674.99C444.4,-678.68 468.53,-682.9 490.37,-686.71"/>
+<polygon fill="#00c4ff" stroke="#00c4ff" points="489.6,-690.13 500.06,-688.41 490.81,-683.24 489.6,-690.13"/>
+</g>
+<!-- proc~remap_ledger_impl&#45;&gt;reduce -->
+<g id="proc~~remap_advect~~CallsGraph_edge30" class="edge">
+<title>proc~remap_ledger_impl&#45;&gt;reduce</title>
+<path fill="none" stroke="#00c4ff" d="M423.12,-653.37C432.28,-650.76 441.54,-647.7 450.06,-644.13 478.62,-632.19 508.57,-613.36 529.25,-599.22"/>
+<polygon fill="#00c4ff" stroke="#00c4ff" points="531.16,-602.15 537.37,-593.56 527.16,-596.4 531.16,-602.15"/>
+</g>
+<!-- proc~remap_recon_batch_impl -->
+<g id="proc~~remap_advect~~CallsGraph_node27" class="node">
+<title>proc~remap_recon_batch_impl</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node27"><a xlink:href="../proc/remap_recon_batch_impl.html" xlink:title="remap_recon_batch_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="438.43,-150.27 293.41,-150.27 293.41,-126 438.43,-126 438.43,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_recon_batch_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_recon_batch&#45;&gt;proc~remap_recon_batch_impl -->
+<g id="proc~~remap_advect~~CallsGraph_edge31" class="edge">
+<title>proc~remap_recon_batch&#45;&gt;proc~remap_recon_batch_impl</title>
+<path fill="none" stroke="#004eff" d="M213.96,-204.62C244.18,-191.31 292.18,-170.17 325.92,-155.31"/>
+<polygon fill="#004eff" stroke="#004eff" points="327.21,-158.57 334.95,-151.33 324.39,-152.16 327.21,-158.57"/>
+</g>
+<!-- proc~remap_update_impl -->
+<g id="proc~~remap_advect~~CallsGraph_node28" class="node">
+<title>proc~remap_update_impl</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node28"><a xlink:href="../proc/remap_update_impl.html" xlink:title="remap_update_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="424.56,-551.27 307.29,-551.27 307.29,-527 424.56,-527 424.56,-551.27"/>
+<text xml:space="preserve" text-anchor="middle" x="365.92" y="-535.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_update_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_update&#45;&gt;proc~remap_update_impl -->
+<g id="proc~~remap_advect~~CallsGraph_edge32" class="edge">
+<title>proc~remap_update&#45;&gt;proc~remap_update_impl</title>
+<path fill="none" stroke="#2700ff" d="M229.41,-539.89C249.29,-539.78 273.27,-539.65 295.49,-539.52"/>
+<polygon fill="#2700ff" stroke="#2700ff" points="295.43,-543.02 305.41,-539.47 295.39,-536.02 295.43,-543.02"/>
+</g>
+<!-- proc~pair_fold_local -->
+<g id="proc~~remap_advect~~CallsGraph_node16" class="node">
+<title>proc~pair_fold_local</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node16"><a xlink:href="../proc/pair_fold_local.html" xlink:title="pair_fold_local">
+<polygon fill="#d9534f" stroke="#d9534f" points="601.08,-512.27 512.31,-512.27 512.31,-488 601.08,-488 601.08,-512.27"/>
+<text xml:space="preserve" text-anchor="middle" x="556.69" y="-496.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pair_fold_local</text>
+</a>
+</g>
+</g>
+<!-- proc~seam_pair_fold_flux&#45;&gt;proc~pair_fold_local -->
+<g id="proc~~remap_advect~~CallsGraph_edge33" class="edge">
+<title>proc~seam_pair_fold_flux&#45;&gt;proc~pair_fold_local</title>
+<path fill="none" stroke="#9c00ff" d="M243.37,-498.45C313.62,-498.83 431.29,-499.46 500.38,-499.84"/>
+<polygon fill="#9c00ff" stroke="#9c00ff" points="500.34,-503.34 510.36,-499.89 500.38,-496.34 500.34,-503.34"/>
+</g>
+<!-- proc~seam_sum -->
+<g id="proc~~remap_advect~~CallsGraph_node29" class="node">
+<title>proc~seam_sum</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node29"><a xlink:href="../proc/seam_sum.html" xlink:title="seam_sum">
+<polygon fill="#d9534f" stroke="#d9534f" points="590.95,-24.27 522.43,-24.27 522.43,0 590.95,0 590.95,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="556.69" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">seam_sum</text>
+</a>
+</g>
+</g>
+<!-- proc~seam_sum_int&#45;&gt;proc~seam_sum -->
+<g id="proc~~remap_advect~~CallsGraph_edge34" class="edge">
+<title>proc~seam_sum_int&#45;&gt;proc~seam_sum</title>
+<path fill="none" stroke="#ff00eb" d="M409.76,-12.13C439.95,-12.13 480.29,-12.13 510.91,-12.13"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="510.61,-15.64 520.61,-12.14 510.61,-8.64 510.61,-15.64"/>
+</g>
+<!-- proc~seam_sum_one&#45;&gt;proc~seam_sum_int -->
+<g id="proc~~remap_advect~~CallsGraph_edge35" class="edge">
+<title>proc~seam_sum_one&#45;&gt;proc~seam_sum_int</title>
+<path fill="none" stroke="#ff0075" d="M231.73,-12.88C255.86,-12.74 285.52,-12.58 310.73,-12.44"/>
+<polygon fill="#ff0075" stroke="#ff0075" points="310.47,-15.94 320.45,-12.38 310.43,-8.94 310.47,-15.94"/>
+</g>
+<!-- proc~pair_fold_local&#45;&gt;local -->
+<g id="proc~~remap_advect~~CallsGraph_edge36" class="edge">
+<title>proc~pair_fold_local&#45;&gt;local</title>
+<path fill="none" stroke="#ff5f00" d="M592.79,-487.56C620.72,-477.55 659.7,-463.57 688.11,-453.39"/>
+<polygon fill="#ff5f00" stroke="#ff5f00" points="689.16,-456.73 697.39,-450.06 686.8,-450.14 689.16,-456.73"/>
+</g>
+<!-- proc~evp_average_impl -->
+<g id="proc~~remap_advect~~CallsGraph_node31" class="node">
+<title>proc~evp_average_impl</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node31"><a xlink:href="../proc/evp_average_impl.html" xlink:title="evp_average_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="611.2,-348.27 502.18,-348.27 502.18,-324 611.2,-324 611.2,-348.27"/>
+<text xml:space="preserve" text-anchor="middle" x="556.69" y="-332.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">evp_average_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_corner_velocity&#45;&gt;proc~evp_average_impl -->
+<g id="proc~~remap_advect~~CallsGraph_edge37" class="edge">
+<title>proc~remap_corner_velocity&#45;&gt;proc~evp_average_impl</title>
+<path fill="none" stroke="#ffbf00" d="M432.68,-337.44C451.36,-337.24 471.7,-337.02 490.35,-336.83"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="490.25,-340.33 500.21,-336.72 490.17,-333.33 490.25,-340.33"/>
+</g>
+<!-- proc~remap_departure_points&#45;&gt;local -->
+<g id="proc~~remap_advect~~CallsGraph_edge38" class="edge">
+<title>proc~remap_departure_points&#45;&gt;local</title>
+<path fill="none" stroke="#dfff00" d="M601.76,-390.66C610.29,-393.3 619.13,-396.19 627.33,-399.13 647.79,-406.49 670.19,-415.79 688.38,-423.67"/>
+<polygon fill="#dfff00" stroke="#dfff00" points="686.88,-426.83 697.44,-427.64 689.68,-420.42 686.88,-426.83"/>
+</g>
+<!-- proc~remap_edge_cells_impl&#45;&gt;local -->
+<g id="proc~~remap_advect~~CallsGraph_edge39" class="edge">
+<title>proc~remap_edge_cells_impl&#45;&gt;local</title>
+<path fill="none" stroke="#1fff00" d="M624.82,-428.15C646.26,-430.72 669.21,-433.46 687.74,-435.67"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="687.08,-439.12 697.43,-436.83 687.91,-432.17 687.08,-439.12"/>
+</g>
+<!-- proc~remap_face_flux -->
+<g id="proc~~remap_advect~~CallsGraph_node34" class="node">
+<title>proc~remap_face_flux</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node34"><a xlink:href="../proc/remap_face_flux.html" xlink:title="remap_face_flux">
+<polygon fill="#d9534f" stroke="#d9534f" points="606.33,-66.27 507.06,-66.27 507.06,-42 606.33,-42 606.33,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="556.69" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_face_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_flux_east_impl&#45;&gt;proc~remap_face_flux -->
+<g id="proc~~remap_advect~~CallsGraph_edge40" class="edge">
+<title>proc~remap_flux_east_impl&#45;&gt;proc~remap_face_flux</title>
+<path fill="none" stroke="#00ff3f" d="M423.56,-83.53C446.33,-78.47 472.62,-72.62 495.71,-67.48"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="496.29,-70.94 505.29,-65.35 494.77,-64.11 496.29,-70.94"/>
+</g>
+<!-- proc~remap_flux_north_impl&#45;&gt;proc~remap_face_flux -->
+<g id="proc~~remap_advect~~CallsGraph_edge41" class="edge">
+<title>proc~remap_flux_north_impl&#45;&gt;proc~remap_face_flux</title>
+<path fill="none" stroke="#00ff9f" d="M432.68,-54.13C453.05,-54.13 475.39,-54.13 495.37,-54.13"/>
+<polygon fill="#00ff9f" stroke="#00ff9f" points="495.31,-57.64 505.31,-54.14 495.31,-50.64 495.31,-57.64"/>
+</g>
+<!-- proc~remap_input_check_impl&#45;&gt;local -->
+<g id="proc~~remap_advect~~CallsGraph_edge42" class="edge">
+<title>proc~remap_input_check_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ffff" d="M429.29,-593.76C495.38,-605.79 594.63,-619.54 627.33,-601.13 680.3,-571.33 707.89,-499.92 719.03,-463.04"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="722.28,-464.41 721.66,-453.84 715.55,-462.49 722.28,-464.41"/>
+</g>
+<!-- proc~remap_input_check_impl&#45;&gt;reduce -->
+<g id="proc~~remap_advect~~CallsGraph_edge43" class="edge">
+<title>proc~remap_input_check_impl&#45;&gt;reduce</title>
+<path fill="none" stroke="#00ffff" d="M438.02,-580.76C465.26,-580.61 495.25,-580.46 518.14,-580.33"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="517.91,-583.84 527.89,-580.28 517.88,-576.84 517.91,-583.84"/>
+</g>
+<!-- proc~remap_locate_east&#45;&gt;local -->
+<g id="proc~~remap_advect~~CallsGraph_edge44" class="edge">
+<title>proc~remap_locate_east&#45;&gt;local</title>
+<path fill="none" stroke="#003fff" d="M422.31,-202.17C478.97,-195.12 567.03,-193.26 627.33,-235.13 689.66,-278.42 713.52,-372.48 721.53,-416.51"/>
+<polygon fill="#003fff" stroke="#003fff" points="718.06,-416.99 723.17,-426.27 724.96,-415.82 718.06,-416.99"/>
+</g>
+<!-- proc~remap_edge_one -->
+<g id="proc~~remap_advect~~CallsGraph_node33" class="node">
+<title>proc~remap_edge_one</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node33"><a xlink:href="../proc/remap_edge_one.html" xlink:title="remap_edge_one">
+<polygon fill="#d9534f" stroke="#d9534f" points="608.58,-188.27 504.81,-188.27 504.81,-164 608.58,-164 608.58,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="556.69" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_edge_one</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_locate_east&#45;&gt;proc~remap_edge_one -->
+<g id="proc~~remap_advect~~CallsGraph_edge45" class="edge">
+<title>proc~remap_locate_east&#45;&gt;proc~remap_edge_one</title>
+<path fill="none" stroke="#003fff" d="M422.29,-201.58C444.63,-197.32 470.52,-192.38 493.51,-187.99"/>
+<polygon fill="#003fff" stroke="#003fff" points="493.88,-191.49 503.05,-186.18 492.57,-184.61 493.88,-191.49"/>
+</g>
+<!-- proc~scaled_disp -->
+<g id="proc~~remap_advect~~CallsGraph_node35" class="node">
+<title>proc~scaled_disp</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node35"><a xlink:href="../proc/scaled_disp.html" xlink:title="scaled_disp">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="593.2,-268.27 520.18,-268.27 520.18,-244 593.2,-244 593.2,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="556.69" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">scaled_disp</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_locate_east&#45;&gt;proc~scaled_disp -->
+<g id="proc~~remap_advect~~CallsGraph_edge46" class="edge">
+<title>proc~remap_locate_east&#45;&gt;proc~scaled_disp</title>
+<path fill="none" stroke="#003fff" d="M421.02,-224.74C448.76,-231.21 482.22,-239.01 508.84,-245.21"/>
+<polygon fill="#003fff" stroke="#003fff" points="507.79,-248.56 518.33,-247.42 509.38,-241.75 507.79,-248.56"/>
+</g>
+<!-- proc~remap_locate_north&#45;&gt;local -->
+<g id="proc~~remap_advect~~CallsGraph_edge47" class="edge">
+<title>proc~remap_locate_north&#45;&gt;local</title>
+<path fill="none" stroke="#1f00ff" d="M425.2,-287.46C480.55,-282.09 564.44,-281.59 627.33,-315.13 670.01,-337.9 700.13,-388.23 714.84,-417.61"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="711.57,-418.89 719.06,-426.38 717.88,-415.85 711.57,-418.89"/>
+</g>
+<!-- proc~remap_locate_north&#45;&gt;proc~remap_edge_one -->
+<g id="proc~~remap_advect~~CallsGraph_edge48" class="edge">
+<title>proc~remap_locate_north&#45;&gt;proc~remap_edge_one</title>
+<path fill="none" stroke="#1f00ff" d="M425.05,-286.17C433.78,-283.35 442.41,-279.75 450.06,-275.13 470.54,-262.78 468.9,-251.79 486.06,-235.13 500.29,-221.33 517.24,-206.92 530.86,-195.8"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="532.92,-198.63 538.5,-189.63 528.52,-193.19 532.92,-198.63"/>
+</g>
+<!-- proc~remap_locate_north&#45;&gt;proc~scaled_disp -->
+<g id="proc~~remap_advect~~CallsGraph_edge49" class="edge">
+<title>proc~remap_locate_north&#45;&gt;proc~scaled_disp</title>
+<path fill="none" stroke="#1f00ff" d="M425.36,-283.75C452.12,-278.08 483.42,-271.45 508.63,-266.11"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="509.21,-269.56 518.27,-264.07 507.76,-262.71 509.21,-269.56"/>
+</g>
+<!-- proc~remap_recon_batch_impl&#45;&gt;local -->
+<g id="proc~~remap_advect~~CallsGraph_edge50" class="edge">
+<title>proc~remap_recon_batch_impl&#45;&gt;local</title>
+<path fill="none" stroke="#7f00ff" d="M421.57,-125.52C478.86,-115.67 568.58,-110.21 627.33,-155.13 670.38,-188.05 707.78,-354.36 720.48,-416.59"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="716.99,-416.98 722.38,-426.09 723.85,-415.6 716.99,-416.98"/>
+</g>
+<!-- proc~recon_limited_gradient -->
+<g id="proc~~remap_advect~~CallsGraph_node32" class="node">
+<title>proc~recon_limited_gradient</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node32"><a xlink:href="../proc/recon_limited_gradient.html" xlink:title="recon_limited_gradient">
+<polygon fill="#d9534f" stroke="#d9534f" points="623.58,-108.27 489.81,-108.27 489.81,-84 623.58,-84 623.58,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="556.69" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">recon_limited_gradient</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_recon_batch_impl&#45;&gt;proc~recon_limited_gradient -->
+<g id="proc~~remap_advect~~CallsGraph_edge51" class="edge">
+<title>proc~remap_recon_batch_impl&#45;&gt;proc~recon_limited_gradient</title>
+<path fill="none" stroke="#7f00ff" d="M423.56,-125.53C443.81,-121.03 466.84,-115.9 487.94,-111.21"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="488.62,-114.64 497.62,-109.06 487.1,-107.81 488.62,-114.64"/>
+</g>
+<!-- proc~remap_update_impl&#45;&gt;local -->
+<g id="proc~~remap_advect~~CallsGraph_edge52" class="edge">
+<title>proc~remap_update_impl&#45;&gt;local</title>
+<path fill="none" stroke="#df00ff" d="M425.04,-545.06C479.35,-548.33 561.69,-547.39 627.33,-521.13 659.66,-508.2 689.32,-480.39 707.29,-460.98"/>
+<polygon fill="#df00ff" stroke="#df00ff" points="709.83,-463.39 713.9,-453.61 704.62,-458.72 709.83,-463.39"/>
+</g>
+<!-- proc~remap_update_impl&#45;&gt;reduce -->
+<g id="proc~~remap_advect~~CallsGraph_edge53" class="edge">
+<title>proc~remap_update_impl&#45;&gt;reduce</title>
+<path fill="none" stroke="#df00ff" d="M424.85,-551.71C455.24,-558.32 491.61,-566.22 518.28,-572.01"/>
+<polygon fill="#df00ff" stroke="#df00ff" points="517.43,-575.41 527.95,-574.11 518.92,-568.57 517.43,-575.41"/>
+</g>
+<!-- proc~evp_average_impl&#45;&gt;local -->
+<g id="proc~~remap_advect~~CallsGraph_edge54" class="edge">
+<title>proc~evp_average_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff0000" d="M608.16,-348.64C614.78,-351.06 621.34,-353.88 627.33,-357.13 657.72,-373.67 687.23,-400.71 705.74,-419.42"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="703.14,-421.76 712.61,-426.51 708.17,-416.89 703.14,-421.76"/>
+</g>
+<!-- proc~remap_locate_edge -->
+<g id="proc~~remap_advect~~CallsGraph_node36" class="node">
+<title>proc~remap_locate_edge</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node36"><a xlink:href="../proc/remap_locate_edge.html" xlink:title="remap_locate_edge">
+<polygon fill="#d9534f" stroke="#d9534f" points="784.35,-188.27 667.83,-188.27 667.83,-164 784.35,-164 784.35,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.09" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_locate_edge</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_edge_one&#45;&gt;proc~remap_locate_edge -->
+<g id="proc~~remap_advect~~CallsGraph_edge55" class="edge">
+<title>proc~remap_edge_one&#45;&gt;proc~remap_locate_edge</title>
+<path fill="none" stroke="#00ff66" d="M608.83,-176.13C623.76,-176.13 640.33,-176.13 656.17,-176.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="656.03,-179.64 666.03,-176.14 656.03,-172.64 656.03,-179.64"/>
+</g>
+<!-- proc~remap_slot_moments -->
+<g id="proc~~remap_advect~~CallsGraph_node37" class="node">
+<title>proc~remap_slot_moments</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node37"><a xlink:href="../proc/remap_slot_moments.html" xlink:title="remap_slot_moments">
+<polygon fill="#d9534f" stroke="#d9534f" points="788.85,-66.27 663.33,-66.27 663.33,-42 788.85,-42 788.85,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.09" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_slot_moments</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_face_flux&#45;&gt;proc~remap_slot_moments -->
+<g id="proc~~remap_advect~~CallsGraph_edge56" class="edge">
+<title>proc~remap_face_flux&#45;&gt;proc~remap_slot_moments</title>
+<path fill="none" stroke="#0066ff" d="M606.56,-54.13C620.77,-54.13 636.61,-54.13 651.97,-54.13"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="651.53,-57.64 661.53,-54.14 651.53,-50.64 651.53,-57.64"/>
+</g>
+<!-- proc~remap_src_di -->
+<g id="proc~~remap_advect~~CallsGraph_node38" class="node">
+<title>proc~remap_src_di</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node38"><a xlink:href="../proc/remap_src_di.html" xlink:title="remap_src_di">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="766.72,-24.27 685.45,-24.27 685.45,0 766.72,0 766.72,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.09" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_src_di</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_face_flux&#45;&gt;proc~remap_src_di -->
+<g id="proc~~remap_advect~~CallsGraph_edge57" class="edge">
+<title>proc~remap_face_flux&#45;&gt;proc~remap_src_di</title>
+<path fill="none" stroke="#0066ff" d="M606.56,-41.87C627.85,-36.53 652.79,-30.28 674.29,-24.88"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="674.86,-28.35 683.71,-22.52 673.16,-21.56 674.86,-28.35"/>
+</g>
+<!-- proc~remap_src_dj -->
+<g id="proc~~remap_advect~~CallsGraph_node39" class="node">
+<title>proc~remap_src_dj</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node39"><a xlink:href="../proc/remap_src_dj.html" xlink:title="remap_src_dj">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="766.72,-108.27 685.45,-108.27 685.45,-84 766.72,-84 766.72,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.09" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_src_dj</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_face_flux&#45;&gt;proc~remap_src_dj -->
+<g id="proc~~remap_advect~~CallsGraph_edge58" class="edge">
+<title>proc~remap_face_flux&#45;&gt;proc~remap_src_dj</title>
+<path fill="none" stroke="#0066ff" d="M606.56,-66.4C627.85,-71.74 652.79,-77.99 674.29,-83.39"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="673.16,-86.71 683.71,-85.75 674.86,-79.92 673.16,-86.71"/>
+</g>
+<!-- proc~put_tri -->
+<g id="proc~~remap_advect~~CallsGraph_node40" class="node">
+<title>proc~put_tri</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node40"><a xlink:href="../proc/put_tri.html" xlink:title="put_tri">
+<polygon fill="#d9534f" stroke="#d9534f" points="899.98,-230.27 845.98,-230.27 845.98,-206 899.98,-206 899.98,-230.27"/>
+<text xml:space="preserve" text-anchor="middle" x="872.98" y="-214.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">put_tri</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_locate_edge&#45;&gt;proc~put_tri -->
+<g id="proc~~remap_advect~~CallsGraph_edge59" class="edge">
+<title>proc~remap_locate_edge&#45;&gt;proc~put_tri</title>
+<path fill="none" stroke="#ff0000" d="M770.56,-188.74C791.05,-194.67 815.24,-201.69 834.85,-207.37"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="833.78,-210.7 844.36,-210.13 835.73,-203.98 833.78,-210.7"/>
+</g>
+<!-- proc~shifted_crossing -->
+<g id="proc~~remap_advect~~CallsGraph_node41" class="node">
+<title>proc~shifted_crossing</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node41"><a xlink:href="../proc/shifted_crossing.html" xlink:title="shifted_crossing">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="921.12,-188.27 824.85,-188.27 824.85,-164 921.12,-164 921.12,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="872.98" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">shifted_crossing</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_locate_edge&#45;&gt;proc~shifted_crossing -->
+<g id="proc~~remap_advect~~CallsGraph_edge60" class="edge">
+<title>proc~remap_locate_edge&#45;&gt;proc~shifted_crossing</title>
+<path fill="none" stroke="#ff0000" d="M784.77,-176.13C794.2,-176.13 803.97,-176.13 813.42,-176.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="813.22,-179.64 823.22,-176.14 813.22,-172.64 813.22,-179.64"/>
+</g>
+<!-- proc~tri_area -->
+<g id="proc~~remap_advect~~CallsGraph_node42" class="node">
+<title>proc~tri_area</title>
+<g id="a_proc~~remap_advect~~CallsGraph_node42"><a xlink:href="../proc/tri_area.html" xlink:title="tri_area">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="899.98,-146.27 845.98,-146.27 845.98,-122 899.98,-122 899.98,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="872.98" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tri_area</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_locate_edge&#45;&gt;proc~tri_area -->
+<g id="proc~~remap_advect~~CallsGraph_edge61" class="edge">
+<title>proc~remap_locate_edge&#45;&gt;proc~tri_area</title>
+<path fill="none" stroke="#ff0000" d="M770.56,-163.53C791.05,-157.6 815.24,-150.58 834.85,-144.9"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="835.73,-148.29 844.36,-142.14 833.78,-141.57 835.73,-148.29"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocremap_advectCallsGraph = svgPanZoom('#procremap_advectCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~remap_advect~~CalledByGraph Pages: 1 -->
+<svg id="procremap_advectCalledByGraph" width="641pt" height="29pt"
+ viewBox="0.00 0.00 641.00 29.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~remap_advect~~CalledByGraph" class="graph" transform="scale(0.898262 0.898262) rotate(0) translate(4 28.27)">
+<title>proc~~remap_advect~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 709.6,-28.27 709.6,4 -4,4"/>
+<!-- proc~remap_advect -->
+<g id="proc~~remap_advect~~CalledByGraph_node1" class="node">
+<title>proc~remap_advect</title>
+<polygon fill="none" stroke="black" points="705.6,-24.27 618.33,-24.27 618.33,0 705.6,0 705.6,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="661.96" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">remap_advect</text>
+</g>
+<!-- proc~ice_step_transport_body -->
+<g id="proc~~remap_advect~~CalledByGraph_node2" class="node">
+<title>proc~ice_step_transport_body</title>
+<g id="a_proc~~remap_advect~~CalledByGraph_node2"><a xlink:href="../proc/ice_step_transport_body.html" xlink:title="ice_step_transport_body">
+<polygon fill="#d9534f" stroke="#d9534f" points="582.33,-24.27 441.81,-24.27 441.81,0 582.33,0 582.33,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="512.07" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_transport_body</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_transport_body&#45;&gt;proc~remap_advect -->
+<g id="proc~~remap_advect~~CalledByGraph_edge1" class="edge">
+<title>proc~ice_step_transport_body&#45;&gt;proc~remap_advect</title>
+<path fill="none" stroke="#ff0000" d="M582.69,-12.13C590.65,-12.13 598.67,-12.13 606.4,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="606.33,-15.64 616.33,-12.14 606.33,-8.64 606.33,-15.64"/>
+</g>
+<!-- proc~ice_step_transport -->
+<g id="proc~~remap_advect~~CalledByGraph_node3" class="node">
+<title>proc~ice_step_transport</title>
+<g id="a_proc~~remap_advect~~CalledByGraph_node3"><a xlink:href="../proc/ice_step_transport.html" xlink:title="ice_step_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="405.81,-24.27 296.79,-24.27 296.79,0 405.81,0 405.81,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="351.3" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_step_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_step_transport&#45;&gt;proc~ice_step_transport_body -->
+<g id="proc~~remap_advect~~CalledByGraph_edge2" class="edge">
+<title>proc~ice_step_transport&#45;&gt;proc~ice_step_transport_body</title>
+<path fill="none" stroke="#ff0000" d="M406.05,-12.13C413.76,-12.13 421.82,-12.13 429.91,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="429.82,-15.64 439.82,-12.14 429.82,-8.64 429.82,-15.64"/>
+</g>
+<!-- proc~transport_with_corners -->
+<g id="proc~~remap_advect~~CalledByGraph_node4" class="node">
+<title>proc~transport_with_corners</title>
+<g id="a_proc~~remap_advect~~CalledByGraph_node4"><a xlink:href="../proc/transport_with_corners.html" xlink:title="transport_with_corners">
+<polygon fill="#d9534f" stroke="#d9534f" points="260.79,-24.27 127.77,-24.27 127.77,0 260.79,0 260.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="194.28" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_with_corners</text>
+</a>
+</g>
+</g>
+<!-- proc~transport_with_corners&#45;&gt;proc~ice_step_transport -->
+<g id="proc~~remap_advect~~CalledByGraph_edge3" class="edge">
+<title>proc~transport_with_corners&#45;&gt;proc~ice_step_transport</title>
+<path fill="none" stroke="#ff0000" d="M261.02,-12.13C269.1,-12.13 277.35,-12.13 285.41,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="285.14,-15.64 295.14,-12.14 285.14,-8.64 285.14,-15.64"/>
+</g>
+<!-- proc~hook_transport -->
+<g id="proc~~remap_advect~~CalledByGraph_node5" class="node">
+<title>proc~hook_transport</title>
+<g id="a_proc~~remap_advect~~CalledByGraph_node5"><a xlink:href="../proc/hook_transport.html" xlink:title="hook_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="91.77,-24.27 0,-24.27 0,0 91.77,0 91.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="45.88" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">hook_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_transport&#45;&gt;proc~transport_with_corners -->
+<g id="proc~~remap_advect~~CalledByGraph_edge4" class="edge">
+<title>proc~hook_transport&#45;&gt;proc~transport_with_corners</title>
+<path fill="none" stroke="#ff0000" d="M92,-12.13C99.68,-12.13 107.85,-12.13 116.09,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="115.81,-15.64 125.81,-12.14 115.81,-8.64 115.81,-15.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocremap_advectCalledByGraph = svgPanZoom('#procremap_advectCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-gv"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>gv</strong>(NGV)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-i0~37"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>i0</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-i1~35"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>i1</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-j0~36"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>j0</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-j1~35"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>j1</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lca"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lca</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lei"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lei</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-les"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>les</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lnc~2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lnc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lvi"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lvi</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lvs"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lvs</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nbb"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nbb</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nbe"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nbe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nhi~9"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nhi</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nlo~9"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nlo</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nnn"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nnn</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rcfg"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rcfg</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sm~2"></span>
+              type(<a href='../type/transport_seam_t.html'>transport_seam_t</a>),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sm</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">remap_advect</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span><span class="w"> </span><span class="n">wso</span><span class="p">,</span><span class="w"> </span><span class="n">gw</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">dxU</span><span class="p">,</span><span class="w"> </span><span class="n">dyU</span><span class="p">,</span><span class="w"> </span><span class="n">HTE</span><span class="p">,</span><span class="w"> </span><span class="n">HTN</span><span class="p">,</span><span class="w"> </span><span class="n">tarea</span><span class="p">,</span><span class="w"> </span><span class="n">earea</span><span class="p">,</span><span class="w"> </span><span class="n">narea</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">epm</span><span class="p">,</span><span class="w"> </span><span class="n">npm</span><span class="p">,</span><span class="w"> </span><span class="n">uvm</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">ice_err</span><span class="p">,</span><span class="w"> </span><span class="n">nbad</span><span class="p">,</span><span class="w"> </span><span class="n">nneg</span><span class="p">,</span><span class="w"> </span><span class="n">ngeo</span><span class="p">,</span><span class="w"> </span><span class="n">nrecon</span><span class="p">,</span><span class="w"> </span><span class="n">nlaunch</span><span class="p">,</span><span class="w"> </span><span class="n">ledger</span><span class="p">,</span><span class="w"> </span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="n">seam</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Advect the packed fields of `ws` into `wso` over owned cells `is:ie, js:je`: geometry (six launches and</span>
+<span class="w">      </span><span class="c">!! the error fold), the input check, then per category batch the fluxes, update and ledger. `cfg /= REMAP_CFG_OK`:</span>
+<span class="w">      </span><span class="c">!! nothing runs. `ngeo(1:3)` counts geometry cells raising `ICE_ERR_TRANSPORT_CFL`, `ICE_ERR_NONFINITE`,</span>
+<span class="w">      </span><span class="c">!! `ICE_ERR_TRANSPORT_CONSERV` on `is-1:ie, js-1:je` (also ORed into `ice_err`); any nonzero stops the run</span>
+<span class="w">      </span><span class="c">!! after the geometry. `nrecon` counts non-finite reconstruction reads: `wso` is untouched and the first owned</span>
+<span class="w">      </span><span class="c">!! cell is marked `ICE_ERR_NONFINITE`. `ledger` is `remap_ledger_t`; `nbad`, `nneg` as the upwind kernel.</span>
+<span class="w">      </span><span class="c">!! All arrays are device-present on offload builds.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_workspace_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ws</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_workspace_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wso</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">remap_geom_workspace_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">gw</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">remap_recon_batch_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rb</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">remap_flux_workspace_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fw</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">u</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">v</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dxU</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">dyU</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">HTE</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">HTN</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tarea</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">earea</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">narea</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">epm</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">npm</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">uvm</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">hm</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int32</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ice_err</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nbad</span><span class="p">,</span><span class="w"> </span><span class="n">nneg</span><span class="p">,</span><span class="w"> </span><span class="n">nrecon</span><span class="p">,</span><span class="w"> </span><span class="n">nlaunch</span><span class="p">,</span><span class="w"> </span><span class="n">cfg</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ngeo</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">remap_ledger_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ledger</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_seam_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam</span>
+<span class="w">         </span><span class="c">!! The decomposition (module `rdb_ice_transport_seam`; default one rank, no fold).  With it</span>
+<span class="w">         </span><span class="c">!! `ngeo`, `nrecon`, `nbad`, `nneg` and `cfg` are GLOBAL (the same on every rank, so a stop</span>
+<span class="w">         </span><span class="c">!! is a stop everywhere) and the fold-row fluxes of every batch are paired before the</span>
+<span class="w">         </span><span class="c">!! update; `ledger` stays the sum over this rank's owned cells.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_seam_t</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">sm</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">gv</span><span class="p">(</span><span class="n">NGV</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">lnc</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">lca</span><span class="p">,</span><span class="w"> </span><span class="n">lvi</span><span class="p">,</span><span class="w"> </span><span class="n">lvs</span><span class="p">,</span><span class="w"> </span><span class="n">lei</span><span class="p">,</span><span class="w"> </span><span class="n">les</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nlo</span><span class="p">,</span><span class="w"> </span><span class="n">nhi</span><span class="p">,</span><span class="w"> </span><span class="n">nbb</span><span class="p">,</span><span class="w"> </span><span class="n">nnn</span><span class="p">,</span><span class="w"> </span><span class="n">rcfg</span><span class="p">,</span><span class="w"> </span><span class="n">i0</span><span class="p">,</span><span class="w"> </span><span class="n">i1</span><span class="p">,</span><span class="w"> </span><span class="n">j0</span><span class="p">,</span><span class="w"> </span><span class="n">j1</span><span class="p">,</span><span class="w"> </span><span class="n">nbe</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">seam</span><span class="p">))</span><span class="w"> </span><span class="n">sm</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">seam</span>
+<span class="w">      </span><span class="n">nbad</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">      </span><span class="n">nneg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">      </span><span class="n">ngeo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">      </span><span class="n">ledger</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">remap_ledger_t</span><span class="p">()</span>
+<span class="w">      </span><span class="n">nrecon</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">      </span><span class="n">nlaunch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">      </span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">REMAP_CFG_OK</span>
+<span class="w">      </span><span class="c">! configuration refusals: rank-local facts (tile shape, workspaces) that gate every later collective, so the verdict</span>
+<span class="w">      </span><span class="c">! is taken over the ranks: one refusing tile refuses the step everywhere (a rank that only agrees gets WORKSPACE)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">is_init</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">wso</span><span class="p">%</span><span class="n">is_init</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">gw</span><span class="p">%</span><span class="n">is_init</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">is_init</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">is_init</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">REMAP_CFG_WORKSPACE</span>
+<span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">wso</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">wso</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ncat</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">wso</span><span class="p">%</span><span class="n">ncat</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">wso</span><span class="p">%</span><span class="n">ntrace</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">               </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">gw</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">gw</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">               </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">ncat</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ncat</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">ntrace</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">rb</span><span class="p">%</span><span class="n">nbatch</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">nbatch</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">               </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">ncat</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ncat</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">ntrace</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">REMAP_CFG_WORKSPACE</span>
+<span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">recon_table_ok</span><span class="p">(</span><span class="n">ws</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">REMAP_CFG_TABLE</span>
+<span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="k">is</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">4</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">js</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">4</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">ie</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">je</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">ie</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">je</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">js</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">REMAP_CFG_RANGE</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      </span><span class="n">gv</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">merge</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">cfg</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">REMAP_CFG_OK</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">seam_sum_one</span><span class="p">(</span><span class="n">sm</span><span class="p">,</span><span class="w"> </span><span class="n">gv</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">gv</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">REMAP_CFG_OK</span><span class="p">)</span><span class="w"> </span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">REMAP_CFG_WORKSPACE</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="w">      </span><span class="c">! the batch is the same on every rank (the minimum of the local capacities, bound by the seam): the loop below and</span>
+<span class="w">      </span><span class="c">! the fold pairing in it are collective per batch.  The batch and reconstruction buffers hold at least that many.</span>
+<span class="w">      </span><span class="n">nbe</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">nbatch</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">sm</span><span class="p">%</span><span class="n">nbatch</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="n">nbe</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">nbe</span><span class="p">,</span><span class="w"> </span><span class="n">sm</span><span class="p">%</span><span class="n">nbatch</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! geometry once; the error word is folded into the cell word and reset</span>
+<span class="w">      </span><span class="k">call </span><span class="n">remap_geometry</span><span class="p">(</span><span class="n">gw</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">dxU</span><span class="p">,</span><span class="w"> </span><span class="n">dyU</span><span class="p">,</span><span class="w"> </span><span class="n">HTE</span><span class="p">,</span><span class="w"> </span><span class="n">HTN</span><span class="p">,</span><span class="w"> </span><span class="n">earea</span><span class="p">,</span><span class="w"> </span><span class="n">narea</span><span class="p">,</span><span class="w"> </span><span class="n">epm</span><span class="p">,</span><span class="w"> </span><span class="n">npm</span><span class="p">,</span><span class="w"> </span><span class="n">uvm</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">gerr</span><span class="p">)</span>
+<span class="w">      </span><span class="n">nlaunch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nlaunch</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">6</span>
+<span class="w">      </span><span class="c">! the windows the geometry writes: corners U(is-1:ie, js-1:je), east edges E(is-1:ie, js:je), north N(is:ie, js-1:je)</span>
+<span class="w">      </span><span class="n">i0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="n">i1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ie</span>
+<span class="w">      </span><span class="n">j0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">js</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="n">j1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">je</span>
+<span class="w">      </span><span class="k">call </span><span class="n">remap_geometry_errors_impl</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">i0</span><span class="p">,</span><span class="w"> </span><span class="n">i1</span><span class="p">,</span><span class="w"> </span><span class="n">j0</span><span class="p">,</span><span class="w"> </span><span class="n">j1</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">gerr</span><span class="p">,</span><span class="w"> </span><span class="n">ice_err</span><span class="p">,</span><span class="w"> </span><span class="n">ngeo</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">ngeo</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span><span class="w"> </span><span class="n">ngeo</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+<span class="w">      </span><span class="n">nlaunch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nlaunch</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="k">call </span><span class="n">seam_sum_int</span><span class="p">(</span><span class="n">sm</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="n">ngeo</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">any</span><span class="p">(</span><span class="n">ngeo</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+
+<span class="w">      </span><span class="c">! the read ring of the reconstruction: finite values, a 0/1 land mask, the table and the range</span>
+<span class="w">      </span><span class="k">call </span><span class="n">remap_input_check</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">nrecon</span><span class="p">,</span><span class="w"> </span><span class="n">rcfg</span><span class="p">)</span>
+<span class="w">      </span><span class="n">nlaunch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nlaunch</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="c">! decided on the global counts: a land mask or a table refused by one tile refuses the step everywhere</span>
+<span class="w">      </span><span class="n">gv</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nrecon</span>
+<span class="w">      </span><span class="n">gv</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">merge</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">rcfg</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">RECON_CFG_MASK</span><span class="p">)</span>
+<span class="w">      </span><span class="n">gv</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">merge</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">rcfg</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">RECON_CFG_OK</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">rcfg</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">RECON_CFG_MASK</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">seam_sum_int</span><span class="p">(</span><span class="n">sm</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="n">gv</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="mi">3</span><span class="p">))</span>
+<span class="w">      </span><span class="n">nrecon</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">gv</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">gv</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         select case</span><span class="w"> </span><span class="p">(</span><span class="n">rcfg</span><span class="p">)</span>
+<span class="w">         </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="n">RECON_CFG_TABLE</span><span class="p">)</span>
+<span class="w">            </span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">REMAP_CFG_TABLE</span>
+<span class="w">         </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="n">RECON_CFG_RANGE</span><span class="p">)</span>
+<span class="w">            </span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">REMAP_CFG_RANGE</span>
+<span class="w">         </span><span class="k">case </span><span class="n">default</span>
+<span class="w">            </span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">REMAP_CFG_WORKSPACE</span>
+<span class="w">         </span><span class="k">end select</span>
+<span class="k">         return</span>
+<span class="k">      end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">gv</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">REMAP_CFG_MASK</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">nrecon</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+
+<span class="w">      </span><span class="c">! fluxes and update, a category batch at a time</span>
+<span class="w">      </span><span class="n">nlo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">      </span><span class="k">do while</span><span class="w"> </span><span class="p">(</span><span class="n">nlo</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ncat</span><span class="p">)</span>
+<span class="w">         </span><span class="n">nhi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nlo</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nbe</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">         </span><span class="c">! the batch's reconstruction on the owned cells plus one ring (one launch)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">remap_recon_batch</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nlo</span><span class="p">,</span><span class="w"> </span><span class="n">nhi</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">rcfg</span><span class="p">)</span>
+<span class="w">         </span><span class="c">! uniform by construction: nlo, nhi and nbe are the same on every rank and each rank's buffers hold nbe</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">rcfg</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">RECON_CFG_OK</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">REMAP_CFG_WORKSPACE</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">         call </span><span class="n">remap_flux_integrals</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span><span class="w"> </span><span class="n">gw</span><span class="p">,</span><span class="w"> </span><span class="n">rb</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nlo</span><span class="p">,</span><span class="w"> </span><span class="n">nhi</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">)</span>
+<span class="w">         </span><span class="c">! the fold seam: both sides of a duplicated fold-row face take ONE flux (no-op off the fold)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">seam_pair_fold_flux</span><span class="p">(</span><span class="n">sm</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nhi</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">nlo</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mflx_n</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mtflx_n</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">remap_update</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span><span class="w"> </span><span class="n">wso</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nlo</span><span class="p">,</span><span class="w"> </span><span class="n">nhi</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="n">tarea</span><span class="p">,</span><span class="w"> </span><span class="n">nbb</span><span class="p">,</span><span class="w"> </span><span class="n">nnn</span><span class="p">)</span>
+<span class="w">         </span><span class="n">nbad</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nbad</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nbb</span>
+<span class="w">         </span><span class="n">nneg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nneg</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nnn</span>
+<span class="w">         </span><span class="k">call </span><span class="n">remap_ledger_impl</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">nbatch</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nlo</span><span class="p">,</span><span class="w"> </span><span class="n">nhi</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">ws</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">tracer_type</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">),</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">depend</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">),</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">nt_qsno</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">ws</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">nt_qsno</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="n">tarea</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">aim</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">trm</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mflx_e</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mflx_n</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mtflx_e</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mtflx_n</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">lnc</span><span class="p">,</span><span class="w"> </span><span class="n">lca</span><span class="p">,</span><span class="w"> </span><span class="n">lvi</span><span class="p">,</span><span class="w"> </span><span class="n">lvs</span><span class="p">,</span><span class="w"> </span><span class="n">lei</span><span class="p">,</span><span class="w"> </span><span class="n">les</span><span class="p">)</span>
+<span class="w">         </span><span class="n">ledger</span><span class="p">%</span><span class="n">n_clip</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ledger</span><span class="p">%</span><span class="n">n_clip</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">lnc</span>
+<span class="w">         </span><span class="n">ledger</span><span class="p">%</span><span class="n">clip_area</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ledger</span><span class="p">%</span><span class="n">clip_area</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">lca</span>
+<span class="w">         </span><span class="n">ledger</span><span class="p">%</span><span class="n">drop_vice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ledger</span><span class="p">%</span><span class="n">drop_vice</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">lvi</span>
+<span class="w">         </span><span class="n">ledger</span><span class="p">%</span><span class="n">drop_vsno</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ledger</span><span class="p">%</span><span class="n">drop_vsno</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">lvs</span>
+<span class="w">         </span><span class="n">ledger</span><span class="p">%</span><span class="n">drop_eice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ledger</span><span class="p">%</span><span class="n">drop_eice</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">lei</span>
+<span class="w">         </span><span class="n">ledger</span><span class="p">%</span><span class="n">drop_esno</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ledger</span><span class="p">%</span><span class="n">drop_esno</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">les</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">allocated</span><span class="p">(</span><span class="n">fw</span><span class="p">%</span><span class="n">clip</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">remap_ledger_cells_impl</span><span class="p">(</span><span class="n">ws</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">nbatch</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nlo</span><span class="p">,</span><span class="w"> </span><span class="n">nhi</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="n">ws</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">tracer_type</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">),</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">depend</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">ws</span><span class="p">%</span><span class="n">ntrace</span><span class="p">),</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="n">ws</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">nt_qsno</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">nt_qsno</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="n">tarea</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">aim</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">%</span><span class="n">trm</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mflx_e</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="n">fw</span><span class="p">%</span><span class="n">mflx_n</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mtflx_e</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">mtflx_n</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">%</span><span class="n">clip</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">remap_edge_cells</span><span class="p">(</span><span class="n">sm</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">,</span><span class="w"> </span><span class="n">fw</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nlo</span><span class="p">,</span><span class="w"> </span><span class="n">nhi</span><span class="p">)</span>
+<span class="w">            </span><span class="n">nlaunch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nlaunch</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         </span><span class="n">nlaunch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nlaunch</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">5</span>
+<span class="w">         </span><span class="n">nlo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nhi</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      </span><span class="n">gv</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nbad</span>
+<span class="w">      </span><span class="n">gv</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nneg</span>
+<span class="w">      </span><span class="k">call </span><span class="n">seam_sum_int</span><span class="p">(</span><span class="n">sm</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="n">gv</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="mi">2</span><span class="p">))</span>
+<span class="w">      </span><span class="n">nbad</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">gv</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="w">      </span><span class="n">nneg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">gv</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">remap_advect</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

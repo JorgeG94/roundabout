@@ -1,0 +1,1470 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_wombatlite_dust.F90 &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_wombatlite_dust.F90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for source files.">72 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_wombatlite_dust.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">rdb_wombatlite_dust.F90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_wombatlite_dust.html">rdb_wombatlite_dust</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/rdb_wombatlite_dust.f90.html#src">rdb_wombatlite_dust.F90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      <p>WOMBAT-lite dust iron: the registration of the dust-flux file and the per-step read into the slot.</p>
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">This file depends on</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_wombatlite_dustf90EfferentGraph" width="641pt" height="523pt"
+ viewBox="0.00 0.00 641.00 523.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph" class="graph" transform="scale(0.436967 0.436967) rotate(0) translate(4 1193.37)">
+<title>sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1193.37 1462.93,-1193.37 1462.93,4 -4,4"/>
+<!-- sourcefile~rdb_wombatlite_dust.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node1" class="node">
+<title>sourcefile~rdb_wombatlite_dust.f90</title>
+<polygon fill="none" stroke="black" points="1458.93,-1075.16 1314.66,-1075.16 1314.66,-1050.89 1458.93,-1050.89 1458.93,-1075.16"/>
+<text xml:space="preserve" text-anchor="middle" x="1386.79" y="-1059.43" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_wombatlite_dust.F90</text>
+</g>
+<!-- sourcefile~rdb_calendar.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node2" class="node">
+<title>sourcefile~rdb_calendar.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node2"><a xlink:href="../sourcefile/rdb_calendar.f90.html" xlink:title="rdb_calendar.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1088.64,-1153.16 985.62,-1153.16 985.62,-1128.89 1088.64,-1128.89 1088.64,-1153.16"/>
+<text xml:space="preserve" text-anchor="middle" x="1037.13" y="-1137.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_calendar.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_calendar.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_calendar.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1373.52,-1075.49C1346,-1102.3 1276.05,-1164.36 1202.65,-1181.03"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1200.65,-1181.03C1155.84,-1191.2 1104.38,-1173.54 1071.58,-1158.56"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1073.11,-1155.41 1062.58,-1154.27 1070.1,-1161.73 1073.11,-1155.41"/>
+</g>
+<!-- sourcefile~rdb_config.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node3" class="node">
+<title>sourcefile~rdb_config.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node3"><a xlink:href="../sourcefile/rdb_config.f90.html" xlink:title="rdb_config.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1082.26,-1035.16 991.99,-1035.16 991.99,-1010.89 1082.26,-1010.89 1082.26,-1035.16"/>
+<text xml:space="preserve" text-anchor="middle" x="1037.13" y="-1019.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_config.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_config.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_config.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1314.41,-1065.03C1280.52,-1065.47 1239.47,-1065.26 1202.65,-1063.03"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1200.65,-1063.03C1160.56,-1060.6 1116.39,-1049.14 1084.23,-1039.1"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1085.41,-1035.8 1074.82,-1036.09 1083.28,-1042.47 1085.41,-1035.8"/>
+</g>
+<!-- sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node4" class="node">
+<title>sourcefile~rdb_constants.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node4"><a xlink:href="../sourcefile/rdb_constants.f90.html" xlink:title="rdb_constants.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="108.27,-566.16 0,-566.16 0,-541.89 108.27,-541.89 108.27,-566.16"/>
+<text xml:space="preserve" text-anchor="middle" x="54.13" y="-550.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1200.65,-1181.03C1071.53,-1210.34 1034.84,-1149.52 903.23,-1164.03"/>
+</g>
+<!-- sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node5" class="node">
+<title>sourcefile~rdb_error_ring.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node5"><a xlink:href="../sourcefile/rdb_error_ring.f90.html" xlink:title="rdb_error_ring.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="433.56,-170.16 323.79,-170.16 323.79,-145.89 433.56,-145.89 433.56,-170.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-154.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1036.13,-162.03C923.62,-101.31 871.45,-196.96 748.46,-162.03"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M746.46,-162.03C712.9,-153.07 705.13,-147.08 676.08,-128.03 658.42,-116.45 659.87,-104.38 640.08,-97.03 577.47,-73.79 554.47,-80.32 489.81,-97.03 458.57,-105.1 426.74,-124.15 405.38,-138.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="403.45,-135.91 397.3,-144.54 407.49,-141.62 403.45,-135.91"/>
+</g>
+<!-- sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node6" class="node">
+<title>sourcefile~rdb_grid.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node6"><a xlink:href="../sourcefile/rdb_grid.f90.html" xlink:title="rdb_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="417.81,-526.16 339.54,-526.16 339.54,-501.89 417.81,-501.89 417.81,-526.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-510.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1200.65,-1063.03C1128.55,-1058.66 1100.4,-1099.64 1038.13,-1063.03"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1036.13,-1063.03C1015.45,-1050.87 1000.08,-1063.17 985.62,-1044.03 927.42,-966.99 1017.51,-679.68 949.62,-611.03 886.48,-547.17 833.58,-563.41 748.46,-592.03"/>
+</g>
+<!-- sourcefile~rdb_ocean_data_input.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node7" class="node">
+<title>sourcefile~rdb_ocean_data_input.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node7"><a xlink:href="../sourcefile/rdb_ocean_data_input.f90.html" xlink:title="rdb_ocean_data_input.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1277.53,-1035.16 1125.76,-1035.16 1125.76,-1010.89 1277.53,-1010.89 1277.53,-1035.16"/>
+<text xml:space="preserve" text-anchor="middle" x="1201.65" y="-1019.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_data_input.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_ocean_data_input.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_ocean_data_input.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1328.1,-1050.43C1310.13,-1046.5 1290.13,-1042.13 1271.48,-1038.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1272.37,-1034.67 1261.85,-1035.96 1270.87,-1041.51 1272.37,-1034.67"/>
+</g>
+<!-- sourcefile~rdb_ocean_status.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node8" class="node">
+<title>sourcefile~rdb_ocean_status.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node8"><a xlink:href="../sourcefile/rdb_ocean_status.f90.html" xlink:title="rdb_ocean_status.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="628.45,-130.16 501.43,-130.16 501.43,-105.89 628.45,-105.89 628.45,-130.16"/>
+<text xml:space="preserve" text-anchor="middle" x="564.94" y="-114.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_status.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_ocean_status.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_ocean_status.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1383.81,-1050.7C1366.42,-944.62 1235.77,-189.33 1038.13,-162.03"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1036.13,-162.03C931.34,-86.86 877.35,-204.5 748.46,-200.03"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M746.46,-200.03C713.74,-195.36 704.64,-192.67 676.08,-176.03 657.58,-165.25 658.53,-154.89 640.08,-144.03 634.14,-140.53 627.66,-137.4 621.08,-134.63"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="622.72,-131.52 612.13,-131.13 620.16,-138.03 622.72,-131.52"/>
+</g>
+<!-- sourcefile~rdb_wombatlite_inputs.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node9" class="node">
+<title>sourcefile~rdb_wombatlite_inputs.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node9"><a xlink:href="../sourcefile/rdb_wombatlite_inputs.f90.html" xlink:title="rdb_wombatlite_inputs.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1278.66,-1115.16 1124.64,-1115.16 1124.64,-1090.89 1278.66,-1090.89 1278.66,-1115.16"/>
+<text xml:space="preserve" text-anchor="middle" x="1201.65" y="-1099.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_wombatlite_inputs.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_wombatlite_inputs.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_wombatlite_inputs.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1328.1,-1075.63C1310.13,-1079.55 1290.13,-1083.92 1271.48,-1088"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1270.87,-1084.55 1261.85,-1090.1 1272.37,-1091.38 1270.87,-1084.55"/>
+</g>
+<!-- sourcefile~rdb_wombatlite_types.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node10" class="node">
+<title>sourcefile~rdb_wombatlite_types.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node10"><a xlink:href="../sourcefile/rdb_wombatlite_types.f90.html" xlink:title="rdb_wombatlite_types.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="640.08,-1115.16 489.81,-1115.16 489.81,-1090.89 640.08,-1090.89 640.08,-1115.16"/>
+<text xml:space="preserve" text-anchor="middle" x="564.94" y="-1099.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_wombatlite_types.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_wombatlite_types.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_wombatlite_dust.f90&#45;&gt;sourcefile~rdb_wombatlite_types.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1036.13,-1063.03C969.32,-1024.3 745.92,-1064.31 632.79,-1088.09"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="632.08,-1084.66 623.02,-1090.16 633.53,-1091.51 632.08,-1084.66"/>
+</g>
+<!-- sourcefile~rdb_calendar.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_calendar.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M985.28,-1151.96C960.64,-1156.71 930.53,-1161.72 903.23,-1164.03"/>
+</g>
+<!-- sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M746.46,-238.03C713.18,-214.51 420.37,-235.85 379.67,-238.03"/>
+</g>
+<!-- sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M746.46,-238.03C719.47,-218.96 704.01,-231.69 676.08,-214.03 656.69,-201.77 659.93,-188.53 640.08,-177.03 610.65,-159.98 598.9,-166.46 565.94,-158.03"/>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M563.94,-158.03C525.35,-148.15 480.71,-147.88 445.02,-150.21"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="445,-146.7 435.28,-150.94 445.52,-153.68 445,-146.7"/>
+</g>
+<!-- sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_ocean_status.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_ocean_status.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M1034.6,-1010.43C1027.92,-957.15 999.49,-745.48 949.62,-578.03 905.65,-430.38 934.28,-359.05 818.85,-257.03 794.57,-235.57 780.46,-243.15 748.46,-238.03"/>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M746.46,-238.03C719.47,-218.96 701.1,-235.63 676.08,-214.03 649.6,-191.17 666.46,-167.01 640.08,-144.03 636.49,-140.9 632.51,-138.15 628.3,-135.72"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="630.01,-132.66 619.51,-131.3 626.87,-138.92 630.01,-132.66"/>
+</g>
+<!-- sourcefile~rdb_ice_enthalpy.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node11" class="node">
+<title>sourcefile~rdb_ice_enthalpy.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node11"><a xlink:href="../sourcefile/rdb_ice_enthalpy.f90.html" xlink:title="rdb_ice_enthalpy.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="267.54,-976.16 144.27,-976.16 144.27,-951.89 267.54,-951.89 267.54,-976.16"/>
+<text xml:space="preserve" text-anchor="middle" x="205.9" y="-960.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_enthalpy.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M991.78,-1023.94C935.27,-1024.97 834.61,-1026.33 748.46,-1025.03"/>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M746.46,-1025.03C664.49,-1023.77 644.4,-963.21 565.94,-987.03"/>
+</g>
+<!-- sourcefile~rdb_ice_init.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node12" class="node">
+<title>sourcefile~rdb_ice_init.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node12"><a xlink:href="../sourcefile/rdb_ice_init.f90.html" xlink:title="rdb_ice_init.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="949.62,-644.16 854.85,-644.16 854.85,-619.89 949.62,-619.89 949.62,-644.16"/>
+<text xml:space="preserve" text-anchor="middle" x="902.23" y="-628.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_init.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_ice_init.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_ice_init.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M1031.86,-1010.46C1012.88,-954.62 936.02,-728.49 911.09,-655.13"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="914.44,-654.13 907.91,-645.79 907.82,-656.38 914.44,-654.13"/>
+</g>
+<!-- sourcefile~rdb_nml_schema.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node15" class="node">
+<title>sourcefile~rdb_nml_schema.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node15"><a xlink:href="../sourcefile/rdb_nml_schema.f90.html" xlink:title="rdb_nml_schema.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="627.33,-210.16 502.56,-210.16 502.56,-185.89 627.33,-185.89 627.33,-210.16"/>
+<text xml:space="preserve" text-anchor="middle" x="564.94" y="-194.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_nml_schema.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_nml_schema.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_nml_schema.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M746.46,-238.03C706.14,-231.57 661.31,-221.65 626.41,-213.31"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="627.46,-209.96 616.92,-211.01 625.82,-216.76 627.46,-209.96"/>
+</g>
+<!-- sourcefile~rdb_ocean_bulk_flux.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node16" class="node">
+<title>sourcefile~rdb_ocean_bulk_flux.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node16"><a xlink:href="../sourcefile/rdb_ocean_bulk_flux.f90.html" xlink:title="rdb_ocean_bulk_flux.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="450.06,-1094.16 307.29,-1094.16 307.29,-1069.89 450.06,-1069.89 450.06,-1094.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-1078.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bulk_flux.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_ocean_bulk_flux.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_config.f90&#45;&gt;sourcefile~rdb_ocean_bulk_flux.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M746.46,-1025.03C732.32,-1025.03 565,-1051.85 461.3,-1068.69"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="461.03,-1065.19 451.72,-1070.25 462.15,-1072.1 461.03,-1065.19"/>
+</g>
+<!-- sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ffa9" stroke-dasharray="5,2" d="M339.57,-526.63C297.38,-539.92 232.03,-558.39 206.9,-554.03"/>
+</g>
+<!-- sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_calendar.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_calendar.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M1152.37,-1035.58C1142.78,-1039.15 1133.08,-1043.58 1124.64,-1049.03 1095.37,-1067.9 1069.12,-1098.78 1053.41,-1119.49"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="1050.79,-1117.14 1047.66,-1127.26 1056.42,-1121.3 1050.79,-1117.14"/>
+</g>
+<!-- sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_config.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_config.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M1125.57,-1023.03C1114.82,-1023.03 1103.92,-1023.03 1093.63,-1023.03"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="1093.83,-1019.53 1083.83,-1023.03 1093.83,-1026.53 1093.83,-1019.53"/>
+</g>
+<!-- sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M1199.93,-1010.46C1194.32,-916.65 1154.62,-325.89 1038.13,-200.03"/>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M1036.13,-200.03C1019.25,-181.79 1007.53,-187.77 985.62,-176.03 909.44,-135.21 897.43,-112.01 818.85,-76.03 742.78,-41.19 722.69,-30.31 640.08,-17.03 525.44,1.4 482.52,15.86 379.67,-38.03"/>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M377.67,-38.03C273.38,-90.8 296.06,-162.44 206.9,-238.03"/>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M204.9,-238.03C182.26,-257.22 163.82,-243.7 144.27,-266.03 75.16,-344.95 59.63,-476.83 56.14,-530.37"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="52.66,-529.97 55.6,-540.15 59.65,-530.36 52.66,-529.97"/>
+</g>
+<!-- sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M901.23,-200.03C867.27,-208.42 782.12,-171.59 748.46,-162.03"/>
+</g>
+<!-- sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M901.23,-200.03C719.23,-242.9 925.7,-532.44 748.46,-592.03"/>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M746.46,-592.03C670.42,-617.6 646.16,-593.44 565.94,-592.03"/>
+</g>
+<!-- sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_ocean_status.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge26" class="edge">
+<title>sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_ocean_status.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M901.23,-200.03C835.23,-215.94 816.32,-202.38 748.46,-200.03"/>
+</g>
+<!-- sourcefile~rdb_io_netcdf.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node13" class="node">
+<title>sourcefile~rdb_io_netcdf.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node13"><a xlink:href="../sourcefile/rdb_io_netcdf.f90.html" xlink:title="rdb_io_netcdf.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="617.58,-50.16 512.31,-50.16 512.31,-25.89 617.58,-25.89 617.58,-50.16"/>
+<text xml:space="preserve" text-anchor="middle" x="564.94" y="-34.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_io_netcdf.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_io_netcdf.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_io_netcdf.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M1036.13,-200.03C996.01,-156.68 960.66,-186.19 903.23,-200.03"/>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M901.23,-200.03C859.14,-210.17 856.82,-168.83 818.85,-148.03 741.86,-105.85 721.33,-97.26 640.08,-64.03 632.09,-60.76 623.52,-57.52 615.15,-54.49"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="616.34,-51.2 605.75,-51.16 614,-57.8 616.34,-51.2"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node14" class="node">
+<title>sourcefile~rdb_mem_report.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node14"><a xlink:href="../sourcefile/rdb_mem_report.f90.html" xlink:title="rdb_mem_report.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="439.93,-446.16 317.41,-446.16 317.41,-421.89 439.93,-421.89 439.93,-446.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-430.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge25" class="edge">
+<title>sourcefile~rdb_ocean_data_input.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M901.23,-200.03C845.52,-213.15 864.79,-264.87 818.85,-299.03 722.5,-370.67 685.99,-391.51 565.94,-394.03"/>
+</g>
+<!-- sourcefile~rdb_wombatlite_inputs.f90&#45;&gt;sourcefile~rdb_calendar.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge27" class="edge">
+<title>sourcefile~rdb_wombatlite_inputs.f90&#45;&gt;sourcefile~rdb_calendar.f90</title>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M1146.98,-1115.58C1131.96,-1119.09 1115.5,-1122.94 1100.03,-1126.55"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="1099.4,-1123.11 1090.46,-1128.79 1100.99,-1129.92 1099.4,-1123.11"/>
+</g>
+<!-- sourcefile~rdb_wombatlite_inputs.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge28" class="edge">
+<title>sourcefile~rdb_wombatlite_inputs.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M1124.15,-1101.51C1082.45,-1102.55 1030.37,-1106.93 985.62,-1120.03 945.78,-1131.69 944.6,-1160.53 903.23,-1164.03"/>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M901.23,-1164.03C670.02,-1180.59 609.2,-1196.47 379.67,-1164.03"/>
+</g>
+<!-- sourcefile~rdb_wombatlite_types.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge29" class="edge">
+<title>sourcefile~rdb_wombatlite_types.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M545.13,-1115.53C512.38,-1135.84 442.4,-1172.89 379.67,-1164.03"/>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M377.67,-1164.03C294.31,-1152.24 272.06,-1135.35 206.9,-1082.03"/>
+</g>
+<!-- sourcefile~rdb_wombatlite_types.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge30" class="edge">
+<title>sourcefile~rdb_wombatlite_types.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M555.67,-1090.72C539.72,-1066.28 504.96,-1009.37 489.81,-956.03 464.46,-866.77 510.69,-613.34 453.81,-540.03 447.55,-531.96 438.62,-526.39 429.11,-522.55"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="430.26,-519.24 419.67,-519.38 428.04,-525.88 430.26,-519.24"/>
+</g>
+<!-- sourcefile~rdb_wombatlite_types.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge31" class="edge">
+<title>sourcefile~rdb_wombatlite_types.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M555.61,-1090.74C539.54,-1066.33 504.59,-1009.47 489.81,-956.03 460.36,-849.51 520.95,-547.81 453.81,-460.03 451.79,-457.39 449.48,-455.01 446.96,-452.88"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="449.14,-450.13 438.92,-447.37 445.19,-455.91 449.14,-450.13"/>
+</g>
+<!-- sourcefile~rdb_wombatlite_diags.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node17" class="node">
+<title>sourcefile~rdb_wombatlite_diags.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node17"><a xlink:href="../sourcefile/rdb_wombatlite_diags.f90.html" xlink:title="rdb_wombatlite_diags.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="453.81,-1136.16 303.54,-1136.16 303.54,-1111.89 453.81,-1111.89 453.81,-1136.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-1120.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_wombatlite_diags.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_wombatlite_types.f90&#45;&gt;sourcefile~rdb_wombatlite_diags.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge32" class="edge">
+<title>sourcefile~rdb_wombatlite_types.f90&#45;&gt;sourcefile~rdb_wombatlite_diags.f90</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M489.53,-1111.51C481.58,-1112.41 473.46,-1113.34 465.4,-1114.26"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="465.11,-1110.77 455.58,-1115.38 465.91,-1117.72 465.11,-1110.77"/>
+</g>
+<!-- sourcefile~rdb_ice_enthalpy.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge33" class="edge">
+<title>sourcefile~rdb_ice_enthalpy.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M200.42,-951.76C179.54,-894.59 91.63,-653.94 63.7,-577.46"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="66.98,-576.27 60.27,-568.07 60.41,-578.67 66.98,-576.27"/>
+</g>
+<!-- sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge34" class="edge">
+<title>sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M746.46,-987.03C704.38,-1013.83 352.54,-1051.62 303.54,-1061.03 260.38,-1069.32 240.92,-1109.86 206.9,-1082.03"/>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M204.9,-1082.03C165.84,-1049.49 163.19,-1032.22 144.27,-985.03 84.97,-837.11 63.13,-644.15 57.07,-577.71"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="60.58,-577.65 56.23,-567.99 53.61,-578.26 60.58,-577.65"/>
+</g>
+<!-- sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge35" class="edge">
+<title>sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M869.9,-619.51C832.09,-605.15 770.81,-584.51 748.46,-592.03"/>
+</g>
+<!-- sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge37" class="edge">
+<title>sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M746.46,-987.03C678.79,-1030.12 642.72,-963.72 565.94,-987.03"/>
+</g>
+<!-- sourcefile~rdb_ice_column.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node18" class="node">
+<title>sourcefile~rdb_ice_column.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node18"><a xlink:href="../sourcefile/rdb_ice_column.f90.html" xlink:title="rdb_ice_column.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="623.95,-947.16 505.93,-947.16 505.93,-922.89 623.95,-922.89 623.95,-947.16"/>
+<text xml:space="preserve" text-anchor="middle" x="564.94" y="-931.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_column.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_ice_column.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge36" class="edge">
+<title>sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_ice_column.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M900.54,-644.55C896.82,-697.87 874.39,-906.84 748.46,-987.03"/>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M746.46,-987.03C722.52,-1002.27 647.7,-972.75 602.24,-952.29"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="603.84,-949.17 593.29,-948.2 600.93,-955.54 603.84,-949.17"/>
+</g>
+<!-- sourcefile~rdb_ice_state.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node19" class="node">
+<title>sourcefile~rdb_ice_state.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node19"><a xlink:href="../sourcefile/rdb_ice_state.f90.html" xlink:title="rdb_ice_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="799.72,-663.16 695.2,-663.16 695.2,-638.89 799.72,-638.89 799.72,-663.16"/>
+<text xml:space="preserve" text-anchor="middle" x="747.46" y="-647.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_ice_state.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge38" class="edge">
+<title>sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_ice_state.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M854.57,-637.83C841,-639.52 825.94,-641.39 811.54,-643.18"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="811.17,-639.7 801.67,-644.41 812.03,-646.65 811.17,-639.7"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node20" class="node">
+<title>sourcefile~rdb_multilayer_state.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node20"><a xlink:href="../sourcefile/rdb_multilayer_state.f90.html" xlink:title="rdb_multilayer_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="818.85,-466.16 676.08,-466.16 676.08,-441.89 818.85,-441.89 818.85,-466.16"/>
+<text xml:space="preserve" text-anchor="middle" x="747.46" y="-450.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_multilayer_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge39" class="edge">
+<title>sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M890.49,-619.51C864.57,-589.31 798.38,-512.18 766.35,-474.87"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="769.15,-472.75 759.98,-467.44 763.84,-477.31 769.15,-472.75"/>
+</g>
+<!-- sourcefile~rdb_ocean_metrics.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node21" class="node">
+<title>sourcefile~rdb_ocean_metrics.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node21"><a xlink:href="../sourcefile/rdb_ocean_metrics.f90.html" xlink:title="rdb_ocean_metrics.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="815.1,-290.16 679.83,-290.16 679.83,-265.89 815.1,-265.89 815.1,-290.16"/>
+<text xml:space="preserve" text-anchor="middle" x="747.46" y="-274.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_metrics.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_ocean_metrics.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge40" class="edge">
+<title>sourcefile~rdb_ice_init.f90&#45;&gt;sourcefile~rdb_ocean_metrics.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M896.18,-619.39C883.5,-587.82 849.21,-503 818.85,-433.03 798.3,-385.67 773.02,-330.77 759.04,-300.67"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="762.3,-299.38 754.9,-291.79 755.95,-302.34 762.3,-299.38"/>
+</g>
+<!-- sourcefile~rdb_io_netcdf.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge41" class="edge">
+<title>sourcefile~rdb_io_netcdf.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M512.02,-25.68C473.31,-19.3 420.34,-16.72 379.67,-38.03"/>
+</g>
+<!-- sourcefile~rdb_io_netcdf.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge42" class="edge">
+<title>sourcefile~rdb_io_netcdf.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M519.64,-50.57C509.52,-54.24 499.03,-58.72 489.81,-64.03 454.54,-84.31 419.83,-116.53 399.09,-137.48"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="396.61,-135 392.14,-144.61 401.63,-139.89 396.61,-135"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge43" class="edge">
+<title>sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M331.94,-446.56C322.2,-450.18 312.24,-454.64 303.54,-460.03 252.6,-491.57 265.94,-564.28 206.9,-554.03"/>
+</g>
+<!-- sourcefile~rdb_nml_schema.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge44" class="edge">
+<title>sourcefile~rdb_nml_schema.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M523.83,-210.63C486.84,-221.31 430.18,-235.32 379.67,-238.03"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M377.67,-238.03C301.89,-242.09 264.79,-188.94 206.9,-238.03"/>
+</g>
+<!-- sourcefile~rdb_nml_schema.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge45" class="edge">
+<title>sourcefile~rdb_nml_schema.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M505.89,-185.43C486.58,-181.23 464.94,-176.54 445.1,-172.23"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="445.98,-168.84 435.46,-170.14 444.49,-175.68 445.98,-168.84"/>
+</g>
+<!-- sourcefile~rdb_ocean_bulk_flux.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge46" class="edge">
+<title>sourcefile~rdb_ocean_bulk_flux.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M339.48,-1094.61C301.5,-1104.51 243.73,-1112.17 206.9,-1082.03"/>
+</g>
+<!-- sourcefile~rdb_ocean_bulk_flux.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge47" class="edge">
+<title>sourcefile~rdb_ocean_bulk_flux.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M359.4,-1069.4C329.36,-1048.64 269.37,-1007.19 234.25,-982.92"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="236.51,-980.23 226.29,-977.43 232.53,-985.99 236.51,-980.23"/>
+</g>
+<!-- sourcefile~rdb_ice_column.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge48" class="edge">
+<title>sourcefile~rdb_ice_column.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M524.84,-922.42C503.86,-915.79 477.51,-907.68 453.81,-901.03 387.48,-882.42 353.58,-910.37 303.54,-863.03 199.01,-764.14 348.69,-578.56 206.9,-554.03"/>
+</g>
+<!-- sourcefile~rdb_ice_column.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge49" class="edge">
+<title>sourcefile~rdb_ice_column.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M539.52,-947.62C517.54,-958.58 484.11,-974.36 453.81,-985.03 421.73,-996.32 413.69,-1004.04 379.67,-1004.03"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M377.67,-1004.03C333.58,-1004.01 284.72,-991.21 250.6,-980.1"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="252.09,-976.91 241.5,-977.05 249.87,-983.55 252.09,-976.91"/>
+</g>
+<!-- sourcefile~rdb_ice_mass.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node25" class="node">
+<title>sourcefile~rdb_ice_mass.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node25"><a xlink:href="../sourcefile/rdb_ice_mass.f90.html" xlink:title="rdb_ice_mass.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="431.68,-976.16 325.66,-976.16 325.66,-951.89 431.68,-951.89 431.68,-976.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-960.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_mass.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_column.f90&#45;&gt;sourcefile~rdb_ice_mass.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge50" class="edge">
+<title>sourcefile~rdb_ice_column.f90&#45;&gt;sourcefile~rdb_ice_mass.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M505.64,-944.2C485.8,-947.33 463.54,-950.83 443.31,-954.01"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="442.82,-950.55 433.48,-955.56 443.9,-957.46 442.82,-950.55"/>
+</g>
+<!-- sourcefile~rdb_ice_optics.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node26" class="node">
+<title>sourcefile~rdb_ice_optics.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node26"><a xlink:href="../sourcefile/rdb_ice_optics.f90.html" xlink:title="rdb_ice_optics.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="433.56,-934.16 323.79,-934.16 323.79,-909.89 433.56,-909.89 433.56,-934.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-918.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_optics.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_column.f90&#45;&gt;sourcefile~rdb_ice_optics.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge51" class="edge">
+<title>sourcefile~rdb_ice_column.f90&#45;&gt;sourcefile~rdb_ice_optics.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M505.64,-930.91C486.43,-929.56 464.93,-928.04 445.21,-926.65"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="445.57,-923.17 435.35,-925.96 445.08,-930.15 445.57,-923.17"/>
+</g>
+<!-- sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge52" class="edge">
+<title>sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M563.94,-630.03C530.81,-619.95 519.73,-623.46 489.81,-606.03 471.06,-595.1 472.9,-583.37 453.81,-573.03 423.9,-556.83 412.73,-562.04 379.67,-554.03"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M377.67,-554.03C303.92,-536.14 281.69,-566.97 206.9,-554.03"/>
+</g>
+<!-- sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge53" class="edge">
+<title>sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M694.89,-649.92C658.23,-647.96 608.21,-642.88 565.94,-630.03"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M563.94,-630.03C530.81,-619.95 516.47,-628.13 489.81,-606.03 464.09,-584.7 479.27,-561.67 453.81,-540.03 446.64,-533.94 437.96,-529.24 429.09,-525.63"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="430.3,-522.34 419.7,-522.26 427.93,-528.93 430.3,-522.34"/>
+</g>
+<!-- sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge57" class="edge">
+<title>sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M745.64,-663.62C742.02,-709.15 723.68,-867.21 640.08,-956.03 615.6,-982.03 600.12,-976.65 565.94,-987.03"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M563.94,-987.03C485.25,-1010.92 461.92,-1004.05 379.67,-1004.03"/>
+</g>
+<!-- sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge58" class="edge">
+<title>sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M741.63,-638.55C723.41,-591.82 659.02,-429 640.08,-413.03 614.08,-391.1 599.95,-393.31 565.94,-394.03"/>
+</g>
+<!-- sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_ice_column.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge55" class="edge">
+<title>sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_ice_column.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M738.48,-663.6C710.34,-707.86 615.62,-856.87 579.81,-913.21"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="577.06,-911.01 574.65,-921.33 582.97,-914.76 577.06,-911.01"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node23" class="node">
+<title>sourcefile~rdb_ice_cice_state.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node23"><a xlink:href="../sourcefile/rdb_ice_cice_state.f90.html" xlink:title="rdb_ice_cice_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="630.7,-728.16 499.18,-728.16 499.18,-703.89 630.7,-703.89 630.7,-728.16"/>
+<text xml:space="preserve" text-anchor="middle" x="564.94" y="-712.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_ice_cice_state.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge54" class="edge">
+<title>sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_ice_cice_state.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M713.98,-663.57C692.97,-671.61 664.99,-682.15 640.08,-691.03 631.98,-693.91 623.36,-696.9 614.97,-699.76"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="613.91,-696.42 605.56,-702.95 616.16,-703.05 613.91,-696.42"/>
+</g>
+<!-- sourcefile~rdb_ice_dyn_c_state.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node24" class="node">
+<title>sourcefile~rdb_ice_dyn_c_state.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node24"><a xlink:href="../sourcefile/rdb_ice_dyn_c_state.f90.html" xlink:title="rdb_ice_dyn_c_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="635.2,-682.16 494.68,-682.16 494.68,-657.89 635.2,-657.89 635.2,-682.16"/>
+<text xml:space="preserve" text-anchor="middle" x="564.94" y="-666.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_dyn_c_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_ice_dyn_c_state.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge56" class="edge">
+<title>sourcefile~rdb_ice_state.f90&#45;&gt;sourcefile~rdb_ice_dyn_c_state.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M694.74,-656.47C679.75,-658.05 663.02,-659.81 646.72,-661.53"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="646.6,-658.02 637.02,-662.55 647.33,-664.98 646.6,-658.02"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge59" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M675.99,-456.24C577.43,-459.59 407.33,-466.36 379.67,-474.03"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge61" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M737.14,-441.41C719.69,-418.29 680.22,-368.28 640.08,-333.03 564.84,-266.95 463.38,-205.53 412.15,-176.15"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="414.04,-173.2 403.62,-171.3 410.58,-179.29 414.04,-173.2"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge62" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M739.09,-466.3C723.81,-490.61 686.26,-544.96 640.08,-573.03 611.01,-590.69 599.95,-592.63 565.94,-592.03"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M563.94,-592.03C529.94,-591.43 519.72,-589.23 489.81,-573.03 470.72,-562.69 472.43,-551.18 453.81,-540.03 446.08,-535.4 437.39,-531.42 428.77,-528.08"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="429.97,-524.79 419.37,-524.69 427.59,-531.37 429.97,-524.79"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge63" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M724.72,-441.42C691.57,-423.46 625.87,-392.77 565.94,-394.03"/>
+</g>
+<!-- sourcefile~rdb_efp.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node22" class="node">
+<title>sourcefile~rdb_efp.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node22"><a xlink:href="../sourcefile/rdb_efp.f90.html" xlink:title="rdb_efp.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="602.2,-564.16 527.68,-564.16 527.68,-539.89 602.2,-539.89 602.2,-564.16"/>
+<text xml:space="preserve" text-anchor="middle" x="564.94" y="-548.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_efp.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge60" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_efp.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M730.69,-466.63C710.59,-482.21 674.35,-508.79 640.08,-526.03 631.68,-530.26 622.42,-534.09 613.38,-537.44"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="612.22,-534.14 603.96,-540.77 614.56,-540.74 612.22,-534.14"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node30" class="node">
+<title>sourcefile~rdb_tracer.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node30"><a xlink:href="../sourcefile/rdb_tracer.f90.html" xlink:title="rdb_tracer.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="608.95,-446.16 520.93,-446.16 520.93,-421.89 608.95,-421.89 608.95,-446.16"/>
+<text xml:space="preserve" text-anchor="middle" x="564.94" y="-430.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_tracer.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_tracer.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge64" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_tracer.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M675.64,-446.18C657.24,-444.14 637.72,-441.98 620.32,-440.05"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="621.06,-436.61 610.73,-438.99 620.29,-443.57 621.06,-436.61"/>
+</g>
+<!-- sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge65" class="edge">
+<title>sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M696.66,-290.59C660.62,-299.03 610.61,-309.42 565.94,-314.03"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M563.94,-314.03C481.61,-322.52 461.61,-298.78 379.67,-287.03"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M377.67,-287.03C338.59,-281.42 237.02,-212.5 206.9,-238.03"/>
+</g>
+<!-- sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge66" class="edge">
+<title>sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M697.12,-265.4C689.49,-261.93 682.15,-257.55 676.08,-252.03 648.74,-227.14 668.66,-200.48 640.08,-177.03 613.78,-155.45 598.9,-166.46 565.94,-158.03"/>
+</g>
+<!-- sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge67" class="edge">
+<title>sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M742.87,-290.22C732.66,-322.65 700.21,-411.53 640.08,-455.03 577.31,-500.43 485.53,-511.7 429.35,-514.05"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="429.32,-510.55 419.44,-514.37 429.55,-517.54 429.32,-510.55"/>
+</g>
+<!-- sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_ocean_status.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge72" class="edge">
+<title>sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_ocean_status.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M695.43,-265.52C688.27,-262.05 681.52,-257.64 676.08,-252.03 640.88,-215.68 675.58,-180.08 640.08,-144.03 637.13,-141.03 633.82,-138.38 630.27,-136.04"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="632.18,-133.09 621.75,-131.25 628.76,-139.2 632.18,-133.09"/>
+</g>
+<!-- sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_io_netcdf.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge68" class="edge">
+<title>sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_io_netcdf.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M693.9,-265.42C687.2,-261.98 680.99,-257.6 676.08,-252.03 629.31,-198.98 677.85,-156.82 640.08,-97.03 629.7,-80.6 613.12,-66.77 598.26,-56.64"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="600.4,-53.85 590.1,-51.35 596.59,-59.73 600.4,-53.85"/>
+</g>
+<!-- sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge69" class="edge">
+<title>sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M697.58,-290.61C689.82,-294.08 682.31,-298.48 676.08,-304.03 649.66,-327.56 667.67,-352.89 640.08,-375.03 613.55,-396.32 599.95,-393.31 565.94,-394.03"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M563.94,-394.03C517.08,-395.01 464.99,-407.41 428.19,-418.14"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="427.3,-414.75 418.73,-420.97 429.31,-421.46 427.3,-414.75"/>
+</g>
+<!-- sourcefile~rdb_ocean_bipolar.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node27" class="node">
+<title>sourcefile~rdb_ocean_bipolar.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node27"><a xlink:href="../sourcefile/rdb_ocean_bipolar.f90.html" xlink:title="rdb_ocean_bipolar.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="630.7,-366.16 499.18,-366.16 499.18,-341.89 630.7,-341.89 630.7,-366.16"/>
+<text xml:space="preserve" text-anchor="middle" x="564.94" y="-350.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bipolar.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_ocean_bipolar.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge70" class="edge">
+<title>sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_ocean_bipolar.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M707.41,-290.61C697.02,-294.45 685.95,-299 676.08,-304.03 658.94,-312.75 657.29,-319.45 640.08,-328.03 633.11,-331.5 625.56,-334.72 618.04,-337.63"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="617.08,-334.25 608.91,-340.99 619.5,-340.82 617.08,-334.25"/>
+</g>
+<!-- sourcefile~rdb_ocean_fold.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node28" class="node">
+<title>sourcefile~rdb_ocean_fold.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node28"><a xlink:href="../sourcefile/rdb_ocean_fold.f90.html" xlink:title="rdb_ocean_fold.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="263.79,-299.16 148.02,-299.16 148.02,-274.89 263.79,-274.89 263.79,-299.16"/>
+<text xml:space="preserve" text-anchor="middle" x="205.9" y="-283.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_fold.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_ocean_fold.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge71" class="edge">
+<title>sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_ocean_fold.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M377.67,-287.03C344.22,-282.23 306.7,-281.71 275.36,-282.6"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="275.5,-279.09 265.63,-282.94 275.74,-286.09 275.5,-279.09"/>
+</g>
+<!-- sourcefile~rdb_safe_math.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node29" class="node">
+<title>sourcefile~rdb_safe_math.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node29"><a xlink:href="../sourcefile/rdb_safe_math.f90.html" xlink:title="rdb_safe_math.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="435.06,-357.16 322.29,-357.16 322.29,-332.89 435.06,-332.89 435.06,-357.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-341.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_safe_math.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_safe_math.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge73" class="edge">
+<title>sourcefile~rdb_ocean_metrics.f90&#45;&gt;sourcefile~rdb_safe_math.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M563.94,-314.03C524.78,-318.07 481.34,-325.24 446.47,-331.67"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="446.14,-328.17 436.96,-333.45 447.43,-335.06 446.14,-328.17"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge74" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M499.1,-703.4C427.62,-689.15 320.46,-666.72 303.54,-657.03 249.07,-625.84 268.75,-564.77 206.9,-554.03"/>
+</g>
+<!-- sourcefile~rdb_ice_aggregate.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node31" class="node">
+<title>sourcefile~rdb_ice_aggregate.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node31"><a xlink:href="../sourcefile/rdb_ice_aggregate.f90.html" xlink:title="rdb_ice_aggregate.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="445.18,-812.16 312.16,-812.16 312.16,-787.89 445.18,-787.89 445.18,-812.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-796.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_aggregate.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_aggregate.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge75" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_aggregate.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M545.18,-728.66C523.82,-742.58 487.52,-764.86 453.81,-779.03 449.76,-780.73 445.54,-782.34 441.24,-783.85"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="440.32,-780.47 431.93,-786.94 442.52,-787.12 440.32,-780.47"/>
+</g>
+<!-- sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node32" class="node">
+<title>sourcefile~rdb_ice_dims.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node32"><a xlink:href="../sourcefile/rdb_ice_dims.f90.html" xlink:title="rdb_ice_dims.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="430.56,-770.16 326.79,-770.16 326.79,-745.89 430.56,-745.89 430.56,-770.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-754.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_dims.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge76" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_dims.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M508.66,-728.63C487.62,-733.42 463.52,-738.92 441.89,-743.85"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="441.28,-740.4 432.31,-746.03 442.83,-747.22 441.28,-740.4"/>
+</g>
+<!-- sourcefile~rdb_ice_itd_params.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node34" class="node">
+<title>sourcefile~rdb_ice_itd_params.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node34"><a xlink:href="../sourcefile/rdb_ice_itd_params.f90.html" xlink:title="rdb_ice_itd_params.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="447.43,-728.16 309.91,-728.16 309.91,-703.89 447.43,-703.89 447.43,-728.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-712.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_itd_params.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_itd_params.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge77" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_itd_params.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M498.72,-716.03C485.99,-716.03 472.5,-716.03 459.36,-716.03"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="459.45,-712.53 449.45,-716.03 459.45,-719.53 459.45,-712.53"/>
+</g>
+<!-- sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node35" class="node">
+<title>sourcefile~rdb_ice_params.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node35"><a xlink:href="../sourcefile/rdb_ice_params.f90.html" xlink:title="rdb_ice_params.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="438.06,-648.16 319.29,-648.16 319.29,-623.89 438.06,-623.89 438.06,-648.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-632.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_params.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge78" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_params.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M518.17,-703.42C508.54,-699.99 498.62,-695.86 489.81,-691.03 471.8,-681.15 471.76,-672.02 453.81,-662.03 447.63,-658.59 440.91,-655.48 434.13,-652.7"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="435.49,-649.47 424.9,-649.16 432.98,-656.01 435.49,-649.47"/>
+</g>
+<!-- sourcefile~rdb_ice_seed.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node36" class="node">
+<title>sourcefile~rdb_ice_seed.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node36"><a xlink:href="../sourcefile/rdb_ice_seed.f90.html" xlink:title="rdb_ice_seed.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="430.56,-854.16 326.79,-854.16 326.79,-829.89 430.56,-829.89 430.56,-854.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-838.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_seed.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_seed.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge79" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_seed.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M554.45,-728.4C536.95,-750.36 497.4,-796.14 453.81,-821.03 449.93,-823.24 445.81,-825.23 441.57,-827.03"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="440.38,-823.73 432.27,-830.54 442.86,-830.28 440.38,-823.73"/>
+</g>
+<!-- sourcefile~rdb_ice_dyn_c_state.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge80" class="edge">
+<title>sourcefile~rdb_ice_dyn_c_state.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M511.71,-657.46C503.8,-654 496.17,-649.6 489.81,-644.03 463.2,-620.71 481.4,-595.17 453.81,-573.03 427.28,-551.74 412.73,-562.04 379.67,-554.03"/>
+</g>
+<!-- sourcefile~rdb_ice_dyn_c_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge83" class="edge">
+<title>sourcefile~rdb_ice_dyn_c_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M507.32,-657.41C500.71,-653.97 494.63,-649.6 489.81,-644.03 435.28,-581.02 508.34,-523.04 453.81,-460.03 451.48,-457.33 448.84,-454.91 446,-452.75"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="447.91,-449.81 437.58,-447.45 444.18,-455.74 447.91,-449.81"/>
+</g>
+<!-- sourcefile~rdb_ice_evp_c_prep.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node33" class="node">
+<title>sourcefile~rdb_ice_evp_c_prep.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_node33"><a xlink:href="../sourcefile/rdb_ice_evp_c_prep.f90.html" xlink:title="rdb_ice_evp_c_prep.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="447.81,-606.16 309.54,-606.16 309.54,-581.89 447.81,-581.89 447.81,-606.16"/>
+<text xml:space="preserve" text-anchor="middle" x="378.67" y="-590.43" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_evp_c_prep.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_dyn_c_state.f90&#45;&gt;sourcefile~rdb_ice_evp_c_prep.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge81" class="edge">
+<title>sourcefile~rdb_ice_dyn_c_state.f90&#45;&gt;sourcefile~rdb_ice_evp_c_prep.f90</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M520.14,-657.44C509.89,-653.75 499.23,-649.27 489.81,-644.03 471.86,-634.04 472.06,-624.46 453.81,-615.03 450.76,-613.45 447.57,-611.98 444.31,-610.61"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="445.72,-607.4 435.13,-607.1 443.22,-613.94 445.72,-607.4"/>
+</g>
+<!-- sourcefile~rdb_ice_dyn_c_state.f90&#45;&gt;sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge82" class="edge">
+<title>sourcefile~rdb_ice_dyn_c_state.f90&#45;&gt;sourcefile~rdb_ice_params.f90</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M495.59,-657.42C480.66,-654.66 464.82,-651.74 449.82,-648.97"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="450.49,-645.54 440.02,-647.16 449.22,-652.42 450.49,-645.54"/>
+</g>
+<!-- sourcefile~rdb_ice_mass.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge84" class="edge">
+<title>sourcefile~rdb_ice_mass.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M325.17,-956.69C317.11,-953.57 309.49,-949.18 303.54,-943.03 179.64,-815.03 382.42,-584.52 206.9,-554.03"/>
+</g>
+<!-- sourcefile~rdb_ice_mass.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge85" class="edge">
+<title>sourcefile~rdb_ice_mass.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M325.51,-964.03C310.83,-964.03 294.6,-964.03 278.97,-964.03"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="279.25,-960.53 269.25,-964.03 279.25,-967.53 279.25,-960.53"/>
+</g>
+<!-- sourcefile~rdb_ice_optics.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge86" class="edge">
+<title>sourcefile~rdb_ice_optics.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ffa9" stroke-dasharray="5,2" d="M323.33,-909.95C315.96,-906.43 309.05,-901.89 303.54,-896.03 195.36,-780.94 362.53,-581.06 206.9,-554.03"/>
+</g>
+<!-- sourcefile~rdb_ice_optics.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge87" class="edge">
+<title>sourcefile~rdb_ice_optics.f90&#45;&gt;sourcefile~rdb_ice_enthalpy.f90</title>
+<path fill="none" stroke="#00ffa9" stroke-dasharray="5,2" d="M326.44,-934.63C308.45,-939.05 288.05,-944.07 269.26,-948.69"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="268.45,-945.29 259.58,-951.07 270.12,-952.08 268.45,-945.29"/>
+</g>
+<!-- sourcefile~rdb_ocean_bipolar.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge88" class="edge">
+<title>sourcefile~rdb_ocean_bipolar.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M498.8,-363.23C432.42,-373.58 334.89,-391.74 303.54,-413.03 240.68,-455.7 281.76,-567.02 206.9,-554.03"/>
+</g>
+<!-- sourcefile~rdb_ocean_bipolar.f90&#45;&gt;sourcefile~rdb_safe_math.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge89" class="edge">
+<title>sourcefile~rdb_ocean_bipolar.f90&#45;&gt;sourcefile~rdb_safe_math.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M498.72,-350.84C481.89,-350.02 463.76,-349.13 446.84,-348.31"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="447.02,-344.81 436.86,-347.82 446.68,-351.8 447.02,-344.81"/>
+</g>
+<!-- sourcefile~rdb_ocean_fold.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge90" class="edge">
+<title>sourcefile~rdb_ocean_fold.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M197.88,-299.55C174.35,-341.51 98.04,-477.54 67.72,-531.59"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="64.72,-529.78 62.88,-540.22 70.83,-533.21 64.72,-529.78"/>
+</g>
+<!-- sourcefile~rdb_safe_math.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge91" class="edge">
+<title>sourcefile~rdb_safe_math.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M339.83,-357.51C327.24,-362.98 313.83,-370.4 303.54,-380.03 238.96,-440.48 294.06,-569.17 206.9,-554.03"/>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M204.9,-554.03C177.35,-549.24 146.5,-548.48 120,-549.2"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="119.92,-545.7 110.05,-549.56 120.17,-552.7 119.92,-545.7"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge92" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M520.79,-441.96C483.23,-449.21 427.47,-460.78 379.67,-474.03"/>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M377.67,-474.03C344.9,-483.11 334.78,-479.56 303.54,-493.03 256.9,-513.13 256.95,-562.72 206.9,-554.03"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge93" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M540.26,-446.66C518.21,-458.17 484.26,-475.28 453.81,-488.03 445.85,-491.36 437.3,-494.64 428.93,-497.68"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="427.78,-494.37 419.53,-501.02 430.12,-500.97 427.78,-494.37"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~EfferentGraph_edge94" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M520.74,-434.03C500.17,-434.03 475.02,-434.03 451.68,-434.03"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="451.91,-430.53 441.91,-434.03 451.91,-437.53 451.91,-430.53"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_wombatlite_dustf90EfferentGraph = svgPanZoom('#sourcefilerdb_wombatlite_dustf90EfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#EfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="EfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_wombatlite_dustf90AfferentGraph" width="641pt" height="170pt"
+ viewBox="0.00 0.00 641.00 170.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph" class="graph" transform="scale(0.986791 0.986791) rotate(0) translate(4 168.65)">
+<title>sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-168.65 645.58,-168.65 645.58,4 -4,4"/>
+<!-- sourcefile~rdb_wombatlite_dust.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~rdb_wombatlite_dust.f90</title>
+<polygon fill="none" stroke="black" points="144.27,-104.27 0,-104.27 0,-80 144.27,-80 144.27,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="72.14" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_wombatlite_dust.F90</text>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~rdb_ocean_engine.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/rdb_ocean_engine.f90.html" xlink:title="rdb_ocean_engine.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="312.54,-104.27 180.27,-104.27 180.27,-80 312.54,-80 312.54,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="246.41" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_wombatlite_dust.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_wombatlite_dust.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M179.79,-92.13C171.97,-92.13 163.91,-92.13 155.89,-92.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="156.12,-88.64 146.12,-92.14 156.12,-95.64 156.12,-88.64"/>
+</g>
+<!-- sourcefile~rdb_driver.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node3" class="node">
+<title>sourcefile~rdb_driver.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node3"><a xlink:href="../sourcefile/rdb_driver.f90.html" xlink:title="rdb_driver.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="629.21,-146.27 541.94,-146.27 541.94,-122 629.21,-122 629.21,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="585.57" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M543.2,-146.72C495.39,-159.25 414.79,-174.08 348.54,-155.13 319.11,-146.72 289.9,-126.98 270.5,-111.82"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="272.71,-109.11 262.73,-105.55 268.32,-114.56 272.71,-109.11"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node6" class="node">
+<title>sourcefile~rdb_ocean_console.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node6"><a xlink:href="../sourcefile/rdb_ocean_console.f90.html" xlink:title="rdb_ocean_console.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="489.44,-146.27 352.67,-146.27 352.67,-122 489.44,-122 489.44,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="421.05" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M541.44,-134.13C528.98,-134.13 514.96,-134.13 501.04,-134.13"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="501.43,-130.64 491.43,-134.14 501.43,-137.64 501.43,-130.64"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node7" class="node">
+<title>sourcefile~rdb_restart_schedule.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node7"><a xlink:href="../sourcefile/rdb_restart_schedule.f90.html" xlink:title="rdb_restart_schedule.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="493.56,-104.27 348.54,-104.27 348.54,-80 493.56,-80 493.56,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="421.05" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M541.44,-122.99C523.2,-118.28 501.64,-112.7 481.9,-107.6"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="482.86,-104.23 472.3,-105.12 481.11,-111.01 482.86,-104.23"/>
+</g>
+<!-- sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node4" class="node">
+<title>sourcefile~rdb_handle.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node4"><a xlink:href="../sourcefile/rdb_handle.f90.html" xlink:title="rdb_handle.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="468.06,-24.27 374.04,-24.27 374.04,0 468.06,0 468.06,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="421.05" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M382.54,-24.64C371.46,-28.64 359.4,-33.29 348.54,-38.13 324.5,-48.86 298.31,-62.91 278.61,-73.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="276.95,-70.91 269.98,-78.9 280.4,-77 276.95,-70.91"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ocean_api.f90</title>
+<g id="a_sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ocean_api.f90.html" xlink:title="rdb_ocean_api.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="641.58,-44.27 529.56,-44.27 529.56,-20 641.58,-20 641.58,-44.27"/>
+<text xml:space="preserve" text-anchor="middle" x="585.57" y="-28.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M529.14,-40.64C481.23,-48.14 410.19,-59.65 348.54,-71.13 338.44,-73.02 327.8,-75.11 317.36,-77.22"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="316.73,-73.78 307.63,-79.21 318.13,-80.64 316.73,-73.78"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M529.09,-25.31C513.19,-23.35 495.81,-21.21 479.77,-19.24"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="480.22,-15.77 469.86,-18.02 479.36,-22.71 480.22,-15.77"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M368.25,-121.53C349.98,-117.09 329.25,-112.05 310.18,-107.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="311.18,-104.05 300.64,-105.09 309.53,-110.85 311.18,-104.05"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_wombatlite_dust.f90~~AfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M348.33,-92.13C340.34,-92.13 332.17,-92.13 324.11,-92.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="324.34,-88.64 314.34,-92.14 324.34,-95.64 324.34,-88.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_wombatlite_dustf90AfferentGraph = svgPanZoom('#sourcefilerdb_wombatlite_dustf90AfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!! WOMBAT-lite dust iron: the registration of the dust-flux file and the per-step read into the slot.</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="k">module </span><span class="n">rdb_wombatlite_dust</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="w">   </span><span class="c">!! Dust iron deposition (`[ocean.wombatlite] dust_file`), the reading half. Hamilton et al. (2020, Global</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="w">   </span><span class="c">!! Biogeochem. Cycles 34, e2019GB006448) give a monthly climatology of the soluble iron flux from dust and</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="w">   </span><span class="c">!! other aerosols; it is read as `dust_var` (default `SFe`, mol Fe m-2 s-1) from a model-grid file by the shared</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="w">   </span><span class="c">!! reader (`rdb_ocean_data_input`: windowed per rank, device-resident, a pure function of the model time).</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a><span class="w">   </span><span class="c">!! **Time.** With `[time] start_date` the field is read in the calendar-year cyclic mode of the reader</span>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="w">   </span><span class="c">!! (`clim_start_date`): the 12 monthly records of a 365-day year are matched to the calendar month by month,</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="w">   </span><span class="c">!! so a leap year does not slip them (only February is stretched, `calendar_clim365_time`). Without `start_date`</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="w">   </span><span class="c">!! it is the plain cyclic 365-day period. Either way the file axis is ONE year of records with CF time `units`,</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="w">   </span><span class="c">!! every stamp mapped onto the 365-day year through the reference date (e.g. "days since 1900-01-01" with the</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a><span class="w">   </span><span class="c">!! records in 2000, or "days since 2001-07-01" with stamps from 15.5 d); two years, or no units, are refused (see</span>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="w">   </span><span class="c">!! the `ocean_data_input` docstring).</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a><span class="w">   </span><span class="c">!! **Sign.** The file's flux is positive INTO the ocean; OM3's data-table factor of -1.0 cancels the reference</span>
+<a id="ln-17" name="ln-17" href="#ln-17"></a><span class="w">   </span><span class="c">!! framework's own -1.0, so the net is `+SFe`. `dust_factor` is the NET multiplier, default +1.0.</span>
+<a id="ln-18" name="ln-18" href="#ln-18"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="w">   </span><span class="c">!! **Per step.** `wombatlite_dust_apply` runs once per outer step right after `ocean_data_input_update_all(t)`</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a><span class="w">   </span><span class="c">!! (the reader's freshness contract) and the sea-ice / bulk-forcing fill: it blends the bracket into</span>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="w">   </span><span class="c">!! `wl%dust_raw`, forms `dust_factor * SFe` on wet cells (a land value of the file is ignored), weights by the</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="w">   </span><span class="c">!! open-water fraction with `dust_under_ice = "open_water"` (default `"full"`: OM3 parity), and folds it into the</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a><span class="w">   </span><span class="c">!! window mean the thermo interval's source call deposits (`rdb_wombatlite :: ocean_wombatlite_source`). The</span>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="w">   </span><span class="c">!! window holds the steps since the previous source call: with `diabatic_first` and a thermo ratio N the first</span>
+<a id="ln-25" name="ln-25" href="#ln-25"></a><span class="w">   </span><span class="c">!! call (step 0) holds ONE sample for the whole N-step interval and the last N-1 steps of a run are never</span>
+<a id="ln-26" name="ln-26" href="#ln-26"></a><span class="w">   </span><span class="c">!! deposited; the total deposit time is right (the runoff loads and gases share this). Owned cells only, so no</span>
+<a id="ln-27" name="ln-27" href="#ln-27"></a><span class="w">   </span><span class="c">!! seam exchange is needed. NetCDF builds only.</span>
+<a id="ln-28" name="ln-28" href="#ln-28"></a><span class="w">   </span><span class="k">use </span><span class="n">pic_logger</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">global_logger</span>
+<a id="ln-29" name="ln-29" href="#ln-29"></a><span class="w">   </span><span class="k">use </span><span class="n">pic_strings</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">to_string</span>
+<a id="ln-30" name="ln-30" href="#ln-30"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_calendar</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">CLIM365_YEAR_SECONDS</span>
+<a id="ln-31" name="ln-31" href="#ln-31"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_config</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">config_t</span>
+<a id="ln-32" name="ln-32" href="#ln-32"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_constants</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">wp</span>
+<a id="ln-33" name="ln-33" href="#ln-33"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_error_ring</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">fail</span>
+<a id="ln-34" name="ln-34" href="#ln-34"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_grid</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">hgrid_t</span>
+<a id="ln-35" name="ln-35" href="#ln-35"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_ocean_data_input</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">ocean_data_input_t</span><span class="p">,</span><span class="w"> </span><span class="n">ocean_data_input_register_2d</span><span class="p">,</span><span class="w"> </span><span class="n">ocean_data_input_update_2d</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-36" name="ln-36" href="#ln-36"></a><span class="w">                                   </span><span class="n">DATA_OOR_ERROR</span>
+<a id="ln-37" name="ln-37" href="#ln-37"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_ocean_status</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">OCEAN_STATUS_OK</span><span class="p">,</span><span class="w"> </span><span class="n">OCEAN_STATUS_ERR_SETUP</span>
+<a id="ln-38" name="ln-38" href="#ln-38"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_wombatlite_inputs</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">wl_dust_accumulate_impl</span><span class="p">,</span><span class="w"> </span><span class="n">wl_dust_accumulate_ow_impl</span>
+<a id="ln-39" name="ln-39" href="#ln-39"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_wombatlite_types</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">ocean_wombatlite_t</span>
+<a id="ln-40" name="ln-40" href="#ln-40"></a><span class="w">   </span><span class="k">implicit none</span>
+<a id="ln-41" name="ln-41" href="#ln-41"></a><span class="k">   private</span>
+<a id="ln-42" name="ln-42" href="#ln-42"></a>
+<a id="ln-43" name="ln-43" href="#ln-43"></a><span class="k">   public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wombatlite_dust_configure</span><span class="p">,</span><span class="w"> </span><span class="n">wombatlite_dust_apply</span>
+<a id="ln-44" name="ln-44" href="#ln-44"></a>
+<a id="ln-45" name="ln-45" href="#ln-45"></a><span class="k">contains</span>
+<a id="ln-46" name="ln-46" href="#ln-46"></a>
+<a id="ln-47" name="ln-47" href="#ln-47"></a><span class="k">   subroutine </span><span class="n">wombatlite_dust_configure</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">wl</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<a id="ln-48" name="ln-48" href="#ln-48"></a><span class="w">      </span><span class="c">!! Register the dust field in the reader (the configure phase, before `ocean_state_enter_data`, as</span>
+<a id="ln-49" name="ln-49" href="#ln-49"></a><span class="w">      </span><span class="c">!! `sw_chl_configure`) and latch the knobs on the slot. No-op unless `wl%dust`. `ierr` is set (message</span>
+<a id="ln-50" name="ln-50" href="#ln-50"></a><span class="w">      </span><span class="c">!! logged) on a missing file or variable, a bad axis, or a time axis that is not one year of records (see</span>
+<a id="ln-51" name="ln-51" href="#ln-51"></a><span class="w">      </span><span class="c">!! the module docstring).</span>
+<a id="ln-52" name="ln-52" href="#ln-52"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">config_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cfg</span>
+<a id="ln-53" name="ln-53" href="#ln-53"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_data_input_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">reader</span>
+<a id="ln-54" name="ln-54" href="#ln-54"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<a id="ln-55" name="ln-55" href="#ln-55"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_wombatlite_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wl</span>
+<a id="ln-56" name="ln-56" href="#ln-56"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span>
+<a id="ln-57" name="ln-57" href="#ln-57"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr_l</span>
+<a id="ln-58" name="ln-58" href="#ln-58"></a>
+<a id="ln-59" name="ln-59" href="#ln-59"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">ierr</span><span class="p">))</span><span class="w"> </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">OCEAN_STATUS_OK</span>
+<a id="ln-60" name="ln-60" href="#ln-60"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">dust</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-61" name="ln-61" href="#ln-61"></a><span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">allocated</span><span class="p">(</span><span class="n">wl</span><span class="p">%</span><span class="n">dust_raw</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-62" name="ln-62" href="#ln-62"></a><span class="k">         call </span><span class="n">fail</span><span class="p">(</span><span class="s2">"wombatlite_dust_configure: dust on but the slot has no dust fields (sources off?)"</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-63" name="ln-63" href="#ln-63"></a><span class="w">                   </span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">OCEAN_STATUS_ERR_SETUP</span><span class="p">)</span>
+<a id="ln-64" name="ln-64" href="#ln-64"></a><span class="w">         </span><span class="k">return</span>
+<a id="ln-65" name="ln-65" href="#ln-65"></a><span class="k">      end if</span>
+<a id="ln-66" name="ln-66" href="#ln-66"></a><span class="k">      </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_factor</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">wombatlite</span><span class="p">%</span><span class="n">dust_factor</span>
+<a id="ln-67" name="ln-67" href="#ln-67"></a><span class="w">      </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_open_water</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">wombatlite</span><span class="p">%</span><span class="n">dust_under_ice</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"open_water"</span>
+<a id="ln-68" name="ln-68" href="#ln-68"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">len_trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">start_date</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-69" name="ln-69" href="#ln-69"></a><span class="k">         call </span><span class="n">ocean_data_input_register_2d</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">wombatlite</span><span class="p">%</span><span class="n">dust_file</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-70" name="ln-70" href="#ln-70"></a><span class="w">                                           </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">wombatlite</span><span class="p">%</span><span class="n">dust_var</span><span class="p">),</span><span class="w"> </span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-71" name="ln-71" href="#ln-71"></a><span class="w">                                           </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_id</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-72" name="ln-72" href="#ln-72"></a><span class="w">                                           </span><span class="n">oor</span><span class="o">=</span><span class="n">DATA_OOR_ERROR</span><span class="p">,</span><span class="w"> </span><span class="n">clim_start_date</span><span class="o">=</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">start_date</span><span class="p">),</span><span class="w"> </span><span class="n">ierr</span><span class="o">=</span><span class="n">ierr_l</span><span class="p">)</span>
+<a id="ln-73" name="ln-73" href="#ln-73"></a><span class="w">      </span><span class="k">else</span>
+<a id="ln-74" name="ln-74" href="#ln-74"></a><span class="k">         call </span><span class="n">ocean_data_input_register_2d</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">wombatlite</span><span class="p">%</span><span class="n">dust_file</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-75" name="ln-75" href="#ln-75"></a><span class="w">                                           </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">wombatlite</span><span class="p">%</span><span class="n">dust_var</span><span class="p">),</span><span class="w"> </span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-76" name="ln-76" href="#ln-76"></a><span class="w">                                           </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_id</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-77" name="ln-77" href="#ln-77"></a><span class="w">                                           </span><span class="n">time_mode</span><span class="o">=</span><span class="s2">"cyclic"</span><span class="p">,</span><span class="w"> </span><span class="n">cycle_period</span><span class="o">=</span><span class="n">CLIM365_YEAR_SECONDS</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-78" name="ln-78" href="#ln-78"></a><span class="w">                                           </span><span class="n">oor</span><span class="o">=</span><span class="n">DATA_OOR_ERROR</span><span class="p">,</span><span class="w"> </span><span class="n">clim_axis</span><span class="o">=</span><span class="p">.</span><span class="n">true</span><span class="p">.,</span><span class="w"> </span><span class="n">ierr</span><span class="o">=</span><span class="n">ierr_l</span><span class="p">)</span>
+<a id="ln-79" name="ln-79" href="#ln-79"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-80" name="ln-80" href="#ln-80"></a><span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">ierr_l</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">OCEAN_STATUS_OK</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-81" name="ln-81" href="#ln-81"></a><span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">ierr</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-82" name="ln-82" href="#ln-82"></a><span class="k">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ierr_l</span>
+<a id="ln-83" name="ln-83" href="#ln-83"></a><span class="w">            </span><span class="k">return</span>
+<a id="ln-84" name="ln-84" href="#ln-84"></a><span class="k">         end if</span>
+<a id="ln-85" name="ln-85" href="#ln-85"></a><span class="k">         error stop</span><span class="w"> </span><span class="s2">"wombatlite_dust_configure: dust registration failed"</span>
+<a id="ln-86" name="ln-86" href="#ln-86"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-87" name="ln-87" href="#ln-87"></a><span class="k">      call </span><span class="n">global_logger</span><span class="p">%</span><span class="n">info</span><span class="p">(</span><span class="s2">"WOMBATlite:       dust iron from "</span><span class="o">//</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">wombatlite</span><span class="p">%</span><span class="n">dust_file</span><span class="p">)</span><span class="o">//</span><span class="s2">" ("</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-88" name="ln-88" href="#ln-88"></a><span class="w">                              </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">wombatlite</span><span class="p">%</span><span class="n">dust_var</span><span class="p">)</span><span class="o">//</span><span class="s2">"), factor "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">wl</span><span class="p">%</span><span class="n">dust_factor</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-89" name="ln-89" href="#ln-89"></a><span class="w">                              </span><span class="s2">" (net, +1 = +SFe into the ocean), under ice: "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-90" name="ln-90" href="#ln-90"></a><span class="w">                              </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">wombatlite</span><span class="p">%</span><span class="n">dust_under_ice</span><span class="p">))</span>
+<a id="ln-91" name="ln-91" href="#ln-91"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">wombatlite_dust_configure</span>
+<a id="ln-92" name="ln-92" href="#ln-92"></a>
+<a id="ln-93" name="ln-93" href="#ln-93"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">wombatlite_dust_apply</span><span class="p">(</span><span class="n">wl</span><span class="p">,</span><span class="w"> </span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">wet_mask</span><span class="p">,</span><span class="w"> </span><span class="n">open_water</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">)</span>
+<a id="ln-94" name="ln-94" href="#ln-94"></a><span class="w">      </span><span class="c">!! Once per outer step, right after `ocean_data_input_update_all(t)` and the fill of the open-water fraction:</span>
+<a id="ln-95" name="ln-95" href="#ln-95"></a><span class="w">      </span><span class="c">!! blend the dust bracket for `t` into `wl%dust_raw`, form the step's flux (wet cells, factor, open water) and</span>
+<a id="ln-96" name="ln-96" href="#ln-96"></a><span class="w">      </span><span class="c">!! fold it into the window mean `wl%dust_acc` over the owned cells (`w = dt/(t_acc + dt)`, `dt` this step),</span>
+<a id="ln-97" name="ln-97" href="#ln-97"></a><span class="w">      </span><span class="c">!! then advance the window counters. No-op unless `wl%dust`. `open_water` (the bulk forcing's open-water</span>
+<a id="ln-98" name="ln-98" href="#ln-98"></a><span class="w">      </span><span class="c">!! fraction) is needed, and used, only with `dust_under_ice = "open_water"`.</span>
+<a id="ln-99" name="ln-99" href="#ln-99"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_wombatlite_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wl</span>
+<a id="ln-100" name="ln-100" href="#ln-100"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_data_input_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">reader</span>
+<a id="ln-101" name="ln-101" href="#ln-101"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<a id="ln-102" name="ln-102" href="#ln-102"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wet_mask</span><span class="p">(</span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">)</span>
+<a id="ln-103" name="ln-103" href="#ln-103"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">open_water</span><span class="p">(</span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">)</span>
+<a id="ln-104" name="ln-104" href="#ln-104"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span>
+<a id="ln-105" name="ln-105" href="#ln-105"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span>
+<a id="ln-106" name="ln-106" href="#ln-106"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">w</span>
+<a id="ln-107" name="ln-107" href="#ln-107"></a>
+<a id="ln-108" name="ln-108" href="#ln-108"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">dust</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-109" name="ln-109" href="#ln-109"></a><span class="k">      </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span>
+<a id="ln-110" name="ln-110" href="#ln-110"></a><span class="w">      </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span>
+<a id="ln-111" name="ln-111" href="#ln-111"></a><span class="w">      </span><span class="n">ng</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span>
+<a id="ln-112" name="ln-112" href="#ln-112"></a><span class="w">      </span><span class="k">call </span><span class="n">ocean_data_input_update_2d</span><span class="p">(</span><span class="n">reader</span><span class="p">,</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_id</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_raw</span><span class="p">)</span>
+<a id="ln-113" name="ln-113" href="#ln-113"></a><span class="w">      </span><span class="n">w</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dt</span><span class="o">/</span><span class="p">(</span><span class="n">wl</span><span class="p">%</span><span class="n">dust_t_acc</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dt</span><span class="p">)</span>
+<a id="ln-114" name="ln-114" href="#ln-114"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">wl</span><span class="p">%</span><span class="n">dust_open_water</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-115" name="ln-115" href="#ln-115"></a><span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">present</span><span class="p">(</span><span class="n">open_water</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-116" name="ln-116" href="#ln-116"></a><span class="k">            error stop</span><span class="w"> </span><span class="s2">"wombatlite_dust_apply: dust_under_ice = open_water but no open-water fraction"</span>
+<a id="ln-117" name="ln-117" href="#ln-117"></a><span class="w">         </span><span class="k">end if</span>
+<a id="ln-118" name="ln-118" href="#ln-118"></a><span class="k">         call </span><span class="n">wl_dust_accumulate_ow_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-119" name="ln-119" href="#ln-119"></a><span class="w">                                         </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_factor</span><span class="p">,</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_raw</span><span class="p">,</span><span class="w"> </span><span class="n">wet_mask</span><span class="p">,</span><span class="w"> </span><span class="n">open_water</span><span class="p">,</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_acc</span><span class="p">)</span>
+<a id="ln-120" name="ln-120" href="#ln-120"></a><span class="w">      </span><span class="k">else</span>
+<a id="ln-121" name="ln-121" href="#ln-121"></a><span class="k">         call </span><span class="n">wl_dust_accumulate_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-122" name="ln-122" href="#ln-122"></a><span class="w">                                      </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_factor</span><span class="p">,</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_raw</span><span class="p">,</span><span class="w"> </span><span class="n">wet_mask</span><span class="p">,</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_acc</span><span class="p">)</span>
+<a id="ln-123" name="ln-123" href="#ln-123"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-124" name="ln-124" href="#ln-124"></a><span class="k">      </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_t_acc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_t_acc</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dt</span>
+<a id="ln-125" name="ln-125" href="#ln-125"></a><span class="w">      </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_n_acc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">dust_n_acc</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">1.0_wp</span>
+<a id="ln-126" name="ln-126" href="#ln-126"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">wombatlite_dust_apply</span>
+<a id="ln-127" name="ln-127" href="#ln-127"></a>
+<a id="ln-128" name="ln-128" href="#ln-128"></a><span class="k">end module </span><span class="n">rdb_wombatlite_dust</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

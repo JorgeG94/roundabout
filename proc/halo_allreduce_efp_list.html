@@ -1,0 +1,1202 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>halo_allreduce_efp_list &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>halo_allreduce_efp_list
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">38 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_halo.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_halo.f90.html'>rdb_halo.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_halo.html'>rdb_halo</a></li>
+            <li class="breadcrumb-item active" aria-current="page">halo_allreduce_efp_list</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/halo_allreduce_efp_list.html#variable-comm~10">comm</a>
+            <a class="list-group-item" href="../proc/halo_allreduce_efp_list.html#variable-i~19">i</a>
+            <a class="list-group-item" href="../proc/halo_allreduce_efp_list.html#variable-num_ranks">num_ranks</a>
+            <a class="list-group-item" href="../proc/halo_allreduce_efp_list.html#variable-recvbuf">recvbuf</a>
+            <a class="list-group-item" href="../proc/halo_allreduce_efp_list.html#variable-sendbuf">sendbuf</a>
+            <a class="list-group-item" href="../proc/halo_allreduce_efp_list.html#variable-transport_ok">transport_ok</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/halo_allreduce_efp_list.html#src">halo_allreduce_efp_list</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine halo_allreduce_efp_list(local_list, global_list, nval)  
+</h2>
+    
+
+    <p>Order-invariant EXACT cross-rank combine of <code>nval</code> EFP values in ONE collective.
+Bins are packed as exact <code>real64</code> for a plain <code>MPI_SUM</code> (see <code>rdb_efp</code>). Exact only while
+partial sums stay <code>&lt;= 2**53</code>, guarded by <code>num_ranks &lt;= EFP_MAX_RANKS</code> (2**17) and
+<code>efp_bin1_within_transport_bound</code> on each LOCAL value (<code>|e(1)| &lt;= 2**53 / num_ranks</code>).
+COLLECTIVE: all compute ranks call with the SAME <code>nval</code>; the guards use rank-uniform data,
+so a violation aborts on every rank together. Non-in-place: distinct actual arguments.
+Non-finite: the <code>poison</code> counter rides the same <code>MPI_SUM</code>, so a NaN/Inf on any rank makes
+<code>global_list(i)</code> NaN on every rank. A NaN local value passes guard 2 (zeroed bins).</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-local_list"></span>
+              type(<a href='../type/efp_t.html'>efp_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>local_list</strong>(:)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-global_list"></span>
+              type(<a href='../type/efp_t.html'>efp_t</a>),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>global_list</strong>(:)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nval"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nval</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~halo_allreduce_efp_list~~CallsGraph Pages: 1 -->
+<svg id="prochalo_allreduce_efp_listCallsGraph" width="584pt" height="242pt"
+ viewBox="0.00 0.00 584.00 242.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 238.27)">
+<title>proc~~halo_allreduce_efp_list~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-238.27 580.33,-238.27 580.33,4 -4,4"/>
+<!-- proc~halo_allreduce_efp_list -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_node1" class="node">
+<title>proc~halo_allreduce_efp_list</title>
+<polygon fill="none" stroke="black" points="132.27,-129.27 0,-129.27 0,-105 132.27,-105 132.27,-129.27"/>
+<text xml:space="preserve" text-anchor="middle" x="66.13" y="-113.54" font-family="Helvetica,sans-Serif" font-size="10.50">halo_allreduce_efp_list</text>
+</g>
+<!-- allreduce -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_node2" class="node">
+<title>allreduce</title>
+<polygon fill="#777777" stroke="#777777" points="292.29,-234.27 231.27,-234.27 231.27,-210 292.29,-210 292.29,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="261.78" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">allreduce</text>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;allreduce -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_edge1" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;allreduce</title>
+<path fill="none" stroke="#ff0000" d="M78.26,-129.53C95.61,-148.06 131.01,-182.76 168.27,-201.13 184.23,-209.01 203.2,-213.97 219.8,-217.09"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="218.9,-220.49 229.35,-218.71 220.07,-213.58 218.9,-220.49"/>
+</g>
+<!-- error -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_node3" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="288.78,-192.27 234.78,-192.27 234.78,-168 288.78,-168 288.78,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="261.78" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;error -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_edge2" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;error</title>
+<path fill="none" stroke="#ff0000" d="M93.71,-129.64C113.84,-138.74 142.37,-150.88 168.27,-159.13 186.12,-164.82 206.37,-169.6 223.37,-173.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="222.56,-176.56 233.06,-175.12 223.95,-169.7 222.56,-176.56"/>
+</g>
+<!-- proc~comm_env_compute_comm -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_node4" class="node">
+<title>proc~comm_env_compute_comm</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CallsGraph_node4"><a xlink:href="../proc/comm_env_compute_comm.html" xlink:title="comm_env_compute_comm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="342.54,-150.27 181.02,-150.27 181.02,-126 342.54,-126 342.54,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="261.78" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_env_compute_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_edge3" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#ff0000" d="M132.69,-124.24C144.54,-125.53 157.08,-126.89 169.51,-128.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="169.03,-131.71 179.35,-129.3 169.79,-124.75 169.03,-131.71"/>
+</g>
+<!-- proc~efp_bin1_within_transport_bound -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_node5" class="node">
+<title>proc~efp_bin1_within_transport_bound</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CallsGraph_node5"><a xlink:href="../proc/efp_bin1_within_transport_bound.html" xlink:title="efp_bin1_within_transport_bound">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="355.29,-108.27 168.27,-108.27 168.27,-84 355.29,-84 355.29,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="261.78" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_bin1_within_transport_bound</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;proc~efp_bin1_within_transport_bound -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_edge4" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;proc~efp_bin1_within_transport_bound</title>
+<path fill="none" stroke="#ff0000" d="M132.69,-110.03C140.38,-109.19 148.35,-108.33 156.4,-107.45"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="156.73,-110.94 166.29,-106.38 155.97,-103.98 156.73,-110.94"/>
+</g>
+<!-- proc~efp_from_transport -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_node6" class="node">
+<title>proc~efp_from_transport</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CallsGraph_node6"><a xlink:href="../proc/efp_from_transport.html" xlink:title="efp_from_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="318.16,-66.27 205.39,-66.27 205.39,-42 318.16,-42 318.16,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="261.78" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_from_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;proc~efp_from_transport -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_edge5" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;proc~efp_from_transport</title>
+<path fill="none" stroke="#ff0000" d="M93.71,-104.63C113.84,-95.53 142.37,-83.39 168.27,-75.14 176.55,-72.5 185.34,-70.06 194.08,-67.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="194.73,-71.29 203.62,-65.52 193.07,-64.49 194.73,-71.29"/>
+</g>
+<!-- proc~efp_to_transport -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_node7" class="node">
+<title>proc~efp_to_transport</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CallsGraph_node7"><a xlink:href="../proc/efp_to_transport.html" xlink:title="efp_to_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="311.04,-24.27 212.52,-24.27 212.52,0 311.04,0 311.04,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="261.78" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_to_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;proc~efp_to_transport -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_edge6" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;proc~efp_to_transport</title>
+<path fill="none" stroke="#ff0000" d="M78.26,-104.74C95.61,-86.21 131.01,-51.51 168.27,-33.13 178.46,-28.11 189.88,-24.27 201.12,-21.33"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="201.86,-24.76 210.78,-19.05 200.25,-17.95 201.86,-24.76"/>
+</g>
+<!-- comm_world -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_node8" class="node">
+<title>comm_world</title>
+<polygon fill="#777777" stroke="#777777" points="474.81,-150.27 395.04,-150.27 395.04,-126 474.81,-126 474.81,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="434.92" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_world</text>
+</g>
+<!-- proc~comm_env_compute_comm&#45;&gt;comm_world -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_edge7" class="edge">
+<title>proc~comm_env_compute_comm&#45;&gt;comm_world</title>
+<path fill="none" stroke="#00ff00" d="M342.84,-138.13C356.69,-138.13 370.74,-138.13 383.52,-138.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="383.35,-141.64 393.35,-138.14 383.35,-134.64 383.35,-141.64"/>
+</g>
+<!-- proc~efp_regularize -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_node9" class="node">
+<title>proc~efp_regularize</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CallsGraph_node9"><a xlink:href="../proc/efp_regularize.html" xlink:title="efp_regularize">
+<polygon fill="#d9534f" stroke="#d9534f" points="478.56,-66.27 391.29,-66.27 391.29,-42 478.56,-42 478.56,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="434.92" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_regularize</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_from_transport&#45;&gt;proc~efp_regularize -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_edge8" class="edge">
+<title>proc~efp_from_transport&#45;&gt;proc~efp_regularize</title>
+<path fill="none" stroke="#0000ff" d="M318.35,-54.13C337.92,-54.13 359.89,-54.13 379.37,-54.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="379.32,-57.64 389.32,-54.14 379.32,-50.64 379.32,-57.64"/>
+</g>
+<!-- proc~efp_carry -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_node10" class="node">
+<title>proc~efp_carry</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CallsGraph_node10"><a xlink:href="../proc/efp_carry.html" xlink:title="efp_carry">
+<polygon fill="#d9534f" stroke="#d9534f" points="576.33,-66.27 514.56,-66.27 514.56,-42 576.33,-42 576.33,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="545.44" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_carry</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_regularize&#45;&gt;proc~efp_carry -->
+<g id="proc~~halo_allreduce_efp_list~~CallsGraph_edge9" class="edge">
+<title>proc~efp_regularize&#45;&gt;proc~efp_carry</title>
+<path fill="none" stroke="#00ffff" d="M478.81,-54.13C486.78,-54.13 495.08,-54.13 503,-54.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="502.72,-57.64 512.72,-54.14 502.72,-50.64 502.72,-57.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~halo_allreduce_efp_list~~CalledByGraph Pages: 1 -->
+<svg id="prochalo_allreduce_efp_listCalledByGraph" width="641pt" height="123pt"
+ viewBox="0.00 0.00 641.00 123.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph" class="graph" transform="scale(0.513564 0.513564) rotate(0) translate(4 236.27)">
+<title>proc~~halo_allreduce_efp_list~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-236.27 1244.14,-236.27 1244.14,4 -4,4"/>
+<!-- proc~halo_allreduce_efp_list -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node1" class="node">
+<title>proc~halo_allreduce_efp_list</title>
+<polygon fill="none" stroke="black" points="1240.14,-127.27 1107.87,-127.27 1107.87,-103 1240.14,-103 1240.14,-127.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1174.01" y="-111.54" font-family="Helvetica,sans-Serif" font-size="10.50">halo_allreduce_efp_list</text>
+</g>
+<!-- proc~comm_sum_efp -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node2" class="node">
+<title>proc~comm_sum_efp</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node2"><a xlink:href="../proc/comm_sum_efp.html" xlink:title="comm_sum_efp">
+<polygon fill="#d9534f" stroke="#d9534f" points="1048.62,-232.27 953.1,-232.27 953.1,-208 1048.62,-208 1048.62,-232.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1000.86" y="-216.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_sum_efp</text>
+</a>
+</g>
+</g>
+<!-- proc~comm_sum_efp&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge1" class="edge">
+<title>proc~comm_sum_efp&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ff0000" d="M1048.85,-208.89C1056.76,-206.2 1064.71,-202.97 1071.87,-199.13 1103.44,-182.2 1134.32,-154.46 1153.48,-135.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1155.8,-138.15 1160.36,-128.59 1150.83,-133.22 1155.8,-138.15"/>
+</g>
+<!-- proc~console_combine -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node3" class="node">
+<title>proc~console_combine</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node3"><a xlink:href="../proc/console_combine.html" xlink:title="console_combine">
+<polygon fill="#d9534f" stroke="#d9534f" points="1053.12,-190.27 948.6,-190.27 948.6,-166 1053.12,-166 1053.12,-190.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1000.86" y="-174.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">console_combine</text>
+</a>
+</g>
+</g>
+<!-- proc~console_combine&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge2" class="edge">
+<title>proc~console_combine&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ff0000" d="M1046.15,-165.6C1054.74,-162.96 1063.62,-160.08 1071.87,-157.13 1092.83,-149.66 1115.76,-140.24 1134.48,-132.22"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1135.79,-135.47 1143.58,-128.28 1133.01,-129.04 1135.79,-135.47"/>
+</g>
+<!-- proc~grid_allreduce_efp_list -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node4" class="node">
+<title>proc~grid_allreduce_efp_list</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node4"><a xlink:href="../proc/grid_allreduce_efp_list.html" xlink:title="grid_allreduce_efp_list">
+<polygon fill="#d9534f" stroke="#d9534f" points="1065.87,-148.27 935.85,-148.27 935.85,-124 1065.87,-124 1065.87,-148.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1000.86" y="-132.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">grid_allreduce_efp_list</text>
+</a>
+</g>
+</g>
+<!-- proc~grid_allreduce_efp_list&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge3" class="edge">
+<title>proc~grid_allreduce_efp_list&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ff0000" d="M1066.08,-128.26C1075.93,-127.05 1086.19,-125.79 1096.28,-124.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1096.57,-128.04 1106.07,-123.35 1095.72,-121.09 1096.57,-128.04"/>
+</g>
+<!-- proc~ke_probe_coradv_split -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node5" class="node">
+<title>proc~ke_probe_coradv_split</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node5"><a xlink:href="../proc/ke_probe_coradv_split.html" xlink:title="ke_probe_coradv_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="1065.5,-106.27 936.23,-106.27 936.23,-82 1065.5,-82 1065.5,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1000.86" y="-90.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ke_probe_coradv_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ke_probe_coradv_split&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge4" class="edge">
+<title>proc~ke_probe_coradv_split&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ff0000" d="M1065.59,-101.95C1075.53,-103.17 1085.9,-104.45 1096.1,-105.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1095.65,-109.17 1106.01,-106.91 1096.51,-102.22 1095.65,-109.17"/>
+</g>
+<!-- proc~ke_probe_sample -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node6" class="node">
+<title>proc~ke_probe_sample</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node6"><a xlink:href="../proc/ke_probe_sample.html" xlink:title="ke_probe_sample">
+<polygon fill="#d9534f" stroke="#d9534f" points="864.23,-66.27 759.71,-66.27 759.71,-42 864.23,-42 864.23,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="811.97" y="-50.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ke_probe_sample</text>
+</a>
+</g>
+</g>
+<!-- proc~ke_probe_sample&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge5" class="edge">
+<title>proc~ke_probe_sample&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ff0000" d="M864.3,-53.11C917.07,-53.16 1001.28,-56.35 1071.87,-73.14 1095.02,-78.64 1119.7,-88.8 1138.89,-97.74"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1137.32,-100.87 1147.85,-102.04 1140.34,-94.56 1137.32,-100.87"/>
+</g>
+<!-- proc~ocean_sss_restore_apply -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node7" class="node">
+<title>proc~ocean_sss_restore_apply</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node7"><a xlink:href="../proc/ocean_sss_restore_apply.html" xlink:title="ocean_sss_restore_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="1071.87,-25.27 929.85,-25.27 929.85,-1 1071.87,-1 1071.87,-25.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1000.86" y="-9.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_sss_restore_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_sss_restore_apply&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge6" class="edge">
+<title>proc~ocean_sss_restore_apply&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ff0000" d="M1040.13,-25.76C1050.67,-29.8 1061.94,-34.67 1071.87,-40.14 1100.64,-55.97 1130.46,-79.04 1150.2,-95.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1147.72,-97.89 1157.62,-101.65 1152.22,-92.53 1147.72,-97.89"/>
+</g>
+<!-- proc~apply_sw_and_restore -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node8" class="node">
+<title>proc~apply_sw_and_restore</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node8"><a xlink:href="../proc/apply_sw_and_restore.html" xlink:title="apply_sw_and_restore">
+<polygon fill="#d9534f" stroke="#d9534f" points="875.48,-24.27 748.46,-24.27 748.46,0 875.48,0 875.48,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="811.97" y="-8.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_sw_and_restore</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_sw_and_restore&#45;&gt;proc~ocean_sss_restore_apply -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge11" class="edge">
+<title>proc~apply_sw_and_restore&#45;&gt;proc~ocean_sss_restore_apply</title>
+<path fill="none" stroke="#ff00ff" d="M875.72,-12.47C889.36,-12.54 903.98,-12.62 918.23,-12.7"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="918.02,-16.2 928.03,-12.75 918.05,-9.2 918.02,-16.2"/>
+</g>
+<!-- proc~ocean_cavity_mass_step -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node9" class="node">
+<title>proc~ocean_cavity_mass_step</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node9"><a xlink:href="../proc/ocean_cavity_mass_step.html" xlink:title="ocean_cavity_mass_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="882.98,-108.27 740.96,-108.27 740.96,-84 882.98,-84 882.98,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="811.97" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_cavity_mass_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_mass_step&#45;&gt;proc~grid_allreduce_efp_list -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge8" class="edge">
+<title>proc~ocean_cavity_mass_step&#45;&gt;proc~grid_allreduce_efp_list</title>
+<path fill="none" stroke="#00ff00" d="M871.84,-108.74C890.27,-112.68 910.78,-117.07 929.89,-121.16"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="928.97,-124.54 939.48,-123.21 930.43,-117.7 928.97,-124.54"/>
+</g>
+<!-- proc~ocean_cavity_set_open_area -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node10" class="node">
+<title>proc~ocean_cavity_set_open_area</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node10"><a xlink:href="../proc/ocean_cavity_set_open_area.html" xlink:title="ocean_cavity_set_open_area">
+<polygon fill="#d9534f" stroke="#d9534f" points="893.85,-150.27 730.08,-150.27 730.08,-126 893.85,-126 893.85,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="811.97" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_cavity_set_open_area</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_set_open_area&#45;&gt;proc~grid_allreduce_efp_list -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge9" class="edge">
+<title>proc~ocean_cavity_set_open_area&#45;&gt;proc~grid_allreduce_efp_list</title>
+<path fill="none" stroke="#00ff00" d="M894.12,-137.27C904.04,-137.16 914.14,-137.05 923.97,-136.95"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="923.88,-140.45 933.85,-136.84 923.81,-133.45 923.88,-140.45"/>
+</g>
+<!-- proc~ocean_console_stats_report -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node11" class="node">
+<title>proc~ocean_console_stats_report</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node11"><a xlink:href="../proc/ocean_console_stats_report.html" xlink:title="ocean_console_stats_report">
+<polygon fill="#d9534f" stroke="#d9534f" points="891.23,-192.27 732.71,-192.27 732.71,-168 891.23,-168 891.23,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="811.97" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_console_stats_report</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_console_stats_report&#45;&gt;proc~console_combine -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge7" class="edge">
+<title>proc~ocean_console_stats_report&#45;&gt;proc~console_combine</title>
+<path fill="none" stroke="#ffff00" d="M891.68,-179.29C906.8,-179.13 922.44,-178.96 936.97,-178.81"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="936.88,-182.31 946.84,-178.7 936.81,-175.31 936.88,-182.31"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node12" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node12"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="626.21,-66.27 535.19,-66.27 535.19,-42 626.21,-42 626.21,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="580.7" y="-50.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ke_probe_sample -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge10" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ke_probe_sample</title>
+<path fill="none" stroke="#0000ff" d="M626.44,-54.14C661.2,-54.14 709.81,-54.14 748.41,-54.14"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="748.01,-57.64 758.01,-54.14 748.01,-50.64 748.01,-57.64"/>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~apply_sw_and_restore -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge14" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~apply_sw_and_restore</title>
+<path fill="none" stroke="#ff0000" d="M626.44,-45.94C657.86,-40.18 700.6,-32.35 737.03,-25.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="737.42,-29.17 746.63,-23.92 736.16,-22.28 737.42,-29.17"/>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ocean_cavity_mass_step -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge16" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ocean_cavity_mass_step</title>
+<path fill="none" stroke="#cbff00" d="M626.44,-62.33C656.2,-67.78 696.1,-75.09 731.19,-81.52"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="730.44,-84.94 740.9,-83.3 731.7,-78.06 730.44,-84.94"/>
+</g>
+<!-- proc~apply_deferred_thermo -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node13" class="node">
+<title>proc~apply_deferred_thermo</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node13"><a xlink:href="../proc/apply_deferred_thermo.html" xlink:title="apply_deferred_thermo">
+<polygon fill="#d9534f" stroke="#d9534f" points="648.71,-24.27 512.69,-24.27 512.69,0 648.71,0 648.71,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="580.7" y="-8.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_thermo</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_thermo&#45;&gt;proc~apply_sw_and_restore -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge12" class="edge">
+<title>proc~apply_deferred_thermo&#45;&gt;proc~apply_sw_and_restore</title>
+<path fill="none" stroke="#ff0000" d="M648.93,-12.14C676.46,-12.14 708.4,-12.14 736.62,-12.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="736.54,-15.64 746.54,-12.14 736.54,-8.64 736.54,-15.64"/>
+</g>
+<!-- proc~configure_ocean_cavity_melt -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node14" class="node">
+<title>proc~configure_ocean_cavity_melt</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node14"><a xlink:href="../proc/configure_ocean_cavity_melt.html" xlink:title="configure_ocean_cavity_melt">
+<polygon fill="#d9534f" stroke="#d9534f" points="663.71,-150.27 497.69,-150.27 497.69,-126 663.71,-126 663.71,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="580.7" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_cavity_melt</text>
+</a>
+</g>
+</g>
+<!-- proc~configure_ocean_cavity_melt&#45;&gt;proc~ocean_cavity_set_open_area -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge17" class="edge">
+<title>proc~configure_ocean_cavity_melt&#45;&gt;proc~ocean_cavity_set_open_area</title>
+<path fill="none" stroke="#00ff66" d="M664.14,-138.13C681.71,-138.13 700.37,-138.13 718.29,-138.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="718.12,-141.64 728.12,-138.14 718.12,-134.64 718.12,-141.64"/>
+</g>
+<!-- proc~ocean_console_report -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node15" class="node">
+<title>proc~ocean_console_report</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node15"><a xlink:href="../proc/ocean_console_report.html" xlink:title="ocean_console_t%ocean_console_report">
+<polygon fill="#d9534f" stroke="#d9534f" points="694.08,-192.27 467.31,-192.27 467.31,-168 694.08,-168 694.08,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="580.7" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_console_t%ocean_console_report</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_console_report&#45;&gt;proc~ocean_console_stats_report -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge18" class="edge">
+<title>proc~ocean_console_report&#45;&gt;proc~ocean_console_stats_report</title>
+<path fill="none" stroke="#0066ff" d="M694.32,-180.13C703.29,-180.13 712.28,-180.13 721.07,-180.13"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="720.98,-183.64 730.98,-180.14 720.98,-176.64 720.98,-183.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node16" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node16"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="410.31,-66.27 286.29,-66.27 286.29,-42 410.31,-42 410.31,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="348.3" y="-50.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge19" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#cc00ff" d="M410.74,-54.14C445.83,-54.14 489.5,-54.14 523.65,-54.14"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="523.33,-57.64 533.33,-54.14 523.33,-50.64 523.33,-57.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge20" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo</title>
+<path fill="none" stroke="#ff0000" d="M410.74,-42.93C438.52,-37.87 471.67,-31.83 501.22,-26.44"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="501.65,-29.92 510.86,-24.68 500.4,-23.03 501.65,-29.92"/>
+</g>
+<!-- proc~run_stage -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node17" class="node">
+<title>proc~run_stage</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node17"><a xlink:href="../proc/run_stage.html" xlink:title="run_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="612.71,-108.27 548.69,-108.27 548.69,-84 612.71,-84 612.71,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="580.7" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~apply_sw_and_restore -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge13" class="edge">
+<title>proc~run_stage&#45;&gt;proc~apply_sw_and_restore</title>
+<path fill="none" stroke="#ff0000" d="M613.19,-95.8C636.86,-94.28 669.32,-89.42 694.08,-75.14 715.37,-62.85 709.23,-46.15 730.08,-33.14 732.5,-31.62 735.03,-30.22 737.64,-28.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="738.85,-32.2 746.6,-24.98 736.04,-25.79 738.85,-32.2"/>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~ocean_cavity_mass_step -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge15" class="edge">
+<title>proc~run_stage&#45;&gt;proc~ocean_cavity_mass_step</title>
+<path fill="none" stroke="#cbff00" d="M613.09,-96.14C642.96,-96.14 689.18,-96.14 729.44,-96.14"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="729.38,-99.64 739.38,-96.14 729.38,-92.64 729.38,-99.64"/>
+</g>
+<!-- interface~configure_ocean_cavity_melt -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node18" class="node">
+<title>interface~configure_ocean_cavity_melt</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node18"><a xlink:href="../interface/configure_ocean_cavity_melt.html" xlink:title="configure_ocean_cavity_melt">
+<polygon fill="#a7506f" stroke="#a7506f" points="431.31,-150.27 265.29,-150.27 265.29,-126 431.31,-126 431.31,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="348.3" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_cavity_melt</text>
+</a>
+</g>
+</g>
+<!-- interface~configure_ocean_cavity_melt&#45;&gt;proc~configure_ocean_cavity_melt -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge21" class="edge">
+<title>interface~configure_ocean_cavity_melt&#45;&gt;proc~configure_ocean_cavity_melt</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M431.5,-138.13C449.18,-138.13 468,-138.13 486.08,-138.13"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="486.01,-141.64 496.01,-138.14 486.01,-134.64 486.01,-141.64"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node19" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node19"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="400.56,-192.27 296.04,-192.27 296.04,-168 400.56,-168 400.56,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="348.3" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~ocean_console_report -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge22" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~ocean_console_report</title>
+<path fill="none" stroke="#00ff66" d="M401.01,-180.13C417.42,-180.13 436.33,-180.13 455.58,-180.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="455.43,-183.64 465.43,-180.14 455.43,-176.64 455.43,-183.64"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node20" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node20"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="225.91,-87.27 149.89,-87.27 149.89,-63 225.91,-63 225.91,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="187.9" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge23" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#0066ff" d="M226.04,-70.21C240.67,-68.27 257.99,-65.98 274.9,-63.73"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="274.96,-67.26 284.42,-62.47 274.04,-60.32 274.96,-67.26"/>
+</g>
+<!-- proc~ocean_dyn_step -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node21" class="node">
+<title>proc~ocean_dyn_step</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node21"><a xlink:href="../proc/ocean_dyn_step.html" xlink:title="ocean_dyn_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="396.81,-108.27 299.79,-108.27 299.79,-84 396.81,-84 396.81,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="348.3" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge29" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step</title>
+<path fill="none" stroke="#7f00ff" d="M226.04,-80.06C244.56,-82.51 267.4,-85.54 288.24,-88.3"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="287.7,-91.76 298.07,-89.61 288.62,-84.82 287.7,-91.76"/>
+</g>
+<!-- proc~ocean_dyn_step&#45;&gt;proc~run_stage -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge24" class="edge">
+<title>proc~ocean_dyn_step&#45;&gt;proc~run_stage</title>
+<path fill="none" stroke="#cc00ff" d="M397.04,-96.14C438.22,-96.14 497.15,-96.14 536.84,-96.14"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="536.73,-99.64 546.73,-96.14 536.73,-92.64 536.73,-99.64"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node22" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node22"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="110.52,-108.27 0,-108.27 0,-84 110.52,-84 110.52,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="55.26" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge27" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#00ffff" d="M110.91,-87.35C120.05,-85.88 129.48,-84.36 138.46,-82.92"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="138.72,-86.43 148.03,-81.38 137.6,-79.51 138.72,-86.43"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node23" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node23"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="221.04,-192.27 154.77,-192.27 154.77,-168 221.04,-168 221.04,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="187.9" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge26" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#7fff00" d="M221.34,-180.13C239.45,-180.13 262.63,-180.13 284.17,-180.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="284.06,-183.64 294.06,-180.14 284.06,-176.64 284.06,-183.64"/>
+</g>
+<!-- proc~engine_setup -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node24" class="node">
+<title>proc~engine_setup</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node24"><a xlink:href="../proc/engine_setup.html" xlink:title="engine_setup">
+<polygon fill="#d9534f" stroke="#d9534f" points="229.29,-150.27 146.52,-150.27 146.52,-126 229.29,-126 229.29,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="187.9" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_setup</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;interface~configure_ocean_cavity_melt -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge25" class="edge">
+<title>proc~engine_setup&#45;&gt;interface~configure_ocean_cavity_melt</title>
+<path fill="none" stroke="#ff0000" d="M229.7,-138.13C237.19,-138.13 245.3,-138.13 253.63,-138.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="253.57,-141.64 263.57,-138.14 253.57,-134.64 253.57,-141.64"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_node25" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~halo_allreduce_efp_list~~CalledByGraph_node25"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="103.02,-66.27 7.5,-66.27 7.5,-42 103.02,-42 103.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="55.26" y="-50.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~halo_allreduce_efp_list~~CalledByGraph_edge28" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#00ffff" d="M103.43,-61.72C114.83,-63.55 127.03,-65.51 138.49,-67.35"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="137.72,-70.77 148.15,-68.91 138.83,-63.86 137.72,-70.77"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprochalo_allreduce_efp_listCalledByGraph = svgPanZoom('#prochalo_allreduce_efp_listCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-comm~10"></span>
+              type(comm_t),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>comm</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-i~19"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>i</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-num_ranks"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>num_ranks</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-recvbuf"></span>
+              real(kind=real64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>recvbuf</strong>(EFP_TRANSPORT_WIDTH*nval)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sendbuf"></span>
+              real(kind=real64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sendbuf</strong>(EFP_TRANSPORT_WIDTH*nval)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-transport_ok"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>transport_ok</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">halo_allreduce_efp_list</span><span class="p">(</span><span class="n">local_list</span><span class="p">,</span><span class="w"> </span><span class="n">global_list</span><span class="p">,</span><span class="w"> </span><span class="n">nval</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Order-invariant EXACT cross-rank combine of `nval` EFP values in ONE collective.</span>
+<span class="w">      </span><span class="c">!! Bins are packed as exact `real64` for a plain `MPI_SUM` (see `rdb_efp`). Exact only while</span>
+<span class="w">      </span><span class="c">!! partial sums stay `&lt;= 2**53`, guarded by `num_ranks &lt;= EFP_MAX_RANKS` (2**17) and</span>
+<span class="w">      </span><span class="c">!! `efp_bin1_within_transport_bound` on each LOCAL value (`|e(1)| &lt;= 2**53 / num_ranks`).</span>
+<span class="w">      </span><span class="c">!! COLLECTIVE: all compute ranks call with the SAME `nval`; the guards use rank-uniform data,</span>
+<span class="w">      </span><span class="c">!! so a violation aborts on every rank together. Non-in-place: distinct actual arguments.</span>
+<span class="w">      </span><span class="c">!! Non-finite: the `poison` counter rides the same `MPI_SUM`, so a NaN/Inf on any rank makes</span>
+<span class="w">      </span><span class="c">!! `global_list(i)` NaN on every rank. A NaN local value passes guard 2 (zeroed bins).</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">efp_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">local_list</span><span class="p">(:)</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">efp_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">global_list</span><span class="p">(:)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nval</span>
+
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">comm_t</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">comm</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">num_ranks</span><span class="p">,</span><span class="w"> </span><span class="n">i</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">real64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">sendbuf</span><span class="p">(</span><span class="n">EFP_TRANSPORT_WIDTH</span><span class="o">*</span><span class="n">nval</span><span class="p">),</span><span class="w"> </span><span class="n">recvbuf</span><span class="p">(</span><span class="n">EFP_TRANSPORT_WIDTH</span><span class="o">*</span><span class="n">nval</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">transport_ok</span>
+
+<span class="w">      </span><span class="n">comm</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">comm_env_compute_comm</span><span class="p">()</span>
+<span class="w">      </span><span class="n">num_ranks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">comm</span><span class="p">%</span><span class="n">size</span><span class="p">()</span>
+
+<span class="w">      </span><span class="c">! Single rank: identity (pic-mpi's serial backend `error stop`s in `allreduce`). The</span>
+<span class="w">      </span><span class="c">! transport-bound guards below police the cross-rank transport only; the copy is</span>
+<span class="w">      </span><span class="c">! bit-identical to the serial path.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">num_ranks</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">global_list</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nval</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_list</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nval</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">num_ranks</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">EFP_MAX_RANKS</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"============================================"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[panic] halo_allreduce_efp_list: num_ranks exceeds EFP_MAX_RANKS"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"============================================"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">error stop</span><span class="w"> </span><span class="s2">"halo_allreduce_efp_list: rank count exceeds the exact-transport bound"</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="k">      do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nval</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">efp_bin1_within_transport_bound</span><span class="p">(</span><span class="n">local_list</span><span class="p">(</span><span class="n">i</span><span class="p">),</span><span class="w"> </span><span class="n">num_ranks</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"============================================"</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[panic] halo_allreduce_efp_list: EFP bin-1 transport bound violated"</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"============================================"</span><span class="p">)</span>
+<span class="w">            </span><span class="k">error stop</span><span class="w"> </span><span class="s2">"halo_allreduce_efp_list: bin-1 magnitude exceeds 2**53/num_ranks"</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end do</span>
+
+<span class="k">      call </span><span class="n">efp_to_transport</span><span class="p">(</span><span class="n">local_list</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nval</span><span class="p">),</span><span class="w"> </span><span class="n">sendbuf</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">allreduce</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">sendbuf</span><span class="p">,</span><span class="w"> </span><span class="n">recvbuf</span><span class="p">,</span><span class="w"> </span><span class="n">EFP_TRANSPORT_WIDTH</span><span class="o">*</span><span class="n">nval</span><span class="p">,</span><span class="w"> </span><span class="n">op</span><span class="o">=</span><span class="n">MPI_SUM</span><span class="p">)</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">efp_from_transport</span><span class="p">(</span><span class="n">recvbuf</span><span class="p">,</span><span class="w"> </span><span class="n">global_list</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nval</span><span class="p">),</span><span class="w"> </span><span class="n">transport_ok</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">transport_ok</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"============================================"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[panic] halo_allreduce_efp_list: post-combine bin is not an exact integer"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"============================================"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">error stop</span><span class="w"> </span><span class="s2">"halo_allreduce_efp_list: exact-double transport invariant violated"</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="k">   end subroutine </span><span class="n">halo_allreduce_efp_list</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,1140 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>validate_cavity_melt &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>validate_cavity_melt
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">92 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_config_validate.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_config_validate.f90.html'>rdb_config_validate.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_config_validate.html'>rdb_config_validate</a></li>
+            <li class="breadcrumb-item active" aria-current="page">validate_cavity_melt</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/validate_cavity_melt.html#src">validate_cavity_melt</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2> subroutine validate_cavity_melt(cfg, has_error)  
+</h2>
+        <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='../module/rdb_eos.html'>rdb_eos</a></li>
+                  <li class="list-inline-item"><a href='../module/rdb_ocean_cavity_melt.html'>rdb_ocean_cavity_melt</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_cavity_melt~~UsesGraph Pages: 1 -->
+<svg id="procvalidate_cavity_meltUsesGraph" width="641pt" height="113pt"
+ viewBox="0.00 0.00 641.00 113.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_cavity_melt~~UsesGraph" class="graph" transform="scale(0.80113 0.80113) rotate(0) translate(4 136.72)">
+<title>proc~~validate_cavity_melt~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-136.72 796.12,-136.72 796.12,4 -4,4"/>
+<!-- proc~validate_cavity_melt -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_node1" class="node">
+<title>proc~validate_cavity_melt</title>
+<polygon fill="none" stroke="black" points="792.12,-110.72 671.85,-110.72 671.85,-86.45 792.12,-86.45 792.12,-110.72"/>
+<text xml:space="preserve" text-anchor="middle" x="731.98" y="-94.98" font-family="Helvetica,sans-Serif" font-size="10.50">validate_cavity_melt</text>
+</g>
+<!-- module~rdb_eos -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_node2" class="node">
+<title>module~rdb_eos</title>
+<g id="a_proc~~validate_cavity_melt~~UsesGraph_node2"><a xlink:href="../module/rdb_eos.html" xlink:title="rdb_eos">
+<polygon fill="#337ab7" stroke="#337ab7" points="445.69,-132.72 391.69,-132.72 391.69,-108.45 445.69,-108.45 445.69,-132.72"/>
+<text xml:space="preserve" text-anchor="middle" x="418.69" y="-116.98" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_eos</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_melt&#45;&gt;module~rdb_eos -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_edge1" class="edge">
+<title>proc~validate_cavity_melt&#45;&gt;module~rdb_eos</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M671.7,-102.77C608.56,-107.23 510.54,-114.16 457.27,-117.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="457.22,-114.42 447.49,-118.62 457.71,-121.4 457.22,-114.42"/>
+</g>
+<!-- module~rdb_ocean_cavity_melt -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_node3" class="node">
+<title>module~rdb_ocean_cavity_melt</title>
+<g id="a_proc~~validate_cavity_melt~~UsesGraph_node3"><a xlink:href="../module/rdb_ocean_cavity_melt.html" xlink:title="rdb_ocean_cavity_melt">
+<polygon fill="#337ab7" stroke="#337ab7" points="635.85,-90.72 502.08,-90.72 502.08,-66.45 635.85,-66.45 635.85,-90.72"/>
+<text xml:space="preserve" text-anchor="middle" x="568.96" y="-74.98" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_cavity_melt</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_melt&#45;&gt;module~rdb_ocean_cavity_melt -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_edge2" class="edge">
+<title>proc~validate_cavity_melt&#45;&gt;module~rdb_ocean_cavity_melt</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M671.48,-91.19C663.69,-90.22 655.61,-89.22 647.58,-88.22"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="648.13,-84.76 637.77,-87 647.27,-91.71 648.13,-84.76"/>
+</g>
+<!-- module~rdb_constants -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_node6" class="node">
+<title>module~rdb_constants</title>
+<g id="a_proc~~validate_cavity_melt~~UsesGraph_node6"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="182.79,-91.72 97.02,-91.72 97.02,-67.45 182.79,-67.45 182.79,-91.72"/>
+<text xml:space="preserve" text-anchor="middle" x="139.91" y="-75.98" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_edge3" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M391.45,-124.82C352.91,-130.12 279.06,-136.8 218.79,-121.58 200.52,-116.97 181.87,-107.13 167.4,-98.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="169.68,-95.44 159.38,-92.94 165.87,-101.31 169.68,-95.44"/>
+</g>
+<!-- module~rdb_grid -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_node7" class="node">
+<title>module~rdb_grid</title>
+<g id="a_proc~~validate_cavity_melt~~UsesGraph_node7"><a xlink:href="../module/rdb_grid.html" xlink:title="rdb_grid">
+<polygon fill="#337ab7" stroke="#337ab7" points="304.93,-112.72 249.16,-112.72 249.16,-88.45 304.93,-88.45 304.93,-112.72"/>
+<text xml:space="preserve" text-anchor="middle" x="277.05" y="-96.98" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_edge4" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M391.43,-116.82C370.25,-113.79 340.16,-109.48 316.3,-106.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="317.04,-102.63 306.65,-104.68 316.05,-109.56 317.04,-102.63"/>
+</g>
+<!-- module~rdb_teos10_convert -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_node8" class="node">
+<title>module~rdb_teos10_convert</title>
+<g id="a_proc~~validate_cavity_melt~~UsesGraph_node8"><a xlink:href="../module/rdb_teos10_convert.html" xlink:title="rdb_teos10_convert">
+<polygon fill="#337ab7" stroke="#337ab7" points="335.31,-70.72 218.79,-70.72 218.79,-46.45 335.31,-46.45 335.31,-70.72"/>
+<text xml:space="preserve" text-anchor="middle" x="277.05" y="-54.98" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_teos10_convert</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_teos10_convert -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_edge5" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_teos10_convert</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M391.51,-109.18C384.87,-106.16 377.79,-102.84 371.31,-99.58 354.96,-91.36 351.95,-87.2 335.31,-79.58 332.19,-78.15 328.93,-76.75 325.64,-75.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="327.04,-72.18 316.46,-71.75 324.47,-78.68 327.04,-72.18"/>
+</g>
+<!-- module~rdb_ocean_cavity_melt&#45;&gt;module~rdb_eos -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_edge9" class="edge">
+<title>module~rdb_ocean_cavity_melt&#45;&gt;module~rdb_eos</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M523.48,-91.18C502.27,-97.19 477.19,-104.29 457,-110.01"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="456.17,-106.61 447.5,-112.71 458.07,-113.35 456.17,-106.61"/>
+</g>
+<!-- ieee_arithmetic -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_node4" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_proc~~validate_cavity_melt~~UsesGraph_node4"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="466.08,-90.72 371.31,-90.72 371.31,-66.45 466.08,-66.45 466.08,-90.72"/>
+<text xml:space="preserve" text-anchor="middle" x="418.69" y="-74.98" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_cavity_melt&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_edge6" class="edge">
+<title>module~rdb_ocean_cavity_melt&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M501.64,-78.58C493.66,-78.58 485.56,-78.58 477.71,-78.58"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="477.95,-75.08 467.95,-78.58 477.95,-82.08 477.95,-75.08"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_node5" class="node">
+<title>iso_fortran_env</title>
+<g id="a_proc~~validate_cavity_melt~~UsesGraph_node5"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="465.33,-48.72 372.06,-48.72 372.06,-24.45 465.33,-24.45 465.33,-48.72"/>
+<text xml:space="preserve" text-anchor="middle" x="418.69" y="-32.98" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_cavity_melt&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_edge7" class="edge">
+<title>module~rdb_ocean_cavity_melt&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M523.48,-65.98C508.23,-61.66 490.98,-56.77 474.98,-52.24"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="476.18,-48.94 465.61,-49.59 474.27,-55.68 476.18,-48.94"/>
+</g>
+<!-- module~rdb_ocean_cavity_melt&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_edge8" class="edge">
+<title>module~rdb_ocean_cavity_melt&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M553.69,-66.11C535.05,-50.73 500.69,-25.42 466.08,-15.58 359.94,14.58 323.57,-2.99 218.79,-37.58 201.53,-43.28 183.6,-52.68 169.29,-61.14"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="167.58,-58.09 160.87,-66.28 171.23,-64.06 167.58,-58.09"/>
+</g>
+<!-- pic_types -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_node9" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-91.72 0,-91.72 0,-67.45 61.02,-67.45 61.02,-91.72"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-75.98" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_edge10" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M96.77,-79.58C88.79,-79.58 80.46,-79.58 72.52,-79.58"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="72.77,-76.08 62.77,-79.58 72.77,-83.08 72.77,-76.08"/>
+</g>
+<!-- module~rdb_grid&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_edge11" class="edge">
+<title>module~rdb_grid&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M248.7,-96.33C233.12,-93.91 213.04,-90.79 194.45,-87.9"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="195.04,-84.45 184.62,-86.37 193.96,-91.37 195.04,-84.45"/>
+</g>
+<!-- module~rdb_teos10_convert&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_cavity_melt~~UsesGraph_edge12" class="edge">
+<title>module~rdb_teos10_convert&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M218.34,-67.55C210.34,-68.79 202.15,-70.06 194.24,-71.29"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="193.73,-67.83 184.38,-72.83 194.8,-74.75 193.73,-67.83"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_cavity_meltUsesGraph = svgPanZoom('#procvalidate_cavity_meltUsesGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+
+    <p>Ice-shelf basal melt.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cfg~24"></span>
+              type(<a href='../type/config_t.html'>config_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cfg</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-has_error~24"></span>
+              logical,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>has_error</strong></td>
+            <td>
+                <p>Set on a failure, never cleared.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_cavity_melt~~CallsGraph Pages: 1 -->
+<svg id="procvalidate_cavity_meltCallsGraph" width="323pt" height="284pt"
+ viewBox="0.00 0.00 323.00 284.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_cavity_melt~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 280.27)">
+<title>proc~~validate_cavity_melt~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-280.27 318.79,-280.27 318.79,4 -4,4"/>
+<!-- proc~validate_cavity_melt -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_node1" class="node">
+<title>proc~validate_cavity_melt</title>
+<polygon fill="none" stroke="black" points="120.27,-150.27 0,-150.27 0,-126 120.27,-126 120.27,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="60.13" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50">validate_cavity_melt</text>
+</g>
+<!-- error -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_node2" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="262.53,-276.27 208.53,-276.27 208.53,-252 262.53,-252 262.53,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.53" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~validate_cavity_melt&#45;&gt;error -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_edge1" class="edge">
+<title>proc~validate_cavity_melt&#45;&gt;error</title>
+<path fill="none" stroke="#ff0000" d="M68.89,-150.62C83.3,-172.73 116.39,-218.77 156.27,-243.13 168.65,-250.7 183.76,-255.58 197.38,-258.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="196.41,-262.08 206.9,-260.64 197.8,-255.22 196.41,-262.08"/>
+</g>
+<!-- proc~parse_cavity_exchange_law -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_node3" class="node">
+<title>proc~parse_cavity_exchange_law</title>
+<g id="a_proc~~validate_cavity_melt~~CallsGraph_node3"><a xlink:href="../proc/parse_cavity_exchange_law.html" xlink:title="parse_cavity_exchange_law">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="314.79,-234.27 156.27,-234.27 156.27,-210 314.79,-210 314.79,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.53" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_cavity_exchange_law</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_melt&#45;&gt;proc~parse_cavity_exchange_law -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_edge2" class="edge">
+<title>proc~validate_cavity_melt&#45;&gt;proc~parse_cavity_exchange_law</title>
+<path fill="none" stroke="#ff0000" d="M76.7,-150.75C94.82,-164.87 126.11,-187.54 156.27,-201.13 160.02,-202.82 163.93,-204.4 167.92,-205.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="166.57,-209.11 177.17,-209.02 168.83,-202.48 166.57,-209.11"/>
+</g>
+<!-- proc~parse_cavity_freshwater -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_node4" class="node">
+<title>proc~parse_cavity_freshwater</title>
+<g id="a_proc~~validate_cavity_melt~~CallsGraph_node4"><a xlink:href="../proc/parse_cavity_freshwater.html" xlink:title="parse_cavity_freshwater">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="305.42,-192.27 165.65,-192.27 165.65,-168 305.42,-168 305.42,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.53" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_cavity_freshwater</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_melt&#45;&gt;proc~parse_cavity_freshwater -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_edge3" class="edge">
+<title>proc~validate_cavity_melt&#45;&gt;proc~parse_cavity_freshwater</title>
+<path fill="none" stroke="#ff0000" d="M113.16,-150.74C131.5,-155.18 152.33,-160.22 171.49,-164.86"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="170.53,-168.23 181.07,-167.19 172.18,-161.43 170.53,-168.23"/>
+</g>
+<!-- proc~parse_cavity_ice_mode -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_node5" class="node">
+<title>proc~parse_cavity_ice_mode</title>
+<g id="a_proc~~validate_cavity_melt~~CallsGraph_node5"><a xlink:href="../proc/parse_cavity_ice_mode.html" xlink:title="parse_cavity_ice_mode">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="303.17,-150.27 167.9,-150.27 167.9,-126 303.17,-126 303.17,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.53" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_cavity_ice_mode</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_melt&#45;&gt;proc~parse_cavity_ice_mode -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_edge4" class="edge">
+<title>proc~validate_cavity_melt&#45;&gt;proc~parse_cavity_ice_mode</title>
+<path fill="none" stroke="#ff0000" d="M120.32,-138.13C131.85,-138.13 144.09,-138.13 156.13,-138.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="156.05,-141.64 166.05,-138.14 156.05,-134.64 156.05,-141.64"/>
+</g>
+<!-- proc~parse_cavity_volume_comp -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_node6" class="node">
+<title>proc~parse_cavity_volume_comp</title>
+<g id="a_proc~~validate_cavity_melt~~CallsGraph_node6"><a xlink:href="../proc/parse_cavity_volume_comp.html" xlink:title="parse_cavity_volume_comp">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="314.79,-108.27 156.27,-108.27 156.27,-84 314.79,-84 314.79,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.53" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_cavity_volume_comp</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_melt&#45;&gt;proc~parse_cavity_volume_comp -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_edge5" class="edge">
+<title>proc~validate_cavity_melt&#45;&gt;proc~parse_cavity_volume_comp</title>
+<path fill="none" stroke="#ff0000" d="M113.16,-125.53C131.5,-121.09 152.33,-116.05 171.49,-111.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="172.18,-114.84 181.07,-109.08 170.53,-108.04 172.18,-114.84"/>
+</g>
+<!-- proc~parse_ts_convention -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_node7" class="node">
+<title>proc~parse_ts_convention</title>
+<g id="a_proc~~validate_cavity_melt~~CallsGraph_node7"><a xlink:href="../proc/parse_ts_convention.html" xlink:title="parse_ts_convention">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="295.67,-66.27 175.4,-66.27 175.4,-42 295.67,-42 295.67,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.53" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_ts_convention</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_melt&#45;&gt;proc~parse_ts_convention -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_edge6" class="edge">
+<title>proc~validate_cavity_melt&#45;&gt;proc~parse_ts_convention</title>
+<path fill="none" stroke="#ff0000" d="M76.7,-125.52C94.82,-111.4 126.11,-88.73 156.27,-75.14 160.02,-73.45 163.93,-71.87 167.92,-70.4"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="168.83,-73.79 177.17,-67.25 166.57,-67.16 168.83,-73.79"/>
+</g>
+<!-- warning -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_node8" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="262.67,-24.27 208.4,-24.27 208.4,0 262.67,0 262.67,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.53" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~validate_cavity_melt&#45;&gt;warning -->
+<g id="proc~~validate_cavity_melt~~CallsGraph_edge7" class="edge">
+<title>proc~validate_cavity_melt&#45;&gt;warning</title>
+<path fill="none" stroke="#ff0000" d="M68.89,-125.65C83.3,-103.54 116.39,-57.5 156.27,-33.13 168.56,-25.63 183.53,-20.77 197.07,-17.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="197.45,-21.13 206.54,-15.7 196.04,-14.28 197.45,-21.13"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_cavity_melt~~CalledByGraph Pages: 1 -->
+<svg id="procvalidate_cavity_meltCalledByGraph" width="641pt" height="63pt"
+ viewBox="0.00 0.00 641.00 63.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_cavity_melt~~CalledByGraph" class="graph" transform="scale(0.845814 0.845814) rotate(0) translate(4 70.27)">
+<title>proc~~validate_cavity_melt~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 753.85,-70.27 753.85,4 -4,4"/>
+<!-- proc~validate_cavity_melt -->
+<g id="proc~~validate_cavity_melt~~CalledByGraph_node1" class="node">
+<title>proc~validate_cavity_melt</title>
+<polygon fill="none" stroke="black" points="749.85,-45.27 629.58,-45.27 629.58,-21 749.85,-21 749.85,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="689.71" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">validate_cavity_melt</text>
+</g>
+<!-- proc~validate_config -->
+<g id="proc~~validate_cavity_melt~~CalledByGraph_node2" class="node">
+<title>proc~validate_config</title>
+<g id="a_proc~~validate_cavity_melt~~CalledByGraph_node2"><a xlink:href="../proc/validate_config.html" xlink:title="validate_config">
+<polygon fill="#d9534f" stroke="#d9534f" points="593.58,-45.27 501.06,-45.27 501.06,-21 593.58,-21 593.58,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="547.32" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_config&#45;&gt;proc~validate_cavity_melt -->
+<g id="proc~~validate_cavity_melt~~CalledByGraph_edge1" class="edge">
+<title>proc~validate_config&#45;&gt;proc~validate_cavity_melt</title>
+<path fill="none" stroke="#ff0000" d="M593.9,-33.13C601.58,-33.13 609.7,-33.13 617.83,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="617.78,-36.64 627.78,-33.14 617.78,-29.64 617.78,-36.64"/>
+</g>
+<!-- interface~validate_config -->
+<g id="proc~~validate_cavity_melt~~CalledByGraph_node3" class="node">
+<title>interface~validate_config</title>
+<g id="a_proc~~validate_cavity_melt~~CalledByGraph_node3"><a xlink:href="../interface/validate_config.html" xlink:title="validate_config">
+<polygon fill="#a7506f" stroke="#a7506f" points="465.06,-45.27 372.54,-45.27 372.54,-21 465.06,-21 465.06,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="418.8" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- interface~validate_config&#45;&gt;proc~validate_config -->
+<g id="proc~~validate_cavity_melt~~CalledByGraph_edge2" class="edge">
+<title>interface~validate_config&#45;&gt;proc~validate_config</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M465.48,-33.13C473.18,-33.13 481.26,-33.13 489.21,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="489.2,-36.64 499.2,-33.14 489.2,-29.64 489.2,-36.64"/>
+</g>
+<!-- proc~build_pending_handle -->
+<g id="proc~~validate_cavity_melt~~CalledByGraph_node4" class="node">
+<title>proc~build_pending_handle</title>
+<g id="a_proc~~validate_cavity_melt~~CalledByGraph_node4"><a xlink:href="../proc/build_pending_handle.html" xlink:title="build_pending_handle">
+<polygon fill="#d9534f" stroke="#d9534f" points="336.54,-45.27 208.02,-45.27 208.02,-21 336.54,-21 336.54,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="272.28" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">build_pending_handle</text>
+</a>
+</g>
+</g>
+<!-- proc~build_pending_handle&#45;&gt;interface~validate_config -->
+<g id="proc~~validate_cavity_melt~~CalledByGraph_edge3" class="edge">
+<title>proc~build_pending_handle&#45;&gt;interface~validate_config</title>
+<path fill="none" stroke="#ff0000" d="M336.67,-33.13C344.72,-33.13 352.92,-33.13 360.86,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="360.75,-36.64 370.75,-33.14 360.75,-29.64 360.75,-36.64"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~validate_cavity_melt~~CalledByGraph_node5" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~validate_cavity_melt~~CalledByGraph_node5"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-66.27 0,-66.27 0,-42 172.02,-42 172.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~validate_cavity_melt~~CalledByGraph_edge4" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M172.4,-44.4C180.37,-43.5 188.41,-42.58 196.27,-41.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="196.6,-45.17 206.14,-40.56 195.81,-38.21 196.6,-45.17"/>
+</g>
+<!-- proc~rdb_ocean_create_pending -->
+<g id="proc~~validate_cavity_melt~~CalledByGraph_node6" class="node">
+<title>proc~rdb_ocean_create_pending</title>
+<g id="a_proc~~validate_cavity_melt~~CalledByGraph_node6"><a xlink:href="../proc/rdb_ocean_create_pending.html" xlink:title="rdb_ocean_create_pending">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="163.77,-24.27 8.25,-24.27 8.25,0 163.77,0 163.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_pending</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~validate_cavity_melt~~CalledByGraph_edge5" class="edge">
+<title>proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M164.09,-20.92C174.74,-22.13 185.66,-23.38 196.27,-24.59"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="195.79,-28.05 206.12,-25.71 196.58,-21.1 195.79,-28.05"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_cavity_meltCalledByGraph = svgPanZoom('#procvalidate_cavity_meltCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">validate_cavity_melt</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="n">has_error</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Ice-shelf basal melt.</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_eos</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">parse_ts_convention</span><span class="p">,</span><span class="w"> </span><span class="n">TS_CONS_ABS</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_ocean_cavity_melt</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">parse_cavity_exchange_law</span><span class="p">,</span><span class="w"> </span><span class="n">parse_cavity_ice_mode</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">CAVITY_LAW_INVALID</span><span class="p">,</span><span class="w"> </span><span class="n">CAVITY_LAW_CONST_GAMMA</span><span class="p">,</span><span class="w"> </span><span class="n">CAVITY_LAW_HJ99</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">CAVITY_LAW_YUNG25</span><span class="p">,</span><span class="w"> </span><span class="n">CAVITY_ICE_INVALID</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">CAVITY_ICE_INSULATING</span><span class="p">,</span><span class="w"> </span><span class="n">CAVITY_ICE_ADV_DIFF</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">parse_cavity_freshwater</span><span class="p">,</span><span class="w"> </span><span class="n">parse_cavity_volume_comp</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">CAVITY_FW_INVALID</span><span class="p">,</span><span class="w"> </span><span class="n">CAVITY_FW_MASS</span><span class="p">,</span><span class="w"> </span><span class="n">CAVITY_VC_INVALID</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">CAVITY_VC_UNIFORM_OPEN</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">config_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cfg</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">has_error</span>
+<span class="w">         </span><span class="c">!! Set on a failure, never cleared.</span>
+
+<span class="w">      </span><span class="c">! ---- Ice-shelf basal melt, v1 scope (Phase 2b) ----</span>
+<span class="w">      </span><span class="c">! Every restriction fails loud.  One of them exists because a piece</span>
+<span class="w">      </span><span class="c">! of the coupling is NOT in this slice: there is no per-cell cover</span>
+<span class="w">      </span><span class="c">! mask on the atmospheric forcing yet, and leaving that silently</span>
+<span class="w">      </span><span class="c">! half-wired would run an atmosphere through several hundred metres</span>
+<span class="w">      </span><span class="c">! of solid ice.  The interface pressure is NOT such a gap — the</span>
+<span class="w">      </span><span class="c">! cavity assembles `ms%p_top = p_ice_ref + sf%p_surf` (P5.2) and</span>
+<span class="w">      </span><span class="c">! the melt liquidus is its third consumer.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_dyn</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] enable=true requires "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"[ocean.cavity_dyn] enable=true  The melt "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"interface stands on that group's geometry: without a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"draft there is no ice base, cover_frac is identically "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"zero and the kernel would never be called."</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span><span class="c">! Under cons_abs the melt solver carries its own isomip liquidus (`cavity_liquidus_eos`)</span>
+<span class="w">      </span><span class="c">! and never reads `tfreeze_set`, which then matters only to frazil and sea ice.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">eos</span><span class="p">%</span><span class="n">tfreeze_set</span><span class="p">))</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="s2">"isomip"</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="n">parse_ts_convention</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">eos</span><span class="p">%</span><span class="n">ts_convention</span><span class="p">)</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">TS_CONS_ABS</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] enable=true requires "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"[ocean.eos] tfreeze_set='isomip' (got '"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">eos</span><span class="p">%</span><span class="n">tfreeze_set</span><span class="p">))</span><span class="o">//</span><span class="s2">"').  The "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"two shipped liquidi differ by ~0.03 degC at S = 34.5, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"which is enough to flip the SIGN of the basal melt "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"rate over a 0.03 degC band of far-field temperature — "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"the sea-ice set is not a defensible default for a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"cavity."</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">forcing</span><span class="p">%</span><span class="n">enable_components</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] enable=true requires "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"[ocean.forcing] enable_components=true  The melt "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"fluxes are delivered as the OWNED components "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"heat_cavity/salt_cavity, which are allocated only "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"with the component set, and only "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"ocean_surface_flux_assemble folds them into "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"Q_heat/Q_salt.  Writing Q_heat/Q_salt directly is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"refused by the fill contract — the sea-ice coupler "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"full-overwrites those."</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      block</span>
+<span class="k">         </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">melt_law_code</span><span class="p">,</span><span class="w"> </span><span class="n">melt_ice_code</span>
+<span class="w">         </span><span class="n">melt_law_code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">parse_cavity_exchange_law</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">exchange_law</span><span class="p">)</span>
+<span class="w">         </span><span class="k">select case</span><span class="w"> </span><span class="p">(</span><span class="n">melt_law_code</span><span class="p">)</span>
+<span class="w">         </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="n">CAVITY_LAW_CONST_GAMMA</span><span class="p">,</span><span class="w"> </span><span class="n">CAVITY_LAW_HJ99</span><span class="p">,</span><span class="w"> </span><span class="n">CAVITY_LAW_YUNG25</span><span class="p">)</span>
+<span class="w">            </span><span class="k">continue</span>
+<span class="k">         case</span><span class="w"> </span><span class="p">(</span><span class="n">CAVITY_LAW_INVALID</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] exchange_law = '"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">exchange_law</span><span class="p">))</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"' is not recognised (shipped: const_gamma, hj99, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"yung25)."</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">case </span><span class="n">default</span>
+<span class="w">            </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] exchange_law = '"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">exchange_law</span><span class="p">))</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"' is RESERVED, not implemented "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"(CAVITY_MELT_NOT_IMPLEMENTED).  Its enum value is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"nailed down so adding it later is not a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"renumbering, and the Python prototype has it, but "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"no Fortran physics ships.  Shipped: const_gamma, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"hj99, yung25."</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end select</span>
+<span class="w">         </span><span class="c">! Holland &amp; Jenkins (1999) eq. (15) p. 1792 takes</span>
+<span class="w">         </span><span class="c">! `ln(u* xi_N eta*^2 / (|f| h_nu))` and eq. (18) divides by</span>
+<span class="w">         </span><span class="c">! `f L_O`: the law does not exist on the equator.  The</span>
+<span class="w">         </span><span class="c">! per-column check over the covered cells is taken at</span>
+<span class="w">         </span><span class="c">! configure (`configure_ocean_cavity_melt`), where f_centre</span>
+<span class="w">         </span><span class="c">! exists; here we can only catch the whole-domain f = 0 case,</span>
+<span class="w">         </span><span class="c">! and catching it early is worth the duplication.</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">melt_law_code</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">CAVITY_LAW_HJ99</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">coriolis_f</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">topo</span><span class="p">%</span><span class="n">coriolis_beta</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] exchange_law='hj99' on an "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"f = 0 grid (coriolis_f = 0, coriolis_beta = 0). "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"Holland &amp; Jenkins (1999) eq. (15) takes "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"ln(.../|f| h_nu) and eq. (18) divides by f*L_O, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"so the law has no value there — the same "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"fail-loud stance [ocean.vmix] bkgnd_henyey "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"takes on a cartesian grid.  Use "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"exchange_law='const_gamma' or set a Coriolis "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"parameter."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end if</span>
+<span class="k">         </span><span class="n">melt_ice_code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">parse_cavity_ice_mode</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">ice_conduction</span><span class="p">)</span>
+<span class="w">         </span><span class="k">select case</span><span class="w"> </span><span class="p">(</span><span class="n">melt_ice_code</span><span class="p">)</span>
+<span class="w">         </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="n">CAVITY_ICE_INSULATING</span><span class="p">,</span><span class="w"> </span><span class="n">CAVITY_ICE_ADV_DIFF</span><span class="p">)</span>
+<span class="w">            </span><span class="k">continue</span>
+<span class="k">         case</span><span class="w"> </span><span class="p">(</span><span class="n">CAVITY_ICE_INVALID</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] ice_conduction = '"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">ice_conduction</span><span class="p">))</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"' is not recognised (shipped: insulating, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"adv_diff)."</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">case </span><span class="n">default</span>
+<span class="w">            </span><span class="k">call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] ice_conduction = '"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">ice_conduction</span><span class="p">))</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"' is RESERVED, not implemented "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"(CAVITY_MELT_NOT_IMPLEMENTED).  The steady "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"diffusive form makes q_ice independent of m_mass, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"so sign(m) = sign(T*) no longer holds and the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"pre-solve melt/freeze branch has to be revisited — "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"it is not a coefficient change."</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end select</span>
+<span class="k">      end block</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">gamma_t</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] gamma_t must be &gt; 0 (it "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"multiplies u* to give the heat exchange velocity; "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"zero is identically zero melt, which is what "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"enable=false is for)."</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">gamma_s</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">gamma_s</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] gamma_s = 0 is refused: the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"three-equation form divides by gamma_s.  Leave it "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"NEGATIVE (the default) to take the ISOMIP+ "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"gamma_t/35, or set a positive value."</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">far_field_depth</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] far_field_depth must be &gt; 0 m "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"(it is the thickness the far-field T/S/u are averaged "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"over; zero would sample nothing)."</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span><span class="c">! Real freshwater MASS (`freshwater="mass"`) moves the meltwater as a Boussinesq volume on</span>
+<span class="w">      </span><span class="c">! the top layer. Two envelope holes are refused by name, since each would desync the mass</span>
+<span class="w">      </span><span class="c">! source from the machinery that owns `h_layer(:,:,nz)`:</span>
+<span class="w">      </span><span class="c">!   * dynamic wet/dry re-decides the wet columns each step, and its positive-definite</span>
+<span class="w">      </span><span class="c">!     outflow limiter is another writer of top-layer thickness; composing them needs the</span>
+<span class="w">      </span><span class="c">!     limiter to see the melt volume;</span>
+<span class="w">      </span><span class="c">!   * a windowed tracer-advection ratio &gt; 1 freezes `c` for `ratio` steps while `h` keeps</span>
+<span class="w">      </span><span class="c">!     moving, so the mass-form dilution would act on a deliberately stale tracer load.</span>
+<span class="w">      </span><span class="k">block</span>
+<span class="k">         </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fw_code</span><span class="p">,</span><span class="w"> </span><span class="n">vc_code</span>
+<span class="w">         </span><span class="n">fw_code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">parse_cavity_freshwater</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">freshwater</span><span class="p">)</span>
+<span class="w">         </span><span class="n">vc_code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">parse_cavity_volume_comp</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">volume_compensation</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fw_code</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">CAVITY_FW_INVALID</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] freshwater = '"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">freshwater</span><span class="p">))</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"' is not recognised (shipped: virtual, mass)."</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">vc_code</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">CAVITY_VC_INVALID</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] volume_compensation = '"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_melt</span><span class="p">%</span><span class="n">volume_compensation</span><span class="p">))</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"' is not recognised (shipped: none, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"uniform_open_ocean)."</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">fw_code</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">CAVITY_FW_MASS</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">wetdry</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] freshwater='mass' is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"refused with [ocean.wetdry] enable=true  "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"Wet/dry owns the other top-layer thickness "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"source (its positive-definite outflow limiter) "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"and re-decides per step which columns hold "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"water; composing the two needs the limiter to "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"see the melt volume.  Follow-up: "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"'cavity real freshwater under wet/dry'."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">vmix</span><span class="p">%</span><span class="n">dt_tracer_advect_ratio</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] freshwater='mass' is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"refused with [ocean.vmix] "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"dt_tracer_advect_ratio &gt; 1.  The windowed drain "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"holds c fixed for the window while h keeps "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"moving, so the dilution the mass form relies on "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"would act on a deliberately stale tracer load.  "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"Follow-up: 'cavity real freshwater under the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"windowed tracer-advect drain'."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">vc_code</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">CAVITY_VC_UNIFORM_OPEN</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">fw_code</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">CAVITY_FW_MASS</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] volume_compensation="</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"'uniform_open_ocean' requires freshwater='mass'.  "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"The virtual form adds no volume, so there is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"nothing to compensate and the sink would be a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"pure, unexplained mass loss."</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end block</span>
+<span class="w">      </span><span class="c">! Cover mask (atmospheric forcing masked per cell):</span>
+<span class="w">      </span><span class="c">! * wind pair: masked face-wise at configure (`ocean_surface_stress_apply_cover`), which</span>
+<span class="w">      </span><span class="c">!   also silences the implicit vdiff stress fold and the MLE front sampler and refreshes</span>
+<span class="w">      </span><span class="c">!   `stress_mag`, so KPP/EPBL `u*` is zero-wind under cover;</span>
+<span class="w">      </span><span class="c">! * `q_heat`/`q_salt`, bands, mass-flux enthalpies and `salt_flux`: masked in</span>
+<span class="w">      </span><span class="c">!   `ocean_surface_flux_assemble` (cover-aware twin), so KPP/EPBL `B_0` reads the masked</span>
+<span class="w">      </span><span class="c">!   values;</span>
+<span class="w">      </span><span class="c">! * shortwave penetration and surface restoring carry the factor themselves. `[ocean.psurf]</span>
+<span class="w">      </span><span class="c">!   enable` is not refused: the cavity is the `ms%p_top` producer, so the seam composes</span>
+<span class="w">      </span><span class="c">!   with the ice load rather than clobbering it.</span>
+
+<span class="w">      </span><span class="c">! (E4) Constant α/β under a NONLINEAR EOS in a cavity — a WARNING,</span>
+<span class="w">      </span><span class="c">! deliberately, not a refusal.  ISOMIP+ prescribes the LINEAR EOS</span>
+<span class="w">      </span><span class="c">! (Asay-Davis et al. 2016 Table 4), and there the constants ARE</span>
+<span class="w">      </span><span class="c">! that EOS's exact coefficients, so every shipped cavity input</span>
+<span class="w">      </span><span class="c">! is unaffected and must keep running untouched.  Under Wright or</span>
+<span class="w">      </span><span class="c">! Roquet the pair is a constant stand-in for a coefficient that</span>
+<span class="w">      </span><span class="c">! collapses toward zero at the freezing point and roughly doubles</span>
+<span class="w">      </span><span class="c">! by 1000 dbar — exactly the corner a cavity sits in.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">vmix</span><span class="p">%</span><span class="n">buoyancy_coeffs</span><span class="p">))</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"constant"</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">eos</span><span class="p">%</span><span class="n">eos</span><span class="p">))</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="s2">"linear"</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">warning</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt] enable=true with a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"NONLINEAR EOS ([ocean.eos] eos='"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">eos</span><span class="p">%</span><span class="n">eos</span><span class="p">))</span><span class="o">//</span><span class="s2">"') but "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"[ocean.vmix] buoyancy_coeffs='constant'.  The "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"KPP surface buoyancy flux B_0 and the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"double-diffusion density ratio will size the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"melt-driven buoyancy with the SCALAR "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"[ocean.ic] alpha_T/beta_S, not with the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"derivatives of the density this run actually "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"integrates.  Near the freezing point thermal "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"expansion is several times smaller than at 10 degC "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"and grows strongly with pressure, so the boundary "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"layer under the shelf can be mis-sized (and in the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"cold-fresh corner mis-signed).  Set "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"buoyancy_coeffs='eos' unless you are reproducing a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"constant-coefficient reference."</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">   end subroutine </span><span class="n">validate_cavity_melt</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,397 @@
+!! State-level shim routing ML prognostic ghost exchange through the `rdb_ocean_halo` comm
+!! primitives.
+!!
+!! A single call site for the outer-step ghost fill of the ocean multilayer C-grid prognostic
+!! fields.  Solver code is MPI-agnostic: on a single-rank non-periodic build the calls are
+!! no-ops; on a single-rank periodic build they are local wrap copies (inside `rdb_ocean_halo`);
+!! on a multi-rank build they are messages.  Corner ghosts are valid after the call because the
+!! primitives do two-pass (E/W then N/S) exchanges internally.
+!!
+!! The per-tracer loop is OUTSIDE any `do concurrent` region (outer-shim pattern:
+!! array-of-derived-types cannot be dereferenced on-device).
+module rdb_ocean_halo_state
+   use rdb_constants, only: wp
+   use rdb_grid, only: hgrid_t
+   use rdb_ice_state, only: ocean_sea_ice_t
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_stress, ocean_fold_wrap_centre_flat
+   use rdb_ocean_halo, only: ocean_halo_centre, &
+                             ocean_halo_face_x, &
+                             ocean_halo_face_y, &
+                             ocean_halo_is_decomposed_x, &
+                             ocean_halo_is_decomposed_y
+   use rdb_ocean_halo_counters, only: oh_count_ml_state, &
+                                      oh_count_suppress_on, oh_count_suppress_off
+   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers
+   use rdb_ocean_periodic, only: ocean_periodic_wrap_face_x_2d, &
+                                 ocean_periodic_wrap_face_y_2d
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_t, &
+                                       ocean_surface_stress_set_derived, &
+                                       ocean_surface_stress_apply_cover
+   use rdb_profiler, only: profiler_start, profiler_stop
+   implicit none
+   private
+
+   public :: ocean_halo_exchange_ml_state
+   public :: ocean_seam_refresh_surface_stress
+   public :: ocean_halo_exchange_ice_state
+   public :: ocean_halo_exchange_ice_fluxes
+   public :: ocean_halo_exchange_centre_field
+   public :: ocean_seam_refresh_surface_flux
+   public :: ocean_seam_refresh_sw_net
+   public :: ocean_halo_exchange_ice_transport
+
+contains
+
+   subroutine ocean_halo_exchange_ml_state(ms, device_resident, tracers)
+      !! Exchange ghost cells for the four multilayer prognostic field kinds (halo primitives):
+      !!   * `h_layer` (centre_3d), `u_face_x_layer` (face_x_3d), `v_face_y_layer` (face_y_3d),
+      !!     `tracers(it)%c` (centre_3d, outer-shim loop).
+      !!
+      !! Unconditional: single-rank non-periodic is a no-op; single-rank periodic wraps locally;
+      !! multi-rank sends messages. Corner ghosts are valid on return (two-pass in the primitives).
+      type(multilayer_state_t), intent(inout) :: ms
+         !! Multilayer C-grid state whose ghost bands are to be filled.
+      logical, intent(in), optional :: device_resident
+         !! Forwarded to every primitive call.  Pass .false. for init-time host-side exchanges
+         !! that occur before ocean_state_enter_data; default (.true.) is the device-resident path.
+      logical, intent(in), optional :: tracers
+         !! Default .true.  `.false.`: h + velocities only, for a caller whose tracers have not
+         !! moved since their last exchange (windowed advection holds c between drains).
+
+      integer :: it
+      logical :: on_device, do_tr
+
+      call profiler_start("ocean_comms_ml")
+      call oh_count_ml_state()
+      call oh_count_suppress_on()
+      on_device = .true.
+      if (present(device_resident)) on_device = device_resident
+      do_tr = .true.
+      if (present(tracers)) do_tr = tracers
+      if (on_device .and. .not. do_tr) then
+         call ocean_halo_centre(ms%h_layer, ms%nz_ml)
+         call ocean_halo_face_x(ms%u_face_x_layer, ms%nz_ml, device_resident)
+         call ocean_halo_face_y(ms%v_face_y_layer, ms%nz_ml, device_resident)
+      else if (on_device) then
+         ! h_layer and EVERY tracer in ONE batched centre exchange (rdb_ocean_halo_tracers):
+         ! bitwise the per-field exchanges, one message per neighbour per pass.
+         call ocean_halo_exchange_centre_tracers(ms, ms%nz_ml, include_h=.true.)
+         call ocean_halo_face_x(ms%u_face_x_layer, ms%nz_ml, device_resident)
+         call ocean_halo_face_y(ms%v_face_y_layer, ms%nz_ml, device_resident)
+      else
+         call ocean_halo_centre(ms%h_layer, ms%nz_ml, device_resident)
+         call ocean_halo_face_x(ms%u_face_x_layer, ms%nz_ml, device_resident)
+         call ocean_halo_face_y(ms%v_face_y_layer, ms%nz_ml, device_resident)
+         ! Per-tracer loop outside DC (outer-shim pattern: array-of-DT cannot be dereferenced
+         ! inside a do concurrent on-device).
+         if (allocated(ms%tracers)) then
+            do it = 1, size(ms%tracers)
+               if (.not. allocated(ms%tracers(it)%c)) cycle
+               call ocean_halo_centre(ms%tracers(it)%c, ms%nz_ml, device_resident)
+            end do
+         end if
+      end if
+      call oh_count_suppress_off()
+      call profiler_stop("ocean_comms_ml")
+
+   end subroutine ocean_halo_exchange_ml_state
+
+   subroutine ocean_seam_refresh_surface_stress(ss, grid, bc, device_resident, cover_frac)
+      !! Make the surface-stress pair valid in every ghost cell, then re-derive `stress_mag` from it.
+      !! `tau_x`/`tau_y` are C-grid faces read ONE CELL BEYOND the cell written (`stress_mag`
+      !! averages `tau_x(i)`+`tau_x(i+1)`; Fox-Kemper/Bodner corner averages reach `tau_y(i-1,:)`).
+      !! At an MPI seam those reads need the neighbour's data: NEVER extrapolate (decomposition-
+      !! dependent, invisible to single-rank tests).
+      !!
+      !! Order is load-bearing, as in `ocean_dyn_step_split`: mask, exchange, THEN periodic wrap on any
+      !! axis the exchange did not own, THEN the north fold (periodic kernels are skipped on a
+      !! decomposed axis, else a local wrap overwrites neighbour data; `rdb_ocean_periodic`).
+      !! `stress_mag` is recomputed LAST; safe before `enter_data` if `device_resident = .false.`.
+      type(ocean_surface_stress_t), intent(inout) :: ss
+         !! Stress slot whose `tau_x`/`tau_y` ghosts are to be filled and whose `stress_mag` is
+         !! then refreshed.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+         !! Supplies `periodic_x`/`periodic_y`/`north_fold`.
+      logical, intent(in), optional :: device_resident
+         !! Forwarded to the halo primitives; `.false.` for host-side configure-time calls.
+      real(wp), intent(in), optional :: cover_frac(:, :)
+         !! Ice-shelf cover at cell centres, ghosts valid (`metrics%cover_frac`): zeroes the pair on
+         !! every face touching a covered cell, BEFORE the ghosts are filled: the mask leaves the
+         !! array's outermost faces alone, and at a tile seam, a periodic wrap or the fold those
+         !! then arrive masked by their owner. Whoever puts an unmasked wind into `ss` while the
+         !! model runs passes it. Absent or the `(1,1)` placeholder of a run without a cavity: no mask.
+      ! assumed-shape-ok: per-step shim, forwarded to an explicit-shape `_impl`.
+
+      integer :: nxt, nyt, nxp, nyp, ng
+      logical :: wrap_x, wrap_y
+
+      if (.not. allocated(ss%tau_x) .or. .not. allocated(ss%tau_y)) return
+
+      nxt = grid%nx_total
+      nyt = grid%ny_total
+      nxp = grid%nx_phys
+      nyp = grid%ny_phys
+      ng = grid%nghost
+
+      ! No-op on a placeholder-sized cover.
+      if (present(cover_frac)) call ocean_surface_stress_apply_cover(ss, cover_frac)
+
+      call profiler_start("ocean_comms_stress")
+      call oh_count_suppress_on()
+      call ocean_halo_face_x(ss%tau_x, device_resident)
+      call ocean_halo_face_y(ss%tau_y, device_resident)
+      call oh_count_suppress_off()
+      call profiler_stop("ocean_comms_stress")
+
+      ! Local periodic wrap only on an axis the halo did NOT own.
+      wrap_x = bc%periodic_x .and. (.not. ocean_halo_is_decomposed_x())
+      wrap_y = bc%periodic_y .and. (.not. ocean_halo_is_decomposed_y())
+      if (wrap_x .or. wrap_y) then
+         call ocean_periodic_wrap_face_x_2d(ss%tau_x, nxt + 1, nyt, &
+                                            nxp, nyp, ng, wrap_x, wrap_y)
+         call ocean_periodic_wrap_face_y_2d(ss%tau_y, nxt, nyt + 1, &
+                                            nxp, nyp, ng, wrap_x, wrap_y)
+      end if
+
+      ! Tripolar north fold.  `tau_x`/`tau_y` are TRUE VECTOR components, so the sign-flipping
+      ! u/v-face variants are the correct ones (the scalar-copy duplicates in `rdb_ocean_metrics`
+      ! exist because those are NOT vectors).  px = 1: the local kernels; px > 1: one
+      ! owner-routed exchange group (`ocean_fold_wrap_stress`).
+      if (bc%north_fold) call ocean_fold_wrap_stress(grid, bc, ss%tau_x, ss%tau_y, device_resident)
+
+      call ocean_surface_stress_set_derived(grid, ss)
+   end subroutine ocean_seam_refresh_surface_stress
+
+   subroutine ocean_halo_exchange_ice_state(ice, grid, bc, device_resident)
+      !! Make the sea-ice CATEGORY state valid in every ghost cell: `part_size`, `m_ice`, `m_snow`,
+      !! `enth_ice`, `sal_ice`, `enth_snow` (two-pass centre exchange each, all categories and
+      !! layers in one message per direction), then the tripolar north fold of each.
+      !! Nothing in the ice step refreshes these ghosts, yet the EVP category gather and the stress
+      !! coupler's face concentration (mean of `ci` over the face's wet cells) read one cell into the halo.
+      !! The fold needs its own 180-degree mirror (`rdb_ocean_fold`) that `ocean_halo_centre` does
+      !! not supply, so every field here is a per-category SCALAR (`negate=.false.` copy contract).
+      !! Call at the end of every thermo block and once at cold-start configure, host-side, BEFORE
+      !! `enter_data`; NEVER on a warm restart (the checkpoint carries the writer's ghosts).
+      !! Needs `ocean_halo_init`; pass component arrays, never the aggregate `ice`.
+      type(ocean_sea_ice_t), intent(inout) :: ice
+         !! Live sea-ice slot (`ice%is_init`); a no-op otherwise.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+         !! Supplies `north_fold` + the grid metrics the fold kernels need.
+      logical, intent(in), optional :: device_resident
+         !! Forwarded to the halo primitives; `.false.` for the host-side configure-time call.
+
+      integer :: nxt, nyt
+
+      if (.not. ice%is_init) return
+      nxt = ice%nx_total
+      nyt = ice%ny_total
+
+      call profiler_start("ice_comms_state")
+      call oh_count_suppress_on()
+      call ice_halo_centre_flat(ice%part_size, nxt, nyt, ice%ncat + 1, device_resident)
+      call ice_halo_centre_flat(ice%m_ice, nxt, nyt, ice%ncat, device_resident)
+      call ice_halo_centre_flat(ice%m_snow, nxt, nyt, ice%ncat, device_resident)
+      call ice_halo_centre_flat(ice%enth_ice, nxt, nyt, ice%ncat*ice%nk_ice, device_resident)
+      call ice_halo_centre_flat(ice%sal_ice, nxt, nyt, ice%ncat*ice%nk_ice, device_resident)
+      call ice_halo_centre_flat(ice%enth_snow, nxt, nyt, ice%ncat, device_resident)
+      call oh_count_suppress_off()
+      call profiler_stop("ice_comms_state")
+
+      ! Tripolar north fold.  Every field above is a per-category SCALAR, never a vector, so each
+      ! fold is the plain copy (`negate=.false.`) contract (`ocean_fold_wrap_centre_flat`).  No-op
+      ! off a tripolar grid (`bc%north_fold = .false.`).
+      if (bc%north_fold) then
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%part_size, nxt, nyt, &
+                                          ice%ncat + 1, device_resident)
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%m_ice, nxt, nyt, &
+                                          ice%ncat, device_resident)
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%m_snow, nxt, nyt, &
+                                          ice%ncat, device_resident)
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%enth_ice, nxt, nyt, &
+                                          ice%ncat*ice%nk_ice, device_resident)
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%sal_ice, nxt, nyt, &
+                                          ice%ncat*ice%nk_ice, device_resident)
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%enth_snow, nxt, nyt, &
+                                          ice%ncat, device_resident)
+      end if
+   end subroutine ocean_halo_exchange_ice_state
+
+   subroutine ocean_halo_exchange_ice_fluxes(ice, grid, bc, device_resident)
+      !! Seam ghosts of the three per-cell ice->ocean flux diagnostics the couplers hand to the
+      !! ocean (`salt_flux_diag`, `heat_flux_diag`, `sw_thru_diag`), one two-pass centre exchange
+      !! each, plus the tripolar north fold of the same three fields (plain-copy scalar contract).
+      !!
+      !! **Why.**  The column driver, frazil uptake and snowfall share write them on PHYSICAL
+      !! cells only, but the brine / heat / shortwave couplers copy them over the FULL array into
+      !! `Q_salt` / `Q_heat` / `q_sw` (or their components), and the ocean's surface-flux
+      !! application reads a seam ghost before its next exchange.  A stale ghost there is the
+      !! neighbour's flux replaced by this tile's old one.  Call after the last contributor and
+      !! before the couplers.  Single-rank non-periodic: a no-op; requires `ocean_halo_init`.
+      type(ocean_sea_ice_t), intent(inout) :: ice
+         !! Live sea-ice slot (`ice%is_init`); a no-op otherwise.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+         !! Supplies `north_fold` + the grid metrics the fold kernels need.
+      logical, intent(in), optional :: device_resident
+         !! Forwarded to the halo primitives.
+
+      if (.not. ice%is_init) return
+      call profiler_start("ice_comms_fluxes")
+      call oh_count_suppress_on()
+      call ocean_halo_centre(ice%salt_flux_diag, device_resident)
+      call ocean_halo_centre(ice%heat_flux_diag, device_resident)
+      call ocean_halo_centre(ice%sw_thru_diag, device_resident)
+      call oh_count_suppress_off()
+      call profiler_stop("ice_comms_fluxes")
+
+      if (bc%north_fold) then
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%salt_flux_diag, &
+                                          size(ice%salt_flux_diag, 1), &
+                                          size(ice%salt_flux_diag, 2), 1, device_resident)
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%heat_flux_diag, &
+                                          size(ice%heat_flux_diag, 1), &
+                                          size(ice%heat_flux_diag, 2), 1, device_resident)
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%sw_thru_diag, &
+                                          size(ice%sw_thru_diag, 1), &
+                                          size(ice%sw_thru_diag, 2), 1, device_resident)
+      end if
+   end subroutine ocean_halo_exchange_ice_fluxes
+
+   subroutine ocean_halo_exchange_centre_field(fld, grid, bc, device_resident)
+      !! Seam ghosts of ONE cell-centred 2-D forcing field a file reader filled on physical cells
+      !! only: a two-pass centre exchange (MPI, or the periodic wrap on a single rank) plus the
+      !! tripolar north fold.  Users: the SSS-restoring target (its deposit kernel runs over the
+      !! full array, so a stale ghost would make the seam tile disagree with its neighbour), the
+      !! chlorophyll field, the data-override `Q_heat`/`Q_salt` writes (components off), and the
+      !! assembled `Q_heat`/`Q_salt`/`sw_net` that KPP/EPBL read in the ghost columns
+      !! (`ocean_seam_refresh_surface_flux`, `ocean_seam_refresh_sw_net`).  Single-rank
+      !! non-periodic: a no-op; requires `ocean_halo_init`.
+      real(wp), intent(inout) :: fld(:, :)
+         !! Cell-centred field `(nx_total, ny_total)`.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+         !! Supplies `north_fold` + the grid metrics the fold kernels need.
+      logical, intent(in), optional :: device_resident
+         !! Forwarded to the halo primitives.
+
+      call oh_count_suppress_on()
+      call ocean_halo_centre(fld, device_resident)
+      call oh_count_suppress_off()
+      if (bc%north_fold) then
+         call ocean_fold_wrap_centre_flat(grid, bc, fld, size(fld, 1), size(fld, 2), 1, &
+                                          device_resident)
+      end if
+   end subroutine ocean_halo_exchange_centre_field
+
+   subroutine ocean_seam_refresh_surface_flux(sf, grid, bc, device_resident)
+      !! Seam ghosts of the ASSEMBLED `Q_heat` / `Q_salt`: one centre exchange each (MPI, or the
+      !! periodic wrap on one rank) plus the tripolar fold. Needed because a physical-span-only
+      !! filler leaves component ghosts stale, while KPP/EPBL loop the full array and read the flux
+      !! in ghost columns (`B_0`), and momentum viscosity averages ghost `kv` into the first face.
+      !! Exchanged, never extrapolated. Call right after `ocean_surface_flux_assemble`; a no-op
+      !! unless `sf%use_components`, and unconditional beyond that (rewrites identical bits where
+      !! ghosts are already right). Both fields are scalars: no sign flip at the fold. Under
+      !! `freshwater = "mass"` the assembled `fw_net` and `Q_salt_tracer` ride along.
+      type(ocean_surface_flux_t), intent(inout) :: sf
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+      logical, intent(in), optional :: device_resident
+
+      if (.not. sf%use_components) return
+      call profiler_start("ocean_comms_flux")
+      call ocean_halo_exchange_centre_field(sf%Q_heat, grid, bc, device_resident)
+      call ocean_halo_exchange_centre_field(sf%Q_salt, grid, bc, device_resident)
+      if (sf%fw_mass) then
+         ! The fresh-water mass step spends `fw_net` over the FULL array (ghost `h` must equal the
+         ! neighbour's owned `h`) and the tracer deposit reads `Q_salt_tracer` there too: both
+         ! snapshots need their seam ghosts.
+         call ocean_halo_exchange_centre_field(sf%fw_net, grid, bc, device_resident)
+         call ocean_halo_exchange_centre_field(sf%Q_salt_tracer, grid, bc, device_resident)
+      end if
+      call profiler_stop("ocean_comms_flux")
+   end subroutine ocean_seam_refresh_surface_flux
+
+   subroutine ocean_seam_refresh_sw_net(sf, grid, bc, device_resident)
+      !! Seam ghosts of `sw_net = q_sw + sw_ice`, formed over the full array from a `q_sw` the bulk
+      !! consumer wrote on physical cells only.  Read in the ghost columns by the KPP shortwave
+      !! coupling and the EPBL penetrating-SW TKE ledger.  Call right after
+      !! `ocean_surface_flux_refresh_sw_net`; a no-op unless that routine ran
+      !! (`use_components .and. sw_from_qsw`).
+      type(ocean_surface_flux_t), intent(inout) :: sf
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+      logical, intent(in), optional :: device_resident
+
+      if (.not. sf%use_components .or. .not. sf%sw_from_qsw) return
+      call profiler_start("ocean_comms_flux")
+      call ocean_halo_exchange_centre_field(sf%sw_net, grid, bc, device_resident)
+      call profiler_stop("ocean_comms_flux")
+   end subroutine ocean_seam_refresh_sw_net
+
+   subroutine ocean_halo_exchange_ice_transport(ice, grid, bc, device_resident)
+      !! Seam ghosts every advective substep of `ice_transport_step` reads: the cell-averaged
+      !! category masses `mca_ice`/`mca_snow` (the PPM donors, 5-point stencil) and the riding
+      !! intensive tracers `m_ice`, `enth_ice`, `sal_ice`, `enth_snow` (the PCM donors).  `mca_*`
+      !! ghosts are zeroed by the IST->CAS conversion and the ride/mass updates leave the ghost
+      !! band one substep old, so this runs at the top of EVERY substep.  On one rank with a
+      !! periodic axis the primitives wrap.  Also carries the tripolar north fold of the same six
+      !! fields (plain-copy scalar contract); without it the fold-seam row's advective stencil
+      !! reads a stale mirror cell every substep.
+      type(ocean_sea_ice_t), intent(inout) :: ice
+         !! Live sea-ice slot (`ice%is_init`); a no-op otherwise.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+         !! Supplies `north_fold` + the grid metrics the fold kernels need.
+      logical, intent(in), optional :: device_resident
+         !! Forwarded to the halo primitives.
+
+      integer :: nxt, nyt
+
+      if (.not. ice%is_init) return
+      nxt = ice%nx_total
+      nyt = ice%ny_total
+      call profiler_start("ice_comms_transport")
+      call oh_count_suppress_on()
+      call ice_halo_centre_flat(ice%mca_ice, nxt, nyt, ice%ncat, device_resident)
+      call ice_halo_centre_flat(ice%mca_snow, nxt, nyt, ice%ncat, device_resident)
+      call ice_halo_centre_flat(ice%m_ice, nxt, nyt, ice%ncat, device_resident)
+      call ice_halo_centre_flat(ice%enth_ice, nxt, nyt, ice%ncat*ice%nk_ice, device_resident)
+      call ice_halo_centre_flat(ice%sal_ice, nxt, nyt, ice%ncat*ice%nk_ice, device_resident)
+      call ice_halo_centre_flat(ice%enth_snow, nxt, nyt, ice%ncat, device_resident)
+      call oh_count_suppress_off()
+      call profiler_stop("ice_comms_transport")
+
+      if (bc%north_fold) then
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%mca_ice, nxt, nyt, &
+                                          ice%ncat, device_resident)
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%mca_snow, nxt, nyt, &
+                                          ice%ncat, device_resident)
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%m_ice, nxt, nyt, &
+                                          ice%ncat, device_resident)
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%enth_ice, nxt, nyt, &
+                                          ice%ncat*ice%nk_ice, device_resident)
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%sal_ice, nxt, nyt, &
+                                          ice%ncat*ice%nk_ice, device_resident)
+         call ocean_fold_wrap_centre_flat(grid, bc, ice%enth_snow, nxt, nyt, &
+                                          ice%ncat, device_resident)
+      end if
+   end subroutine ocean_halo_exchange_ice_transport
+
+   subroutine ice_halo_centre_flat(fld, nxt, nyt, nz, device_resident)
+      !! Explicit-shape seam: a contiguous ice array of any rank (`0:ncat` third bound, rank-4
+      !! category x layer) is handed in by sequence association and exchanged as one
+      !! `(nxt, nyt, nz)` centre field.  The generic `ocean_halo_centre` resolves on the DUMMY's
+      !! rank, so the rank-4 actuals cannot call it directly.
+      integer, intent(in) :: nxt, nyt, nz
+      real(wp), intent(inout) :: fld(nxt, nyt, nz)
+      logical, intent(in), optional :: device_resident
+
+      call ocean_halo_centre(fld, nz, device_resident)
+   end subroutine ice_halo_centre_flat
+
+end module rdb_ocean_halo_state

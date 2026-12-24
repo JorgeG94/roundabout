@@ -1,0 +1,1107 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>halo_allreduce_sum_vec &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>halo_allreduce_sum_vec
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">12 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_halo.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_halo.f90.html'>rdb_halo.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_halo.html'>rdb_halo</a></li>
+            <li class="breadcrumb-item active" aria-current="page">halo_allreduce_sum_vec</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/halo_allreduce_sum_vec.html#variable-comm~8">comm</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/halo_allreduce_sum_vec.html#src">halo_allreduce_sum_vec</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine halo_allreduce_sum_vec(local_vals, global_vals, n)  
+</h2>
+    
+
+    <p>Element-wise MPI_SUM of <code>n</code> reals in ONE collective. Gathers a line whose entries each
+have exactly one nonzero contributor (every other rank adds +0), so the result is exact
+and independent of the rank count. COLLECTIVE: every compute rank calls it with the
+same <code>n</code>. Non-in-place.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-local_vals"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>local_vals</strong>(n)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-global_vals"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>global_vals</strong>(n)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~halo_allreduce_sum_vec~~CallsGraph Pages: 1 -->
+<svg id="prochalo_allreduce_sum_vecCallsGraph" width="463pt" height="74pt"
+ viewBox="0.00 0.00 463.00 74.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~halo_allreduce_sum_vec~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 70.27)">
+<title>proc~~halo_allreduce_sum_vec~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 458.56,-70.27 458.56,4 -4,4"/>
+<!-- proc~halo_allreduce_sum_vec -->
+<g id="proc~~halo_allreduce_sum_vec~~CallsGraph_node1" class="node">
+<title>proc~halo_allreduce_sum_vec</title>
+<polygon fill="none" stroke="black" points="141.27,-45.27 0,-45.27 0,-21 141.27,-21 141.27,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="70.63" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">halo_allreduce_sum_vec</text>
+</g>
+<!-- allreduce -->
+<g id="proc~~halo_allreduce_sum_vec~~CallsGraph_node2" class="node">
+<title>allreduce</title>
+<polygon fill="#777777" stroke="#777777" points="288.54,-66.27 227.52,-66.27 227.52,-42 288.54,-42 288.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="258.03" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">allreduce</text>
+</g>
+<!-- proc~halo_allreduce_sum_vec&#45;&gt;allreduce -->
+<g id="proc~~halo_allreduce_sum_vec~~CallsGraph_edge1" class="edge">
+<title>proc~halo_allreduce_sum_vec&#45;&gt;allreduce</title>
+<path fill="none" stroke="#ff0000" d="M141.72,-41.07C166.76,-43.91 194.13,-47.01 215.93,-49.48"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="215.25,-52.93 225.58,-50.57 216.04,-45.97 215.25,-52.93"/>
+</g>
+<!-- proc~comm_env_compute_comm -->
+<g id="proc~~halo_allreduce_sum_vec~~CallsGraph_node3" class="node">
+<title>proc~comm_env_compute_comm</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CallsGraph_node3"><a xlink:href="../proc/comm_env_compute_comm.html" xlink:title="comm_env_compute_comm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="338.79,-24.27 177.27,-24.27 177.27,0 338.79,0 338.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="258.03" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_env_compute_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_sum_vec&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~halo_allreduce_sum_vec~~CallsGraph_edge2" class="edge">
+<title>proc~halo_allreduce_sum_vec&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#ff0000" d="M141.72,-25.2C149.53,-24.31 157.56,-23.4 165.59,-22.49"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="165.85,-25.99 175.39,-21.38 165.06,-19.03 165.85,-25.99"/>
+</g>
+<!-- comm_world -->
+<g id="proc~~halo_allreduce_sum_vec~~CallsGraph_node4" class="node">
+<title>comm_world</title>
+<polygon fill="#777777" stroke="#777777" points="454.56,-24.27 374.79,-24.27 374.79,0 454.56,0 454.56,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="414.68" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_world</text>
+</g>
+<!-- proc~comm_env_compute_comm&#45;&gt;comm_world -->
+<g id="proc~~halo_allreduce_sum_vec~~CallsGraph_edge3" class="edge">
+<title>proc~comm_env_compute_comm&#45;&gt;comm_world</title>
+<path fill="none" stroke="#00ffff" d="M339.07,-12.13C347.29,-12.13 355.47,-12.13 363.24,-12.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="363.15,-15.64 373.15,-12.14 363.15,-8.64 363.15,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~halo_allreduce_sum_vec~~CalledByGraph Pages: 1 -->
+<svg id="prochalo_allreduce_sum_vecCalledByGraph" width="641pt" height="155pt"
+ viewBox="0.00 0.00 641.00 155.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph" class="graph" transform="scale(0.387684 0.387684) rotate(0) translate(4 395.27)">
+<title>proc~~halo_allreduce_sum_vec~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-395.27 1649.41,-395.27 1649.41,4 -4,4"/>
+<!-- proc~halo_allreduce_sum_vec -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node1" class="node">
+<title>proc~halo_allreduce_sum_vec</title>
+<polygon fill="none" stroke="black" points="1645.41,-164.27 1504.14,-164.27 1504.14,-140 1645.41,-140 1645.41,-164.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1574.77" y="-148.53" font-family="Helvetica,sans-Serif" font-size="10.50">halo_allreduce_sum_vec</text>
+</g>
+<!-- proc~chapman_edge_mean -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node2" class="node">
+<title>proc~chapman_edge_mean</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node2"><a xlink:href="../proc/chapman_edge_mean.html" xlink:title="chapman_edge_mean">
+<polygon fill="#d9534f" stroke="#d9534f" points="1086.49,-336.27 956.47,-336.27 956.47,-312 1086.49,-312 1086.49,-336.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1021.48" y="-320.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">chapman_edge_mean</text>
+</a>
+</g>
+</g>
+<!-- proc~chapman_edge_mean&#45;&gt;proc~halo_allreduce_sum_vec -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge1" class="edge">
+<title>proc~chapman_edge_mean&#45;&gt;proc~halo_allreduce_sum_vec</title>
+<path fill="none" stroke="#ff0000" d="M1086.93,-331.73C1177.64,-339.35 1345.59,-342.05 1468.14,-277.13 1512.22,-253.78 1545.52,-203.67 1562.1,-174.48"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1565.15,-176.2 1566.89,-165.75 1559.01,-172.83 1565.15,-176.2"/>
+</g>
+<!-- proc~chapman_setup_corner -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node3" class="node">
+<title>proc~chapman_setup_corner</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node3"><a xlink:href="../proc/chapman_setup_corner.html" xlink:title="chapman_setup_corner">
+<polygon fill="#d9534f" stroke="#d9534f" points="1370.26,-184.27 1233.49,-184.27 1233.49,-160 1370.26,-160 1370.26,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1301.88" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">chapman_setup_corner</text>
+</a>
+</g>
+</g>
+<!-- proc~chapman_setup_corner&#45;&gt;proc~halo_allreduce_sum_vec -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge2" class="edge">
+<title>proc~chapman_setup_corner&#45;&gt;proc~halo_allreduce_sum_vec</title>
+<path fill="none" stroke="#ff0000" d="M1370.54,-167.14C1407.48,-164.41 1453.49,-161.02 1492.38,-158.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1492.45,-161.65 1502.17,-157.42 1491.94,-154.67 1492.45,-161.65"/>
+</g>
+<!-- proc~comm_sum_i8 -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node4" class="node">
+<title>proc~comm_sum_i8</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node4"><a xlink:href="../proc/comm_sum_i8.html" xlink:title="comm_sum_i8">
+<polygon fill="#d9534f" stroke="#d9534f" points="1345.89,-24.27 1257.87,-24.27 1257.87,0 1345.89,0 1345.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1301.88" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_sum_i8</text>
+</a>
+</g>
+</g>
+<!-- proc~comm_sum_i8&#45;&gt;proc~halo_allreduce_sum_vec -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge3" class="edge">
+<title>proc~comm_sum_i8&#45;&gt;proc~halo_allreduce_sum_vec</title>
+<path fill="none" stroke="#ff0000" d="M1346.05,-11.32C1380.9,-12.38 1430.21,-17.91 1468.14,-38.13 1508.92,-59.87 1542.41,-103.55 1560.12,-130.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1557.12,-131.89 1565.49,-138.38 1563,-128.08 1557.12,-131.89"/>
+</g>
+<!-- proc~ice_err_combine_collective -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node5" class="node">
+<title>proc~ice_err_combine_collective</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node5"><a xlink:href="../proc/ice_err_combine_collective.html" xlink:title="ice_err_combine_collective">
+<polygon fill="#d9534f" stroke="#d9534f" points="1099.62,-42.27 943.35,-42.27 943.35,-18 1099.62,-18 1099.62,-42.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1021.48" y="-26.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_err_combine_collective</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_err_combine_collective&#45;&gt;proc~halo_allreduce_sum_vec -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge4" class="edge">
+<title>proc~ice_err_combine_collective&#45;&gt;proc~halo_allreduce_sum_vec</title>
+<path fill="none" stroke="#ff0000" d="M1099.78,-32.09C1209.15,-35.74 1403.02,-45.66 1468.14,-71.13 1502.26,-84.48 1534.63,-112.37 1554.34,-131.66"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1551.62,-133.89 1561.15,-138.51 1556.58,-128.95 1551.62,-133.89"/>
+</g>
+<!-- proc~ice_err_combine_collective&#45;&gt;proc~comm_sum_i8 -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge11" class="edge">
+<title>proc~ice_err_combine_collective&#45;&gt;proc~comm_sum_i8</title>
+<path fill="none" stroke="#7fff00" d="M1100.03,-25.12C1146.51,-22.12 1204.46,-18.37 1246.16,-15.67"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1246.2,-19.18 1255.96,-15.04 1245.75,-12.19 1246.2,-19.18"/>
+</g>
+<!-- proc~ks_lb_plan -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node6" class="node">
+<title>proc~ks_lb_plan</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node6"><a xlink:href="../proc/ks_lb_plan.html" xlink:title="ks_lb_plan">
+<polygon fill="#d9534f" stroke="#d9534f" points="1335.01,-226.27 1268.74,-226.27 1268.74,-202 1335.01,-202 1335.01,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1301.88" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ks_lb_plan</text>
+</a>
+</g>
+</g>
+<!-- proc~ks_lb_plan&#45;&gt;proc~halo_allreduce_sum_vec -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge5" class="edge">
+<title>proc~ks_lb_plan&#45;&gt;proc~halo_allreduce_sum_vec</title>
+<path fill="none" stroke="#ff0000" d="M1335.3,-212.36C1368.94,-209.97 1422.86,-204.61 1468.14,-193.13 1491.47,-187.22 1516.63,-177.59 1536.54,-169.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1537.84,-172.41 1545.62,-165.22 1535.06,-165.98 1537.84,-172.41"/>
+</g>
+<!-- proc~ks_lb_prepare -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node7" class="node">
+<title>proc~ks_lb_prepare</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node7"><a xlink:href="../proc/ks_lb_prepare.html" xlink:title="ks_lb_prepare">
+<polygon fill="#d9534f" stroke="#d9534f" points="1344.01,-268.27 1259.74,-268.27 1259.74,-244 1344.01,-244 1344.01,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1301.88" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ks_lb_prepare</text>
+</a>
+</g>
+</g>
+<!-- proc~ks_lb_prepare&#45;&gt;proc~halo_allreduce_sum_vec -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge6" class="edge">
+<title>proc~ks_lb_prepare&#45;&gt;proc~halo_allreduce_sum_vec</title>
+<path fill="none" stroke="#ff0000" d="M1344.18,-256.92C1378.59,-256.18 1428.25,-251.82 1468.14,-235.13 1502.44,-220.79 1534.98,-192.12 1554.66,-172.54"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1556.96,-175.19 1561.45,-165.6 1551.96,-170.3 1556.96,-175.19"/>
+</g>
+<!-- proc~ocean_kappa_shear_counters_report -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node8" class="node">
+<title>proc~ocean_kappa_shear_counters_report</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node8"><a xlink:href="../proc/ocean_kappa_shear_counters_report.html" xlink:title="ocean_kappa_shear_t%ocean_kappa_shear_counters_report">
+<polygon fill="#d9534f" stroke="#d9534f" points="1468.14,-104.27 1135.62,-104.27 1135.62,-80 1468.14,-80 1468.14,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1301.88" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_kappa_shear_t%ocean_kappa_shear_counters_report</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_kappa_shear_counters_report&#45;&gt;proc~halo_allreduce_sum_vec -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge7" class="edge">
+<title>proc~ocean_kappa_shear_counters_report&#45;&gt;proc~halo_allreduce_sum_vec</title>
+<path fill="none" stroke="#ff0000" d="M1399.5,-104.76C1422.15,-108.43 1446.1,-112.89 1468.14,-118.13 1488.26,-122.92 1510.07,-129.67 1528.63,-135.9"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1527.4,-139.18 1537.99,-139.1 1529.66,-132.55 1527.4,-139.18"/>
+</g>
+<!-- proc~report_rank_balance -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node9" class="node">
+<title>proc~report_rank_balance</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node9"><a xlink:href="../proc/report_rank_balance.html" xlink:title="report_rank_balance">
+<polygon fill="#d9534f" stroke="#d9534f" points="906.6,-143.27 785.58,-143.27 785.58,-119 906.6,-119 906.6,-143.27"/>
+<text xml:space="preserve" text-anchor="middle" x="846.09" y="-127.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">report_rank_balance</text>
+</a>
+</g>
+</g>
+<!-- proc~report_rank_balance&#45;&gt;proc~halo_allreduce_sum_vec -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge8" class="edge">
+<title>proc~report_rank_balance&#45;&gt;proc~halo_allreduce_sum_vec</title>
+<path fill="none" stroke="#ff0000" d="M906.87,-132.86C1036.82,-136.62 1345.22,-145.53 1492.61,-149.79"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1492.18,-153.28 1502.28,-150.07 1492.39,-146.28 1492.18,-153.28"/>
+</g>
+<!-- proc~barotropic_substep_nonlinear -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node10" class="node">
+<title>proc~barotropic_substep_nonlinear</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node10"><a xlink:href="../proc/barotropic_substep_nonlinear.html" xlink:title="barotropic_substep_nonlinear">
+<polygon fill="#d9534f" stroke="#d9534f" points="748.83,-349.27 580.56,-349.27 580.56,-325 748.83,-325 748.83,-349.27"/>
+<text xml:space="preserve" text-anchor="middle" x="664.69" y="-333.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">barotropic_substep_nonlinear</text>
+</a>
+</g>
+</g>
+<!-- proc~barotropic_substep_nonlinear&#45;&gt;proc~chapman_edge_mean -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge9" class="edge">
+<title>proc~barotropic_substep_nonlinear&#45;&gt;proc~chapman_edge_mean</title>
+<path fill="none" stroke="#ff0000" d="M749.33,-334.07C808.58,-331.9 887.41,-329.01 944.8,-326.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="944.6,-330.42 954.47,-326.55 944.35,-323.42 944.6,-330.42"/>
+</g>
+<!-- proc~engine_setup -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node11" class="node">
+<title>proc~engine_setup</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node11"><a xlink:href="../proc/engine_setup.html" xlink:title="engine_setup">
+<polygon fill="#d9534f" stroke="#d9534f" points="887.47,-185.27 804.7,-185.27 804.7,-161 887.47,-161 887.47,-185.27"/>
+<text xml:space="preserve" text-anchor="middle" x="846.09" y="-169.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_setup</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;proc~chapman_setup_corner -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge10" class="edge">
+<title>proc~engine_setup&#45;&gt;proc~chapman_setup_corner</title>
+<path fill="none" stroke="#ffbf00" d="M887.76,-173.05C962.88,-172.88 1124.6,-172.52 1221.93,-172.31"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="1221.67,-175.81 1231.66,-172.29 1221.66,-168.81 1221.67,-175.81"/>
+</g>
+<!-- proc~kappa_shear_compute -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node12" class="node">
+<title>proc~kappa_shear_compute</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node12"><a xlink:href="../proc/kappa_shear_compute.html" xlink:title="kappa_shear_compute">
+<polygon fill="#d9534f" stroke="#d9534f" points="1087.62,-268.27 955.35,-268.27 955.35,-244 1087.62,-244 1087.62,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1021.48" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">kappa_shear_compute</text>
+</a>
+</g>
+</g>
+<!-- proc~kappa_shear_compute&#45;&gt;proc~ks_lb_plan -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge12" class="edge">
+<title>proc~kappa_shear_compute&#45;&gt;proc~ks_lb_plan</title>
+<path fill="none" stroke="#00ffff" d="M1086.99,-243.5C1102.86,-240.58 1119.83,-237.6 1135.62,-235.13 1176.77,-228.71 1223.93,-222.86 1257.3,-218.98"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1257.47,-222.49 1267,-217.87 1256.66,-215.53 1257.47,-222.49"/>
+</g>
+<!-- proc~kappa_shear_compute&#45;&gt;proc~ks_lb_prepare -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge13" class="edge">
+<title>proc~kappa_shear_compute&#45;&gt;proc~ks_lb_prepare</title>
+<path fill="none" stroke="#003fff" d="M1088.11,-256.13C1136.91,-256.13 1202.64,-256.13 1248.07,-256.13"/>
+<polygon fill="#003fff" stroke="#003fff" points="1247.93,-259.64 1257.93,-256.14 1247.93,-252.64 1247.93,-259.64"/>
+</g>
+<!-- proc~ocean_state_exit_data -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node13" class="node">
+<title>proc~ocean_state_exit_data</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node13"><a xlink:href="../proc/ocean_state_exit_data.html" xlink:title="ocean_state_exit_data">
+<polygon fill="#d9534f" stroke="#d9534f" points="1086.12,-102.27 956.85,-102.27 956.85,-78 1086.12,-78 1086.12,-102.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1021.48" y="-86.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_state_exit_data</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_exit_data&#45;&gt;proc~ocean_kappa_shear_counters_report -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge14" class="edge">
+<title>proc~ocean_state_exit_data&#45;&gt;proc~ocean_kappa_shear_counters_report</title>
+<path fill="none" stroke="#7f00ff" d="M1086.35,-90.59C1098.08,-90.68 1110.83,-90.77 1124.07,-90.86"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="1123.75,-94.36 1133.78,-90.93 1123.8,-87.36 1123.75,-94.36"/>
+</g>
+<!-- proc~shut_down -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node14" class="node">
+<title>proc~shut_down</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node14"><a xlink:href="../proc/shut_down.html" xlink:title="shut_down">
+<polygon fill="#d9534f" stroke="#d9534f" points="698.58,-101.27 630.81,-101.27 630.81,-77 698.58,-77 698.58,-101.27"/>
+<text xml:space="preserve" text-anchor="middle" x="664.69" y="-85.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">shut_down</text>
+</a>
+</g>
+</g>
+<!-- proc~shut_down&#45;&gt;proc~report_rank_balance -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge15" class="edge">
+<title>proc~shut_down&#45;&gt;proc~report_rank_balance</title>
+<path fill="none" stroke="#ff00bf" d="M699.02,-96.94C721.73,-102.25 752.54,-109.47 780.02,-115.9"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="779.15,-119.29 789.68,-118.16 780.74,-112.48 779.15,-119.29"/>
+</g>
+<!-- proc~engine_exit_data -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node20" class="node">
+<title>proc~engine_exit_data</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node20"><a xlink:href="../proc/engine_exit_data.html" xlink:title="engine_exit_data">
+<polygon fill="#d9534f" stroke="#d9534f" points="896.85,-101.27 795.33,-101.27 795.33,-77 896.85,-77 896.85,-101.27"/>
+<text xml:space="preserve" text-anchor="middle" x="846.09" y="-85.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_exit_data</text>
+</a>
+</g>
+</g>
+<!-- proc~shut_down&#45;&gt;proc~engine_exit_data -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge31" class="edge">
+<title>proc~shut_down&#45;&gt;proc~engine_exit_data</title>
+<path fill="none" stroke="#00a9ff" d="M699.02,-89.13C722.71,-89.13 755.22,-89.13 783.56,-89.13"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="783.48,-92.64 793.48,-89.14 783.48,-85.64 783.48,-92.64"/>
+</g>
+<!-- proc~barotropic_substep_nonlinear_interior -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node15" class="node">
+<title>proc~barotropic_substep_nonlinear_interior</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node15"><a xlink:href="../proc/barotropic_substep_nonlinear_interior.html" xlink:title="barotropic_substep_nonlinear_interior">
+<polygon fill="#d9534f" stroke="#d9534f" points="544.56,-391.27 332.04,-391.27 332.04,-367 544.56,-367 544.56,-391.27"/>
+<text xml:space="preserve" text-anchor="middle" x="438.3" y="-375.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">barotropic_substep_nonlinear_interior</text>
+</a>
+</g>
+</g>
+<!-- proc~barotropic_substep_nonlinear_interior&#45;&gt;proc~barotropic_substep_nonlinear -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge16" class="edge">
+<title>proc~barotropic_substep_nonlinear_interior&#45;&gt;proc~barotropic_substep_nonlinear</title>
+<path fill="none" stroke="#ff0000" d="M506.63,-366.53C531.37,-361.9 559.59,-356.62 585.23,-351.82"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="585.74,-355.29 594.93,-350.01 584.46,-348.41 585.74,-355.29"/>
+</g>
+<!-- proc~bt_wide_substep -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node16" class="node">
+<title>proc~bt_wide_substep</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node16"><a xlink:href="../proc/bt_wide_substep.html" xlink:title="bt_wide_substep">
+<polygon fill="#d9534f" stroke="#d9534f" points="487.56,-349.27 389.04,-349.27 389.04,-325 487.56,-325 487.56,-349.27"/>
+<text xml:space="preserve" text-anchor="middle" x="438.3" y="-333.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">bt_wide_substep</text>
+</a>
+</g>
+</g>
+<!-- proc~bt_wide_substep&#45;&gt;proc~barotropic_substep_nonlinear -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge17" class="edge">
+<title>proc~bt_wide_substep&#45;&gt;proc~barotropic_substep_nonlinear</title>
+<path fill="none" stroke="#ff0000" d="M487.99,-337.13C511.67,-337.13 540.97,-337.13 568.82,-337.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="568.71,-340.64 578.71,-337.14 568.71,-333.64 568.71,-340.64"/>
+</g>
+<!-- proc~complete_ocean_create -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node17" class="node">
+<title>proc~complete_ocean_create</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node17"><a xlink:href="../proc/complete_ocean_create.html" xlink:title="complete_ocean_create">
+<polygon fill="#d9534f" stroke="#d9534f" points="734.2,-227.27 595.18,-227.27 595.18,-203 734.2,-203 734.2,-227.27"/>
+<text xml:space="preserve" text-anchor="middle" x="664.69" y="-211.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">complete_ocean_create</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~engine_setup -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge18" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#cbff00" d="M719.52,-202.53C742.93,-197.05 770.25,-190.66 793.42,-185.23"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="794.01,-188.69 802.95,-183 792.42,-181.87 794.01,-188.69"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node18" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node18"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="490.56,-122.27 386.04,-122.27 386.04,-98 490.56,-98 490.56,-122.27"/>
+<text xml:space="preserve" text-anchor="middle" x="438.3" y="-106.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~shut_down -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge24" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~shut_down</title>
+<path fill="none" stroke="#cc00ff" d="M490.78,-105.32C529.54,-101.69 582.14,-96.77 619.12,-93.31"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="619.4,-96.8 629.03,-92.38 618.75,-89.83 619.4,-96.8"/>
+</g>
+<!-- proc~setup_engine -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node22" class="node">
+<title>proc~setup_engine</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node22"><a xlink:href="../proc/setup_engine.html" xlink:title="setup_engine">
+<polygon fill="#d9534f" stroke="#d9534f" points="706.08,-185.27 623.31,-185.27 623.31,-161 706.08,-161 706.08,-185.27"/>
+<text xml:space="preserve" text-anchor="middle" x="664.69" y="-169.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">setup_engine</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~setup_engine -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge33" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~setup_engine</title>
+<path fill="none" stroke="#aa00ff" d="M479.97,-122.72C508.13,-131.3 546.51,-142.78 580.56,-152.13 590.68,-154.92 601.53,-157.76 611.94,-160.42"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="610.99,-163.79 621.55,-162.85 612.71,-157 610.99,-163.79"/>
+</g>
+<!-- proc~driver_validate -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node19" class="node">
+<title>proc~driver_validate</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node19"><a xlink:href="../proc/driver_validate.html" xlink:title="driver_validate">
+<polygon fill="#d9534f" stroke="#d9534f" points="710.2,-143.27 619.18,-143.27 619.18,-119 710.2,-119 710.2,-143.27"/>
+<text xml:space="preserve" text-anchor="middle" x="664.69" y="-127.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_validate</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_validate&#45;&gt;proc~engine_setup -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge19" class="edge">
+<title>proc~driver_validate&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#cbff00" d="M710.5,-141.63C735.65,-147.51 767.15,-154.89 793.36,-161.02"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="792.22,-164.35 802.75,-163.22 793.81,-157.54 792.22,-164.35"/>
+</g>
+<!-- proc~engine_exit_data&#45;&gt;proc~ocean_state_exit_data -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge23" class="edge">
+<title>proc~engine_exit_data&#45;&gt;proc~ocean_state_exit_data</title>
+<path fill="none" stroke="#0066ff" d="M897.24,-89.42C912.28,-89.51 929.11,-89.61 945.38,-89.7"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="945,-93.2 955.02,-89.76 945.04,-86.2 945,-93.2"/>
+</g>
+<!-- proc~kshear_stage_merge -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node21" class="node">
+<title>proc~kshear_stage_merge</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node21"><a xlink:href="../proc/kshear_stage_merge.html" xlink:title="kshear_stage_merge">
+<polygon fill="#d9534f" stroke="#d9534f" points="907.35,-302.27 784.83,-302.27 784.83,-278 907.35,-278 907.35,-302.27"/>
+<text xml:space="preserve" text-anchor="middle" x="846.09" y="-286.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">kshear_stage_merge</text>
+</a>
+</g>
+</g>
+<!-- proc~kshear_stage_merge&#45;&gt;proc~kappa_shear_compute -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge21" class="edge">
+<title>proc~kshear_stage_merge&#45;&gt;proc~kappa_shear_compute</title>
+<path fill="none" stroke="#00ff66" d="M907.74,-278.24C919.9,-275.86 932.81,-273.33 945.39,-270.86"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="945.71,-274.36 954.85,-269 944.37,-267.49 945.71,-274.36"/>
+</g>
+<!-- proc~setup_engine&#45;&gt;proc~engine_setup -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge20" class="edge">
+<title>proc~setup_engine&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#cbff00" d="M706.4,-173.13C732,-173.13 765.28,-173.13 792.82,-173.13"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="792.72,-176.64 802.72,-173.14 792.72,-169.64 792.72,-176.64"/>
+</g>
+<!-- proc~vmix_build_coefficients -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node23" class="node">
+<title>proc~vmix_build_coefficients</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node23"><a xlink:href="../proc/vmix_build_coefficients.html" xlink:title="vmix_build_coefficients">
+<polygon fill="#d9534f" stroke="#d9534f" points="732.33,-297.27 597.06,-297.27 597.06,-273 732.33,-273 732.33,-297.27"/>
+<text xml:space="preserve" text-anchor="middle" x="664.69" y="-281.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vmix_build_coefficients</text>
+</a>
+</g>
+</g>
+<!-- proc~vmix_build_coefficients&#45;&gt;proc~kappa_shear_compute -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge22" class="edge">
+<title>proc~vmix_build_coefficients&#45;&gt;proc~kappa_shear_compute</title>
+<path fill="none" stroke="#00ff66" d="M732.69,-275.2C749.67,-272.94 767.9,-270.74 784.83,-269.13 837.67,-264.14 897.36,-260.87 943.45,-258.86"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="943.51,-262.36 953.35,-258.44 943.21,-255.37 943.51,-262.36"/>
+</g>
+<!-- proc~vmix_build_coefficients&#45;&gt;proc~kshear_stage_merge -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge32" class="edge">
+<title>proc~vmix_build_coefficients&#45;&gt;proc~kshear_stage_merge</title>
+<path fill="none" stroke="#0000ff" d="M732.75,-287C746.05,-287.37 760.05,-287.76 773.49,-288.14"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="773.01,-291.63 783.11,-288.41 773.21,-284.63 773.01,-291.63"/>
+</g>
+<!-- proc~apply_deferred_thermo -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node24" class="node">
+<title>proc~apply_deferred_thermo</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node24"><a xlink:href="../proc/apply_deferred_thermo.html" xlink:title="apply_deferred_thermo">
+<polygon fill="#d9534f" stroke="#d9534f" points="296.04,-265.27 160.02,-265.27 160.02,-241 296.04,-241 296.04,-265.27"/>
+<text xml:space="preserve" text-anchor="middle" x="228.03" y="-249.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_thermo</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_thermo&#45;&gt;proc~vmix_build_coefficients -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge34" class="edge">
+<title>proc~apply_deferred_thermo&#45;&gt;proc~vmix_build_coefficients</title>
+<path fill="none" stroke="#ff00aa" d="M296.46,-257.12C360.38,-261.02 459.05,-267.34 544.56,-274.13 557.74,-275.18 571.74,-276.39 585.33,-277.61"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="584.84,-281.08 595.11,-278.5 585.47,-274.11 584.84,-281.08"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node25" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node25"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="261.16,-122.27 194.89,-122.27 194.89,-98 261.16,-98 261.16,-122.27"/>
+<text xml:space="preserve" text-anchor="middle" x="228.03" y="-106.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge29" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#00ff00" d="M261.57,-110.13C291.64,-110.13 337.14,-110.13 374.31,-110.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="374.04,-113.64 384.04,-110.14 374.04,-106.64 374.04,-113.64"/>
+</g>
+<!-- proc~rdb_ocean_create_finalize -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node26" class="node">
+<title>proc~rdb_ocean_create_finalize</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node26"><a xlink:href="../proc/rdb_ocean_create_finalize.html" xlink:title="rdb_ocean_create_finalize">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="513.43,-185.27 363.16,-185.27 363.16,-161 513.43,-161 513.43,-185.27"/>
+<text xml:space="preserve" text-anchor="middle" x="438.3" y="-169.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge27" class="edge">
+<title>proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#aaff00" d="M506.63,-185.74C531.37,-190.37 559.59,-195.65 585.23,-200.45"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="584.46,-203.86 594.93,-202.26 585.74,-196.98 584.46,-203.86"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node27" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node27"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="524.31,-227.27 352.29,-227.27 352.29,-203 524.31,-203 524.31,-227.27"/>
+<text xml:space="preserve" text-anchor="middle" x="438.3" y="-211.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge28" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#aaff00" d="M524.77,-215.13C544.04,-215.13 564.43,-215.13 583.48,-215.13"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="583.32,-218.64 593.32,-215.14 583.32,-211.64 583.32,-218.64"/>
+</g>
+<!-- proc~rdb_ocean_destroy -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node28" class="node">
+<title>proc~rdb_ocean_destroy</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node28"><a xlink:href="../proc/rdb_ocean_destroy.html" xlink:title="rdb_ocean_destroy">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="720.7,-59.27 608.68,-59.27 608.68,-35 720.7,-35 720.7,-59.27"/>
+<text xml:space="preserve" text-anchor="middle" x="664.69" y="-43.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_destroy</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_destroy&#45;&gt;proc~engine_exit_data -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge30" class="edge">
+<title>proc~rdb_ocean_destroy&#45;&gt;proc~engine_exit_data</title>
+<path fill="none" stroke="#00a9ff" d="M719.52,-59.74C739.82,-64.49 763.05,-69.93 783.96,-74.82"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="782.98,-78.19 793.51,-77.06 784.57,-71.37 782.98,-78.19"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node29" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node29"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="273.54,-349.27 182.52,-349.27 182.52,-325 273.54,-325 273.54,-349.27"/>
+<text xml:space="preserve" text-anchor="middle" x="228.03" y="-333.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~barotropic_substep_nonlinear_interior -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge25" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~barotropic_substep_nonlinear_interior</title>
+<path fill="none" stroke="#ff0000" d="M273.9,-346.32C291.96,-350.01 312.99,-354.29 332.04,-358.13 341.97,-360.14 352.42,-362.24 362.73,-364.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="361.86,-367.69 372.35,-366.22 363.23,-360.83 361.86,-367.69"/>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~bt_wide_substep -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge26" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~bt_wide_substep</title>
+<path fill="none" stroke="#ffaa00" d="M273.97,-337.13C304.24,-337.13 344.5,-337.13 377.48,-337.13"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="377.3,-340.64 387.3,-337.14 377.3,-333.64 377.3,-340.64"/>
+</g>
+<!-- proc~vmix_apply_in_stage -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node30" class="node">
+<title>proc~vmix_apply_in_stage</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node30"><a xlink:href="../proc/vmix_apply_in_stage.html" xlink:title="vmix_apply_in_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="498.81,-307.27 377.79,-307.27 377.79,-283 498.81,-283 498.81,-307.27"/>
+<text xml:space="preserve" text-anchor="middle" x="438.3" y="-291.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vmix_apply_in_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~vmix_apply_in_stage -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge39" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~vmix_apply_in_stage</title>
+<path fill="none" stroke="#ff00da" d="M273.9,-327.95C291.96,-324.26 312.99,-319.98 332.04,-316.13 343.07,-313.91 354.75,-311.57 366.16,-309.29"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="366.85,-312.72 375.97,-307.33 365.48,-305.85 366.85,-312.72"/>
+</g>
+<!-- proc~vmix_apply_in_stage&#45;&gt;proc~vmix_build_coefficients -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge35" class="edge">
+<title>proc~vmix_apply_in_stage&#45;&gt;proc~vmix_build_coefficients</title>
+<path fill="none" stroke="#ff00aa" d="M499.14,-292.47C525.61,-291.29 557.1,-289.89 585.41,-288.62"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="585.56,-292.12 595.39,-288.18 585.25,-285.13 585.56,-292.12"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node31" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node31"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="124.02,-307.27 0,-307.27 0,-283 124.02,-283 124.02,-307.27"/>
+<text xml:space="preserve" text-anchor="middle" x="62.01" y="-291.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge36" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo</title>
+<path fill="none" stroke="#ff0000" d="M112.22,-282.53C129.41,-278.13 148.91,-273.14 166.89,-268.54"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="167.57,-271.97 176.39,-266.1 165.83,-265.19 167.57,-271.97"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge37" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#4800ff" d="M112.22,-307.74C130.76,-312.48 151.97,-317.92 171.08,-322.81"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="170.03,-326.15 180.58,-325.24 171.76,-319.37 170.03,-326.15"/>
+</g>
+<!-- proc~run_stage -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_node32" class="node">
+<title>proc~run_stage</title>
+<g id="a_proc~~halo_allreduce_sum_vec~~CalledByGraph_node32"><a xlink:href="../proc/run_stage.html" xlink:title="run_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="260.04,-307.27 196.02,-307.27 196.02,-283 260.04,-283 260.04,-307.27"/>
+<text xml:space="preserve" text-anchor="middle" x="228.03" y="-291.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~vmix_apply_in_stage -->
+<g id="proc~~halo_allreduce_sum_vec~~CalledByGraph_edge38" class="edge">
+<title>proc~run_stage&#45;&gt;proc~vmix_apply_in_stage</title>
+<path fill="none" stroke="#ff00da" d="M260.21,-295.13C288.06,-295.13 329.91,-295.13 365.93,-295.13"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="365.88,-298.64 375.88,-295.14 365.88,-291.64 365.88,-298.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprochalo_allreduce_sum_vecCalledByGraph = svgPanZoom('#prochalo_allreduce_sum_vecCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-comm~8"></span>
+              type(comm_t),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>comm</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">halo_allreduce_sum_vec</span><span class="p">(</span><span class="n">local_vals</span><span class="p">,</span><span class="w"> </span><span class="n">global_vals</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Element-wise MPI_SUM of `n` reals in ONE collective. Gathers a line whose entries each</span>
+<span class="w">      </span><span class="c">!! have exactly one nonzero contributor (every other rank adds +0), so the result is exact</span>
+<span class="w">      </span><span class="c">!! and independent of the rank count. COLLECTIVE: every compute rank calls it with the</span>
+<span class="w">      </span><span class="c">!! same `n`. Non-in-place.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">local_vals</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">global_vals</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">comm_t</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">comm</span>
+
+<span class="w">      </span><span class="n">comm</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">comm_env_compute_comm</span><span class="p">()</span>
+<span class="w">      </span><span class="c">! Single rank: identity (pic-mpi's serial backend `error stop`s in `allreduce`).</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">comm</span><span class="p">%</span><span class="n">size</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">global_vals</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_vals</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      call </span><span class="n">allreduce</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">local_vals</span><span class="p">,</span><span class="w"> </span><span class="n">global_vals</span><span class="p">,</span><span class="w"> </span><span class="n">op</span><span class="o">=</span><span class="n">MPI_SUM</span><span class="p">)</span>
+
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">halo_allreduce_sum_vec</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

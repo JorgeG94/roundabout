@@ -1,0 +1,1491 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>validate_surface_selectors &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>validate_surface_selectors
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">75 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_config_validate.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_config_validate.f90.html'>rdb_config_validate.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_config_validate.html'>rdb_config_validate</a></li>
+            <li class="breadcrumb-item active" aria-current="page">validate_surface_selectors</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/validate_surface_selectors.html#src">validate_surface_selectors</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2> subroutine validate_surface_selectors(cfg, has_error)  
+</h2>
+        <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='../module/rdb_ocean_surface_flux.html'>rdb_ocean_surface_flux</a></li>
+                  <li class="list-inline-item"><a href='../module/rdb_ocean_vmix.html'>rdb_ocean_vmix</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_surface_selectors~~UsesGraph Pages: 1 -->
+<svg id="procvalidate_surface_selectorsUsesGraph" width="641pt" height="438pt"
+ viewBox="0.00 0.00 641.00 438.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_surface_selectors~~UsesGraph" class="graph" transform="scale(0.558042 0.558042) rotate(0) translate(4 781.49)">
+<title>proc~~validate_surface_selectors~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-781.49 1144.66,-781.49 1144.66,4 -4,4"/>
+<!-- proc~validate_surface_selectors -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node1" class="node">
+<title>proc~validate_surface_selectors</title>
+<polygon fill="none" stroke="black" points="1140.66,-445.49 988.14,-445.49 988.14,-421.22 1140.66,-421.22 1140.66,-445.49"/>
+<text xml:space="preserve" text-anchor="middle" x="1064.4" y="-429.76" font-family="Helvetica,sans-Serif" font-size="10.50">validate_surface_selectors</text>
+</g>
+<!-- module~rdb_ocean_surface_flux -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node2" class="node">
+<title>module~rdb_ocean_surface_flux</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node2"><a xlink:href="../module/rdb_ocean_surface_flux.html" xlink:title="rdb_ocean_surface_flux">
+<polygon fill="#337ab7" stroke="#337ab7" points="809.37,-485.49 671.85,-485.49 671.85,-461.22 809.37,-461.22 809.37,-485.49"/>
+<text xml:space="preserve" text-anchor="middle" x="740.61" y="-469.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_surface_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_surface_selectors&#45;&gt;module~rdb_ocean_surface_flux -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge1" class="edge">
+<title>proc~validate_surface_selectors&#45;&gt;module~rdb_ocean_surface_flux</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M987.95,-442.73C937.78,-448.97 872,-457.15 821.03,-463.48"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="820.73,-459.99 811.24,-464.7 821.59,-466.94 820.73,-459.99"/>
+</g>
+<!-- module~rdb_ocean_vmix -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node3" class="node">
+<title>module~rdb_ocean_vmix</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node3"><a xlink:href="../module/rdb_ocean_vmix.html" xlink:title="rdb_ocean_vmix">
+<polygon fill="#337ab7" stroke="#337ab7" points="952.14,-425.49 853.62,-425.49 853.62,-401.22 952.14,-401.22 952.14,-425.49"/>
+<text xml:space="preserve" text-anchor="middle" x="902.88" y="-409.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_vmix</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_surface_selectors&#45;&gt;module~rdb_ocean_vmix -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge2" class="edge">
+<title>proc~validate_surface_selectors&#45;&gt;module~rdb_ocean_vmix</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M987.84,-423.88C979.73,-422.87 971.55,-421.84 963.66,-420.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="964.19,-417.39 953.83,-419.62 963.32,-424.34 964.19,-417.39"/>
+</g>
+<!-- ieee_arithmetic -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node4" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node4"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="331.93,-545.49 237.16,-545.49 237.16,-521.22 331.93,-521.22 331.93,-545.49"/>
+<text xml:space="preserve" text-anchor="middle" x="284.55" y="-529.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_surface_flux&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge3" class="edge">
+<title>module~rdb_ocean_surface_flux&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M727.01,-485.86C685.6,-525.39 549.28,-643.26 426.07,-611.36"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M424.07,-611.36C402.19,-605.05 397.41,-600.49 378.81,-587.36 361.08,-574.84 361.35,-565.64 342.81,-554.36 340.68,-553.06 338.45,-551.82 336.17,-550.65"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="337.83,-547.56 327.28,-546.52 334.88,-553.91 337.83,-547.56"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node5" class="node">
+<title>iso_fortran_env</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node5"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="190.29,-464.49 97.02,-464.49 97.02,-440.22 190.29,-440.22 190.29,-464.49"/>
+<text xml:space="preserve" text-anchor="middle" x="143.66" y="-448.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_surface_flux&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge4" class="edge">
+<title>module~rdb_ocean_surface_flux&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M424.07,-687.36C328.33,-673.33 297.54,-661.83 226.29,-596.36 188.95,-562.05 164.3,-506.62 152.59,-475.49"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="155.94,-474.47 149.25,-466.26 149.36,-476.86 155.94,-474.47"/>
+</g>
+<!-- module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node6" class="node">
+<title>module~rdb_constants</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node6"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="186.54,-251.49 100.77,-251.49 100.77,-227.22 186.54,-227.22 186.54,-251.49"/>
+<text xml:space="preserve" text-anchor="middle" x="143.66" y="-235.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_surface_flux&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge5" class="edge">
+<title>module~rdb_ocean_surface_flux&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M424.07,-295.36C364.87,-278.38 345.16,-314.86 285.55,-299.36"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M283.55,-299.36C257.6,-292.61 251.06,-290.62 226.29,-280.36 209.9,-273.56 192.25,-264.88 177.57,-257.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="179.28,-254.2 168.8,-252.64 176.02,-260.39 179.28,-254.2"/>
+</g>
+<!-- module~rdb_grid -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node8" class="node">
+<title>module~rdb_grid</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node8"><a xlink:href="../module/rdb_grid.html" xlink:title="rdb_grid">
+<polygon fill="#337ab7" stroke="#337ab7" points="312.43,-271.49 256.66,-271.49 256.66,-247.22 312.43,-247.22 312.43,-271.49"/>
+<text xml:space="preserve" text-anchor="middle" x="284.55" y="-255.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_surface_flux&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge6" class="edge">
+<title>module~rdb_ocean_surface_flux&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M721.19,-460.76C664.32,-422.21 491.42,-307.73 426.07,-295.36"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M424.07,-295.36C390.27,-285.66 351.52,-275.69 323.61,-268.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="324.75,-265.38 314.2,-266.36 323.06,-272.17 324.75,-265.38"/>
+</g>
+<!-- module~rdb_mem_report -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node9" class="node">
+<title>module~rdb_mem_report</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node9"><a xlink:href="../module/rdb_mem_report.html" xlink:title="rdb_mem_report">
+<polygon fill="#337ab7" stroke="#337ab7" points="334.56,-587.49 234.54,-587.49 234.54,-563.22 334.56,-563.22 334.56,-587.49"/>
+<text xml:space="preserve" text-anchor="middle" x="284.55" y="-571.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_surface_flux&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge7" class="edge">
+<title>module~rdb_ocean_surface_flux&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M733.97,-485.68C720.12,-514.55 681.6,-587.04 627.6,-625.36 551.17,-679.58 516.98,-710.1 426.07,-687.36"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M424.07,-687.36C401.54,-684.06 397.31,-676.62 378.81,-663.36 350.7,-643.2 322.35,-615.09 304.41,-596.11"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="307.13,-593.89 297.75,-588.95 302,-598.66 307.13,-593.89"/>
+</g>
+<!-- module~rdb_multilayer_state -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node10" class="node">
+<title>module~rdb_multilayer_state</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node10"><a xlink:href="../module/rdb_multilayer_state.html" xlink:title="rdb_multilayer_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="627.6,-465.49 507.33,-465.49 507.33,-441.22 627.6,-441.22 627.6,-465.49"/>
+<text xml:space="preserve" text-anchor="middle" x="567.46" y="-449.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_multilayer_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_surface_flux&#45;&gt;module~rdb_multilayer_state -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge8" class="edge">
+<title>module~rdb_ocean_surface_flux&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M671.48,-465.39C660.94,-464.16 650.02,-462.89 639.42,-461.65"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="639.91,-458.18 629.57,-460.5 639.1,-465.13 639.91,-458.18"/>
+</g>
+<!-- module~rdb_ocean_vmix&#45;&gt;module~rdb_ocean_surface_flux -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge17" class="edge">
+<title>module~rdb_ocean_vmix&#45;&gt;module~rdb_ocean_surface_flux</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M872.01,-425.87C855.96,-432.47 835.8,-440.58 817.62,-447.36 808.89,-450.61 799.53,-453.94 790.48,-457.08"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="789.4,-453.75 781.07,-460.3 791.67,-460.37 789.4,-453.75"/>
+</g>
+<!-- module~rdb_ocean_vmix&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge9" class="edge">
+<title>module~rdb_ocean_vmix&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M899.23,-425.74C888.82,-471 845.98,-627.86 741.61,-687.36"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M739.61,-687.36C615.04,-758.36 563.85,-651.05 426.07,-611.36"/>
+</g>
+<!-- module~rdb_ocean_vmix&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge10" class="edge">
+<title>module~rdb_ocean_vmix&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M424.07,-725.36C334.17,-696.28 292.89,-714.38 226.29,-647.36 195.05,-615.92 207.35,-595.27 190.29,-554.36 178.83,-526.86 164.69,-495.65 155.22,-475.07"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="158.49,-473.81 151.12,-466.2 152.14,-476.75 158.49,-473.81"/>
+</g>
+<!-- module~rdb_ocean_vmix&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge11" class="edge">
+<title>module~rdb_ocean_vmix&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M900.09,-400.77C894.38,-364.76 873.6,-259.88 817.62,-196.36 734.35,-101.86 694.1,-70.14 568.46,-61.36"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M566.46,-61.36C445.14,-26.95 400.29,30.97 285.55,-21.36"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M283.55,-21.36C259.32,-32.83 245.89,-22.06 226.29,-40.36 174.58,-88.62 154.7,-174.4 147.86,-215.76"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="144.41,-215.17 146.36,-225.59 151.33,-216.23 144.41,-215.17"/>
+</g>
+<!-- module~rdb_eos -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node7" class="node">
+<title>module~rdb_eos</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node7"><a xlink:href="../module/rdb_eos.html" xlink:title="rdb_eos">
+<polygon fill="#337ab7" stroke="#337ab7" points="452.07,-73.49 398.07,-73.49 398.07,-49.22 452.07,-49.22 452.07,-73.49"/>
+<text xml:space="preserve" text-anchor="middle" x="425.07" y="-57.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_eos</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_vmix&#45;&gt;module~rdb_eos -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge12" class="edge">
+<title>module~rdb_ocean_vmix&#45;&gt;module~rdb_eos</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M566.46,-61.36C531.79,-58.93 492.17,-59.21 463.88,-59.93"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="463.91,-56.43 454.01,-60.22 464.11,-63.43 463.91,-56.43"/>
+</g>
+<!-- module~rdb_ocean_vmix&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge13" class="edge">
+<title>module~rdb_ocean_vmix&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M876.09,-400.75C859.42,-392.62 837.25,-381.83 817.62,-372.36 733.29,-331.65 717.52,-307.47 627.6,-281.36 540.98,-256.21 516.11,-262.69 426.07,-257.36"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M424.07,-257.36C390.3,-254.56 351.75,-255.45 323.91,-256.81"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="323.99,-253.3 314.19,-257.33 324.36,-260.29 323.99,-253.3"/>
+</g>
+<!-- module~rdb_ocean_vmix&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge14" class="edge">
+<title>module~rdb_ocean_vmix&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M739.61,-687.36C620.54,-761.7 562.24,-759.42 426.07,-725.36"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M424.07,-725.36C402.41,-718.35 396.07,-716.21 378.81,-701.36 343.48,-670.95 313.68,-624.84 297.83,-597.64"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="301.01,-596.16 293.02,-589.2 294.93,-599.62 301.01,-596.16"/>
+</g>
+<!-- module~rdb_ocean_vmix&#45;&gt;module~rdb_multilayer_state -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge15" class="edge">
+<title>module~rdb_ocean_vmix&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M853.4,-419.17C797.09,-425.93 703.7,-437.13 639.27,-444.86"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="639.01,-441.37 629.5,-446.03 639.84,-448.32 639.01,-441.37"/>
+</g>
+<!-- module~rdb_ocean_density_salinity -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node11" class="node">
+<title>module~rdb_ocean_density_salinity</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node11"><a xlink:href="../module/rdb_ocean_density_salinity.html" xlink:title="rdb_ocean_density_salinity">
+<polygon fill="#337ab7" stroke="#337ab7" points="817.62,-229.49 663.6,-229.49 663.6,-205.22 817.62,-205.22 817.62,-229.49"/>
+<text xml:space="preserve" text-anchor="middle" x="740.61" y="-213.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_density_salinity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_vmix&#45;&gt;module~rdb_ocean_density_salinity -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge16" class="edge">
+<title>module~rdb_ocean_vmix&#45;&gt;module~rdb_ocean_density_salinity</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M899.22,-401.11C891.88,-370.11 868.38,-287.89 817.62,-243.36 814.02,-240.2 810.02,-237.42 805.8,-234.98"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="807.46,-231.9 796.95,-230.54 804.32,-238.16 807.46,-231.9"/>
+</g>
+<!-- module~rdb_ocean_surface_stress -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node12" class="node">
+<title>module~rdb_ocean_surface_stress</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node12"><a xlink:href="../module/rdb_ocean_surface_stress.html" xlink:title="rdb_ocean_surface_stress">
+<polygon fill="#337ab7" stroke="#337ab7" points="814.62,-405.49 666.6,-405.49 666.6,-381.22 814.62,-381.22 814.62,-405.49"/>
+<text xml:space="preserve" text-anchor="middle" x="740.61" y="-389.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_surface_stress</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_vmix&#45;&gt;module~rdb_ocean_surface_stress -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge18" class="edge">
+<title>module~rdb_ocean_vmix&#45;&gt;module~rdb_ocean_surface_stress</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M853.36,-407.3C844.78,-406.23 835.62,-405.09 826.38,-403.94"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="826.96,-400.48 816.61,-402.72 826.1,-407.43 826.96,-400.48"/>
+</g>
+<!-- pic_types -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node21" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-251.49 0,-251.49 0,-227.22 61.02,-227.22 61.02,-251.49"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-235.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge19" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M100.32,-239.36C91.28,-239.36 81.74,-239.36 72.74,-239.36"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="72.82,-235.86 62.82,-239.36 72.82,-242.86 72.82,-235.86"/>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge20" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M397.81,-49.4C363.55,-34.55 305.59,-12.22 285.55,-21.36"/>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge21" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M413.2,-73.92C403.48,-85.51 389.22,-103.42 378.81,-120.36 359.45,-151.86 363.34,-164.61 342.81,-195.36 332.28,-211.12 318.09,-227.01 306.47,-239.02"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="304.16,-236.37 299.61,-245.94 309.14,-241.3 304.16,-236.37"/>
+</g>
+<!-- module~rdb_teos10_convert -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node17" class="node">
+<title>module~rdb_teos10_convert</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node17"><a xlink:href="../module/rdb_teos10_convert.html" xlink:title="rdb_teos10_convert">
+<polygon fill="#337ab7" stroke="#337ab7" points="342.81,-73.49 226.29,-73.49 226.29,-49.22 342.81,-49.22 342.81,-73.49"/>
+<text xml:space="preserve" text-anchor="middle" x="284.55" y="-57.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_teos10_convert</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_teos10_convert -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge22" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_teos10_convert</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M397.69,-61.36C385.25,-61.36 369.76,-61.36 354.3,-61.36"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="354.61,-57.86 344.61,-61.36 354.61,-64.86 354.61,-57.86"/>
+</g>
+<!-- module~rdb_grid&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge23" class="edge">
+<title>module~rdb_grid&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffa9" stroke-dasharray="5,2" d="M256.44,-255.45C239.86,-253.07 218.08,-249.93 198.16,-247.06"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="198.9,-243.63 188.51,-245.67 197.9,-250.56 198.9,-243.63"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge24" class="edge">
+<title>module~rdb_mem_report&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M240.93,-562.73C235.78,-560.35 230.76,-557.57 226.29,-554.36 196.41,-532.86 171.6,-497.62 157.45,-474.71"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="160.47,-472.93 152.33,-466.15 154.46,-476.53 160.47,-472.93"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge25" class="edge">
+<title>module~rdb_mem_report&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M236.67,-562.77C232.82,-560.43 229.28,-557.65 226.29,-554.36 216.22,-543.25 166.75,-334.08 150.12,-262.87"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="153.6,-262.38 147.92,-253.43 146.78,-263.96 153.6,-262.38"/>
+</g>
+<!-- pic_logger -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node19" class="node">
+<title>pic_logger</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="177.16,-699.49 110.15,-699.49 110.15,-675.22 177.16,-675.22 177.16,-699.49"/>
+<text xml:space="preserve" text-anchor="middle" x="143.66" y="-683.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_logger</text>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_logger -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge26" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M267.89,-587.99C243.79,-607.42 197.44,-644.79 168.96,-667.75"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="166.81,-664.99 161.23,-673.99 171.21,-670.44 166.81,-664.99"/>
+</g>
+<!-- pic_strings -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node20" class="node">
+<title>pic_strings</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="177.54,-587.49 109.77,-587.49 109.77,-563.22 177.54,-563.22 177.54,-587.49"/>
+<text xml:space="preserve" text-anchor="middle" x="143.66" y="-571.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_strings</text>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_strings -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge27" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M234.19,-575.36C219.42,-575.36 203.33,-575.36 188.91,-575.36"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="189.28,-571.86 179.28,-575.36 189.28,-578.86 189.28,-571.86"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge28" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M532.46,-465.89C479.36,-483.75 373.68,-512.35 285.55,-493.36"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M283.55,-493.36C252.77,-486.83 218.9,-476.89 192.31,-468.43"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="193.42,-465.11 182.83,-465.37 191.28,-471.77 193.42,-465.11"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge29" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M424.07,-333.36C369.49,-301.11 346.9,-315.31 285.55,-299.36"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge32" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M557.52,-440.89C542.05,-420.09 508.34,-378.03 471.33,-352.36 453.4,-339.92 444.85,-344.45 426.07,-333.36"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M424.07,-333.36C404.47,-321.78 398.36,-321.02 378.81,-309.36 362.29,-299.51 359.62,-294.7 342.81,-285.36 336.55,-281.88 329.73,-278.47 323.06,-275.33"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="324.72,-272.24 314.17,-271.28 321.81,-278.61 324.72,-272.24"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge33" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M557.52,-465.82C542.05,-486.63 508.34,-528.69 471.33,-554.36 453.4,-566.79 443.23,-559.88 426.07,-573.36"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M424.07,-573.36C401.89,-590.77 370.97,-592.65 343.97,-589.58"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="344.56,-586.13 334.17,-588.2 343.59,-593.06 344.56,-586.13"/>
+</g>
+<!-- module~rdb_efp -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node13" class="node">
+<title>module~rdb_efp</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node13"><a xlink:href="../module/rdb_efp.html" xlink:title="rdb_efp">
+<polygon fill="#337ab7" stroke="#337ab7" points="452.07,-545.49 398.07,-545.49 398.07,-521.22 452.07,-521.22 452.07,-545.49"/>
+<text xml:space="preserve" text-anchor="middle" x="425.07" y="-529.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_efp -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge30" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_efp</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M544.53,-465.86C521.24,-479.12 484.23,-500.22 457.77,-515.29"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="456.12,-512.2 449.17,-520.2 459.59,-518.29 456.12,-512.2"/>
+</g>
+<!-- module~rdb_error_ring -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node14" class="node">
+<title>module~rdb_error_ring</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node14"><a xlink:href="../module/rdb_error_ring.html" xlink:title="rdb_error_ring">
+<polygon fill="#337ab7" stroke="#337ab7" points="328.18,-777.49 240.91,-777.49 240.91,-753.22 328.18,-753.22 328.18,-777.49"/>
+<text xml:space="preserve" text-anchor="middle" x="284.55" y="-761.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge31" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M424.07,-573.36C371.07,-614.97 383.47,-647.62 342.81,-701.36 331.23,-716.66 316.81,-732.76 305.34,-744.98"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="302.99,-742.38 298.64,-752.03 308.07,-747.2 302.99,-742.38"/>
+</g>
+<!-- module~rdb_tracer -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node18" class="node">
+<title>module~rdb_tracer</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node18"><a xlink:href="../module/rdb_tracer.html" xlink:title="rdb_tracer">
+<polygon fill="#337ab7" stroke="#337ab7" points="458.58,-465.49 391.56,-465.49 391.56,-441.22 458.58,-441.22 458.58,-465.49"/>
+<text xml:space="preserve" text-anchor="middle" x="425.07" y="-449.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_tracer</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_tracer -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge34" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_tracer</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M506.92,-453.36C494.59,-453.36 481.81,-453.36 470.15,-453.36"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="470.44,-449.86 460.44,-453.36 470.44,-456.86 470.44,-449.86"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;pic_logger -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge35" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M424.07,-573.36C361.36,-622.6 359.57,-657.72 285.55,-687.36"/>
+</g>
+<!-- module~rdb_ocean_density_salinity&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge36" class="edge">
+<title>module~rdb_ocean_density_salinity&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M566.46,-141.36C525.16,-128.36 514.08,-155.48 471.33,-162.36 430.36,-168.95 319.41,-157.37 285.55,-181.36"/>
+</g>
+<!-- module~rdb_ocean_density_salinity&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge37" class="edge">
+<title>module~rdb_ocean_density_salinity&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M566.46,-141.36C445.96,-104.16 405.38,-62.07 285.55,-101.36"/>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M283.55,-101.36C258.14,-109.93 247.72,-104.24 226.29,-120.36 192.3,-145.92 167.5,-189.91 154.64,-216.64"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="151.53,-215.02 150.5,-225.57 157.88,-217.96 151.53,-215.02"/>
+</g>
+<!-- module~rdb_ocean_density_salinity&#45;&gt;module~rdb_eos -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge38" class="edge">
+<title>module~rdb_ocean_density_salinity&#45;&gt;module~rdb_eos</title>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M716.21,-204.82C683.87,-187.99 623.29,-158.28 568.46,-141.36"/>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M566.46,-141.36C564.99,-140.9 498.78,-103.03 457.82,-79.56"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="459.74,-76.63 449.32,-74.69 456.26,-82.7 459.74,-76.63"/>
+</g>
+<!-- module~rdb_ocean_density_salinity&#45;&gt;module~rdb_multilayer_state -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge39" class="edge">
+<title>module~rdb_ocean_density_salinity&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M730.65,-229.71C703.1,-267.7 619.41,-383.11 584.27,-431.57"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="581.47,-429.46 578.43,-439.61 587.14,-433.57 581.47,-429.46"/>
+</g>
+<!-- module~rdb_ocean_surface_stress&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge40" class="edge">
+<title>module~rdb_ocean_surface_stress&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M666.3,-397.88C566.51,-404.46 382.44,-418.16 226.29,-438.36 218.44,-439.37 210.19,-440.6 202.07,-441.9"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="201.54,-438.44 192.24,-443.52 202.68,-445.35 201.54,-438.44"/>
+</g>
+<!-- module~rdb_ocean_surface_stress&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge41" class="edge">
+<title>module~rdb_ocean_surface_stress&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M566.46,-219.36C444.71,-148.41 268,-195.28 187.5,-223.03"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="186.48,-219.68 178.22,-226.31 188.81,-226.28 186.48,-219.68"/>
+</g>
+<!-- module~rdb_ocean_surface_stress&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge42" class="edge">
+<title>module~rdb_ocean_surface_stress&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M725.84,-381.08C698.36,-357.64 633.72,-307.75 568.46,-295.36"/>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M566.46,-295.36C502.96,-283.29 490.6,-261.18 426.07,-257.36"/>
+</g>
+<!-- module~rdb_ocean_surface_stress&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge43" class="edge">
+<title>module~rdb_ocean_surface_stress&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M722.73,-405.91C707.14,-417.62 683.46,-435.75 663.6,-452.36 575.41,-526.09 578.65,-584.18 471.33,-625.36 432.94,-640.09 418.69,-635.37 378.81,-625.36 354.72,-619.31 330.06,-605.7 312.15,-594.2"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="314.22,-591.38 303.96,-588.76 310.35,-597.21 314.22,-591.38"/>
+</g>
+<!-- module~rdb_ocean_surface_stress&#45;&gt;module~rdb_multilayer_state -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge44" class="edge">
+<title>module~rdb_ocean_surface_stress&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M702.46,-405.95C690.09,-410.18 676.24,-414.94 663.6,-419.36 647.32,-425.05 629.52,-431.38 613.76,-437.03"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="612.87,-433.63 604.64,-440.3 615.24,-440.22 612.87,-433.63"/>
+</g>
+<!-- module~rdb_safe_math -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node15" class="node">
+<title>module~rdb_safe_math</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node15"><a xlink:href="../module/rdb_safe_math.html" xlink:title="rdb_safe_math">
+<polygon fill="#337ab7" stroke="#337ab7" points="470.2,-385.49 379.93,-385.49 379.93,-361.22 470.2,-361.22 470.2,-385.49"/>
+<text xml:space="preserve" text-anchor="middle" x="425.07" y="-369.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_safe_math</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_surface_stress&#45;&gt;module~rdb_safe_math -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge45" class="edge">
+<title>module~rdb_ocean_surface_stress&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M566.46,-295.36C564.96,-295.07 499.11,-332.08 458.14,-355.21"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="456.61,-352.05 449.63,-360.02 460.06,-358.15 456.61,-352.05"/>
+</g>
+<!-- module~rdb_scratch_3d -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node16" class="node">
+<title>module~rdb_scratch_3d</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node16"><a xlink:href="../module/rdb_scratch_3d.html" xlink:title="rdb_scratch_3d">
+<polygon fill="#337ab7" stroke="#337ab7" points="471.33,-153.49 378.81,-153.49 378.81,-129.22 471.33,-129.22 471.33,-153.49"/>
+<text xml:space="preserve" text-anchor="middle" x="425.07" y="-137.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_scratch_3d</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_surface_stress&#45;&gt;module~rdb_scratch_3d -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge46" class="edge">
+<title>module~rdb_ocean_surface_stress&#45;&gt;module~rdb_scratch_3d</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M731.21,-381.07C708.74,-349.19 643.88,-263.3 568.46,-219.36"/>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M566.46,-219.36C529.99,-198.1 487.55,-174.71 458.96,-159.13"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="460.88,-156.19 450.42,-154.49 457.54,-162.34 460.88,-156.19"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge47" class="edge">
+<title>module~rdb_efp&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M397.69,-533.36C382.41,-533.36 362.55,-533.36 343.79,-533.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="343.82,-529.86 333.82,-533.36 343.82,-536.86 343.82,-529.86"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge48" class="edge">
+<title>module~rdb_efp&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M397.79,-524.59C370.13,-515.65 325.19,-501.9 285.55,-493.36"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;pic_logger -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge49" class="edge">
+<title>module~rdb_efp&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M397.9,-545.91C391.3,-549.73 384.48,-554.27 378.81,-559.36 326.42,-606.36 350.89,-661.19 285.55,-687.36"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M283.55,-687.36C253.45,-699.41 216.64,-698.8 188.49,-695.5"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="189.26,-692.08 178.88,-694.22 188.33,-699.01 189.26,-692.08"/>
+</g>
+<!-- module~rdb_error_ring&#45;&gt;pic_logger -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge50" class="edge">
+<title>module~rdb_error_ring&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M253.74,-752.78C244.78,-748.74 235.02,-744.09 226.29,-739.36 207.75,-729.31 187.77,-716.61 172.21,-706.28"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="174.2,-703.4 163.95,-700.73 170.3,-709.21 174.2,-703.4"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge51" class="edge">
+<title>module~rdb_safe_math&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M413.2,-385.92C403.48,-397.51 389.22,-415.42 378.81,-432.36 359.45,-463.86 369.23,-481.49 342.81,-507.36 339.87,-510.24 336.55,-512.83 333.03,-515.17"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="331.59,-511.96 324.67,-519.99 335.08,-518.02 331.59,-511.96"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge52" class="edge">
+<title>module~rdb_safe_math&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M283.55,-374.36C235.78,-369.75 188.95,-407.23 163.73,-431.86"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="161.35,-429.29 156.82,-438.86 166.33,-434.21 161.35,-429.29"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge53" class="edge">
+<title>module~rdb_safe_math&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M379.67,-376C352.45,-377.05 316.91,-377.38 285.55,-374.36"/>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M283.55,-374.36C220.49,-368.27 175.02,-298.02 155.4,-261.35"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="158.75,-260.2 151.05,-252.91 152.52,-263.4 158.75,-260.2"/>
+</g>
+<!-- module~rdb_scratch_3d&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge54" class="edge">
+<title>module~rdb_scratch_3d&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M378.64,-152.88C341.32,-162.62 293.36,-175.82 285.55,-181.36"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M283.55,-181.36C254.25,-202.11 245.85,-208.24 226.29,-238.36 185.37,-301.35 160.39,-387.9 150.11,-428.94"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="146.76,-427.91 147.79,-438.45 153.56,-429.56 146.76,-427.91"/>
+</g>
+<!-- module~rdb_scratch_3d&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge55" class="edge">
+<title>module~rdb_scratch_3d&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M394.82,-128.73C360.54,-114.66 305.83,-94.71 285.55,-101.36"/>
+</g>
+<!-- module~rdb_scratch_3d&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge57" class="edge">
+<title>module~rdb_scratch_3d&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M419.17,-153.88C409.87,-178.11 389.66,-233.27 378.81,-281.36 365.34,-341.05 381.06,-506.59 342.81,-554.36 342.56,-554.67 342.31,-554.97 342.05,-555.27"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="339.79,-552.6 334.54,-561.8 344.38,-557.88 339.79,-552.6"/>
+</g>
+<!-- module~rdb_lazy_fill -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_node22" class="node">
+<title>module~rdb_lazy_fill</title>
+<g id="a_proc~~validate_surface_selectors~~UsesGraph_node22"><a xlink:href="../module/rdb_lazy_fill.html" xlink:title="rdb_lazy_fill">
+<polygon fill="#337ab7" stroke="#337ab7" points="321.43,-153.49 247.66,-153.49 247.66,-129.22 321.43,-129.22 321.43,-153.49"/>
+<text xml:space="preserve" text-anchor="middle" x="284.55" y="-137.76" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_lazy_fill</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_scratch_3d&#45;&gt;module~rdb_lazy_fill -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge56" class="edge">
+<title>module~rdb_scratch_3d&#45;&gt;module~rdb_lazy_fill</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M378.33,-141.36C363.78,-141.36 347.66,-141.36 332.99,-141.36"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="333.11,-137.86 323.11,-141.36 333.11,-144.86 333.11,-137.86"/>
+</g>
+<!-- module~rdb_teos10_convert&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge58" class="edge">
+<title>module~rdb_teos10_convert&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffa9" stroke-dasharray="5,2" d="M246.53,-73.87C239.27,-77.46 232.11,-81.91 226.29,-87.36 187.13,-123.99 162.82,-183.72 151.74,-216.33"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="148.49,-214.99 148.72,-225.58 155.15,-217.16 148.49,-214.99"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge59" class="edge">
+<title>module~rdb_tracer&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M283.55,-452.36C257.71,-443.59 227.57,-442.57 201.99,-444.17"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="201.79,-440.67 192.09,-444.95 202.34,-447.65 201.79,-440.67"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge60" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M391.2,-458.81C362.51,-462.25 320.17,-464.1 285.55,-452.36"/>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M283.55,-452.36C200.88,-424.3 163.05,-312.5 150.12,-263.07"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="153.52,-262.27 147.72,-253.4 146.73,-263.95 153.52,-262.27"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge61" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M412.67,-441.09C402.6,-429.71 388.11,-411.93 378.81,-394.36 354.95,-349.26 376.9,-323.31 342.81,-285.36 337.41,-279.34 330.33,-274.63 323.01,-270.97"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="324.6,-267.84 314.03,-267.07 321.81,-274.26 324.6,-267.84"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge62" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M414.55,-465.95C395.08,-491.57 351.82,-547.89 342.81,-554.36 341.24,-555.48 339.61,-556.55 337.92,-557.57"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="336.43,-554.4 329.2,-562.15 339.68,-560.6 336.43,-554.4"/>
+</g>
+<!-- module~rdb_lazy_fill&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_surface_selectors~~UsesGraph_edge63" class="edge">
+<title>module~rdb_lazy_fill&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M251.46,-153.91C243.01,-157.75 234.08,-162.31 226.29,-167.36 203.27,-182.26 180.11,-203.4 164.37,-218.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="162.08,-216.26 157.51,-225.82 167.05,-221.2 162.08,-216.26"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_surface_selectorsUsesGraph = svgPanZoom('#procvalidate_surface_selectorsUsesGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+
+    <p>Shortwave, coupling, sponge-width and retired-tracer knobs.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cfg~4"></span>
+              type(<a href='../type/config_t.html'>config_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cfg</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-has_error~4"></span>
+              logical,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>has_error</strong></td>
+            <td>
+                <p>Set on a failure, never cleared.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_surface_selectors~~CallsGraph Pages: 1 -->
+<svg id="procvalidate_surface_selectorsCallsGraph" width="641pt" height="225pt"
+ viewBox="0.00 0.00 641.00 225.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_surface_selectors~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 221.39)">
+<title>proc~~validate_surface_selectors~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-221.39 636.58,-221.39 636.58,4 -4,4"/>
+<!-- proc~validate_surface_selectors -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_node1" class="node">
+<title>proc~validate_surface_selectors</title>
+<polygon fill="none" stroke="black" points="152.52,-112.39 0,-112.39 0,-88.12 152.52,-88.12 152.52,-112.39"/>
+<text xml:space="preserve" text-anchor="middle" x="76.26" y="-96.66" font-family="Helvetica,sans-Serif" font-size="10.50">validate_surface_selectors</text>
+</g>
+<!-- error -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_node2" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="308.66,-217.39 254.66,-217.39 254.66,-193.12 308.66,-193.12 308.66,-217.39"/>
+<text xml:space="preserve" text-anchor="middle" x="281.66" y="-201.66" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~validate_surface_selectors&#45;&gt;error -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_edge1" class="edge">
+<title>proc~validate_surface_selectors&#45;&gt;error</title>
+<path fill="none" stroke="#ff0000" d="M89.76,-112.6C109.2,-131.06 148.58,-165.68 188.52,-184.26 205.56,-192.19 225.8,-197.22 242.97,-200.37"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="242.35,-203.82 252.79,-202.01 243.5,-196.91 242.35,-203.82"/>
+</g>
+<!-- interface~warn_unknown_bc -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_node3" class="node">
+<title>interface~warn_unknown_bc</title>
+<g id="a_proc~~validate_surface_selectors~~CallsGraph_node3"><a xlink:href="../interface/warn_unknown_bc.html" xlink:title="warn_unknown_bc">
+<polygon fill="#a7506f" stroke="#a7506f" points="336.17,-175.39 227.15,-175.39 227.15,-151.12 336.17,-151.12 336.17,-175.39"/>
+<text xml:space="preserve" text-anchor="middle" x="281.66" y="-159.66" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warn_unknown_bc</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_surface_selectors&#45;&gt;interface~warn_unknown_bc -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_edge2" class="edge">
+<title>proc~validate_surface_selectors&#45;&gt;interface~warn_unknown_bc</title>
+<path fill="none" stroke="#ff0000" d="M107.1,-112.8C129.29,-121.81 160.45,-133.8 188.52,-142.26 197.23,-144.88 206.49,-147.35 215.65,-149.62"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="214.73,-153 225.27,-151.92 216.36,-146.19 214.73,-153"/>
+</g>
+<!-- proc~kpp_sw_method_is_implemented -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_node4" class="node">
+<title>proc~kpp_sw_method_is_implemented</title>
+<g id="a_proc~~validate_surface_selectors~~CallsGraph_node4"><a xlink:href="../proc/kpp_sw_method_is_implemented.html" xlink:title="kpp_sw_method_is_implemented">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="374.79,-133.39 188.52,-133.39 188.52,-109.12 374.79,-109.12 374.79,-133.39"/>
+<text xml:space="preserve" text-anchor="middle" x="281.66" y="-117.66" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">kpp_sw_method_is_implemented</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_surface_selectors&#45;&gt;proc~kpp_sw_method_is_implemented -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_edge3" class="edge">
+<title>proc~validate_surface_selectors&#45;&gt;proc~kpp_sw_method_is_implemented</title>
+<path fill="none" stroke="#ff0000" d="M153,-108.08C160.83,-108.89 168.88,-109.72 176.94,-110.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="176.53,-114.03 186.83,-111.57 177.25,-107.06 176.53,-114.03"/>
+</g>
+<!-- proc~sw_source_is_implemented -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_node5" class="node">
+<title>proc~sw_source_is_implemented</title>
+<g id="a_proc~~validate_surface_selectors~~CallsGraph_node5"><a xlink:href="../proc/sw_source_is_implemented.html" xlink:title="sw_source_is_implemented">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="359.42,-91.39 203.9,-91.39 203.9,-67.12 359.42,-67.12 359.42,-91.39"/>
+<text xml:space="preserve" text-anchor="middle" x="281.66" y="-75.66" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sw_source_is_implemented</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_surface_selectors&#45;&gt;proc~sw_source_is_implemented -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_edge4" class="edge">
+<title>proc~validate_surface_selectors&#45;&gt;proc~sw_source_is_implemented</title>
+<path fill="none" stroke="#ff0000" d="M153,-92.44C165.75,-91.12 179.09,-89.75 192.13,-88.4"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="192.4,-91.89 201.99,-87.38 191.69,-84.93 192.4,-91.89"/>
+</g>
+<!-- to_string -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_node6" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="310.29,-49.39 253.02,-49.39 253.02,-25.12 310.29,-25.12 310.29,-49.39"/>
+<text xml:space="preserve" text-anchor="middle" x="281.66" y="-33.66" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~validate_surface_selectors&#45;&gt;to_string -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_edge5" class="edge">
+<title>proc~validate_surface_selectors&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff0000" d="M107.1,-87.72C129.29,-78.71 160.45,-66.71 188.52,-58.26 205.75,-53.07 225.13,-48.47 241.65,-44.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="242.03,-48.41 251.09,-42.93 240.59,-41.56 242.03,-48.41"/>
+</g>
+<!-- warning -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_node7" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="632.58,-92.39 578.31,-92.39 578.31,-68.12 632.58,-68.12 632.58,-92.39"/>
+<text xml:space="preserve" text-anchor="middle" x="605.45" y="-76.66" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~validate_surface_selectors&#45;&gt;warning -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_edge6" class="edge">
+<title>proc~validate_surface_selectors&#45;&gt;warning</title>
+<path fill="none" stroke="#ff0000" d="M88.39,-87.74C106.87,-68.02 146.06,-30.49 188.52,-16.26 323.54,28.99 494.07,-31.77 567.76,-63.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="565.97,-66.37 576.53,-67.16 568.77,-59.96 565.97,-66.37"/>
+</g>
+<!-- proc~warn_unknown_bc -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_node9" class="node">
+<title>proc~warn_unknown_bc</title>
+<g id="a_proc~~validate_surface_selectors~~CallsGraph_node9"><a xlink:href="../proc/warn_unknown_bc.html" xlink:title="warn_unknown_bc">
+<polygon fill="#d9534f" stroke="#d9534f" points="531.06,-175.39 422.04,-175.39 422.04,-151.12 531.06,-151.12 531.06,-175.39"/>
+<text xml:space="preserve" text-anchor="middle" x="476.55" y="-159.66" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warn_unknown_bc</text>
+</a>
+</g>
+</g>
+<!-- interface~warn_unknown_bc&#45;&gt;proc~warn_unknown_bc -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_edge7" class="edge">
+<title>interface~warn_unknown_bc&#45;&gt;proc~warn_unknown_bc</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M336.64,-163.26C359.44,-163.26 386.19,-163.26 410.1,-163.26"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="410.06,-166.76 420.06,-163.26 410.06,-159.76 410.06,-166.76"/>
+</g>
+<!-- proc~parse_kpp_sw_method -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_node8" class="node">
+<title>proc~parse_kpp_sw_method</title>
+<g id="a_proc~~validate_surface_selectors~~CallsGraph_node8"><a xlink:href="../proc/parse_kpp_sw_method.html" xlink:title="parse_kpp_sw_method">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="542.31,-133.39 410.79,-133.39 410.79,-109.12 542.31,-109.12 542.31,-133.39"/>
+<text xml:space="preserve" text-anchor="middle" x="476.55" y="-117.66" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_kpp_sw_method</text>
+</a>
+</g>
+</g>
+<!-- proc~kpp_sw_method_is_implemented&#45;&gt;proc~parse_kpp_sw_method -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_edge8" class="edge">
+<title>proc~kpp_sw_method_is_implemented&#45;&gt;proc~parse_kpp_sw_method</title>
+<path fill="none" stroke="#00ff00" d="M375.15,-121.26C383.14,-121.26 391.16,-121.26 399.01,-121.26"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="398.83,-124.76 408.83,-121.26 398.83,-117.76 398.83,-124.76"/>
+</g>
+<!-- proc~warn_unknown_bc&#45;&gt;warning -->
+<g id="proc~~validate_surface_selectors~~CallsGraph_edge9" class="edge">
+<title>proc~warn_unknown_bc&#45;&gt;warning</title>
+<path fill="none" stroke="#00ffff" d="M525.05,-150.75C531.06,-148.34 536.97,-145.53 542.31,-142.26 559.95,-131.47 576.35,-114.7 587.86,-101.32"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="590.35,-103.81 594.04,-93.88 584.96,-99.34 590.35,-103.81"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_surface_selectorsCallsGraph = svgPanZoom('#procvalidate_surface_selectorsCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_surface_selectors~~CalledByGraph Pages: 1 -->
+<svg id="procvalidate_surface_selectorsCalledByGraph" width="641pt" height="60pt"
+ viewBox="0.00 0.00 641.00 60.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_surface_selectors~~CalledByGraph" class="graph" transform="scale(0.81129 0.81129) rotate(0) translate(4 70.27)">
+<title>proc~~validate_surface_selectors~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 786.1,-70.27 786.1,4 -4,4"/>
+<!-- proc~validate_surface_selectors -->
+<g id="proc~~validate_surface_selectors~~CalledByGraph_node1" class="node">
+<title>proc~validate_surface_selectors</title>
+<polygon fill="none" stroke="black" points="782.1,-45.27 629.58,-45.27 629.58,-21 782.1,-21 782.1,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="705.84" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">validate_surface_selectors</text>
+</g>
+<!-- proc~validate_config -->
+<g id="proc~~validate_surface_selectors~~CalledByGraph_node2" class="node">
+<title>proc~validate_config</title>
+<g id="a_proc~~validate_surface_selectors~~CalledByGraph_node2"><a xlink:href="../proc/validate_config.html" xlink:title="validate_config">
+<polygon fill="#d9534f" stroke="#d9534f" points="593.58,-45.27 501.06,-45.27 501.06,-21 593.58,-21 593.58,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="547.32" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_config&#45;&gt;proc~validate_surface_selectors -->
+<g id="proc~~validate_surface_selectors~~CalledByGraph_edge1" class="edge">
+<title>proc~validate_config&#45;&gt;proc~validate_surface_selectors</title>
+<path fill="none" stroke="#ff0000" d="M594.01,-33.13C601.64,-33.13 609.78,-33.13 618.04,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="617.83,-36.64 627.83,-33.14 617.83,-29.64 617.83,-36.64"/>
+</g>
+<!-- interface~validate_config -->
+<g id="proc~~validate_surface_selectors~~CalledByGraph_node3" class="node">
+<title>interface~validate_config</title>
+<g id="a_proc~~validate_surface_selectors~~CalledByGraph_node3"><a xlink:href="../interface/validate_config.html" xlink:title="validate_config">
+<polygon fill="#a7506f" stroke="#a7506f" points="465.06,-45.27 372.54,-45.27 372.54,-21 465.06,-21 465.06,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="418.8" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- interface~validate_config&#45;&gt;proc~validate_config -->
+<g id="proc~~validate_surface_selectors~~CalledByGraph_edge2" class="edge">
+<title>interface~validate_config&#45;&gt;proc~validate_config</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M465.48,-33.13C473.18,-33.13 481.26,-33.13 489.21,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="489.2,-36.64 499.2,-33.14 489.2,-29.64 489.2,-36.64"/>
+</g>
+<!-- proc~build_pending_handle -->
+<g id="proc~~validate_surface_selectors~~CalledByGraph_node4" class="node">
+<title>proc~build_pending_handle</title>
+<g id="a_proc~~validate_surface_selectors~~CalledByGraph_node4"><a xlink:href="../proc/build_pending_handle.html" xlink:title="build_pending_handle">
+<polygon fill="#d9534f" stroke="#d9534f" points="336.54,-45.27 208.02,-45.27 208.02,-21 336.54,-21 336.54,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="272.28" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">build_pending_handle</text>
+</a>
+</g>
+</g>
+<!-- proc~build_pending_handle&#45;&gt;interface~validate_config -->
+<g id="proc~~validate_surface_selectors~~CalledByGraph_edge3" class="edge">
+<title>proc~build_pending_handle&#45;&gt;interface~validate_config</title>
+<path fill="none" stroke="#ff0000" d="M336.67,-33.13C344.72,-33.13 352.92,-33.13 360.86,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="360.75,-36.64 370.75,-33.14 360.75,-29.64 360.75,-36.64"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~validate_surface_selectors~~CalledByGraph_node5" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~validate_surface_selectors~~CalledByGraph_node5"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-66.27 0,-66.27 0,-42 172.02,-42 172.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~validate_surface_selectors~~CalledByGraph_edge4" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M172.4,-44.4C180.37,-43.5 188.41,-42.58 196.27,-41.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="196.6,-45.17 206.14,-40.56 195.81,-38.21 196.6,-45.17"/>
+</g>
+<!-- proc~rdb_ocean_create_pending -->
+<g id="proc~~validate_surface_selectors~~CalledByGraph_node6" class="node">
+<title>proc~rdb_ocean_create_pending</title>
+<g id="a_proc~~validate_surface_selectors~~CalledByGraph_node6"><a xlink:href="../proc/rdb_ocean_create_pending.html" xlink:title="rdb_ocean_create_pending">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="163.77,-24.27 8.25,-24.27 8.25,0 163.77,0 163.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_pending</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~validate_surface_selectors~~CalledByGraph_edge5" class="edge">
+<title>proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M164.09,-20.92C174.74,-22.13 185.66,-23.38 196.27,-24.59"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="195.79,-28.05 206.12,-25.71 196.58,-21.1 195.79,-28.05"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_surface_selectorsCalledByGraph = svgPanZoom('#procvalidate_surface_selectorsCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">validate_surface_selectors</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="n">has_error</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Shortwave, coupling, sponge-width and retired-tracer knobs.</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_ocean_surface_flux</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">sw_source_is_implemented</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_ocean_vmix</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">kpp_sw_method_is_implemented</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">config_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cfg</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">has_error</span>
+<span class="w">         </span><span class="c">!! Set on a failure, never cleared.</span>
+
+<span class="w">      </span><span class="c">! (PR-21) Shortwave source + boundary-layer coupling selectors.</span>
+<span class="w">      </span><span class="c">! Fail-loud on unknown strings (PR-6 idiom); q_sw source requires</span>
+<span class="w">      </span><span class="c">! the PR-12 component set (makes the host-side source branch total);</span>
+<span class="w">      </span><span class="c">! the net-heat source with penetrating SW warns about the</span>
+<span class="w">      </span><span class="c">! night-time negative-I0 hazard (§2.4 of the plan).</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">sim_type</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"ocean"</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">sw_source_is_implemented</span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_source</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.thermo] sw_source='"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_source</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"' not recognised; valid: net_heat, q_sw"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">kpp_sw_method_is_implemented</span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">kpp_sw_method</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.thermo] kpp_sw_method='"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">kpp_sw_method</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"' not recognised; valid: all_sw, mxl_sw, lv1_sw"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_source</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"q_sw"</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">             </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">forcing</span><span class="p">%</span><span class="n">enable_components</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.thermo] sw_source='q_sw' requires "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"[ocean.forcing] enable_components=true "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"(q_sw is allocated only with the component set)"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_source</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"net_heat"</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">             </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_pen_frac</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">warning</span><span class="p">(</span><span class="s2">"shortwave penetration is reading the NET heat flux "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="s2">"([ocean.thermo] sw_source='net_heat', sw_pen_frac&gt;0): "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="s2">"I0 &lt; 0 wherever Q_heat &lt; 0, which drives unphysical "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="s2">"negative irradiance down the two-band profile. Set "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="s2">"sw_source='q_sw' with [ocean.forcing] "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="s2">"enable_components=true"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="w">         </span><span class="c">! Chlorophyll-dependent N-band shortwave (Manizza et al. 2005): the</span>
+<span class="w">         </span><span class="c">! scheme band-absorbs the WHOLE shortwave, so it has no separate</span>
+<span class="w">         </span><span class="c">! penetrating fraction -- refuse a conflicting `sw_pen_frac`</span>
+<span class="w">         </span><span class="c">! rather than silently mixing the two formulations.</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_scheme</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"manizza05"</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="nb">len_trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_chl_file</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.thermo] sw_scheme='manizza05' requires "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"sw_chl_file (surface chlorophyll climatology)"</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="nb">len_trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_chl_var</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.thermo] sw_scheme='manizza05' requires sw_chl_var"</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_nbands</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_nbands</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">MAX_SW_BANDS</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.thermo] sw_scheme='manizza05' needs sw_nbands "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"in 3.."</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">MAX_SW_BANDS</span><span class="p">)</span><span class="o">//</span><span class="s2">", got "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">to_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_nbands</span><span class="p">))</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_pen_frac</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_pen_frac</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="mf">1.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.thermo] sw_scheme='manizza05' band-absorbs the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"whole shortwave: sw_pen_frac must be 0 (unset) or 1, got "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">to_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_pen_frac</span><span class="p">))</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         else if</span><span class="w"> </span><span class="p">(</span><span class="nb">len_trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_chl_file</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">warning</span><span class="p">(</span><span class="s2">"[ocean.thermo] sw_chl_file is set but "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="s2">"sw_scheme='default': the chlorophyll file is ignored"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="w">         </span><span class="c">! `.not. (x &gt;= 0)` also refuses a NaN (every comparison with NaN is false).</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_bed_absorb_minthick</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.thermo] sw_bed_absorb_minthick must be a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"thickness &gt;= 0 m, got "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">to_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">sw_bed_absorb_minthick</span><span class="p">))</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end if</span>
+
+<span class="w">      </span><span class="c">! Sponge width</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">sponge_width</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"Invalid sponge_width = "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">sponge_width</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">": must be &gt;= 0"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">! Warn about unknown BC strings (they silently default to WALL)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">warn_unknown_bc</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">bc_west</span><span class="p">,</span><span class="w"> </span><span class="s2">"bc_west"</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">warn_unknown_bc</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">bc_east</span><span class="p">,</span><span class="w"> </span><span class="s2">"bc_east"</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">warn_unknown_bc</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">bc_south</span><span class="p">,</span><span class="w"> </span><span class="s2">"bc_south"</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">warn_unknown_bc</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">bc_north</span><span class="p">,</span><span class="w"> </span><span class="s2">"bc_north"</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! `thickness_config` is consumed only by the ocean state builder's IC</span>
+<span class="w">      </span><span class="c">! seed.  The coastal regimes lay their layers on a separate path and</span>
+<span class="w">      </span><span class="c">! would silently ignore a non-default value, so fail loud instead.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">thickness_config</span><span class="p">)</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="s2">"sigma"</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">sim_type</span><span class="p">)</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="s2">"ocean"</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"thickness_config = '"</span><span class="o">//</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">thickness_config</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"' is an ocean-path knob (sim_type = 'ocean'); the coastal "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"regimes seed their layers on a separate path and would "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"silently ignore it"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">! Retired coastal-legacy `[tracer]` linear-EOS quartet.  These</span>
+<span class="w">      </span><span class="c">! four keys reach `tracer_t%eos_coeff`/`eos_ref` and nothing else;</span>
+<span class="w">      </span><span class="c">! the C-grid ocean path's linear EOS reads `[ocean.ic]` alone.</span>
+<span class="w">      </span><span class="c">! A knob that validates and silently does nothing is the bug, so</span>
+<span class="w">      </span><span class="c">! moving any of them off its historical default is fatal and names</span>
+<span class="w">      </span><span class="c">! the live replacement rather than being quietly ignored.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">alpha_T</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">LEGACY_TRACER_ALPHA_T</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[tracer] alpha_T is RETIRED on the ocean path: it only ever "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"reached tracer_t%eos_coeff, which no ocean kernel reads, so "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"setting it changed nothing. Use [ocean.ic] alpha_T "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"(kg/m^3 per degC) instead, or delete the key."</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">beta_S</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">LEGACY_TRACER_BETA_S</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[tracer] beta_S is RETIRED on the ocean path: it only ever "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"reached tracer_t%eos_coeff, which no ocean kernel reads, so "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"setting it changed nothing. Use [ocean.ic] beta_S "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"(kg/m^3 per PSU) instead, or delete the key."</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">T_ref</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">LEGACY_TRACER_T_REF</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[tracer] T_ref is RETIRED on the ocean path: it only ever "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"reached tracer_t%eos_ref, which no ocean kernel reads, so "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"setting it changed nothing. Use [ocean.ic] T_ref (degC) "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"instead, or delete the key."</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">S_ref</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">LEGACY_TRACER_S_REF</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[tracer] S_ref is RETIRED on the ocean path: it only ever "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"reached tracer_t%eos_ref, which no ocean kernel reads, so "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"setting it changed nothing. Use [ocean.ic] S_ref (PSU) "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"instead, or delete the key."</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">   end subroutine </span><span class="n">validate_surface_selectors</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

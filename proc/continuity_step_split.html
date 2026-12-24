@@ -1,0 +1,808 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>continuity_step_split &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>continuity_step_split
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">11 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_continuity.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_continuity.f90.html'>rdb_continuity.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_continuity.html'>rdb_continuity</a></li>
+            <li class="breadcrumb-item active" aria-current="page">continuity_step_split</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/continuity_step_split.html#src">continuity_step_split</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine continuity_step_split(grid, metrics, this, ms, dt)  
+</h2>
+    
+
+    <p><strong>Test-only</strong> (no production caller): continuity-only split wrapper;
+production runs the tracer-interleaved <code>continuity_tracer_step_split</code>.
+Directionally-split (Lie) PPM continuity over <code>dt</code>: zonal flux from the
+current h, apply x-divergence, meridional flux from the <em>updated</em> h,
+apply y-divergence.  Per-direction CFL ≤ 1 replaces the 2D CFL.
+Bit-identical to the unsplit <code>continuity_compute_fluxes</code> +
+<code>continuity_apply_fluxes</code> only for uniform <code>h_layer</code> and divergence-free
+flow; otherwise it differs at O(dt²·||∇h||).</p>
+<p><code>flux_h_layer</code> ends holding the total divergence of both substeps.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~58"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-metrics~17"></span>
+              type(<a href='../type/ocean_metrics_t.html'>ocean_metrics_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>metrics</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~115"></span>
+              type(<a href='../type/continuity_t.html'>continuity_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~36"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~43"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~continuity_step_split~~CallsGraph Pages: 1 -->
+<svg id="proccontinuity_step_splitCallsGraph" width="641pt" height="324pt"
+ viewBox="0.00 0.00 641.00 324.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~continuity_step_split~~CallsGraph" class="graph" transform="scale(0.796441 0.796441) rotate(0) translate(4 402.27)">
+<title>proc~~continuity_step_split~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-402.27 800.83,-402.27 800.83,4 -4,4"/>
+<!-- proc~continuity_step_split -->
+<g id="proc~~continuity_step_split~~CallsGraph_node1" class="node">
+<title>proc~continuity_step_split</title>
+<polygon fill="none" stroke="black" points="118.77,-293.27 0,-293.27 0,-269 118.77,-269 118.77,-293.27"/>
+<text xml:space="preserve" text-anchor="middle" x="59.38" y="-277.53" font-family="Helvetica,sans-Serif" font-size="10.50">continuity_step_split</text>
+</g>
+<!-- proc~continuity_apply_meridional -->
+<g id="proc~~continuity_step_split~~CallsGraph_node2" class="node">
+<title>proc~continuity_apply_meridional</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node2"><a xlink:href="../proc/continuity_apply_meridional.html" xlink:title="continuity_apply_meridional">
+<polygon fill="#d9534f" stroke="#d9534f" points="316.29,-387.27 154.77,-387.27 154.77,-363 316.29,-363 316.29,-387.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.53" y="-371.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">continuity_apply_meridional</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_step_split&#45;&gt;proc~continuity_apply_meridional -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge1" class="edge">
+<title>proc~continuity_step_split&#45;&gt;proc~continuity_apply_meridional</title>
+<path fill="none" stroke="#ff0000" d="M76.75,-293.67C95.06,-307.3 125.93,-329.13 154.77,-344.13 164.85,-349.38 176.03,-354.26 186.75,-358.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="185.26,-361.7 195.85,-362.02 187.78,-355.16 185.26,-361.7"/>
+</g>
+<!-- proc~continuity_apply_zonal -->
+<g id="proc~~continuity_step_split~~CallsGraph_node3" class="node">
+<title>proc~continuity_apply_zonal</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node3"><a xlink:href="../proc/continuity_apply_zonal.html" xlink:title="continuity_apply_zonal">
+<polygon fill="#d9534f" stroke="#d9534f" points="301.66,-335.27 169.39,-335.27 169.39,-311 301.66,-311 301.66,-335.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.53" y="-319.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">continuity_apply_zonal</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_step_split&#45;&gt;proc~continuity_apply_zonal -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge2" class="edge">
+<title>proc~continuity_step_split&#45;&gt;proc~continuity_apply_zonal</title>
+<path fill="none" stroke="#ff0000" d="M112.63,-293.74C131.06,-298.18 151.97,-303.22 171.21,-307.86"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="170.3,-311.25 180.85,-310.19 171.95,-304.44 170.3,-311.25"/>
+</g>
+<!-- proc~continuity_meridional_flux -->
+<g id="proc~~continuity_step_split~~CallsGraph_node4" class="node">
+<title>proc~continuity_meridional_flux</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node4"><a xlink:href="../proc/continuity_meridional_flux.html" xlink:title="continuity_meridional_flux">
+<polygon fill="#d9534f" stroke="#d9534f" points="311.41,-272.27 159.64,-272.27 159.64,-248 311.41,-248 311.41,-272.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.53" y="-256.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">continuity_meridional_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_step_split&#45;&gt;proc~continuity_meridional_flux -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge3" class="edge">
+<title>proc~continuity_step_split&#45;&gt;proc~continuity_meridional_flux</title>
+<path fill="none" stroke="#ff0000" d="M118.86,-274.08C128.26,-272.95 138.17,-271.76 148.06,-270.56"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="148.19,-274.07 157.7,-269.4 147.35,-267.12 148.19,-274.07"/>
+</g>
+<!-- proc~continuity_zonal_flux -->
+<g id="proc~~continuity_step_split~~CallsGraph_node5" class="node">
+<title>proc~continuity_zonal_flux</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node5"><a xlink:href="../proc/continuity_zonal_flux.html" xlink:title="continuity_zonal_flux">
+<polygon fill="#d9534f" stroke="#d9534f" points="296.79,-146.27 174.27,-146.27 174.27,-122 296.79,-122 296.79,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.53" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">continuity_zonal_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_step_split&#45;&gt;proc~continuity_zonal_flux -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge4" class="edge">
+<title>proc~continuity_step_split&#45;&gt;proc~continuity_zonal_flux</title>
+<path fill="none" stroke="#ff0000" d="M75.23,-268.6C105.56,-243 174.83,-184.53 211.22,-153.81"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="213.18,-156.74 218.56,-147.61 208.66,-151.39 213.18,-156.74"/>
+</g>
+<!-- proc~cam_apply_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_node6" class="node">
+<title>proc~cam_apply_impl</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node6"><a xlink:href="../proc/cam_apply_impl.html" xlink:title="cam_apply_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="504.81,-398.27 407.04,-398.27 407.04,-374 504.81,-374 504.81,-398.27"/>
+<text xml:space="preserve" text-anchor="middle" x="455.92" y="-382.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cam_apply_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_apply_meridional&#45;&gt;proc~cam_apply_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge5" class="edge">
+<title>proc~continuity_apply_meridional&#45;&gt;proc~cam_apply_impl</title>
+<path fill="none" stroke="#ff0000" d="M316.61,-379.17C342.68,-380.48 371.13,-381.91 395.41,-383.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="394.93,-386.62 405.1,-383.63 395.29,-379.63 394.93,-386.62"/>
+</g>
+<!-- proc~caz_apply_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_node7" class="node">
+<title>proc~caz_apply_impl</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node7"><a xlink:href="../proc/caz_apply_impl.html" xlink:title="caz_apply_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="502.18,-356.27 409.66,-356.27 409.66,-332 502.18,-332 502.18,-356.27"/>
+<text xml:space="preserve" text-anchor="middle" x="455.92" y="-340.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">caz_apply_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_apply_zonal&#45;&gt;proc~caz_apply_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge6" class="edge">
+<title>proc~continuity_apply_zonal&#45;&gt;proc~caz_apply_impl</title>
+<path fill="none" stroke="#7fff00" d="M302.06,-329.44C332.56,-332.37 368.5,-335.83 397.87,-338.65"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="397.4,-342.12 407.69,-339.59 398.07,-335.15 397.4,-342.12"/>
+</g>
+<!-- proc~cmf_flux_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_node8" class="node">
+<title>proc~cmf_flux_impl</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node8"><a xlink:href="../proc/cmf_flux_impl.html" xlink:title="cmf_flux_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="498.43,-230.27 413.41,-230.27 413.41,-206 498.43,-206 498.43,-230.27"/>
+<text xml:space="preserve" text-anchor="middle" x="455.92" y="-214.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cmf_flux_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_meridional_flux&#45;&gt;proc~cmf_flux_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge7" class="edge">
+<title>proc~continuity_meridional_flux&#45;&gt;proc~cmf_flux_impl</title>
+<path fill="none" stroke="#00ffff" d="M302.06,-247.53C334.03,-241.38 371.99,-234.09 402.08,-228.3"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="402.55,-231.77 411.71,-226.45 401.23,-224.9 402.55,-231.77"/>
+</g>
+<!-- proc~cont_narrow_y_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_node10" class="node">
+<title>proc~cont_narrow_y_impl</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node10"><a xlink:href="../proc/cont_narrow_y_impl.html" xlink:title="cont_narrow_y_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="514.18,-314.27 397.66,-314.27 397.66,-290 514.18,-290 514.18,-314.27"/>
+<text xml:space="preserve" text-anchor="middle" x="455.92" y="-298.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cont_narrow_y_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_meridional_flux&#45;&gt;proc~cont_narrow_y_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge8" class="edge">
+<title>proc~continuity_meridional_flux&#45;&gt;proc~cont_narrow_y_impl</title>
+<path fill="none" stroke="#00ffff" d="M302.06,-272.74C328.55,-277.83 359.15,-283.72 385.98,-288.88"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="385.26,-292.3 395.74,-290.75 386.58,-285.43 385.26,-292.3"/>
+</g>
+<!-- proc~ocean_bc_outer_face_tag -->
+<g id="proc~~continuity_step_split~~CallsGraph_node12" class="node">
+<title>proc~ocean_bc_outer_face_tag</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node12"><a xlink:href="../proc/ocean_bc_outer_face_tag.html" xlink:title="ocean_bc_outer_face_tag">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="529.56,-188.27 382.29,-188.27 382.29,-164 529.56,-164 529.56,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="455.92" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_bc_outer_face_tag</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_meridional_flux&#45;&gt;proc~ocean_bc_outer_face_tag -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge9" class="edge">
+<title>proc~continuity_meridional_flux&#45;&gt;proc~ocean_bc_outer_face_tag</title>
+<path fill="none" stroke="#00ffff" d="M255.36,-247.59C277.61,-233.33 316.18,-210.32 352.29,-197.13 358.31,-194.94 364.62,-192.95 371.02,-191.15"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="371.6,-194.61 380.38,-188.68 369.82,-187.84 371.6,-194.61"/>
+</g>
+<!-- proc~renormalise_meridional_flux_to_vhbt -->
+<g id="proc~~continuity_step_split~~CallsGraph_node13" class="node">
+<title>proc~renormalise_meridional_flux_to_vhbt</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node13"><a xlink:href="../proc/renormalise_meridional_flux_to_vhbt.html" xlink:title="renormalise_meridional_flux_to_vhbt">
+<polygon fill="#d9534f" stroke="#d9534f" points="559.56,-272.27 352.29,-272.27 352.29,-248 559.56,-248 559.56,-272.27"/>
+<text xml:space="preserve" text-anchor="middle" x="455.92" y="-256.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">renormalise_meridional_flux_to_vhbt</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_meridional_flux&#45;&gt;proc~renormalise_meridional_flux_to_vhbt -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge10" class="edge">
+<title>proc~continuity_meridional_flux&#45;&gt;proc~renormalise_meridional_flux_to_vhbt</title>
+<path fill="none" stroke="#00ffff" d="M311.69,-260.13C321,-260.13 330.68,-260.13 340.41,-260.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="340.34,-263.64 350.34,-260.14 340.34,-256.64 340.34,-263.64"/>
+</g>
+<!-- proc~cont_narrow_x_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_node9" class="node">
+<title>proc~cont_narrow_x_impl</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node9"><a xlink:href="../proc/cont_narrow_x_impl.html" xlink:title="cont_narrow_x_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="514.18,-62.27 397.66,-62.27 397.66,-38 514.18,-38 514.18,-62.27"/>
+<text xml:space="preserve" text-anchor="middle" x="455.92" y="-46.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cont_narrow_x_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_zonal_flux&#45;&gt;proc~cont_narrow_x_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge11" class="edge">
+<title>proc~continuity_zonal_flux&#45;&gt;proc~cont_narrow_x_impl</title>
+<path fill="none" stroke="#7f00ff" d="M255.36,-121.59C277.61,-107.33 316.18,-84.32 352.29,-71.13 363.1,-67.19 374.84,-63.91 386.38,-61.21"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="386.86,-64.69 395.88,-59.12 385.36,-57.85 386.86,-64.69"/>
+</g>
+<!-- proc~czf_flux_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_node11" class="node">
+<title>proc~czf_flux_impl</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node11"><a xlink:href="../proc/czf_flux_impl.html" xlink:title="czf_flux_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="495.81,-146.27 416.04,-146.27 416.04,-122 495.81,-122 495.81,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="455.92" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">czf_flux_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_zonal_flux&#45;&gt;proc~czf_flux_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge12" class="edge">
+<title>proc~continuity_zonal_flux&#45;&gt;proc~czf_flux_impl</title>
+<path fill="none" stroke="#7f00ff" d="M297.08,-134.13C330.8,-134.13 372.32,-134.13 404.3,-134.13"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="404.11,-137.64 414.11,-134.14 404.11,-130.64 404.11,-137.64"/>
+</g>
+<!-- proc~continuity_zonal_flux&#45;&gt;proc~ocean_bc_outer_face_tag -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge13" class="edge">
+<title>proc~continuity_zonal_flux&#45;&gt;proc~ocean_bc_outer_face_tag</title>
+<path fill="none" stroke="#7f00ff" d="M297.08,-145.78C322.15,-150.6 351.52,-156.25 378.09,-161.36"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="377.32,-164.77 387.8,-163.23 378.64,-157.9 377.32,-164.77"/>
+</g>
+<!-- proc~renormalise_zonal_flux_to_uhbt -->
+<g id="proc~~continuity_step_split~~CallsGraph_node14" class="node">
+<title>proc~renormalise_zonal_flux_to_uhbt</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node14"><a xlink:href="../proc/renormalise_zonal_flux_to_uhbt.html" xlink:title="renormalise_zonal_flux_to_uhbt">
+<polygon fill="#d9534f" stroke="#d9534f" points="545.31,-104.27 366.54,-104.27 366.54,-80 545.31,-80 545.31,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="455.92" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">renormalise_zonal_flux_to_uhbt</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_zonal_flux&#45;&gt;proc~renormalise_zonal_flux_to_uhbt -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge14" class="edge">
+<title>proc~continuity_zonal_flux&#45;&gt;proc~renormalise_zonal_flux_to_uhbt</title>
+<path fill="none" stroke="#7f00ff" d="M297.08,-122.49C322.15,-117.67 351.52,-112.02 378.09,-106.91"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="378.64,-110.37 387.8,-105.04 377.32,-103.5 378.64,-110.37"/>
+</g>
+<!-- local -->
+<g id="proc~~continuity_step_split~~CallsGraph_node15" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="796.83,-188.27 742.83,-188.27 742.83,-164 796.83,-164 796.83,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="769.83" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~cmf_flux_impl&#45;&gt;local -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge15" class="edge">
+<title>proc~cmf_flux_impl&#45;&gt;local</title>
+<path fill="none" stroke="#aaff00" d="M498.87,-220.47C518.4,-223.07 541.3,-228.39 559.56,-239.13 580.75,-251.61 573.22,-270.86 595.56,-281.13 640.49,-301.8 663.88,-305.65 706.83,-281.13 737.3,-263.74 754.31,-224.85 762.51,-199.6"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="765.8,-200.8 765.33,-190.21 759.1,-198.78 765.8,-200.8"/>
+</g>
+<!-- proc~ppm_cell_limiter -->
+<g id="proc~~continuity_step_split~~CallsGraph_node16" class="node">
+<title>proc~ppm_cell_limiter</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node16"><a xlink:href="../proc/ppm_cell_limiter.html" xlink:title="ppm_cell_limiter">
+<polygon fill="#d9534f" stroke="#d9534f" points="700.83,-230.27 601.56,-230.27 601.56,-206 700.83,-206 700.83,-230.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.19" y="-214.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_cell_limiter</text>
+</a>
+</g>
+</g>
+<!-- proc~cmf_flux_impl&#45;&gt;proc~ppm_cell_limiter -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge16" class="edge">
+<title>proc~cmf_flux_impl&#45;&gt;proc~ppm_cell_limiter</title>
+<path fill="none" stroke="#aaff00" d="M498.86,-218.13C525.42,-218.13 560.2,-218.13 589.72,-218.13"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="589.66,-221.64 599.66,-218.14 589.66,-214.64 589.66,-221.64"/>
+</g>
+<!-- proc~ppm_limit_pos -->
+<g id="proc~~continuity_step_split~~CallsGraph_node17" class="node">
+<title>proc~ppm_limit_pos</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node17"><a xlink:href="../proc/ppm_limit_pos.html" xlink:title="ppm_limit_pos">
+<polygon fill="#d9534f" stroke="#d9534f" points="695.2,-188.27 607.18,-188.27 607.18,-164 695.2,-164 695.2,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.19" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_limit_pos</text>
+</a>
+</g>
+</g>
+<!-- proc~cmf_flux_impl&#45;&gt;proc~ppm_limit_pos -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge17" class="edge">
+<title>proc~cmf_flux_impl&#45;&gt;proc~ppm_limit_pos</title>
+<path fill="none" stroke="#aaff00" d="M498.92,-209.8C517.52,-206.04 539.66,-201.48 559.56,-197.13 571.28,-194.58 583.83,-191.74 595.74,-188.99"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="596.48,-192.41 605.44,-186.75 594.9,-185.59 596.48,-192.41"/>
+</g>
+<!-- proc~ppm_limited_slope -->
+<g id="proc~~continuity_step_split~~CallsGraph_node18" class="node">
+<title>proc~ppm_limited_slope</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node18"><a xlink:href="../proc/ppm_limited_slope.html" xlink:title="ppm_limited_slope">
+<polygon fill="#d9534f" stroke="#d9534f" points="706.83,-146.27 595.56,-146.27 595.56,-122 706.83,-122 706.83,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.19" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_limited_slope</text>
+</a>
+</g>
+</g>
+<!-- proc~cmf_flux_impl&#45;&gt;proc~ppm_limited_slope -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge18" class="edge">
+<title>proc~cmf_flux_impl&#45;&gt;proc~ppm_limited_slope</title>
+<path fill="none" stroke="#aaff00" d="M498.87,-215.8C518.4,-213.2 541.3,-207.88 559.56,-197.13 580.75,-184.66 575.47,-169.31 595.56,-155.13 597.13,-154.03 598.77,-152.97 600.45,-151.96"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="601.92,-155.14 609.15,-147.39 598.67,-148.94 601.92,-155.14"/>
+</g>
+<!-- proc~ppm_mirror_h -->
+<g id="proc~~continuity_step_split~~CallsGraph_node19" class="node">
+<title>proc~ppm_mirror_h</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node19"><a xlink:href="../proc/ppm_mirror_h.html" xlink:title="ppm_mirror_h">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="694.08,-104.27 608.31,-104.27 608.31,-80 694.08,-80 694.08,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.19" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_mirror_h</text>
+</a>
+</g>
+</g>
+<!-- proc~cmf_flux_impl&#45;&gt;proc~ppm_mirror_h -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge19" class="edge">
+<title>proc~cmf_flux_impl&#45;&gt;proc~ppm_mirror_h</title>
+<path fill="none" stroke="#aaff00" d="M498.72,-218.33C519.03,-216.4 542.64,-210.92 559.56,-197.13 591.04,-171.47 566.3,-141.31 595.56,-113.13 596.46,-112.27 597.39,-111.44 598.36,-110.65"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="600.19,-113.64 606.57,-105.19 596.31,-107.81 600.19,-113.64"/>
+</g>
+<!-- proc~volcfl_face -->
+<g id="proc~~continuity_step_split~~CallsGraph_node22" class="node">
+<title>proc~volcfl_face</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node22"><a xlink:href="../proc/volcfl_face.html" xlink:title="volcfl_face">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="685.45,-272.27 616.93,-272.27 616.93,-248 685.45,-248 685.45,-272.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.19" y="-256.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">volcfl_face</text>
+</a>
+</g>
+</g>
+<!-- proc~cmf_flux_impl&#45;&gt;proc~volcfl_face -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge20" class="edge">
+<title>proc~cmf_flux_impl&#45;&gt;proc~volcfl_face</title>
+<path fill="none" stroke="#aaff00" d="M498.92,-226.47C517.52,-230.23 539.66,-234.79 559.56,-239.13 574.65,-242.43 591.11,-246.19 605.82,-249.61"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="604.66,-252.94 615.19,-251.8 606.25,-246.12 604.66,-252.94"/>
+</g>
+<!-- proc~czf_flux_impl&#45;&gt;local -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge21" class="edge">
+<title>proc~czf_flux_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00a9ff" d="M496.13,-132.15C516.23,-129.69 540.44,-124.39 559.56,-113.13 580.75,-100.66 573.22,-81.41 595.56,-71.13 640.49,-50.47 663.88,-46.62 706.83,-71.13 737.3,-88.53 754.31,-127.42 762.51,-152.67"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="759.1,-153.49 765.33,-162.06 765.8,-151.47 759.1,-153.49"/>
+</g>
+<!-- proc~czf_flux_impl&#45;&gt;proc~ppm_cell_limiter -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge22" class="edge">
+<title>proc~czf_flux_impl&#45;&gt;proc~ppm_cell_limiter</title>
+<path fill="none" stroke="#00a9ff" d="M496.13,-136.12C516.23,-138.58 540.44,-143.88 559.56,-155.13 580.75,-167.61 575.47,-182.96 595.56,-197.13 597.13,-198.24 598.77,-199.3 600.45,-200.31"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="598.67,-203.33 609.15,-204.88 601.92,-197.13 598.67,-203.33"/>
+</g>
+<!-- proc~czf_flux_impl&#45;&gt;proc~ppm_limit_pos -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge23" class="edge">
+<title>proc~czf_flux_impl&#45;&gt;proc~ppm_limit_pos</title>
+<path fill="none" stroke="#00a9ff" d="M495.96,-141.88C515.15,-145.74 538.59,-150.56 559.56,-155.13 571.28,-157.69 583.83,-160.53 595.74,-163.28"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="594.9,-166.68 605.44,-165.52 596.48,-159.86 594.9,-166.68"/>
+</g>
+<!-- proc~czf_flux_impl&#45;&gt;proc~ppm_limited_slope -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge24" class="edge">
+<title>proc~czf_flux_impl&#45;&gt;proc~ppm_limited_slope</title>
+<path fill="none" stroke="#00a9ff" d="M496.04,-134.13C521.26,-134.13 554.7,-134.13 583.98,-134.13"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="583.88,-137.64 593.88,-134.14 583.88,-130.64 583.88,-137.64"/>
+</g>
+<!-- proc~czf_flux_impl&#45;&gt;proc~ppm_mirror_h -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge25" class="edge">
+<title>proc~czf_flux_impl&#45;&gt;proc~ppm_mirror_h</title>
+<path fill="none" stroke="#00a9ff" d="M495.96,-126.39C515.15,-122.53 538.59,-117.71 559.56,-113.13 571.64,-110.5 584.6,-107.56 596.84,-104.74"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="597.4,-108.2 606.35,-102.53 595.82,-101.38 597.4,-108.2"/>
+</g>
+<!-- proc~czf_flux_impl&#45;&gt;proc~volcfl_face -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge26" class="edge">
+<title>proc~czf_flux_impl&#45;&gt;proc~volcfl_face</title>
+<path fill="none" stroke="#00a9ff" d="M496.2,-133.72C517.05,-135.43 541.94,-140.77 559.56,-155.13 591.04,-180.8 566.3,-210.96 595.56,-239.13 598.76,-242.22 602.47,-244.86 606.41,-247.12"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="604.64,-250.16 615.17,-251.34 607.68,-243.85 604.64,-250.16"/>
+</g>
+<!-- proc~rmf_newton_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_node20" class="node">
+<title>proc~rmf_newton_impl</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node20"><a xlink:href="../proc/rmf_newton_impl.html" xlink:title="rmf_newton_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="702.7,-352.27 599.68,-352.27 599.68,-328 702.7,-328 702.7,-352.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.19" y="-336.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rmf_newton_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~renormalise_meridional_flux_to_vhbt&#45;&gt;proc~rmf_newton_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge27" class="edge">
+<title>proc~renormalise_meridional_flux_to_vhbt&#45;&gt;proc~rmf_newton_impl</title>
+<path fill="none" stroke="#aa00ff" d="M538.99,-272.69C546.12,-275.04 553.08,-277.83 559.56,-281.13 578.89,-291 577.56,-302 595.56,-314.13 599.96,-317.1 604.74,-319.9 609.59,-322.5"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="607.68,-325.45 618.19,-326.83 610.83,-319.2 607.68,-325.45"/>
+</g>
+<!-- proc~rzf_newton_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_node21" class="node">
+<title>proc~rzf_newton_impl</title>
+<g id="a_proc~~continuity_step_split~~CallsGraph_node21"><a xlink:href="../proc/rzf_newton_impl.html" xlink:title="rzf_newton_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="700.08,-24.27 602.31,-24.27 602.31,0 700.08,0 700.08,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.19" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rzf_newton_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~renormalise_zonal_flux_to_uhbt&#45;&gt;proc~rzf_newton_impl -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge28" class="edge">
+<title>proc~renormalise_zonal_flux_to_uhbt&#45;&gt;proc~rzf_newton_impl</title>
+<path fill="none" stroke="#ff00aa" d="M538.99,-79.58C546.12,-77.23 553.08,-74.44 559.56,-71.13 578.89,-61.27 577.56,-50.27 595.56,-38.13 599.96,-35.17 604.74,-32.37 609.59,-29.77"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="610.83,-33.07 618.19,-25.44 607.68,-26.82 610.83,-33.07"/>
+</g>
+<!-- proc~rmf_newton_impl&#45;&gt;local -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge29" class="edge">
+<title>proc~rmf_newton_impl&#45;&gt;local</title>
+<path fill="none" stroke="#003fff" d="M688.1,-327.53C694.91,-323.96 701.54,-319.54 706.83,-314.13 738.79,-281.46 755.95,-229.44 763.66,-199.47"/>
+<polygon fill="#003fff" stroke="#003fff" points="767.02,-200.47 765.97,-189.92 760.22,-198.82 767.02,-200.47"/>
+</g>
+<!-- proc~rzf_newton_impl&#45;&gt;local -->
+<g id="proc~~continuity_step_split~~CallsGraph_edge30" class="edge">
+<title>proc~rzf_newton_impl&#45;&gt;local</title>
+<path fill="none" stroke="#7f00ff" d="M688.1,-24.74C694.91,-28.31 701.54,-32.73 706.83,-38.13 738.79,-70.81 755.95,-122.83 763.66,-152.8"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="760.22,-153.45 765.97,-162.35 767.02,-151.8 760.22,-153.45"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panproccontinuity_step_splitCallsGraph = svgPanZoom('#proccontinuity_step_splitCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">continuity_step_split</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! **Test-only** (no production caller): continuity-only split wrapper;</span>
+<span class="w">      </span><span class="c">!! production runs the tracer-interleaved `continuity_tracer_step_split`.</span>
+<span class="w">      </span><span class="c">!! Directionally-split (Lie) PPM continuity over `dt`: zonal flux from the</span>
+<span class="w">      </span><span class="c">!! current h, apply x-divergence, meridional flux from the *updated* h,</span>
+<span class="w">      </span><span class="c">!! apply y-divergence.  Per-direction CFL ≤ 1 replaces the 2D CFL.</span>
+<span class="w">      </span><span class="c">!! Bit-identical to the unsplit `continuity_compute_fluxes` +</span>
+<span class="w">      </span><span class="c">!! `continuity_apply_fluxes` only for uniform `h_layer` and divergence-free</span>
+<span class="w">      </span><span class="c">!! flow; otherwise it differs at O(dt²·||∇h||).</span>
+<span class="w">      </span><span class="c">!!</span>
+<span class="w">      </span><span class="c">!! `flux_h_layer` ends holding the total divergence of both substeps.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_metrics_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">metrics</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">continuity_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">continuity_zonal_flux</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">continuity_apply_zonal</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">continuity_meridional_flux</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">continuity_apply_meridional</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">)</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">continuity_step_split</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

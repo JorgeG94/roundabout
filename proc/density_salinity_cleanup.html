@@ -1,0 +1,1070 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>density_salinity_cleanup &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>density_salinity_cleanup
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">4 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_density_salinity.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_density_salinity.f90.html'>rdb_ocean_density_salinity.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_density_salinity.html'>rdb_ocean_density_salinity</a></li>
+            <li class="breadcrumb-item active" aria-current="page">density_salinity_cleanup</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/density_salinity_cleanup.html#src">density_salinity_cleanup</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine density_salinity_cleanup()  
+</h2>
+    
+
+    <p>Unmap and free the array (engine exit-data path); safe when never used.</p>
+
+
+    <h3>Arguments</h3>
+    <em>None</em>
+    <br>
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~density_salinity_cleanup~~CalledByGraph Pages: 1 -->
+<svg id="procdensity_salinity_cleanupCalledByGraph" width="641pt" height="392pt"
+ viewBox="0.00 0.00 641.00 392.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~density_salinity_cleanup~~CalledByGraph" class="graph" transform="scale(0.468427 0.468427) rotate(0) translate(4 832.27)">
+<title>proc~~density_salinity_cleanup~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-832.27 1364.41,-832.27 1364.41,4 -4,4"/>
+<!-- proc~density_salinity_cleanup -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node1" class="node">
+<title>proc~density_salinity_cleanup</title>
+<polygon fill="none" stroke="black" points="1360.41,-685.27 1219.89,-685.27 1219.89,-661 1360.41,-661 1360.41,-685.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1290.15" y="-669.53" font-family="Helvetica,sans-Serif" font-size="10.50">density_salinity_cleanup</text>
+</g>
+<!-- proc~engine_exit_data -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node2" class="node">
+<title>proc~engine_exit_data</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node2"><a xlink:href="../proc/engine_exit_data.html" xlink:title="engine_exit_data">
+<polygon fill="#d9534f" stroke="#d9534f" points="1183.89,-767.27 1082.37,-767.27 1082.37,-743 1183.89,-743 1183.89,-767.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1133.13" y="-751.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_exit_data</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_exit_data&#45;&gt;proc~density_salinity_cleanup -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge1" class="edge">
+<title>proc~engine_exit_data&#45;&gt;proc~density_salinity_cleanup</title>
+<path fill="none" stroke="#ff0000" d="M1158.01,-742.5C1184.15,-728.68 1226.24,-706.41 1255.66,-690.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1256.95,-694.12 1264.16,-686.36 1253.68,-687.94 1256.95,-694.12"/>
+</g>
+<!-- proc~ensure_shape -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node3" class="node">
+<title>proc~ensure_shape</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node3"><a xlink:href="../proc/ensure_shape.html" xlink:title="ensure_shape">
+<polygon fill="#d9534f" stroke="#d9534f" points="1175.64,-664.27 1090.62,-664.27 1090.62,-640 1175.64,-640 1175.64,-664.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1133.13" y="-648.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ensure_shape</text>
+</a>
+</g>
+</g>
+<!-- proc~ensure_shape&#45;&gt;proc~density_salinity_cleanup -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge2" class="edge">
+<title>proc~ensure_shape&#45;&gt;proc~density_salinity_cleanup</title>
+<path fill="none" stroke="#ff0000" d="M1176.08,-657.82C1186.17,-659.18 1197.28,-660.69 1208.48,-662.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1207.8,-665.65 1218.18,-663.52 1208.74,-658.71 1207.8,-665.65"/>
+</g>
+<!-- proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node4" class="node">
+<title>proc~density_salinity</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node4"><a xlink:href="../proc/density_salinity.html" xlink:title="density_salinity">
+<polygon fill="#d9534f" stroke="#d9534f" points="1036.62,-542.27 944.1,-542.27 944.1,-518 1036.62,-518 1036.62,-542.27"/>
+<text xml:space="preserve" text-anchor="middle" x="990.36" y="-526.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">density_salinity</text>
+</a>
+</g>
+</g>
+<!-- proc~density_salinity&#45;&gt;proc~ensure_shape -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge5" class="edge">
+<title>proc~density_salinity&#45;&gt;proc~ensure_shape</title>
+<path fill="none" stroke="#00ffff" d="M1005.89,-542.73C1030.47,-564.03 1080.39,-607.29 1109.55,-632.57"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1106.89,-634.89 1116.74,-638.8 1111.48,-629.6 1106.89,-634.89"/>
+</g>
+<!-- proc~rdb_ocean_destroy -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node5" class="node">
+<title>proc~rdb_ocean_destroy</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node5"><a xlink:href="../proc/rdb_ocean_destroy.html" xlink:title="rdb_ocean_destroy">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1046.37,-809.27 934.35,-809.27 934.35,-785 1046.37,-785 1046.37,-809.27"/>
+<text xml:space="preserve" text-anchor="middle" x="990.36" y="-793.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_destroy</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_destroy&#45;&gt;proc~engine_exit_data -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge3" class="edge">
+<title>proc~rdb_ocean_destroy&#45;&gt;proc~engine_exit_data</title>
+<path fill="none" stroke="#ff0000" d="M1033.6,-784.53C1047.93,-780.26 1064.14,-775.42 1079.2,-770.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1079.89,-774.37 1088.47,-768.16 1077.89,-767.67 1079.89,-774.37"/>
+</g>
+<!-- proc~shut_down -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node6" class="node">
+<title>proc~shut_down</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node6"><a xlink:href="../proc/shut_down.html" xlink:title="shut_down">
+<polygon fill="#d9534f" stroke="#d9534f" points="1024.25,-767.27 956.48,-767.27 956.48,-743 1024.25,-743 1024.25,-767.27"/>
+<text xml:space="preserve" text-anchor="middle" x="990.36" y="-751.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">shut_down</text>
+</a>
+</g>
+</g>
+<!-- proc~shut_down&#45;&gt;proc~engine_exit_data -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge4" class="edge">
+<title>proc~shut_down&#45;&gt;proc~engine_exit_data</title>
+<path fill="none" stroke="#ff0000" d="M1024.72,-755.13C1038.46,-755.13 1054.83,-755.13 1070.6,-755.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1070.41,-758.64 1080.41,-755.14 1070.41,-751.64 1070.41,-758.64"/>
+</g>
+<!-- proc~bbl_mixing_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node7" class="node">
+<title>proc~bbl_mixing_compute</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node7"><a xlink:href="../proc/bbl_mixing_compute.html" xlink:title="bbl_mixing_compute">
+<polygon fill="#d9534f" stroke="#d9534f" points="866.85,-626.27 745.08,-626.27 745.08,-602 866.85,-602 866.85,-626.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.97" y="-610.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">bbl_mixing_compute</text>
+</a>
+</g>
+</g>
+<!-- proc~bbl_mixing_compute&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge6" class="edge">
+<title>proc~bbl_mixing_compute&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M867.02,-603.77C877.69,-600.97 888.52,-597.47 898.35,-593.13 923.27,-582.14 948.5,-564 966.05,-550.01"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="968.26,-552.72 973.79,-543.69 963.83,-547.3 968.26,-552.72"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node8" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node8"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="858.23,-828.27 753.71,-828.27 753.71,-804 858.23,-804 858.23,-828.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.97" y="-812.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~shut_down -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge20" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~shut_down</title>
+<path fill="none" stroke="#0000ff" d="M858.41,-806.77C871.63,-803.7 885.68,-799.84 898.35,-795.13 915.31,-788.83 917.87,-783.6 934.35,-776.13 938.06,-774.46 941.95,-772.79 945.87,-771.17"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="946.83,-774.56 954.82,-767.6 944.23,-768.06 946.83,-774.56"/>
+</g>
+<!-- proc~epbl_compute_runoff -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node9" class="node">
+<title>proc~epbl_compute_runoff</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node9"><a xlink:href="../proc/epbl_compute_runoff.html" xlink:title="epbl_compute_runoff">
+<polygon fill="#d9534f" stroke="#d9534f" points="868.35,-584.27 743.58,-584.27 743.58,-560 868.35,-560 868.35,-584.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.97" y="-568.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">epbl_compute_runoff</text>
+</a>
+</g>
+</g>
+<!-- proc~epbl_compute_runoff&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge7" class="edge">
+<title>proc~epbl_compute_runoff&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M861.57,-559.59C873.68,-556.81 886.45,-553.87 898.35,-551.13 909.49,-548.57 921.4,-545.82 932.8,-543.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="933.56,-546.61 942.52,-540.95 931.99,-539.79 933.56,-546.61"/>
+</g>
+<!-- proc~kappa_shear_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node10" class="node">
+<title>proc~kappa_shear_compute</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node10"><a xlink:href="../proc/kappa_shear_compute.html" xlink:title="kappa_shear_compute">
+<polygon fill="#d9534f" stroke="#d9534f" points="665.21,-687.27 532.94,-687.27 532.94,-663 665.21,-663 665.21,-687.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-671.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">kappa_shear_compute</text>
+</a>
+</g>
+</g>
+<!-- proc~kappa_shear_compute&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge8" class="edge">
+<title>proc~kappa_shear_compute&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M642.56,-687.75C703.49,-703.24 817.26,-722.31 898.35,-677.13 945.97,-650.61 971.82,-587.75 982.83,-553.45"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="986.13,-554.65 985.68,-544.06 979.43,-552.62 986.13,-554.65"/>
+</g>
+<!-- proc~ks_lb_prepare -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node11" class="node">
+<title>proc~ks_lb_prepare</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node11"><a xlink:href="../proc/ks_lb_prepare.html" xlink:title="ks_lb_prepare">
+<polygon fill="#d9534f" stroke="#d9534f" points="848.1,-668.27 763.83,-668.27 763.83,-644 848.1,-644 848.1,-668.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.97" y="-652.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ks_lb_prepare</text>
+</a>
+</g>
+</g>
+<!-- proc~kappa_shear_compute&#45;&gt;proc~ks_lb_prepare -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge26" class="edge">
+<title>proc~kappa_shear_compute&#45;&gt;proc~ks_lb_prepare</title>
+<path fill="none" stroke="#65ff00" d="M665.46,-669.07C693.42,-666.48 725.62,-663.49 752.04,-661.04"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="752.22,-664.54 761.85,-660.13 751.57,-657.57 752.22,-664.54"/>
+</g>
+<!-- proc~ks_lb_prepare&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge9" class="edge">
+<title>proc~ks_lb_prepare&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M848.17,-652.28C864.66,-649.35 883.28,-644.19 898.35,-635.13 932.57,-614.56 960.58,-576.7 976.11,-552.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="979.06,-554.39 981.37,-544.05 973.12,-550.7 979.06,-554.39"/>
+</g>
+<!-- proc~ocean_apply_ale_remap_centres -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node12" class="node">
+<title>proc~ocean_apply_ale_remap_centres</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node12"><a xlink:href="../proc/ocean_apply_ale_remap_centres.html" xlink:title="ocean_apply_ale_remap_centres">
+<polygon fill="#d9534f" stroke="#d9534f" points="898.35,-542.27 713.58,-542.27 713.58,-518 898.35,-518 898.35,-542.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.97" y="-526.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_apply_ale_remap_centres</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_apply_ale_remap_centres&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge10" class="edge">
+<title>proc~ocean_apply_ale_remap_centres&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M898.7,-530.13C910.16,-530.13 921.62,-530.13 932.34,-530.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="932.13,-533.64 942.13,-530.14 932.13,-526.64 932.13,-533.64"/>
+</g>
+<!-- proc~ocean_apply_ale_remap_step -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node13" class="node">
+<title>proc~ocean_apply_ale_remap_step</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node13"><a xlink:href="../proc/ocean_apply_ale_remap_step.html" xlink:title="ocean_apply_ale_remap_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="890.1,-143.27 721.83,-143.27 721.83,-119 890.1,-119 890.1,-143.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.97" y="-127.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_apply_ale_remap_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_apply_ale_remap_step&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge11" class="edge">
+<title>proc~ocean_apply_ale_remap_step&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M837.97,-143.63C858.02,-153.23 883.12,-168.38 898.35,-189.13 972.31,-289.93 986.19,-446.66 988.77,-506.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="985.28,-506.22 989.13,-516.09 992.27,-505.97 985.28,-506.22"/>
+</g>
+<!-- proc~ocean_eos_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node14" class="node">
+<title>proc~ocean_eos_compute</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node14"><a xlink:href="../proc/ocean_eos_compute.html" xlink:title="ocean_eos_compute">
+<polygon fill="#d9534f" stroke="#d9534f" points="866.48,-406.27 745.46,-406.27 745.46,-382 866.48,-382 866.48,-406.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.97" y="-390.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_eos_compute</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_eos_compute&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge12" class="edge">
+<title>proc~ocean_eos_compute&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M823.8,-406.69C855.83,-430.57 925.74,-482.69 963.66,-510.97"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="961.25,-513.54 971.35,-516.71 965.43,-507.93 961.25,-513.54"/>
+</g>
+<!-- proc~ocean_pressure_force_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node15" class="node">
+<title>proc~ocean_pressure_force_compute</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node15"><a xlink:href="../proc/ocean_pressure_force_compute.html" xlink:title="ocean_pressure_force_compute">
+<polygon fill="#d9534f" stroke="#d9534f" points="895.73,-304.27 716.21,-304.27 716.21,-280 895.73,-280 895.73,-304.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.97" y="-288.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_pressure_force_compute</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge13" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M824.29,-304.76C843.88,-319.61 875.94,-345.73 898.35,-373.13 933.87,-416.58 964.02,-475.58 979.08,-507.45"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="975.9,-508.92 983.29,-516.51 982.25,-505.97 975.9,-508.92"/>
+</g>
+<!-- proc~ocean_slopes_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node16" class="node">
+<title>proc~ocean_slopes_compute</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node16"><a xlink:href="../proc/ocean_slopes_compute.html" xlink:title="ocean_slopes_compute">
+<polygon fill="#d9534f" stroke="#d9534f" points="873.98,-222.27 737.96,-222.27 737.96,-198 873.98,-198 873.98,-222.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.97" y="-206.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_slopes_compute</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_slopes_compute&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge14" class="edge">
+<title>proc~ocean_slopes_compute&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M874.14,-221.51C883.09,-225.33 891.52,-230.4 898.35,-237.13 974.88,-312.61 987.31,-451.14 989.14,-506.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="985.64,-506.34 989.37,-516.25 992.64,-506.18 985.64,-506.34"/>
+</g>
+<!-- proc~redi_calc_coeffs -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node17" class="node">
+<title>proc~redi_calc_coeffs</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node17"><a xlink:href="../proc/redi_calc_coeffs.html" xlink:title="redi_calc_coeffs">
+<polygon fill="#d9534f" stroke="#d9534f" points="854.1,-64.27 757.83,-64.27 757.83,-40 854.1,-40 854.1,-64.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.97" y="-48.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_calc_coeffs</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_calc_coeffs&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge15" class="edge">
+<title>proc~redi_calc_coeffs&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M838.74,-64.61C858.85,-74.12 883.72,-89.18 898.35,-110.13 944.35,-176.05 977.39,-428.55 986.7,-506.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="983.17,-506.83 987.81,-516.36 990.13,-506.02 983.17,-506.83"/>
+</g>
+<!-- proc~remap_state_to_density -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node18" class="node">
+<title>proc~remap_state_to_density</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node18"><a xlink:href="../proc/remap_state_to_density.html" xlink:title="remap_state_to_density">
+<polygon fill="#d9534f" stroke="#d9534f" points="874.35,-786.27 737.58,-786.27 737.58,-762 874.35,-762 874.35,-786.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.97" y="-770.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_state_to_density</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_state_to_density&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge16" class="edge">
+<title>proc~remap_state_to_density&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M874.5,-762.56C883.19,-758.96 891.44,-754.27 898.35,-748.13 957.49,-695.61 979.18,-598.49 986.28,-553.79"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="989.7,-554.55 987.69,-544.15 982.78,-553.53 989.7,-554.55"/>
+</g>
+<!-- proc~tidal_mixing_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node19" class="node">
+<title>proc~tidal_mixing_compute</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node19"><a xlink:href="../proc/tidal_mixing_compute.html" xlink:title="tidal_mixing_compute">
+<polygon fill="#d9534f" stroke="#d9534f" points="478.19,-544.27 349.67,-544.27 349.67,-520 478.19,-520 478.19,-544.27"/>
+<text xml:space="preserve" text-anchor="middle" x="413.93" y="-528.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tidal_mixing_compute</text>
+</a>
+</g>
+</g>
+<!-- proc~tidal_mixing_compute&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge17" class="edge">
+<title>proc~tidal_mixing_compute&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M478.63,-531.37C531.99,-530.05 610.06,-526.5 677.58,-517.13 693.81,-514.88 697.29,-510.92 713.58,-509.13 795.21,-500.17 816.76,-499.84 898.35,-509.13 909.59,-510.41 921.46,-512.56 932.78,-514.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="931.88,-518.38 942.4,-517.18 933.43,-511.55 931.88,-518.38"/>
+</g>
+<!-- proc~vdiff_set_viscous_bbl -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node20" class="node">
+<title>proc~vdiff_set_viscous_bbl</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node20"><a xlink:href="../proc/vdiff_set_viscous_bbl.html" xlink:title="vdiff_set_viscous_bbl">
+<polygon fill="#d9534f" stroke="#d9534f" points="659.96,-180.27 538.19,-180.27 538.19,-156 659.96,-156 659.96,-180.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-164.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vdiff_set_viscous_bbl</text>
+</a>
+</g>
+</g>
+<!-- proc~vdiff_set_viscous_bbl&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge18" class="edge">
+<title>proc~vdiff_set_viscous_bbl&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M660.43,-180.59C666.44,-182.96 672.28,-185.78 677.58,-189.13 698.37,-202.26 692.46,-218.54 713.58,-231.13 785.75,-274.17 835.35,-215.54 898.35,-271.13 969.33,-333.77 984.95,-455.12 988.39,-506.37"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="984.88,-506.25 988.93,-516.04 991.87,-505.86 984.88,-506.25"/>
+</g>
+<!-- proc~vmix_apply_kpp_overlay -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node21" class="node">
+<title>proc~vmix_apply_kpp_overlay</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node21"><a xlink:href="../proc/vmix_apply_kpp_overlay.html" xlink:title="vmix_apply_kpp_overlay">
+<polygon fill="#d9534f" stroke="#d9534f" points="484.56,-746.27 343.29,-746.27 343.29,-722 484.56,-722 484.56,-746.27"/>
+<text xml:space="preserve" text-anchor="middle" x="413.93" y="-730.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vmix_apply_kpp_overlay</text>
+</a>
+</g>
+</g>
+<!-- proc~vmix_apply_kpp_overlay&#45;&gt;proc~density_salinity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge19" class="edge">
+<title>proc~vmix_apply_kpp_overlay&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M484.63,-738.17C601.8,-743.62 831.96,-748.21 898.35,-705.13 952.12,-670.24 975.92,-592.81 984.82,-553.71"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="988.2,-554.66 986.85,-544.15 981.35,-553.21 988.2,-554.66"/>
+</g>
+<!-- proc~apply_deferred_tracer_step -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node22" class="node">
+<title>proc~apply_deferred_tracer_step</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node22"><a xlink:href="../proc/apply_deferred_tracer_step.html" xlink:title="apply_deferred_tracer_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="677.58,-24.27 520.56,-24.27 520.56,0 677.58,0 677.58,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_tracer_step</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_tracer_step&#45;&gt;proc~redi_calc_coeffs -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge40" class="edge">
+<title>proc~apply_deferred_tracer_step&#45;&gt;proc~redi_calc_coeffs</title>
+<path fill="none" stroke="#0000ff" d="M664.62,-24.74C690.88,-29.86 721.01,-35.74 746.6,-40.74"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="745.67,-44.12 756.15,-42.61 747.01,-37.25 745.67,-44.12"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node23" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node23"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="632.21,-828.27 565.94,-828.27 565.94,-804 632.21,-804 632.21,-828.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-812.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge22" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#ff6600" d="M632.54,-816.13C661.86,-816.13 705.84,-816.13 742.04,-816.13"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="741.98,-819.64 751.98,-816.14 741.98,-812.64 741.98,-819.64"/>
+</g>
+<!-- proc~epbl_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node24" class="node">
+<title>proc~epbl_compute</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node24"><a xlink:href="../proc/epbl_compute.html" xlink:title="epbl_compute">
+<polygon fill="#d9534f" stroke="#d9534f" points="457.56,-586.27 370.29,-586.27 370.29,-562 457.56,-562 457.56,-586.27"/>
+<text xml:space="preserve" text-anchor="middle" x="413.93" y="-570.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">epbl_compute</text>
+</a>
+</g>
+</g>
+<!-- proc~epbl_compute&#45;&gt;proc~epbl_compute_runoff -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge23" class="edge">
+<title>proc~epbl_compute&#45;&gt;proc~epbl_compute_runoff</title>
+<path fill="none" stroke="#ffcc00" d="M457.78,-573.92C523.84,-573.58 651.33,-572.92 732.08,-572.51"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="731.65,-576.01 741.63,-572.46 731.62,-569.01 731.65,-576.01"/>
+</g>
+<!-- proc~kshear_stage_merge -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node25" class="node">
+<title>proc~kshear_stage_merge</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node25"><a xlink:href="../proc/kshear_stage_merge.html" xlink:title="kshear_stage_merge">
+<polygon fill="#d9534f" stroke="#d9534f" points="475.19,-666.27 352.67,-666.27 352.67,-642 475.19,-642 475.19,-666.27"/>
+<text xml:space="preserve" text-anchor="middle" x="413.93" y="-650.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">kshear_stage_merge</text>
+</a>
+</g>
+</g>
+<!-- proc~kshear_stage_merge&#45;&gt;proc~kappa_shear_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge24" class="edge">
+<title>proc~kshear_stage_merge&#45;&gt;proc~kappa_shear_compute</title>
+<path fill="none" stroke="#cbff00" d="M475.66,-661.1C490.32,-662.78 506.18,-664.6 521.46,-666.35"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="520.63,-669.78 530.96,-667.44 521.43,-662.82 520.63,-669.78"/>
+</g>
+<!-- proc~ocean_balance_velocity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node26" class="node">
+<title>proc~ocean_balance_velocity</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node26"><a xlink:href="../proc/ocean_balance_velocity.html" xlink:title="ocean_balance_velocity">
+<polygon fill="#d9534f" stroke="#d9534f" points="483.44,-383.27 344.42,-383.27 344.42,-359 483.44,-359 483.44,-383.27"/>
+<text xml:space="preserve" text-anchor="middle" x="413.93" y="-367.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_balance_velocity</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_balance_velocity&#45;&gt;proc~ocean_pressure_force_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge35" class="edge">
+<title>proc~ocean_balance_velocity&#45;&gt;proc~ocean_pressure_force_compute</title>
+<path fill="none" stroke="#00cbff" d="M431.4,-358.61C451.32,-344.25 486.42,-321.38 520.56,-311.13 579.87,-293.33 649.14,-288.39 704.48,-288"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="704.2,-291.5 714.19,-287.98 704.19,-284.5 704.2,-291.5"/>
+</g>
+<!-- proc~refresh_density -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node33" class="node">
+<title>proc~refresh_density</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node33"><a xlink:href="../proc/refresh_density.html" xlink:title="refresh_density">
+<polygon fill="#d9534f" stroke="#d9534f" points="644.96,-386.27 553.19,-386.27 553.19,-362 644.96,-362 644.96,-386.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-370.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">refresh_density</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_balance_velocity&#45;&gt;proc~refresh_density -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge56" class="edge">
+<title>proc~ocean_balance_velocity&#45;&gt;proc~refresh_density</title>
+<path fill="none" stroke="#1f00ff" d="M483.9,-372.26C502.87,-372.58 523.23,-372.91 541.42,-373.21"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="541.15,-376.7 551.21,-373.37 541.27,-369.7 541.15,-376.7"/>
+</g>
+<!-- proc~ocean_dyn_step -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node27" class="node">
+<title>proc~ocean_dyn_step</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node27"><a xlink:href="../proc/ocean_dyn_step.html" xlink:title="ocean_dyn_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="462.44,-181.27 365.42,-181.27 365.42,-157 462.44,-157 462.44,-181.27"/>
+<text xml:space="preserve" text-anchor="middle" x="413.93" y="-165.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step&#45;&gt;proc~vdiff_set_viscous_bbl -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge44" class="edge">
+<title>proc~ocean_dyn_step&#45;&gt;proc~vdiff_set_viscous_bbl</title>
+<path fill="none" stroke="#ff00cb" d="M462.57,-168.87C482.06,-168.77 505.04,-168.64 526.48,-168.53"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="526.37,-172.03 536.35,-168.47 526.33,-165.03 526.37,-172.03"/>
+</g>
+<!-- proc~run_stage -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node35" class="node">
+<title>proc~run_stage</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node35"><a xlink:href="../proc/run_stage.html" xlink:title="run_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="631.08,-222.27 567.06,-222.27 567.06,-198 631.08,-198 631.08,-222.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-206.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step&#45;&gt;proc~run_stage -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge57" class="edge">
+<title>proc~ocean_dyn_step&#45;&gt;proc~run_stage</title>
+<path fill="none" stroke="#df00ff" d="M462.57,-179.8C491.44,-186.26 527.96,-194.44 555.81,-200.67"/>
+<polygon fill="#df00ff" stroke="#df00ff" points="554.78,-204.03 565.3,-202.8 556.31,-197.2 554.78,-204.03"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node28" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node28"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="475.94,-139.27 351.92,-139.27 351.92,-115 475.94,-115 475.94,-139.27"/>
+<text xml:space="preserve" text-anchor="middle" x="413.93" y="-123.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~ocean_apply_ale_remap_step -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge27" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~ocean_apply_ale_remap_step</title>
+<path fill="none" stroke="#00ff66" d="M476.25,-118.3C490.75,-116.57 506.17,-115.02 520.56,-114.13 590.22,-109.86 607.95,-109.51 677.58,-114.13 688.52,-114.86 699.95,-115.94 711.28,-117.2"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="710.71,-120.65 721.05,-118.34 711.52,-113.7 710.71,-120.65"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~ocean_slopes_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge38" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~ocean_slopes_compute</title>
+<path fill="none" stroke="#0066ff" d="M476.29,-125.25C530.25,-125.14 610.43,-128.72 677.58,-147.13 713.34,-156.94 751.02,-176.95 776.04,-191.8"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="773.96,-194.63 784.32,-196.82 777.58,-188.64 773.96,-194.63"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~redi_calc_coeffs -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge41" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~redi_calc_coeffs</title>
+<path fill="none" stroke="#0000ff" d="M476.3,-115.33C550.22,-101.12 673.5,-77.41 746.22,-63.43"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="746.8,-66.88 755.96,-61.56 745.48,-60.01 746.8,-66.88"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~vdiff_set_viscous_bbl -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge45" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~vdiff_set_viscous_bbl</title>
+<path fill="none" stroke="#ff00cb" d="M471.12,-139.71C489.93,-143.93 511.09,-148.66 530.67,-153.05"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="529.67,-156.41 540.19,-155.18 531.2,-149.58 529.67,-156.41"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_tracer_step -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge47" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_tracer_step</title>
+<path fill="none" stroke="#ff0000" d="M426.46,-114.8C444.76,-95.87 482.3,-59.63 520.56,-38.13 526.96,-34.54 533.94,-31.33 541,-28.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="541.79,-31.95 549.94,-25.17 539.34,-25.39 541.79,-31.95"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node36" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node36"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="644.58,-264.27 553.56,-264.27 553.56,-240 644.58,-240 644.58,-264.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-248.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge58" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#ff00bf" d="M472.27,-139.76C476.71,-142.1 480.88,-144.86 484.56,-148.13 514.6,-174.87 490.15,-204.83 520.56,-231.13 526.87,-236.59 534.46,-240.64 542.39,-243.65"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="541.29,-246.97 551.88,-246.68 543.42,-240.3 541.29,-246.97"/>
+</g>
+<!-- proc~ocean_ic_apply_staged -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node29" class="node">
+<title>proc~ocean_ic_apply_staged</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node29"><a xlink:href="../proc/ocean_ic_apply_staged.html" xlink:title="ocean_ic_apply_staged">
+<polygon fill="#d9534f" stroke="#d9534f" points="666.33,-466.27 531.81,-466.27 531.81,-442 666.33,-442 666.33,-466.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-450.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_ic_apply_staged</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_ic_apply_staged&#45;&gt;proc~ocean_eos_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge28" class="edge">
+<title>proc~ocean_ic_apply_staged&#45;&gt;proc~ocean_eos_compute</title>
+<path fill="none" stroke="#00ffcb" d="M643.02,-441.56C674.58,-432.32 717.66,-419.7 751.45,-409.81"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="752,-413.29 760.62,-407.12 750.04,-406.57 752,-413.29"/>
+</g>
+<!-- proc~ocean_rebaseline_apply -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node30" class="node">
+<title>proc~ocean_rebaseline_apply</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node30"><a xlink:href="../proc/ocean_rebaseline_apply.html" xlink:title="ocean_rebaseline_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="483.81,-425.27 344.04,-425.27 344.04,-401 483.81,-401 483.81,-425.27"/>
+<text xml:space="preserve" text-anchor="middle" x="413.93" y="-409.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_rebaseline_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_rebaseline_apply&#45;&gt;proc~ocean_eos_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge29" class="edge">
+<title>proc~ocean_rebaseline_apply&#45;&gt;proc~ocean_eos_compute</title>
+<path fill="none" stroke="#00ffcb" d="M484.21,-409.76C554.4,-406.34 662.48,-401.08 733.46,-397.62"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="733.63,-401.11 743.44,-397.13 733.29,-394.12 733.63,-401.11"/>
+</g>
+<!-- proc~rdb_ocean_set_h -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node31" class="node">
+<title>proc~rdb_ocean_set_h</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node31"><a xlink:href="../proc/rdb_ocean_set_h.html" xlink:title="rdb_ocean_set_h">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="649.46,-344.27 548.69,-344.27 548.69,-320 649.46,-320 649.46,-344.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-328.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_set_h</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_set_h&#45;&gt;proc~ocean_eos_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge30" class="edge">
+<title>proc~rdb_ocean_set_h&#45;&gt;proc~ocean_eos_compute</title>
+<path fill="none" stroke="#00ffcb" d="M647.72,-344.67C657.61,-347.38 667.96,-350.28 677.58,-353.13 703.83,-360.91 732.9,-370.22 756.64,-377.99"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="755.45,-381.29 766.05,-381.09 757.64,-374.64 755.45,-381.29"/>
+</g>
+<!-- proc~rdb_ocean_set_tracer -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node32" class="node">
+<title>proc~rdb_ocean_set_tracer</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node32"><a xlink:href="../proc/rdb_ocean_set_tracer.html" xlink:title="rdb_ocean_set_tracer">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="662.21,-508.27 535.94,-508.27 535.94,-484 662.21,-484 662.21,-508.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-492.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_set_tracer</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_set_tracer&#45;&gt;proc~ocean_eos_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge31" class="edge">
+<title>proc~rdb_ocean_set_tracer&#45;&gt;proc~ocean_eos_compute</title>
+<path fill="none" stroke="#00ffcb" d="M654.58,-483.61C662.43,-481.16 670.31,-478.34 677.58,-475.13 715.47,-458.42 755.12,-431.48 779.92,-413.3"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="781.82,-416.25 787.76,-407.47 777.65,-410.63 781.82,-416.25"/>
+</g>
+<!-- proc~refresh_density&#45;&gt;proc~ocean_eos_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge32" class="edge">
+<title>proc~refresh_density&#45;&gt;proc~ocean_eos_compute</title>
+<path fill="none" stroke="#00ffcb" d="M645.29,-378.55C671.19,-381.08 704.29,-384.31 733.62,-387.17"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="733.28,-390.65 743.58,-388.14 733.96,-383.69 733.28,-390.65"/>
+</g>
+<!-- proc~remap_layer_to_density -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node34" class="node">
+<title>proc~remap_layer_to_density</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node34"><a xlink:href="../proc/remap_layer_to_density.html" xlink:title="remap_layer_to_density">
+<polygon fill="#d9534f" stroke="#d9534f" points="667.83,-786.27 530.31,-786.27 530.31,-762 667.83,-762 667.83,-786.27"/>
+<text xml:space="preserve" text-anchor="middle" x="599.07" y="-770.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_layer_to_density</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_layer_to_density&#45;&gt;proc~remap_state_to_density -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge42" class="edge">
+<title>proc~remap_layer_to_density&#45;&gt;proc~remap_state_to_density</title>
+<path fill="none" stroke="#6500ff" d="M668.3,-774.13C686.8,-774.13 706.98,-774.13 726.02,-774.13"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="725.87,-777.64 735.87,-774.14 725.87,-770.64 725.87,-777.64"/>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~ocean_eos_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge33" class="edge">
+<title>proc~run_stage&#45;&gt;proc~ocean_eos_compute</title>
+<path fill="none" stroke="#00ffcb" d="M631.34,-212.31C646.78,-214.83 664.8,-220.13 677.58,-231.13 707.74,-257.1 690.14,-280.97 713.58,-313.13 731.39,-337.58 757.73,-359.93 777.56,-374.94"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="775.36,-377.67 785.49,-380.79 779.52,-372.03 775.36,-377.67"/>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~ocean_pressure_force_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge36" class="edge">
+<title>proc~run_stage&#45;&gt;proc~ocean_pressure_force_compute</title>
+<path fill="none" stroke="#00cbff" d="M631.22,-214.93C645.94,-218.09 663.35,-223.16 677.58,-231.13 696.78,-241.89 694.5,-254.16 713.58,-265.13 720.68,-269.22 728.45,-272.73 736.36,-275.74"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="735.18,-279.04 745.77,-279.05 737.5,-272.43 735.18,-279.04"/>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~ocean_slopes_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge39" class="edge">
+<title>proc~run_stage&#45;&gt;proc~ocean_slopes_compute</title>
+<path fill="none" stroke="#0066ff" d="M631.19,-210.13C656.54,-210.13 693.45,-210.13 726.74,-210.13"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="726.35,-213.64 736.35,-210.14 726.35,-206.64 726.35,-213.64"/>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ocean_eos_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge34" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ocean_eos_compute</title>
+<path fill="none" stroke="#00ffcb" d="M618.25,-264.74C654.33,-289.74 735.12,-345.73 777.63,-375.19"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="775.37,-377.88 785.58,-380.7 779.35,-372.13 775.37,-377.88"/>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ocean_pressure_force_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge37" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ocean_pressure_force_compute</title>
+<path fill="none" stroke="#00cbff" d="M645.04,-260.91C669.68,-265.72 700.89,-271.82 729.19,-277.34"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="728.31,-280.74 738.79,-279.22 729.65,-273.87 728.31,-280.74"/>
+</g>
+<!-- proc~vmix_build_coefficients -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node37" class="node">
+<title>proc~vmix_build_coefficients</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node37"><a xlink:href="../proc/vmix_build_coefficients.html" xlink:title="vmix_build_coefficients">
+<polygon fill="#d9534f" stroke="#d9534f" points="307.29,-646.27 172.02,-646.27 172.02,-622 307.29,-622 307.29,-646.27"/>
+<text xml:space="preserve" text-anchor="middle" x="239.65" y="-630.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vmix_build_coefficients</text>
+</a>
+</g>
+</g>
+<!-- proc~vmix_build_coefficients&#45;&gt;proc~bbl_mixing_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge21" class="edge">
+<title>proc~vmix_build_coefficients&#45;&gt;proc~bbl_mixing_compute</title>
+<path fill="none" stroke="#ff0000" d="M307.6,-631.76C414.75,-627.96 623.85,-620.55 733.68,-616.66"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="733.58,-620.17 743.45,-616.32 733.33,-613.17 733.58,-620.17"/>
+</g>
+<!-- proc~vmix_build_coefficients&#45;&gt;proc~kappa_shear_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge25" class="edge">
+<title>proc~vmix_build_coefficients&#45;&gt;proc~kappa_shear_compute</title>
+<path fill="none" stroke="#cbff00" d="M264.34,-646.61C284.65,-656.56 315.03,-669.7 343.29,-675.13 402.25,-686.48 470.31,-685.79 521.25,-682.64"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="521.25,-686.15 530.99,-681.99 520.78,-679.17 521.25,-686.15"/>
+</g>
+<!-- proc~vmix_build_coefficients&#45;&gt;proc~tidal_mixing_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge43" class="edge">
+<title>proc~vmix_build_coefficients&#45;&gt;proc~tidal_mixing_compute</title>
+<path fill="none" stroke="#cc00ff" d="M253.15,-621.66C271.44,-604.03 307.26,-571.92 343.29,-553.13 346.18,-551.63 349.19,-550.22 352.27,-548.89"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="353.5,-552.17 361.53,-545.26 350.94,-545.65 353.5,-552.17"/>
+</g>
+<!-- proc~vmix_build_coefficients&#45;&gt;proc~vmix_apply_kpp_overlay -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge46" class="edge">
+<title>proc~vmix_build_coefficients&#45;&gt;proc~vmix_apply_kpp_overlay</title>
+<path fill="none" stroke="#ff0066" d="M255.13,-646.5C274.28,-662.4 309.58,-690.11 343.29,-708.13 349.56,-711.49 356.36,-714.6 363.17,-717.43"/>
+<polygon fill="#ff0066" stroke="#ff0066" points="361.81,-720.65 372.4,-721.06 364.38,-714.14 361.81,-720.65"/>
+</g>
+<!-- proc~vmix_build_coefficients&#45;&gt;proc~epbl_compute -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge48" class="edge">
+<title>proc~vmix_build_coefficients&#45;&gt;proc~epbl_compute</title>
+<path fill="none" stroke="#ffbf00" d="M276.77,-621.56C302.72,-612.52 337.95,-600.25 366.07,-590.45"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="367.14,-593.79 375.43,-587.19 364.83,-587.18 367.14,-593.79"/>
+</g>
+<!-- proc~vmix_build_coefficients&#45;&gt;proc~kshear_stage_merge -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge49" class="edge">
+<title>proc~vmix_build_coefficients&#45;&gt;proc~kshear_stage_merge</title>
+<path fill="none" stroke="#dfff00" d="M307.75,-641.92C318.62,-643.19 329.91,-644.5 340.89,-645.77"/>
+<polygon fill="#dfff00" stroke="#dfff00" points="340.35,-649.23 350.69,-646.91 341.16,-642.28 340.35,-649.23"/>
+</g>
+<!-- proc~apply_deferred_thermo -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node38" class="node">
+<title>proc~apply_deferred_thermo</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node38"><a xlink:href="../proc/apply_deferred_thermo.html" xlink:title="apply_deferred_thermo">
+<polygon fill="#d9534f" stroke="#d9534f" points="136.02,-667.27 0,-667.27 0,-643 136.02,-643 136.02,-667.27"/>
+<text xml:space="preserve" text-anchor="middle" x="68.01" y="-651.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_thermo</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_thermo&#45;&gt;proc~vmix_build_coefficients -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge59" class="edge">
+<title>proc~apply_deferred_thermo&#45;&gt;proc~vmix_build_coefficients</title>
+<path fill="none" stroke="#ff005f" d="M136.06,-646.84C143.99,-645.85 152.14,-644.84 160.21,-643.85"/>
+<polygon fill="#ff005f" stroke="#ff005f" points="160.54,-647.33 170.04,-642.63 159.68,-640.38 160.54,-647.33"/>
+</g>
+<!-- proc~engine_apply_staged_ic -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node39" class="node">
+<title>proc~engine_apply_staged_ic</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node39"><a xlink:href="../proc/engine_apply_staged_ic.html" xlink:title="engine_apply_staged_ic">
+<polygon fill="#d9534f" stroke="#d9534f" points="483.06,-467.27 344.79,-467.27 344.79,-443 483.06,-443 483.06,-467.27"/>
+<text xml:space="preserve" text-anchor="middle" x="413.93" y="-451.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_apply_staged_ic</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_apply_staged_ic&#45;&gt;proc~ocean_ic_apply_staged -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge53" class="edge">
+<title>proc~engine_apply_staged_ic&#45;&gt;proc~ocean_ic_apply_staged</title>
+<path fill="none" stroke="#00ff9f" d="M483.38,-454.76C495.44,-454.7 508.07,-454.63 520.36,-454.56"/>
+<polygon fill="#00ff9f" stroke="#00ff9f" points="520.03,-458.06 530.01,-454.51 519.99,-451.06 520.03,-458.06"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node40" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node40"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="277.66,-160.27 201.64,-160.27 201.64,-136 277.66,-136 277.66,-160.27"/>
+<text xml:space="preserve" text-anchor="middle" x="239.65" y="-144.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge51" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step</title>
+<path fill="none" stroke="#1fff00" d="M278.04,-152.69C300.18,-155.39 328.72,-158.87 353.85,-161.93"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="353.27,-165.39 363.62,-163.12 354.12,-158.44 353.27,-165.39"/>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge52" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#00ff3f" d="M278.04,-143.58C296.24,-141.36 318.77,-138.61 340.17,-136"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="340.57,-139.48 350.07,-134.8 339.72,-132.53 340.57,-139.48"/>
+</g>
+<!-- proc~ocean_balance_apply -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node41" class="node">
+<title>proc~ocean_balance_apply</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node41"><a xlink:href="../proc/ocean_balance_apply.html" xlink:title="ocean_balance_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="303.16,-383.27 176.14,-383.27 176.14,-359 303.16,-359 303.16,-383.27"/>
+<text xml:space="preserve" text-anchor="middle" x="239.65" y="-367.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_balance_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_balance_apply&#45;&gt;proc~ocean_balance_velocity -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge50" class="edge">
+<title>proc~ocean_balance_apply&#45;&gt;proc~ocean_balance_velocity</title>
+<path fill="none" stroke="#7fff00" d="M303.34,-371.13C312.88,-371.13 322.84,-371.13 332.69,-371.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="332.67,-374.64 342.67,-371.14 332.67,-367.64 332.67,-374.64"/>
+</g>
+<!-- proc~ocean_balance_apply&#45;&gt;proc~ocean_rebaseline_apply -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge54" class="edge">
+<title>proc~ocean_balance_apply&#45;&gt;proc~ocean_rebaseline_apply</title>
+<path fill="none" stroke="#00ffff" d="M292.34,-383.74C310.57,-388.18 331.26,-393.22 350.29,-397.86"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="349.26,-401.22 359.8,-400.18 350.92,-394.41 349.26,-401.22"/>
+</g>
+<!-- proc~rdb_ocean_rebaseline -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node42" class="node">
+<title>proc~rdb_ocean_rebaseline</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node42"><a xlink:href="../proc/rdb_ocean_rebaseline.html" xlink:title="rdb_ocean_rebaseline">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="303.91,-425.27 175.39,-425.27 175.39,-401 303.91,-401 303.91,-425.27"/>
+<text xml:space="preserve" text-anchor="middle" x="239.65" y="-409.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_rebaseline</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_rebaseline&#45;&gt;proc~ocean_rebaseline_apply -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge55" class="edge">
+<title>proc~rdb_ocean_rebaseline&#45;&gt;proc~ocean_rebaseline_apply</title>
+<path fill="none" stroke="#00ffff" d="M304.31,-413.13C313.44,-413.13 322.94,-413.13 332.34,-413.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="332.22,-416.64 342.22,-413.14 332.22,-409.64 332.22,-416.64"/>
+</g>
+<!-- proc~vmix_apply_in_stage -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_node43" class="node">
+<title>proc~vmix_apply_in_stage</title>
+<g id="a_proc~~density_salinity_cleanup~~CalledByGraph_node43"><a xlink:href="../proc/vmix_apply_in_stage.html" xlink:title="vmix_apply_in_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="128.52,-625.27 7.5,-625.27 7.5,-601 128.52,-601 128.52,-625.27"/>
+<text xml:space="preserve" text-anchor="middle" x="68.01" y="-609.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vmix_apply_in_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~vmix_apply_in_stage&#45;&gt;proc~vmix_build_coefficients -->
+<g id="proc~~density_salinity_cleanup~~CalledByGraph_edge60" class="edge">
+<title>proc~vmix_apply_in_stage&#45;&gt;proc~vmix_build_coefficients</title>
+<path fill="none" stroke="#ff005f" d="M128.82,-620.54C138.98,-621.8 149.66,-623.12 160.21,-624.42"/>
+<polygon fill="#ff005f" stroke="#ff005f" points="159.72,-627.89 170.08,-625.65 160.58,-620.94 159.72,-627.89"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocdensity_salinity_cleanupCalledByGraph = svgPanZoom('#procdensity_salinity_cleanupCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">density_salinity_cleanup</span><span class="p">()</span>
+<span class="w">      </span><span class="c">!! Unmap and free the array (engine exit-data path); safe when never used.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">allocated</span><span class="p">(</span><span class="n">s_density</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<span class="w">      </span><span class="c">!$acc exit data delete(s_density)</span>
+<span class="w">      </span><span class="k">deallocate</span><span class="w"> </span><span class="p">(</span><span class="n">s_density</span><span class="p">)</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">density_salinity_cleanup</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

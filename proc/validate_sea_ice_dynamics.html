@@ -1,0 +1,1959 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>validate_sea_ice_dynamics &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>validate_sea_ice_dynamics
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">70 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_config_validate.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_config_validate.f90.html'>rdb_config_validate.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_config_validate.html'>rdb_config_validate</a></li>
+            <li class="breadcrumb-item active" aria-current="page">validate_sea_ice_dynamics</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/validate_sea_ice_dynamics.html#src">validate_sea_ice_dynamics</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2> subroutine validate_sea_ice_dynamics(cfg, has_error)  
+</h2>
+        <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='../module/rdb_ice_config.html'>rdb_ice_config</a></li>
+                  <li class="list-inline-item"><a href='../module/rdb_ocean_boundary_types.html'>rdb_ocean_boundary_types</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_sea_ice_dynamics~~UsesGraph Pages: 1 -->
+<svg id="procvalidate_sea_ice_dynamicsUsesGraph" width="641pt" height="719pt"
+ viewBox="0.00 0.00 641.00 719.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph" class="graph" transform="scale(0.45262 0.45262) rotate(0) translate(4 1585.52)">
+<title>proc~~validate_sea_ice_dynamics~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1585.52 1412.2,-1585.52 1412.2,4 -4,4"/>
+<!-- proc~validate_sea_ice_dynamics -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node1" class="node">
+<title>proc~validate_sea_ice_dynamics</title>
+<polygon fill="none" stroke="black" points="1408.2,-1400.32 1252.68,-1400.32 1252.68,-1376.05 1408.2,-1376.05 1408.2,-1400.32"/>
+<text xml:space="preserve" text-anchor="middle" x="1330.44" y="-1384.58" font-family="Helvetica,sans-Serif" font-size="10.50">validate_sea_ice_dynamics</text>
+</g>
+<!-- module~rdb_ice_config -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node2" class="node">
+<title>module~rdb_ice_config</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node2"><a xlink:href="../module/rdb_ice_config.html" xlink:title="rdb_ice_config">
+<polygon fill="#337ab7" stroke="#337ab7" points="1216.68,-1380.32 1127.91,-1380.32 1127.91,-1356.05 1216.68,-1356.05 1216.68,-1380.32"/>
+<text xml:space="preserve" text-anchor="middle" x="1172.29" y="-1364.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_config</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_sea_ice_dynamics&#45;&gt;module~rdb_ice_config -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge1" class="edge">
+<title>proc~validate_sea_ice_dynamics&#45;&gt;module~rdb_ice_config</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1252.28,-1378.3C1244.13,-1377.25 1235.96,-1376.21 1228.13,-1375.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1228.81,-1371.77 1218.45,-1373.97 1227.92,-1378.71 1228.81,-1371.77"/>
+</g>
+<!-- module~rdb_ocean_boundary_types -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node3" class="node">
+<title>module~rdb_ocean_boundary_types</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node3"><a xlink:href="../module/rdb_ocean_boundary_types.html" xlink:title="rdb_ocean_boundary_types">
+<polygon fill="#337ab7" stroke="#337ab7" points="698.85,-1223.32 541.08,-1223.32 541.08,-1199.05 698.85,-1199.05 698.85,-1223.32"/>
+<text xml:space="preserve" text-anchor="middle" x="619.96" y="-1207.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_boundary_types</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_sea_ice_dynamics&#45;&gt;module~rdb_ocean_boundary_types -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge2" class="edge">
+<title>proc~validate_sea_ice_dynamics&#45;&gt;module~rdb_ocean_boundary_types</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1252.38,-1395.94C1189.91,-1401.57 1099.57,-1408.18 1020.4,-1408.18 1020.4,-1408.18 1020.4,-1408.18 876,-1408.18 857.91,-1408.18 856.81,-1396.01 843.12,-1384.18 773.85,-1324.33 776.48,-1285.69 698.85,-1237.18 693.27,-1233.7 687.18,-1230.63 680.93,-1227.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="682.34,-1224.72 671.75,-1224.3 679.76,-1231.23 682.34,-1224.72"/>
+</g>
+<!-- ieee_arithmetic -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node4" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node4"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.79,-1265.32 97.02,-1265.32 97.02,-1241.05 191.79,-1241.05 191.79,-1265.32"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-1249.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_config&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge3" class="edge">
+<title>module~rdb_ice_config&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1162.25,-1380.63C1129.42,-1424.2 1011.53,-1567.18 878,-1567.18 878,-1567.18 878,-1567.18 441.69,-1567.18 346.25,-1567.18 301.19,-1609.19 227.79,-1548.18 206.33,-1530.34 164.66,-1343.38 150.36,-1276.67"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="153.84,-1276.21 148.34,-1267.16 147,-1277.67 153.84,-1276.21"/>
+</g>
+<!-- module~rdb_config -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node6" class="node">
+<title>module~rdb_config</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node6"><a xlink:href="../module/rdb_config.html" xlink:title="rdb_config">
+<polygon fill="#337ab7" stroke="#337ab7" points="910.89,-911.32 843.12,-911.32 843.12,-887.05 910.89,-887.05 910.89,-911.32"/>
+<text xml:space="preserve" text-anchor="middle" x="877" y="-895.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_config</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_config&#45;&gt;module~rdb_config -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge4" class="edge">
+<title>module~rdb_ice_config&#45;&gt;module~rdb_config</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1127.53,-1379.76C1095.79,-1385.65 1052.92,-1388.24 1020.4,-1370.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1018.4,-1370.18C936.73,-1324.83 892.06,-1012.48 880.84,-923.05"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="884.33,-922.75 879.64,-913.25 877.38,-923.6 884.33,-922.75"/>
+</g>
+<!-- module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node7" class="node">
+<title>module~rdb_constants</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node7"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="187.29,-1027.32 101.52,-1027.32 101.52,-1003.05 187.29,-1003.05 187.29,-1027.32"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-1011.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_config&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge5" class="edge">
+<title>module~rdb_ice_config&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1018.4,-1370.18C963.85,-1339.89 940.09,-1376.41 878,-1370.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M876,-1370.18C751.55,-1357.69 745.47,-1239.13 620.96,-1251.18"/>
+</g>
+<!-- module~rdb_eos -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node8" class="node">
+<title>module~rdb_eos</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node8"><a xlink:href="../module/rdb_eos.html" xlink:title="rdb_eos">
+<polygon fill="#337ab7" stroke="#337ab7" points="469.69,-767.32 415.69,-767.32 415.69,-743.05 469.69,-743.05 469.69,-767.32"/>
+<text xml:space="preserve" text-anchor="middle" x="442.69" y="-751.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_eos</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_config&#45;&gt;module~rdb_eos -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge6" class="edge">
+<title>module~rdb_ice_config&#45;&gt;module~rdb_eos</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1018.4,-118.18C938.17,-13.92 845.79,-132.47 734.85,-203.18 718.8,-213.41 631.25,-315.16 620.96,-331.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M618.96,-331.18C516.77,-473.81 605.62,-565.38 505.08,-709.18 497.6,-719.88 486.85,-729.13 476.43,-736.47"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="474.74,-733.39 468.32,-741.83 478.6,-739.23 474.74,-733.39"/>
+</g>
+<!-- module~rdb_ice_dims -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node10" class="node">
+<title>module~rdb_ice_dims</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node10"><a xlink:href="../module/rdb_ice_dims.html" xlink:title="rdb_ice_dims">
+<polygon fill="#337ab7" stroke="#337ab7" points="326.68,-1539.32 245.41,-1539.32 245.41,-1515.05 326.68,-1515.05 326.68,-1539.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-1523.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_dims</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_config&#45;&gt;module~rdb_ice_dims -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge7" class="edge">
+<title>module~rdb_ice_config&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M769.98,-1446.18C615.37,-1486.85 427.31,-1511.48 338.37,-1521.69"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="338.05,-1518.2 328.51,-1522.81 338.84,-1525.16 338.05,-1518.2"/>
+</g>
+<!-- module~rdb_ice_frazil_suspended -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node11" class="node">
+<title>module~rdb_ice_frazil_suspended</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node11"><a xlink:href="../module/rdb_ice_frazil_suspended.html" xlink:title="rdb_ice_frazil_suspended">
+<polygon fill="#337ab7" stroke="#337ab7" points="1091.91,-911.32 946.89,-911.32 946.89,-887.05 1091.91,-887.05 1091.91,-911.32"/>
+<text xml:space="preserve" text-anchor="middle" x="1019.4" y="-895.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_frazil_suspended</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_config&#45;&gt;module~rdb_ice_frazil_suspended -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge8" class="edge">
+<title>module~rdb_ice_config&#45;&gt;module~rdb_ice_frazil_suspended</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1167.26,-1355.64C1146.84,-1292.19 1054.87,-1006.33 1027.87,-922.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1031.24,-921.44 1024.84,-912.99 1024.57,-923.58 1031.24,-921.44"/>
+</g>
+<!-- module~rdb_ice_params -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node12" class="node">
+<title>module~rdb_ice_params</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node12"><a xlink:href="../module/rdb_ice_params.html" xlink:title="rdb_ice_params">
+<polygon fill="#337ab7" stroke="#337ab7" points="490.83,-1384.32 394.56,-1384.32 394.56,-1360.05 490.83,-1360.05 490.83,-1384.32"/>
+<text xml:space="preserve" text-anchor="middle" x="442.69" y="-1368.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_params</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_config&#45;&gt;module~rdb_ice_params -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge9" class="edge">
+<title>module~rdb_ice_config&#45;&gt;module~rdb_ice_params</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M876,-1370.18C819.04,-1364.46 828.75,-1438.73 771.98,-1446.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M769.98,-1446.18C763.3,-1447.06 594.53,-1407.7 502.41,-1386.04"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="503.31,-1382.65 492.77,-1383.77 501.7,-1389.47 503.31,-1382.65"/>
+</g>
+<!-- pic_logger -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node17" class="node">
+<title>pic_logger</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="177.91,-188.32 110.9,-188.32 110.9,-164.05 177.91,-164.05 177.91,-188.32"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-172.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_logger</text>
+</g>
+<!-- module~rdb_ice_config&#45;&gt;pic_logger -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge10" class="edge">
+<title>module~rdb_ice_config&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1171.43,-1355.9C1172.46,-1239.43 1175.48,-329.06 1020.4,-118.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1018.4,-118.18C957.93,-35.96 906.84,-49.94 807.12,-28.18 726.26,-10.54 702.83,-35.35 620.96,-23.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M618.96,-23.18C446.57,6.3 379.34,21.14 227.79,-66.18 193.03,-86.21 168.4,-127.37 155.58,-153.27"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="152.43,-151.75 151.32,-162.28 158.76,-154.74 152.43,-151.75"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node5" class="node">
+<title>iso_fortran_env</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node5"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.04,-482.32 97.77,-482.32 97.77,-458.05 191.04,-458.05 191.04,-482.32"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-466.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_boundary_types&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge11" class="edge">
+<title>module~rdb_ocean_boundary_types&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M556.88,-1198.55C550.8,-1195.1 545.33,-1190.73 541.08,-1185.18 457.97,-1076.67 589.38,-678.77 505.08,-571.18 487.47,-548.7 463.44,-572.81 443.69,-552.18"/>
+</g>
+<!-- module~rdb_ocean_boundary_types&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge12" class="edge">
+<title>module~rdb_ocean_boundary_types&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M441.69,-1213.18C373.08,-1209.21 346.17,-1248.24 287.05,-1213.18"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M285.05,-1213.18C261.99,-1199.51 247.77,-1212.06 227.79,-1194.18 180.4,-1151.78 158.39,-1076.58 149.9,-1038.57"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="153.39,-1038.17 147.91,-1029.1 146.54,-1039.61 153.39,-1038.17"/>
+</g>
+<!-- module~rdb_grid -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node9" class="node">
+<title>module~rdb_grid</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node9"><a xlink:href="../module/rdb_grid.html" xlink:title="rdb_grid">
+<polygon fill="#337ab7" stroke="#337ab7" points="313.93,-827.32 258.16,-827.32 258.16,-803.05 313.93,-803.05 313.93,-827.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-811.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_boundary_types&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge13" class="edge">
+<title>module~rdb_ocean_boundary_types&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M558.54,-1198.74C551.93,-1195.27 545.87,-1190.84 541.08,-1185.18 475.04,-1107.25 571.97,-1035.38 505.08,-958.18 486.38,-936.6 467.72,-954.62 443.69,-939.18"/>
+</g>
+<!-- module~rdb_mem_report -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node13" class="node">
+<title>module~rdb_mem_report</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node13"><a xlink:href="../module/rdb_mem_report.html" xlink:title="rdb_mem_report">
+<polygon fill="#337ab7" stroke="#337ab7" points="336.06,-229.32 236.04,-229.32 236.04,-205.05 336.06,-205.05 336.06,-229.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-213.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_boundary_types&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge14" class="edge">
+<title>module~rdb_ocean_boundary_types&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M556.82,-1198.6C550.75,-1195.14 545.3,-1190.75 541.08,-1185.18 439.55,-1051.09 606.93,-563.03 505.08,-429.18 469.73,-382.73 419.73,-431.23 380.31,-388.18 335.16,-338.88 386.95,-290.31 343.78,-236.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="346.61,-234.04 337.36,-228.87 341.37,-238.68 346.61,-234.04"/>
+</g>
+<!-- module~rdb_ocean_status -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node14" class="node">
+<title>module~rdb_ocean_status</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node14"><a xlink:href="../module/rdb_ocean_status.html" xlink:title="rdb_ocean_status">
+<polygon fill="#337ab7" stroke="#337ab7" points="338.31,-1185.32 233.79,-1185.32 233.79,-1161.05 338.31,-1161.05 338.31,-1185.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-1169.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_status</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_boundary_types&#45;&gt;module~rdb_ocean_status -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge15" class="edge">
+<title>module~rdb_ocean_boundary_types&#45;&gt;module~rdb_ocean_status</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M540.82,-1214.39C510.48,-1215.03 475.44,-1215.02 443.69,-1213.18"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M441.69,-1213.18C403.48,-1210.97 361.51,-1199.51 330.95,-1189.42"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="332.26,-1186.17 321.66,-1186.27 330.01,-1192.8 332.26,-1186.17"/>
+</g>
+<!-- module~rdb_ocean_tide_astro -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node15" class="node">
+<title>module~rdb_ocean_tide_astro</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node15"><a xlink:href="../module/rdb_ocean_tide_astro.html" xlink:title="rdb_ocean_tide_astro">
+<polygon fill="#337ab7" stroke="#337ab7" points="505.08,-1342.32 380.31,-1342.32 380.31,-1318.05 505.08,-1318.05 505.08,-1342.32"/>
+<text xml:space="preserve" text-anchor="middle" x="442.69" y="-1326.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_tide_astro</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_boundary_types&#45;&gt;module~rdb_ocean_tide_astro -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge16" class="edge">
+<title>module~rdb_ocean_boundary_types&#45;&gt;module~rdb_ocean_tide_astro</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M600.54,-1223.69C569.77,-1244.58 507.75,-1286.69 471.6,-1311.24"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="469.7,-1308.3 463.39,-1316.81 473.63,-1314.09 469.7,-1308.3"/>
+</g>
+<!-- pic_ascii -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node16" class="node">
+<title>pic_ascii</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="172.66,-1499.32 116.15,-1499.32 116.15,-1475.05 172.66,-1475.05 172.66,-1499.32"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-1483.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_ascii</text>
+</g>
+<!-- module~rdb_ocean_boundary_types&#45;&gt;pic_ascii -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge17" class="edge">
+<title>module~rdb_ocean_boundary_types&#45;&gt;pic_ascii</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M612.72,-1223.65C593.86,-1260.84 536.84,-1369.84 505.08,-1393.18 406.01,-1465.97 255.24,-1482.48 184.56,-1486.17"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="184.46,-1482.67 174.63,-1486.62 184.78,-1489.66 184.46,-1482.67"/>
+</g>
+<!-- module~rdb_ocean_boundary_types&#45;&gt;pic_logger -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge18" class="edge">
+<title>module~rdb_ocean_boundary_types&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M556.79,-1198.62C550.73,-1195.16 545.28,-1190.76 541.08,-1185.18 484.93,-1110.66 544.1,-430.94 505.08,-346.18 502.53,-340.63 349.56,-199.3 344.31,-196.18 321.25,-182.5 312.2,-186.47 287.05,-177.18"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M285.05,-177.18C254.84,-164.92 217.84,-165.26 189.51,-168.35"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="189.33,-164.85 179.84,-169.57 190.2,-171.79 189.33,-164.85"/>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge19" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M769.98,-1171.18C736.41,-1195.82 735.91,-1213.17 698.85,-1232.18 667.15,-1248.45 656.3,-1246.58 620.96,-1251.18"/>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M618.96,-1251.18C582.16,-1255.97 318.98,-1232.12 287.05,-1213.18"/>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_ocean_status -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge25" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_ocean_status</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M618.96,-1171.18C525.23,-1166.96 416.45,-1168.92 349.69,-1170.9"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="349.94,-1167.39 340.05,-1171.2 350.16,-1174.39 349.94,-1167.39"/>
+</g>
+<!-- module~rdb_config&#45;&gt;pic_ascii -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge26" class="edge">
+<title>module~rdb_config&#45;&gt;pic_ascii</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M875.73,-911.66C874.27,-953.58 865.07,-1091.91 807.12,-1185.18 669.17,-1407.23 593.88,-1470.4 344.31,-1548.18 294.87,-1563.59 276.97,-1564.41 227.79,-1548.18 203.63,-1540.21 180.77,-1522.12 165.28,-1507.7"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="167.77,-1505.24 158.15,-1500.79 162.9,-1510.26 167.77,-1505.24"/>
+</g>
+<!-- module~rdb_config&#45;&gt;pic_logger -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge27" class="edge">
+<title>module~rdb_config&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M868.1,-886.73C860.17,-873.52 848.4,-851.76 843.12,-831.18 804.79,-681.81 885.7,-270.87 807.12,-138.18 782.34,-96.34 669.25,-28.94 620.96,-23.18"/>
+</g>
+<!-- module~rdb_error_ring -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node19" class="node">
+<title>module~rdb_error_ring</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node19"><a xlink:href="../module/rdb_error_ring.html" xlink:title="rdb_error_ring">
+<polygon fill="#337ab7" stroke="#337ab7" points="329.68,-149.32 242.41,-149.32 242.41,-125.05 329.68,-125.05 329.68,-149.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-133.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge20" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M868.39,-886.65C860.7,-873.38 849.13,-851.56 843.12,-831.18 806.65,-707.47 853.69,-354.97 771.98,-255.18"/>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M769.98,-255.18C758,-240.55 749.32,-243.35 734.85,-231.18 684.62,-188.94 686.55,-139.68 620.96,-137.18"/>
+</g>
+<!-- module~rdb_ice_enthalpy -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node20" class="node">
+<title>module~rdb_ice_enthalpy</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node20"><a xlink:href="../module/rdb_ice_enthalpy.html" xlink:title="rdb_ice_enthalpy">
+<polygon fill="#337ab7" stroke="#337ab7" points="337.18,-1067.32 234.91,-1067.32 234.91,-1043.05 337.18,-1043.05 337.18,-1067.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-1051.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_enthalpy</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_ice_enthalpy -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge21" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_ice_enthalpy</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M875.97,-911.81C875.06,-957.21 865.03,-1112.57 771.98,-1171.18"/>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M769.98,-1171.18C753.74,-1181.42 462.8,-1055.23 443.69,-1057.18"/>
+</g>
+<!-- module~rdb_ice_init -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node21" class="node">
+<title>module~rdb_ice_init</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node21"><a xlink:href="../module/rdb_ice_init.html" xlink:title="rdb_ice_init">
+<polygon fill="#337ab7" stroke="#337ab7" points="807.12,-911.32 734.85,-911.32 734.85,-887.05 807.12,-887.05 807.12,-911.32"/>
+<text xml:space="preserve" text-anchor="middle" x="770.98" y="-895.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_init</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_ice_init -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge22" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_ice_init</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M842.81,-899.18C835.13,-899.18 826.82,-899.18 818.68,-899.18"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="818.9,-895.68 808.9,-899.18 818.9,-902.68 818.9,-895.68"/>
+</g>
+<!-- module~rdb_nml_schema -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node23" class="node">
+<title>module~rdb_nml_schema</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node23"><a xlink:href="../module/rdb_nml_schema.html" xlink:title="rdb_nml_schema">
+<polygon fill="#337ab7" stroke="#337ab7" points="493.83,-379.32 391.56,-379.32 391.56,-355.05 493.83,-355.05 493.83,-379.32"/>
+<text xml:space="preserve" text-anchor="middle" x="442.69" y="-363.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_nml_schema</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_nml_schema -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge23" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_nml_schema</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M769.98,-255.18C737.81,-215.45 587.75,-257.32 541.08,-278.18 507.35,-293.26 477.47,-324.67 459.97,-345.84"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="457.3,-343.58 453.78,-353.58 462.76,-347.96 457.3,-343.58"/>
+</g>
+<!-- module~rdb_ocean_bulk_flux -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node24" class="node">
+<title>module~rdb_ocean_bulk_flux</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node24"><a xlink:href="../module/rdb_ocean_bulk_flux.html" xlink:title="rdb_ocean_bulk_flux">
+<polygon fill="#337ab7" stroke="#337ab7" points="502.83,-1147.32 382.56,-1147.32 382.56,-1123.05 502.83,-1123.05 502.83,-1147.32"/>
+<text xml:space="preserve" text-anchor="middle" x="442.69" y="-1131.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bulk_flux</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_ocean_bulk_flux -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge24" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_ocean_bulk_flux</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M769.98,-1171.18C713.94,-1206.48 687.13,-1174.16 620.96,-1171.18"/>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M618.96,-1171.18C577.38,-1169.31 531.31,-1159.53 496.84,-1150.64"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="498.1,-1147.36 487.54,-1148.18 496.32,-1154.12 498.1,-1147.36"/>
+</g>
+<!-- pic_strings -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node27" class="node">
+<title>pic_strings</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="178.29,-230.32 110.52,-230.32 110.52,-206.05 178.29,-206.05 178.29,-230.32"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-214.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_strings</text>
+</g>
+<!-- module~rdb_config&#45;&gt;pic_strings -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge28" class="edge">
+<title>module~rdb_config&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M868.13,-886.72C860.23,-873.51 848.49,-851.74 843.12,-831.18 809.9,-704.1 858.48,-362.08 807.12,-241.18 779.29,-175.67 763.72,-152.47 698.85,-123.18 603.43,-80.11 315.57,-59.13 227.79,-116.18 194.76,-137.65 219.55,-169.23 191.79,-197.18 190.62,-198.36 189.38,-199.47 188.07,-200.53"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="186.42,-197.43 180.03,-205.88 190.29,-203.26 186.42,-197.43"/>
+</g>
+<!-- pic_types -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node28" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-1027.32 0,-1027.32 0,-1003.05 61.02,-1003.05 61.02,-1027.32"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-1011.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge29" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#b6ff00" stroke-dasharray="5,2" d="M101.1,-1015.18C91.79,-1015.18 81.94,-1015.18 72.67,-1015.18"/>
+<polygon fill="#b6ff00" stroke="#b6ff00" points="72.85,-1011.68 62.85,-1015.18 72.85,-1018.68 72.85,-1011.68"/>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge30" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M415.46,-756.77C364.79,-760.35 255.93,-770.61 227.79,-794.18 166.96,-845.13 151.01,-945.58 146.86,-991.39"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="143.38,-991.03 146.09,-1001.27 150.36,-991.57 143.38,-991.03"/>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge31" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M415.46,-765.36C390.59,-775.01 352.94,-789.62 324.83,-800.52"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="323.66,-797.22 315.6,-804.1 326.19,-803.75 323.66,-797.22"/>
+</g>
+<!-- module~rdb_teos10_convert -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node26" class="node">
+<title>module~rdb_teos10_convert</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node26"><a xlink:href="../module/rdb_teos10_convert.html" xlink:title="rdb_teos10_convert">
+<polygon fill="#337ab7" stroke="#337ab7" points="344.31,-747.32 227.79,-747.32 227.79,-723.05 344.31,-723.05 344.31,-747.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-731.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_teos10_convert</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_teos10_convert -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge32" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_teos10_convert</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M415.46,-751.79C399.03,-749.66 377.02,-746.82 355.87,-744.08"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="356.45,-740.63 346.09,-742.82 355.55,-747.57 356.45,-740.63"/>
+</g>
+<!-- module~rdb_grid&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge33" class="edge">
+<title>module~rdb_grid&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff24" stroke-dasharray="5,2" d="M257.9,-823.03C247.49,-827.1 236.12,-832.99 227.79,-841.18 183.92,-884.36 160.53,-955.47 150.86,-991.98"/>
+<polygon fill="#00ff24" stroke="#00ff24" points="147.52,-990.92 148.47,-1001.47 154.3,-992.63 147.52,-990.92"/>
+</g>
+<!-- module~rdb_ice_frazil_suspended&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge34" class="edge">
+<title>module~rdb_ice_frazil_suspended&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M876,-1313.18C774.77,-1418.64 351.48,-1503.09 227.79,-1425.18 175.46,-1392.22 155.63,-1315.79 148.74,-1276.88"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="152.22,-1276.47 147.17,-1267.15 145.31,-1277.58 152.22,-1276.47"/>
+</g>
+<!-- module~rdb_ice_frazil_suspended&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge35" class="edge">
+<title>module~rdb_ice_frazil_suspended&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M769.98,-42.18C649.03,-54.73 317.68,-34.29 227.79,-116.18 215.25,-127.6 165.67,-369.53 150.1,-446.73"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="146.75,-445.67 148.21,-456.16 153.61,-447.05 146.75,-445.67"/>
+</g>
+<!-- module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_config -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge36" class="edge">
+<title>module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_config</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M946.56,-899.18C938.31,-899.18 930.1,-899.18 922.37,-899.18"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="922.59,-895.68 912.59,-899.18 922.59,-902.68 922.59,-895.68"/>
+</g>
+<!-- module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge37" class="edge">
+<title>module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M441.69,-817.18C339.11,-834.42 308.73,-846.84 227.79,-912.18 198.9,-935.51 173.55,-970.61 158.85,-993.21"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="156.09,-991.03 153.68,-1001.35 162,-994.79 156.09,-991.03"/>
+</g>
+<!-- module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_eos -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge38" class="edge">
+<title>module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_eos</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M769.98,-217.18C758.98,-209.3 670.84,-253.51 620.96,-331.18"/>
+</g>
+<!-- module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge40" class="edge">
+<title>module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M876,-817.18C753.11,-669.49 635.52,-806.2 443.69,-817.18"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M441.69,-817.18C402.6,-823.75 357.16,-822.08 325.7,-819.48"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="326.15,-816.01 315.88,-818.6 325.52,-822.98 326.15,-816.01"/>
+</g>
+<!-- module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge41" class="edge">
+<title>module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M982.3,-886.61C950.56,-873.81 905.3,-851.01 878,-817.18"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M876,-817.18C714.1,-616.53 940.84,-461.62 807.12,-241.18 797.31,-225.01 787.36,-228.19 771.98,-217.18"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M769.98,-217.18C763.23,-212.35 707.06,-195.48 698.85,-194.18 558.99,-172.13 521.03,-183.52 380.31,-199.18 369.61,-200.37 358.29,-202.13 347.38,-204.08"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="346.87,-200.62 337.68,-205.9 348.15,-207.5 346.87,-200.62"/>
+</g>
+<!-- module~rdb_ice_frazil_suspended&#45;&gt;pic_logger -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge44" class="edge">
+<title>module~rdb_ice_frazil_suspended&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1017.64,-886.82C1010.77,-780.58 955.47,-25.68 771.98,-42.18"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M769.98,-42.18C705.89,-23.48 687.01,-32.99 620.96,-23.18"/>
+</g>
+<!-- module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge39" class="edge">
+<title>module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M769.98,-42.18C691.86,-50.29 699.45,-140.17 620.96,-137.18"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M618.96,-137.18C521.19,-133.46 407.09,-134.68 341.34,-135.92"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="341.48,-132.41 331.55,-136.11 341.62,-139.41 341.48,-132.41"/>
+</g>
+<!-- module~rdb_multilayer_state -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node22" class="node">
+<title>module~rdb_multilayer_state</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node22"><a xlink:href="../module/rdb_multilayer_state.html" xlink:title="rdb_multilayer_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="680.1,-227.32 559.83,-227.32 559.83,-203.05 680.1,-203.05 680.1,-227.32"/>
+<text xml:space="preserve" text-anchor="middle" x="619.96" y="-211.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_multilayer_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_multilayer_state -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge42" class="edge">
+<title>module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M769.98,-217.18C744.73,-199.1 710.38,-197.54 681.03,-200.98"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="680.55,-197.51 671.14,-202.38 681.53,-204.44 680.55,-197.51"/>
+</g>
+<!-- module~rdb_safe_math -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node25" class="node">
+<title>module~rdb_safe_math</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node25"><a xlink:href="../module/rdb_safe_math.html" xlink:title="rdb_safe_math">
+<polygon fill="#337ab7" stroke="#337ab7" points="331.18,-1265.32 240.91,-1265.32 240.91,-1241.05 331.18,-1241.05 331.18,-1265.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-1249.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_safe_math</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_safe_math -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge43" class="edge">
+<title>module~rdb_ice_frazil_suspended&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1018.42,-911.79C1017.77,-968.56 1007.11,-1202.57 878,-1313.18"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M876,-1313.18C796.85,-1381 473.39,-1303.68 342.46,-1268.64"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="343.54,-1265.31 332.97,-1266.09 341.71,-1272.07 343.54,-1265.31"/>
+</g>
+<!-- module~rdb_ice_params&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge45" class="edge">
+<title>module~rdb_ice_params&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M285.05,-1411.18C260.64,-1400.08 248.67,-1409 227.79,-1392.18 189.24,-1361.13 164.69,-1306.85 153.16,-1276.11"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="156.56,-1275.23 149.89,-1267 149.97,-1277.6 156.56,-1275.23"/>
+</g>
+<!-- module~rdb_ice_params&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge46" class="edge">
+<title>module~rdb_ice_params&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M402.31,-1359.56C346.46,-1340.82 248.69,-1304.55 227.79,-1274.18 216.39,-1257.61 159.29,-625.35 147.52,-493.95"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="151.02,-493.68 146.64,-484.04 144.04,-494.31 151.02,-493.68"/>
+</g>
+<!-- module~rdb_ice_params&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge47" class="edge">
+<title>module~rdb_ice_params&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M411.01,-1384.69C372.54,-1399.56 308.98,-1421.16 287.05,-1411.18"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M285.05,-1411.18C260.64,-1400.08 245.73,-1412.11 227.79,-1392.18 226.27,-1390.49 168.2,-1121.12 150.49,-1038.8"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="153.93,-1038.18 148.41,-1029.14 147.09,-1039.65 153.93,-1038.18"/>
+</g>
+<!-- module~rdb_ice_params&#45;&gt;module~rdb_ice_dims -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge48" class="edge">
+<title>module~rdb_ice_params&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M429.3,-1384.6C402.72,-1411.25 340.01,-1474.1 307.46,-1506.73"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="305.16,-1504.08 300.57,-1513.63 310.11,-1509.02 305.16,-1504.08"/>
+</g>
+<!-- module~rdb_ice_params&#45;&gt;module~rdb_safe_math -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge49" class="edge">
+<title>module~rdb_ice_params&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M396.6,-1359.59C390.91,-1357.19 385.34,-1354.4 380.31,-1351.18 371.6,-1345.6 330.75,-1301.33 306.09,-1274.23"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="308.75,-1271.96 299.44,-1266.91 303.57,-1276.66 308.75,-1271.96"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge50" class="edge">
+<title>module~rdb_mem_report&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M270.07,-229.75C257.49,-240.92 239.71,-258.22 227.79,-276.18 190.36,-332.58 164.01,-408.76 152.27,-446.7"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="148.95,-445.56 149.41,-456.14 155.65,-447.58 148.95,-445.56"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge51" class="edge">
+<title>module~rdb_mem_report&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M267.89,-229.62C254.53,-240.34 236.8,-257.08 227.79,-276.18 196.54,-342.44 155.94,-872.15 147.14,-991.4"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="143.65,-991.02 146.41,-1001.25 150.64,-991.53 143.65,-991.02"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_logger -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge52" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M242.39,-204.66C225.42,-199.67 205.9,-193.94 188.85,-188.94"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="190.09,-185.65 179.5,-186.19 188.11,-192.37 190.09,-185.65"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_strings -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge53" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M235.82,-217.53C220.82,-217.64 204.44,-217.76 189.78,-217.86"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="189.95,-214.36 179.98,-217.93 190,-221.36 189.95,-214.36"/>
+</g>
+<!-- module~rdb_ocean_tide_astro&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge55" class="edge">
+<title>module~rdb_ocean_tide_astro&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#b600ff" stroke-dasharray="5,2" d="M380.15,-1329.46C332.73,-1325.65 268.58,-1312.9 227.79,-1274.18 159.97,-1209.79 147.78,-1089.85 145.74,-1038.98"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="149.24,-1039.02 145.45,-1029.12 142.24,-1039.22 149.24,-1039.02"/>
+</g>
+<!-- module~rdb_calendar -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node18" class="node">
+<title>module~rdb_calendar</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node18"><a xlink:href="../module/rdb_calendar.html" xlink:title="rdb_calendar">
+<polygon fill="#337ab7" stroke="#337ab7" points="327.06,-1383.32 245.04,-1383.32 245.04,-1359.05 327.06,-1359.05 327.06,-1383.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-1367.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_calendar</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_tide_astro&#45;&gt;module~rdb_calendar -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge54" class="edge">
+<title>module~rdb_ocean_tide_astro&#45;&gt;module~rdb_calendar</title>
+<path fill="none" stroke="#b600ff" stroke-dasharray="5,2" d="M394.46,-1342.71C376.73,-1347.41 356.5,-1352.77 338.42,-1357.56"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="337.71,-1354.13 328.94,-1360.08 339.5,-1360.9 337.71,-1354.13"/>
+</g>
+<!-- module~rdb_ocean_tide_astro&#45;&gt;module~rdb_safe_math -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge56" class="edge">
+<title>module~rdb_ocean_tide_astro&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#b600ff" stroke-dasharray="5,2" d="M408.61,-1317.64C399.27,-1313.71 389.23,-1309.1 380.31,-1304.18 363.25,-1294.78 361.25,-1288.8 344.31,-1279.18 339.03,-1276.18 333.34,-1273.26 327.67,-1270.52"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="329.49,-1267.51 318.95,-1266.45 326.53,-1273.85 329.49,-1267.51"/>
+</g>
+<!-- module~rdb_calendar&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge57" class="edge">
+<title>module~rdb_calendar&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M244.74,-1359.49C238.16,-1355.9 232.1,-1351.23 227.79,-1345.18 221.41,-1336.23 159.7,-633.71 147.5,-494.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="150.99,-493.91 146.63,-484.26 144.02,-494.52 150.99,-493.91"/>
+</g>
+<!-- module~rdb_calendar&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge58" class="edge">
+<title>module~rdb_calendar&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M244.87,-1358.62C238.44,-1355.13 232.4,-1350.72 227.79,-1345.18 207.74,-1321.11 164.31,-1110.16 150.05,-1038.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="153.55,-1038.4 148.17,-1029.27 146.69,-1039.76 153.55,-1038.4"/>
+</g>
+<!-- module~rdb_calendar&#45;&gt;pic_ascii -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge59" class="edge">
+<title>module~rdb_calendar&#45;&gt;pic_ascii</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M251.39,-1383.74C243.31,-1387.48 234.95,-1391.99 227.79,-1397.18 201.1,-1416.56 176.4,-1445.65 161.14,-1465.48"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="158.38,-1463.34 155.17,-1473.44 163.97,-1467.55 158.38,-1463.34"/>
+</g>
+<!-- module~rdb_error_ring&#45;&gt;pic_logger -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge60" class="edge">
+<title>module~rdb_error_ring&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff8b00" stroke-dasharray="5,2" d="M242.01,-149.2C225.18,-153.9 205.91,-159.29 189.02,-164"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="188.47,-160.52 179.78,-166.58 190.35,-167.26 188.47,-160.52"/>
+</g>
+<!-- module~rdb_ice_enthalpy&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge61" class="edge">
+<title>module~rdb_ice_enthalpy&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#e7ff00" stroke-dasharray="5,2" d="M241.25,-1042.64C227.74,-1038.77 212.72,-1034.46 198.65,-1030.43"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="199.65,-1027.08 189.07,-1027.69 197.72,-1033.81 199.65,-1027.08"/>
+</g>
+<!-- module~rdb_ice_init&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge62" class="edge">
+<title>module~rdb_ice_init&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M763.55,-911.56C752.68,-931.34 728.93,-970.18 698.85,-993.18 625.1,-1049.57 595.94,-1052.11 505.08,-1071.18 384.45,-1096.5 344.84,-1114.8 227.79,-1076.18 203.63,-1068.21 180.77,-1050.12 165.28,-1035.7"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="167.77,-1033.24 158.15,-1028.79 162.9,-1038.26 167.77,-1033.24"/>
+</g>
+<!-- module~rdb_ice_init&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge63" class="edge">
+<title>module~rdb_ice_init&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M752.71,-911.68C725.98,-930.23 672.34,-964.45 620.96,-979.18"/>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M618.96,-979.18C609.36,-981.94 452.1,-944.58 443.69,-939.18"/>
+</g>
+<!-- module~rdb_ice_init&#45;&gt;module~rdb_ice_enthalpy -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge65" class="edge">
+<title>module~rdb_ice_init&#45;&gt;module~rdb_ice_enthalpy</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M618.96,-979.18C537,-1002.68 528.52,-1048.51 443.69,-1057.18"/>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M441.69,-1057.18C411.29,-1060.29 377.36,-1060.24 349.04,-1059.22"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="349.32,-1055.73 339.19,-1058.82 349.03,-1062.73 349.32,-1055.73"/>
+</g>
+<!-- module~rdb_ice_init&#45;&gt;module~rdb_multilayer_state -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge67" class="edge">
+<title>module~rdb_ice_init&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M769.81,-886.77C768.54,-809.08 758.95,-389.56 698.85,-279.18 688.5,-260.17 669.96,-244.58 653.57,-233.55"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="655.83,-230.85 645.52,-228.41 652.06,-236.75 655.83,-230.85"/>
+</g>
+<!-- module~rdb_ice_column -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node30" class="node">
+<title>module~rdb_ice_column</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node30"><a xlink:href="../module/rdb_ice_column.html" xlink:title="rdb_ice_column">
+<polygon fill="#337ab7" stroke="#337ab7" points="490.45,-991.32 394.93,-991.32 394.93,-967.05 490.45,-967.05 490.45,-991.32"/>
+<text xml:space="preserve" text-anchor="middle" x="442.69" y="-975.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_column</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_init&#45;&gt;module~rdb_ice_column -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge64" class="edge">
+<title>module~rdb_ice_init&#45;&gt;module~rdb_ice_column</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M618.96,-979.18C581.12,-990.03 536.77,-989.92 502.14,-987.15"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="502.58,-983.67 492.31,-986.25 501.95,-990.64 502.58,-983.67"/>
+</g>
+<!-- module~rdb_ice_state -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node31" class="node">
+<title>module~rdb_ice_state</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node31"><a xlink:href="../module/rdb_ice_state.html" xlink:title="rdb_ice_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="660.97,-911.32 578.95,-911.32 578.95,-887.05 660.97,-887.05 660.97,-911.32"/>
+<text xml:space="preserve" text-anchor="middle" x="619.96" y="-895.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_init&#45;&gt;module~rdb_ice_state -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge66" class="edge">
+<title>module~rdb_ice_init&#45;&gt;module~rdb_ice_state</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M734.67,-899.18C716.16,-899.18 693.15,-899.18 672.68,-899.18"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="672.81,-895.68 662.81,-899.18 672.81,-902.68 672.81,-895.68"/>
+</g>
+<!-- module~rdb_ocean_metrics -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node32" class="node">
+<title>module~rdb_ocean_metrics</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node32"><a xlink:href="../module/rdb_ocean_metrics.html" xlink:title="rdb_ocean_metrics">
+<polygon fill="#337ab7" stroke="#337ab7" points="499.08,-604.32 386.31,-604.32 386.31,-580.05 499.08,-580.05 499.08,-604.32"/>
+<text xml:space="preserve" text-anchor="middle" x="442.69" y="-588.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_metrics</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_init&#45;&gt;module~rdb_ocean_metrics -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge68" class="edge">
+<title>module~rdb_ice_init&#45;&gt;module~rdb_ocean_metrics</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M769.43,-886.62C765.71,-805.4 743.2,-356.44 698.85,-317.18 646.35,-270.7 594.09,-271.28 541.08,-317.18 456.55,-390.37 573.36,-477.63 505.08,-566.18 503.06,-568.8 500.72,-571.16 498.17,-573.29"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="496.36,-570.29 490.03,-578.79 500.28,-576.09 496.36,-570.29"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge69" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M580.01,-227.76C567.53,-231.9 553.68,-236.62 541.08,-241.18 452.79,-273.17 432.63,-286.27 344.31,-318.18 319.09,-327.29 312.28,-328.11 287.05,-337.18"/>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M285.05,-337.18C257.61,-349.46 250.51,-353.5 227.79,-373.18 201.39,-396.06 176.17,-427.68 160.75,-448.52"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="157.94,-446.43 154.89,-456.57 163.6,-450.54 157.94,-446.43"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge70" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M605.84,-227.59C587.85,-245.49 556.03,-280.45 541.08,-317.18 491.11,-439.93 554.46,-490.2 505.08,-613.18 488.12,-655.43 475.69,-662.8 443.69,-695.18"/>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M441.69,-695.18C393.39,-744.07 338,-649.05 287.05,-695.18"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge73" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M441.69,-695.18C418.98,-718.17 406.22,-714.86 380.31,-734.18 354.45,-753.46 326.79,-778.04 308.37,-795.04"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="306.16,-792.32 301.22,-801.69 310.93,-797.44 306.16,-792.32"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge74" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M441.69,-213.18C410.87,-209.56 376.35,-210.02 347.77,-211.62"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="347.59,-208.12 337.82,-212.24 348.02,-215.11 347.59,-208.12"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;pic_logger -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge76" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M559.54,-217.61C525.51,-218.22 482.08,-217.7 443.69,-213.18"/>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M441.69,-213.18C381.02,-206.05 400.77,-139.5 344.31,-116.18 296.45,-96.41 277.03,-100.15 227.79,-116.18 203.88,-123.97 181.13,-141.6 165.62,-155.74"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="163.31,-153.11 158.47,-162.53 168.13,-158.19 163.31,-153.11"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge72" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M441.69,-213.18C393.37,-207.5 388.11,-184.36 344.31,-163.18 338.33,-160.29 331.95,-157.3 325.71,-154.43"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="327.35,-151.33 316.8,-150.37 324.45,-157.7 327.35,-151.33"/>
+</g>
+<!-- module~rdb_efp -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node29" class="node">
+<title>module~rdb_efp</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node29"><a xlink:href="../module/rdb_efp.html" xlink:title="rdb_efp">
+<polygon fill="#337ab7" stroke="#337ab7" points="313.05,-309.32 259.05,-309.32 259.05,-285.05 313.05,-285.05 313.05,-309.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-293.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_efp -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge71" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_efp</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M441.69,-213.18C387.76,-206.84 334.16,-249.81 306.44,-276.66"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="304.04,-274.11 299.45,-283.66 308.99,-279.06 304.04,-274.11"/>
+</g>
+<!-- module~rdb_tracer -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node33" class="node">
+<title>module~rdb_tracer</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node33"><a xlink:href="../module/rdb_tracer.html" xlink:title="rdb_tracer">
+<polygon fill="#337ab7" stroke="#337ab7" points="476.2,-462.32 409.18,-462.32 409.18,-438.05 476.2,-438.05 476.2,-462.32"/>
+<text xml:space="preserve" text-anchor="middle" x="442.69" y="-446.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_tracer</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_tracer -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge75" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_tracer</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M597.95,-227.65C580.44,-239.04 556.02,-257.39 541.08,-279.18 512.23,-321.26 531.73,-344.68 505.08,-388.18 495.34,-404.08 480.77,-419.03 468.27,-430.26"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="466.04,-427.56 460.77,-436.75 470.62,-432.85 466.04,-427.56"/>
+</g>
+<!-- module~rdb_nml_schema&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge77" class="edge">
+<title>module~rdb_nml_schema&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M423.75,-379.67C409.3,-390.83 389.87,-408.57 380.31,-429.18 303.9,-593.92 437.76,-680.48 344.31,-836.18 312.49,-889.2 263.46,-861.68 227.79,-912.18 218.39,-925.49 167.1,-1155.01 150.55,-1229.82"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="147.19,-1228.81 148.45,-1239.33 154.03,-1230.32 147.19,-1228.81"/>
+</g>
+<!-- module~rdb_nml_schema&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge78" class="edge">
+<title>module~rdb_nml_schema&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M401.45,-354.57C362.9,-343.35 307.64,-329.78 287.05,-337.18"/>
+</g>
+<!-- module~rdb_nml_schema&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge79" class="edge">
+<title>module~rdb_nml_schema&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M391.43,-369.08C341.94,-373.82 268.1,-389.14 227.79,-437.18 155.62,-523.2 146.66,-893.25 145.56,-991.27"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="142.06,-991.24 145.47,-1001.27 149.06,-991.3 142.06,-991.24"/>
+</g>
+<!-- module~rdb_nml_schema&#45;&gt;pic_logger -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge81" class="edge">
+<title>module~rdb_nml_schema&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M433.89,-354.76C421.98,-335.7 398.72,-297.99 380.31,-265.18 363.38,-235.02 370.65,-218.6 344.31,-196.18 323.89,-178.8 312.2,-186.47 287.05,-177.18"/>
+</g>
+<!-- module~rdb_nml_schema&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge80" class="edge">
+<title>module~rdb_nml_schema&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M436.29,-354.59C418.09,-312.43 359.4,-177.99 344.31,-163.18 341.37,-160.3 338.05,-157.7 334.54,-155.37"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="336.59,-152.51 326.18,-150.54 333.09,-158.57 336.59,-152.51"/>
+</g>
+<!-- module~rdb_ocean_bulk_flux&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge82" class="edge">
+<title>module~rdb_ocean_bulk_flux&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#00b9ff" stroke-dasharray="5,2" d="M285.05,-1133.18C230.65,-1103.03 178.28,-1188.03 156.27,-1230.56"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="153.27,-1228.73 151.92,-1239.24 159.53,-1231.87 153.27,-1228.73"/>
+</g>
+<!-- module~rdb_ocean_bulk_flux&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge83" class="edge">
+<title>module~rdb_ocean_bulk_flux&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00b9ff" stroke-dasharray="5,2" d="M382.12,-1147.2C351.87,-1150.25 315.58,-1149 287.05,-1133.18"/>
+<path fill="none" stroke="#00b9ff" stroke-dasharray="5,2" d="M285.05,-1133.18C253.64,-1115.77 243.78,-1108.34 227.79,-1076.18 175.37,-970.76 151.94,-593.18 146.62,-494.12"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="150.12,-494.06 146.1,-484.26 143.13,-494.43 150.12,-494.06"/>
+</g>
+<!-- module~rdb_ocean_bulk_flux&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge84" class="edge">
+<title>module~rdb_ocean_bulk_flux&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00b9ff" stroke-dasharray="5,2" d="M285.05,-1133.18C260.92,-1119.81 250.18,-1125.31 227.79,-1109.18 199.94,-1089.13 175.07,-1057.99 160.11,-1037.1"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="163.06,-1035.21 154.47,-1029.01 157.32,-1039.22 163.06,-1035.21"/>
+</g>
+<!-- module~rdb_ocean_bulk_flux&#45;&gt;module~rdb_ice_enthalpy -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge85" class="edge">
+<title>module~rdb_ocean_bulk_flux&#45;&gt;module~rdb_ice_enthalpy</title>
+<path fill="none" stroke="#00b9ff" stroke-dasharray="5,2" d="M417.53,-1122.68C391.73,-1109.34 350.63,-1088.07 321.46,-1072.98"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="323.13,-1069.91 312.64,-1068.42 319.92,-1076.13 323.13,-1069.91"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge86" class="edge">
+<title>module~rdb_safe_math&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#002eff" stroke-dasharray="5,2" d="M240.48,-1253.18C228.63,-1253.18 215.65,-1253.18 203.2,-1253.18"/>
+<polygon fill="#002eff" stroke="#002eff" points="203.47,-1249.68 193.47,-1253.18 203.47,-1256.68 203.47,-1249.68"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge87" class="edge">
+<title>module~rdb_safe_math&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#002eff" stroke-dasharray="5,2" d="M267.9,-1240.74C254.55,-1230.01 236.82,-1213.28 227.79,-1194.18 197.13,-1129.36 156.15,-611.42 147.19,-493.86"/>
+<polygon fill="#002eff" stroke="#002eff" points="150.7,-493.86 146.45,-484.15 143.72,-494.39 150.7,-493.86"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge88" class="edge">
+<title>module~rdb_safe_math&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#002eff" stroke-dasharray="5,2" d="M246.31,-1240.59C239.51,-1237.07 232.97,-1232.66 227.79,-1227.18 176.05,-1172.48 155.68,-1081.65 148.65,-1038.86"/>
+<polygon fill="#002eff" stroke="#002eff" points="152.14,-1038.53 147.17,-1029.17 145.22,-1039.59 152.14,-1038.53"/>
+</g>
+<!-- module~rdb_teos10_convert&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge89" class="edge">
+<title>module~rdb_teos10_convert&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#5c00ff" stroke-dasharray="5,2" d="M245.77,-747.7C239.09,-751.22 232.74,-755.65 227.79,-761.18 167.13,-829.09 151.06,-942.3 146.86,-991.33"/>
+<polygon fill="#5c00ff" stroke="#5c00ff" points="143.38,-990.86 146.12,-1001.1 150.36,-991.39 143.38,-990.86"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge90" class="edge">
+<title>module~rdb_efp&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M278.4,-309.47C265.88,-333.29 239.05,-387.77 227.79,-437.18 168.51,-697.21 227.77,-771.92 191.79,-1036.18 182.11,-1107.29 161.96,-1189.82 151.7,-1229.49"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="148.32,-1228.56 149.18,-1239.12 155.1,-1230.33 148.32,-1228.56"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge91" class="edge">
+<title>module~rdb_efp&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M258.76,-305.09C248.23,-309.22 236.55,-315.13 227.79,-323.18 189.58,-358.29 164.78,-415.3 153.14,-447.02"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="149.85,-445.82 149.83,-456.41 156.45,-448.15 149.85,-445.82"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;pic_logger -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge92" class="edge">
+<title>module~rdb_efp&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M258.82,-289.63C248.18,-285.54 236.39,-279.56 227.79,-271.18 201.59,-245.67 218.01,-222.68 191.79,-197.18 190.44,-195.87 188.99,-194.63 187.47,-193.46"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="189.76,-190.77 179.45,-188.32 185.98,-196.66 189.76,-190.77"/>
+</g>
+<!-- module~rdb_ice_column&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge93" class="edge">
+<title>module~rdb_ice_column&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M404.42,-991.79C373.42,-1001.32 327.93,-1013.1 287.05,-1015.18"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M285.05,-1015.18C256.7,-1016.63 225.08,-1016.75 199.1,-1016.46"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="199.16,-1012.96 189.11,-1016.32 199.06,-1019.96 199.16,-1012.96"/>
+</g>
+<!-- module~rdb_ice_column&#45;&gt;module~rdb_ice_enthalpy -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge94" class="edge">
+<title>module~rdb_ice_column&#45;&gt;module~rdb_ice_enthalpy</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M408.99,-991.7C399.56,-995.66 389.38,-1000.3 380.31,-1005.18 363.38,-1014.31 361.12,-1019.84 344.31,-1029.18 338.94,-1032.16 333.17,-1035.09 327.43,-1037.84"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="326.19,-1034.56 318.59,-1041.95 329.14,-1040.91 326.19,-1034.56"/>
+</g>
+<!-- module~rdb_ice_mass -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node36" class="node">
+<title>module~rdb_ice_mass</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node36"><a xlink:href="../module/rdb_ice_mass.html" xlink:title="rdb_ice_mass">
+<polygon fill="#337ab7" stroke="#337ab7" points="327.81,-945.32 244.29,-945.32 244.29,-921.05 327.81,-921.05 327.81,-945.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-929.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_mass</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_column&#45;&gt;module~rdb_ice_mass -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge95" class="edge">
+<title>module~rdb_ice_column&#45;&gt;module~rdb_ice_mass</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M399.44,-966.61C380.81,-961.07 358.74,-954.51 339.11,-948.67"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="340.22,-945.35 329.64,-945.85 338.23,-952.06 340.22,-945.35"/>
+</g>
+<!-- module~rdb_ice_optics -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node37" class="node">
+<title>module~rdb_ice_optics</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node37"><a xlink:href="../module/rdb_ice_optics.html" xlink:title="rdb_ice_optics">
+<polygon fill="#337ab7" stroke="#337ab7" points="329.68,-987.32 242.41,-987.32 242.41,-963.05 329.68,-963.05 329.68,-987.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-971.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_optics</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_column&#45;&gt;module~rdb_ice_optics -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge96" class="edge">
+<title>module~rdb_ice_column&#45;&gt;module~rdb_ice_optics</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M394.46,-977.96C377.62,-977.53 358.54,-977.03 341.18,-976.58"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="341.65,-973.09 331.57,-976.33 341.47,-980.09 341.65,-973.09"/>
+</g>
+<!-- module~rdb_ice_state&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge97" class="edge">
+<title>module~rdb_ice_state&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M618.48,-886.69C615.93,-838.54 600.22,-663.14 505.08,-571.18 484.55,-551.33 463.44,-572.81 443.69,-552.18"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M441.69,-552.18C390.37,-498.57 357.72,-511.84 287.05,-489.18"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M285.05,-489.18C258.68,-480.73 228.34,-476.04 202.69,-473.43"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="203.05,-469.95 192.77,-472.51 202.4,-476.92 203.05,-469.95"/>
+</g>
+<!-- module~rdb_ice_state&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge98" class="edge">
+<title>module~rdb_ice_state&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M603.48,-911.78C587.57,-924.84 562.21,-946 541.08,-965.18 524.56,-980.18 524.27,-988.79 505.08,-1000.18 480.52,-1014.76 470.54,-1009.43 443.69,-1019.18"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M441.69,-1019.18C377.07,-1042.66 355.72,-1011.68 287.05,-1015.18"/>
+</g>
+<!-- module~rdb_ice_state&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge99" class="edge">
+<title>module~rdb_ice_state&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M600.77,-911.67C567.11,-933.08 493.98,-971.5 443.69,-939.18"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M441.69,-939.18C417.67,-923.74 404.32,-935.65 380.31,-920.18 346.39,-898.33 317.35,-860.84 301.05,-837.07"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="303.98,-835.16 295.52,-828.78 298.16,-839.04 303.98,-835.16"/>
+</g>
+<!-- module~rdb_ice_state&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge104" class="edge">
+<title>module~rdb_ice_state&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M617.65,-886.62C609.79,-813.29 567.25,-440.51 505.08,-346.18 459.03,-276.31 425.49,-272.17 344.23,-234.56"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="345.99,-231.52 335.45,-230.44 343.02,-237.85 345.99,-231.52"/>
+</g>
+<!-- module~rdb_ice_state&#45;&gt;module~rdb_ice_enthalpy -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge103" class="edge">
+<title>module~rdb_ice_state&#45;&gt;module~rdb_ice_enthalpy</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M441.69,-1019.18C411.73,-1030.07 377.28,-1038.46 348.51,-1044.4"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="347.98,-1040.94 338.86,-1046.34 349.35,-1047.8 347.98,-1040.94"/>
+</g>
+<!-- module~rdb_ice_state&#45;&gt;module~rdb_ice_column -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge101" class="edge">
+<title>module~rdb_ice_state&#45;&gt;module~rdb_ice_column</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M593.33,-911.72C570.34,-922.87 535.63,-939.48 505.08,-953.18 498.5,-956.14 491.48,-959.19 484.63,-962.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="483.32,-958.88 475.48,-966.01 486.06,-965.32 483.32,-958.88"/>
+</g>
+<!-- module~rdb_ice_cice_state -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node34" class="node">
+<title>module~rdb_ice_cice_state</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node34"><a xlink:href="../module/rdb_ice_cice_state.html" xlink:title="rdb_ice_cice_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="497.2,-869.32 388.18,-869.32 388.18,-845.05 497.2,-845.05 497.2,-869.32"/>
+<text xml:space="preserve" text-anchor="middle" x="442.69" y="-853.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_state&#45;&gt;module~rdb_ice_cice_state -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge100" class="edge">
+<title>module~rdb_ice_state&#45;&gt;module~rdb_ice_cice_state</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M578.75,-889.55C557.64,-884.49 531.27,-878.17 507.45,-872.46"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="508.37,-869.08 497.83,-870.15 506.74,-875.89 508.37,-869.08"/>
+</g>
+<!-- module~rdb_ice_dyn_c_state -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node35" class="node">
+<title>module~rdb_ice_dyn_c_state</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node35"><a xlink:href="../module/rdb_ice_dyn_c_state.html" xlink:title="rdb_ice_dyn_c_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="501.7,-911.32 383.68,-911.32 383.68,-887.05 501.7,-887.05 501.7,-911.32"/>
+<text xml:space="preserve" text-anchor="middle" x="442.69" y="-895.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_dyn_c_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_state&#45;&gt;module~rdb_ice_dyn_c_state -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge102" class="edge">
+<title>module~rdb_ice_state&#45;&gt;module~rdb_ice_dyn_c_state</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M578.75,-899.18C559.39,-899.18 535.6,-899.18 513.42,-899.18"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="513.51,-895.68 503.51,-899.18 513.51,-902.68 513.51,-895.68"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge105" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M401.96,-579.59C394.27,-576.03 386.64,-571.6 380.31,-566.18 357.26,-546.45 368.13,-526.97 344.31,-508.18 323.26,-491.58 312.58,-497.37 287.05,-489.18"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge106" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M430.28,-604.75C413.21,-622.88 379.27,-656.35 344.31,-676.18 320.99,-689.41 306.93,-677.18 287.05,-695.18"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M285.05,-695.18C265.17,-713.18 246.24,-694.72 227.79,-714.18 152.41,-793.68 144.71,-935.39 144.8,-991.43"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="141.3,-991.14 144.92,-1001.1 148.3,-991.06 141.3,-991.14"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge108" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M432.1,-604.74C419.43,-621.61 396.79,-652.77 380.31,-681.18 361.76,-713.17 365.46,-725.85 344.31,-756.18 334.42,-770.36 321.07,-784.33 309.75,-795.12"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="307.64,-792.3 302.69,-801.66 312.4,-797.43 307.64,-792.3"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge110" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M433.68,-579.68C420.38,-558.34 393.88,-513.09 380.31,-471.18 348.72,-373.58 406.44,-324.82 344.31,-243.18 342.33,-240.58 340.02,-238.22 337.5,-236.1"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="339.7,-233.36 329.47,-230.59 335.74,-239.14 339.7,-233.36"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_status -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge113" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_status</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M429.69,-604.81C415.09,-621.04 391.09,-650.75 380.31,-681.18 345.63,-779.09 403.88,-1062.1 344.31,-1147.18 342.61,-1149.61 340.63,-1151.81 338.44,-1153.81"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="336.42,-1150.96 330.4,-1159.68 340.54,-1156.62 336.42,-1150.96"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;pic_logger -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge116" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M433.8,-579.64C420.67,-558.24 394.42,-512.91 380.31,-471.18 352.08,-387.69 402.36,-342.49 344.31,-276.18 308.43,-235.2 273.27,-268.16 227.79,-238.18 207.54,-224.84 211.27,-211.62 191.79,-197.18 190.46,-196.2 189.07,-195.24 187.65,-194.32"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="189.58,-191.39 179.16,-189.46 186.1,-197.47 189.58,-191.39"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge107" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M433.49,-579.74C419.92,-558.48 393.03,-513.36 380.31,-471.18 360.41,-405.21 384.93,-218.85 344.31,-163.18 342.41,-160.58 340.19,-158.23 337.74,-156.11"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="340.13,-153.51 329.94,-150.63 336.11,-159.24 340.13,-153.51"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_safe_math -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge114" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M429.63,-604.79C414.98,-621 390.92,-650.69 380.31,-681.18 340.35,-796.03 413.49,-1127.18 344.31,-1227.18 342.63,-1229.62 340.65,-1231.83 338.48,-1233.84"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="336.45,-1230.98 330.45,-1239.72 340.58,-1236.63 336.45,-1230.98"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;pic_strings -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge117" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M431.84,-579.74C388.78,-525.39 216.91,-308.45 162.22,-239.4"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="165.19,-237.52 156.24,-231.86 159.71,-241.87 165.19,-237.52"/>
+</g>
+<!-- module~rdb_io_netcdf -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node38" class="node">
+<title>module~rdb_io_netcdf</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node38"><a xlink:href="../module/rdb_io_netcdf.html" xlink:title="rdb_io_netcdf">
+<polygon fill="#337ab7" stroke="#337ab7" points="327.81,-667.32 244.29,-667.32 244.29,-643.05 327.81,-643.05 327.81,-667.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-651.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_io_netcdf</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_io_netcdf -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge109" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_io_netcdf</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M413.74,-604.73C394.37,-613.3 367.91,-624.77 344.31,-634.18 340.66,-635.64 336.86,-637.11 333.04,-638.57"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="331.84,-635.28 323.71,-642.07 334.3,-641.84 331.84,-635.28"/>
+</g>
+<!-- module~rdb_ocean_bipolar -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node39" class="node">
+<title>module~rdb_ocean_bipolar</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node39"><a xlink:href="../module/rdb_ocean_bipolar.html" xlink:title="rdb_ocean_bipolar">
+<polygon fill="#337ab7" stroke="#337ab7" points="341.31,-625.32 230.79,-625.32 230.79,-601.05 341.31,-601.05 341.31,-625.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-609.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bipolar</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_bipolar -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge111" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_bipolar</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M385.86,-599.76C375.21,-601.21 363.95,-602.74 353.01,-604.22"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="352.7,-600.74 343.26,-605.55 353.64,-607.67 352.7,-600.74"/>
+</g>
+<!-- module~rdb_ocean_fold -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node40" class="node">
+<title>module~rdb_ocean_fold</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~UsesGraph_node40"><a xlink:href="../module/rdb_ocean_fold.html" xlink:title="rdb_ocean_fold">
+<polygon fill="#337ab7" stroke="#337ab7" points="332.68,-583.32 239.41,-583.32 239.41,-559.05 332.68,-559.05 332.68,-583.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-567.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_fold</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_fold -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge112" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_fold</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M385.86,-584.6C372.35,-582.77 357.88,-580.8 344.29,-578.96"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="345.01,-575.52 334.63,-577.64 344.07,-582.46 345.01,-575.52"/>
+</g>
+<!-- netcdf -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_node41" class="node">
+<title>netcdf</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="313.05,-541.32 259.05,-541.32 259.05,-517.05 313.05,-517.05 313.05,-541.32"/>
+<text xml:space="preserve" text-anchor="middle" x="286.05" y="-525.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">netcdf</text>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;netcdf -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge115" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;netcdf</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M411.68,-579.59C401.68,-575.37 390.5,-570.61 380.31,-566.18 364.25,-559.21 360.54,-556.76 344.31,-550.18 337.74,-547.52 330.69,-544.82 323.86,-542.27"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="325.43,-539.12 314.84,-538.96 323.02,-545.69 325.43,-539.12"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge118" class="edge">
+<title>module~rdb_tracer&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M408.72,-440.97C375.36,-433.68 323.62,-428.13 287.05,-451.18"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M285.05,-451.18C260.78,-466.48 229.45,-471.75 202.62,-472.97"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="202.84,-469.46 192.94,-473.22 203.03,-476.46 202.84,-469.46"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge119" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M285.05,-451.18C254.67,-470.33 244.19,-476.24 227.79,-508.18 183.24,-594.94 154.67,-903.6 147.3,-991.6"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="143.82,-991.17 146.49,-1001.43 150.8,-991.75 143.82,-991.17"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge120" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M433.84,-462.74C420.78,-484.16 394.62,-529.52 380.31,-571.18 353.1,-650.4 383.09,-681.93 344.31,-756.18 336.46,-771.2 323.58,-784.98 312.02,-795.44"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="309.97,-792.59 304.68,-801.77 314.54,-797.89 309.97,-792.59"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_sea_ice_dynamics~~UsesGraph_edge121" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M408.88,-441.76C398.33,-437.51 387.52,-431.27 380.31,-422.18 329.88,-358.61 394.8,-306.71 344.31,-243.18 342.24,-240.58 339.85,-238.23 337.25,-236.1"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="339.25,-233.23 328.99,-230.57 335.35,-239.04 339.25,-233.23"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_sea_ice_dynamicsUsesGraph = svgPanZoom('#procvalidate_sea_ice_dynamicsUsesGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+
+    <p>C-grid EVP dynamics and truncation knobs of the sea ice.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cfg~28"></span>
+              type(<a href='../type/config_t.html'>config_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cfg</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-has_error~28"></span>
+              logical,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>has_error</strong></td>
+            <td>
+                <p>Set on a failure, never cleared.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_sea_ice_dynamics~~CallsGraph Pages: 1 -->
+<svg id="procvalidate_sea_ice_dynamicsCallsGraph" width="448pt" height="200pt"
+ viewBox="0.00 0.00 448.00 200.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 196.27)">
+<title>proc~~validate_sea_ice_dynamics~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-196.27 444.31,-196.27 444.31,4 -4,4"/>
+<!-- proc~validate_sea_ice_dynamics -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_node1" class="node">
+<title>proc~validate_sea_ice_dynamics</title>
+<polygon fill="none" stroke="black" points="155.52,-108.27 0,-108.27 0,-84 155.52,-84 155.52,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="77.76" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50">validate_sea_ice_dynamics</text>
+</g>
+<!-- error -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_node2" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="296.65,-192.27 242.65,-192.27 242.65,-168 296.65,-168 296.65,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="269.65" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~validate_sea_ice_dynamics&#45;&gt;error -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_edge1" class="edge">
+<title>proc~validate_sea_ice_dynamics&#45;&gt;error</title>
+<path fill="none" stroke="#ff0000" d="M97.6,-108.55C119.43,-122.48 156.85,-144.98 191.52,-159.13 204.24,-164.33 218.66,-168.65 231.56,-171.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="230.41,-175.31 240.95,-174.31 232.08,-168.51 230.41,-175.31"/>
+</g>
+<!-- proc~ice_scheme_is_cice -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_node3" class="node">
+<title>proc~ice_scheme_is_cice</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~CallsGraph_node3"><a xlink:href="../proc/ice_scheme_is_cice.html" xlink:title="ice_scheme_is_cice">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="327.16,-150.27 212.14,-150.27 212.14,-126 327.16,-126 327.16,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="269.65" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_scheme_is_cice</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_sea_ice_dynamics&#45;&gt;proc~ice_scheme_is_cice -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_edge2" class="edge">
+<title>proc~validate_sea_ice_dynamics&#45;&gt;proc~ice_scheme_is_cice</title>
+<path fill="none" stroke="#ff0000" d="M135.73,-108.74C156.11,-113.24 179.27,-118.37 200.49,-123.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="199.72,-126.47 210.24,-125.22 201.23,-119.64 199.72,-126.47"/>
+</g>
+<!-- proc~ocean_bc_type_from_string -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_node4" class="node">
+<title>proc~ocean_bc_type_from_string</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~CallsGraph_node4"><a xlink:href="../proc/ocean_bc_type_from_string.html" xlink:title="ocean_bc_type_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="347.79,-108.27 191.52,-108.27 191.52,-84 347.79,-84 347.79,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="269.65" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_bc_type_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_sea_ice_dynamics&#45;&gt;proc~ocean_bc_type_from_string -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_edge3" class="edge">
+<title>proc~validate_sea_ice_dynamics&#45;&gt;proc~ocean_bc_type_from_string</title>
+<path fill="none" stroke="#ff0000" d="M156,-96.14C163.88,-96.14 171.94,-96.14 179.94,-96.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="179.66,-99.64 189.66,-96.14 179.66,-92.64 179.66,-99.64"/>
+</g>
+<!-- to_string -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_node5" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="298.29,-66.27 241.02,-66.27 241.02,-42 298.29,-42 298.29,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="269.65" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~validate_sea_ice_dynamics&#45;&gt;to_string -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_edge4" class="edge">
+<title>proc~validate_sea_ice_dynamics&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff0000" d="M135.73,-83.53C166.04,-76.83 202.52,-68.76 229.59,-62.78"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="230.08,-66.25 239.09,-60.67 228.57,-59.42 230.08,-66.25"/>
+</g>
+<!-- warning -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_node6" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="296.79,-24.27 242.52,-24.27 242.52,0 296.79,0 296.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="269.65" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~validate_sea_ice_dynamics&#45;&gt;warning -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_edge5" class="edge">
+<title>proc~validate_sea_ice_dynamics&#45;&gt;warning</title>
+<path fill="none" stroke="#ff0000" d="M97.6,-83.72C119.43,-69.79 156.85,-47.29 191.52,-33.13 204.14,-27.98 218.43,-23.69 231.26,-20.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="231.73,-23.85 240.6,-18.05 230.05,-17.05 231.73,-23.85"/>
+</g>
+<!-- to_lower -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_node7" class="node">
+<title>to_lower</title>
+<polygon fill="#777777" stroke="#777777" points="440.31,-108.27 383.79,-108.27 383.79,-84 440.31,-84 440.31,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="412.05" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_lower</text>
+</g>
+<!-- proc~ocean_bc_type_from_string&#45;&gt;to_lower -->
+<g id="proc~~validate_sea_ice_dynamics~~CallsGraph_edge6" class="edge">
+<title>proc~ocean_bc_type_from_string&#45;&gt;to_lower</title>
+<path fill="none" stroke="#00ff66" d="M348.24,-96.14C356.39,-96.14 364.39,-96.14 371.82,-96.14"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="371.81,-99.64 381.81,-96.14 371.81,-92.64 371.81,-99.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_sea_ice_dynamics~~CalledByGraph Pages: 1 -->
+<svg id="procvalidate_sea_ice_dynamicsCalledByGraph" width="641pt" height="60pt"
+ viewBox="0.00 0.00 641.00 60.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_sea_ice_dynamics~~CalledByGraph" class="graph" transform="scale(0.808221 0.808221) rotate(0) translate(4 70.27)">
+<title>proc~~validate_sea_ice_dynamics~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 789.1,-70.27 789.1,4 -4,4"/>
+<!-- proc~validate_sea_ice_dynamics -->
+<g id="proc~~validate_sea_ice_dynamics~~CalledByGraph_node1" class="node">
+<title>proc~validate_sea_ice_dynamics</title>
+<polygon fill="none" stroke="black" points="785.1,-45.27 629.58,-45.27 629.58,-21 785.1,-21 785.1,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="707.34" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">validate_sea_ice_dynamics</text>
+</g>
+<!-- proc~validate_config -->
+<g id="proc~~validate_sea_ice_dynamics~~CalledByGraph_node2" class="node">
+<title>proc~validate_config</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~CalledByGraph_node2"><a xlink:href="../proc/validate_config.html" xlink:title="validate_config">
+<polygon fill="#d9534f" stroke="#d9534f" points="593.58,-45.27 501.06,-45.27 501.06,-21 593.58,-21 593.58,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="547.32" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_config&#45;&gt;proc~validate_sea_ice_dynamics -->
+<g id="proc~~validate_sea_ice_dynamics~~CalledByGraph_edge1" class="edge">
+<title>proc~validate_config&#45;&gt;proc~validate_sea_ice_dynamics</title>
+<path fill="none" stroke="#ff0000" d="M594.03,-33.13C601.61,-33.13 609.69,-33.13 617.91,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="617.66,-36.64 627.66,-33.14 617.66,-29.64 617.66,-36.64"/>
+</g>
+<!-- interface~validate_config -->
+<g id="proc~~validate_sea_ice_dynamics~~CalledByGraph_node3" class="node">
+<title>interface~validate_config</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~CalledByGraph_node3"><a xlink:href="../interface/validate_config.html" xlink:title="validate_config">
+<polygon fill="#a7506f" stroke="#a7506f" points="465.06,-45.27 372.54,-45.27 372.54,-21 465.06,-21 465.06,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="418.8" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- interface~validate_config&#45;&gt;proc~validate_config -->
+<g id="proc~~validate_sea_ice_dynamics~~CalledByGraph_edge2" class="edge">
+<title>interface~validate_config&#45;&gt;proc~validate_config</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M465.48,-33.13C473.18,-33.13 481.26,-33.13 489.21,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="489.2,-36.64 499.2,-33.14 489.2,-29.64 489.2,-36.64"/>
+</g>
+<!-- proc~build_pending_handle -->
+<g id="proc~~validate_sea_ice_dynamics~~CalledByGraph_node4" class="node">
+<title>proc~build_pending_handle</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~CalledByGraph_node4"><a xlink:href="../proc/build_pending_handle.html" xlink:title="build_pending_handle">
+<polygon fill="#d9534f" stroke="#d9534f" points="336.54,-45.27 208.02,-45.27 208.02,-21 336.54,-21 336.54,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="272.28" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">build_pending_handle</text>
+</a>
+</g>
+</g>
+<!-- proc~build_pending_handle&#45;&gt;interface~validate_config -->
+<g id="proc~~validate_sea_ice_dynamics~~CalledByGraph_edge3" class="edge">
+<title>proc~build_pending_handle&#45;&gt;interface~validate_config</title>
+<path fill="none" stroke="#ff0000" d="M336.67,-33.13C344.72,-33.13 352.92,-33.13 360.86,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="360.75,-36.64 370.75,-33.14 360.75,-29.64 360.75,-36.64"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~validate_sea_ice_dynamics~~CalledByGraph_node5" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~CalledByGraph_node5"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-66.27 0,-66.27 0,-42 172.02,-42 172.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~validate_sea_ice_dynamics~~CalledByGraph_edge4" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M172.4,-44.4C180.37,-43.5 188.41,-42.58 196.27,-41.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="196.6,-45.17 206.14,-40.56 195.81,-38.21 196.6,-45.17"/>
+</g>
+<!-- proc~rdb_ocean_create_pending -->
+<g id="proc~~validate_sea_ice_dynamics~~CalledByGraph_node6" class="node">
+<title>proc~rdb_ocean_create_pending</title>
+<g id="a_proc~~validate_sea_ice_dynamics~~CalledByGraph_node6"><a xlink:href="../proc/rdb_ocean_create_pending.html" xlink:title="rdb_ocean_create_pending">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="163.77,-24.27 8.25,-24.27 8.25,0 163.77,0 163.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_pending</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~validate_sea_ice_dynamics~~CalledByGraph_edge5" class="edge">
+<title>proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M164.09,-20.92C174.74,-22.13 185.66,-23.38 196.27,-24.59"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="195.79,-28.05 206.12,-25.71 196.58,-21.1 195.79,-28.05"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_sea_ice_dynamicsCalledByGraph = svgPanZoom('#procvalidate_sea_ice_dynamicsCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">validate_sea_ice_dynamics</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="n">has_error</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! C-grid EVP dynamics and truncation knobs of the sea ice.</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_ice_config</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">ice_scheme_is_cice</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_ocean_boundary_types</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">ocean_bc_type_from_string</span><span class="p">,</span><span class="w"> </span><span class="n">OBC_PERIODIC</span><span class="p">,</span><span class="w"> </span><span class="n">OBC_WALL</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                          </span><span class="n">OBC_TRIPOLAR_FOLD</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">config_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cfg</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">has_error</span>
+<span class="w">         </span><span class="c">!! Set on a failure, never cleared.</span>
+
+<span class="w">      </span><span class="c">! ---- Sea-ice PR 5: C-grid EVP dynamics envelope ----</span>
+<span class="w">      </span><span class="c">! `dynamics=.true.` requests `ice_evp_step` every outer step; the v1</span>
+<span class="w">      </span><span class="c">! envelope excludes configurations the kernel does not (yet) handle —</span>
+<span class="w">      </span><span class="c">! fail loud rather than silently produce a wrong/unstable answer.</span>
+<span class="w">      </span><span class="c">! EVP allows periodic edges (the ghost-wrap machinery in `rdb_ice_evp`</span>
+<span class="w">      </span><span class="c">! mirrors the ocean's own periodic-wrap contract, as transport now</span>
+<span class="w">      </span><span class="c">! does too); its edge envelope is its own, not a re-use of the</span>
+<span class="w">      </span><span class="c">! transport block above.</span>
+<span class="w">      </span><span class="c">! Multi-rank: the ice velocity is halo-exchanged every subcycle.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">dynamics</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] dynamics=true requires "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"enable=true (the ice slot must be live)"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="w">         </span><span class="c">! Every edge must be WALL or PERIODIC under the SIS2 ice, whose momentum solve has no notion of an</span>
+<span class="w">         </span><span class="c">! open ice boundary. The CICE port has one (`[ocean.ice_obc]`); `ice_config_check` checks its edges.</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ice_scheme_is_cice</span><span class="p">(</span><span class="n">cfg</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">             </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">any</span><span class="p">(</span><span class="n">ocean_bc_type_from_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">bc</span><span class="p">%</span><span class="n">west</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                       </span><span class="p">[</span><span class="n">OBC_WALL</span><span class="p">,</span><span class="w"> </span><span class="n">OBC_PERIODIC</span><span class="p">])</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">             </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">any</span><span class="p">(</span><span class="n">ocean_bc_type_from_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">bc</span><span class="p">%</span><span class="n">east</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                       </span><span class="p">[</span><span class="n">OBC_WALL</span><span class="p">,</span><span class="w"> </span><span class="n">OBC_PERIODIC</span><span class="p">])</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">             </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">any</span><span class="p">(</span><span class="n">ocean_bc_type_from_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">bc</span><span class="p">%</span><span class="n">south</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                       </span><span class="p">[</span><span class="n">OBC_WALL</span><span class="p">,</span><span class="w"> </span><span class="n">OBC_PERIODIC</span><span class="p">])</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">             </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">any</span><span class="p">(</span><span class="n">ocean_bc_type_from_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">bc</span><span class="p">%</span><span class="n">north</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                       </span><span class="p">[</span><span class="n">OBC_WALL</span><span class="p">,</span><span class="w"> </span><span class="n">OBC_PERIODIC</span><span class="p">,</span><span class="w"> </span><span class="n">OBC_TRIPOLAR_FOLD</span><span class="p">])))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] dynamics=true requires every "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"[ocean.bc] edge to be 'wall' or 'periodic' (the north "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"edge may also be 'tripolar_fold') under scheme='sis2'; "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"scheme='cice' supports open edges through [ocean.ice_obc]"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="w">         </span><span class="c">! Tripolar north fold (A6, #164; multi-rank A7, #143): EVP folds the</span>
+<span class="w">         </span><span class="c">! ice velocity every subcycle and recomputes its stencil one row past</span>
+<span class="w">         </span><span class="c">! the seam, which needs two ghost rows.</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">bc</span><span class="p">%</span><span class="n">north</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"tripolar_fold"</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] dynamics=true with north='tripolar_fold' "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"needs nghost &gt;= 2 (the EVP stencil reads one row past "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"the fold line); nghost = "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">nghost</span><span class="p">))</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">evp_sub_steps</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] evp_sub_steps must be &gt;= 1"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="w">         </span><span class="c">! Physical-parameter positivity guards — fail loud on a typo/garbage</span>
+<span class="w">         </span><span class="c">! value that would silently produce a wrong or NaN rheology. `ec`</span>
+<span class="w">         </span><span class="c">! allows 0 (the documented cavitating-fluid mode: `i_ec2` is forced</span>
+<span class="w">         </span><span class="c">! to 0 in `rdb_ice_evp`), so it is guarded `&gt;= 0`, not `&gt; 0`.</span>
+<span class="w">         </span><span class="c">! `tdamp` is legitimately sign-free (`&lt; 0` selects the</span>
+<span class="w">         </span><span class="c">! fraction-of-slow-step form) — no guard.</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">p0</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] p0 (ice-strength P*) must be &gt; 0"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">c0</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] c0 (ice-strength C*) must be &gt; 0"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">ec</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] ec (yield ellipticity) must be &gt;= 0 "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"(0 = cavitating-fluid rheology)"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">cdw</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] cdw (ice-ocean drag coefficient) must be &gt; 0"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">rho_ocean</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] rho_ocean (ice-drag reference density) "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"must be &gt; 0"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">del_sh_min_scale</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] del_sh_min_scale (viscosity-floor scale) "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"must be &gt; 0"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="w">         </span><span class="c">! Drift-only mode (dynamics without transport) has no CFL backstop</span>
+<span class="w">         </span><span class="c">! on u_ice: transport's positivity abort is the only ice-velocity</span>
+<span class="w">         </span><span class="c">! guard. Warn (NOT error — the envelope is unchanged); this</span>
+<span class="w">         </span><span class="c">! combination is unvalidated.</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">transport</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">warning</span><span class="p">(</span><span class="s2">"[ocean.ice] dynamics=true without "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="s2">"transport=true: drift-only mode has no CFL backstop "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="s2">"on u_ice (transport's positivity abort is the only "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="s2">"ice-velocity guard) and is unvalidated"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="w">         </span><span class="c">! PR 36: the per-iteration clip needs a ceiling to clip to — SIS2's</span>
+<span class="w">         </span><span class="c">! own triple gate (`do_trunc_its = CFL_check_its .and. CFL_trunc&gt;0</span>
+<span class="w">         </span><span class="c">! .and. dt_slow&gt;0`) makes this combination a silent no-op; fail</span>
+<span class="w">         </span><span class="c">! loud instead of silently reproducing SIS2's silence.</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">cfl_trunc_dyn_its</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">cfl_trunc</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] cfl_trunc_dyn_its=true requires "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"cfl_trunc &gt; 0 (the per-iteration check needs a ceiling)"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="w">         </span><span class="c">! SIS2 permits cfl_trunc &gt; 1 but calls it unwise ("instability can</span>
+<span class="w">         </span><span class="c">! occur past 0.5") — warn, do not fail loud.</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">cfl_trunc</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">1.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">warning</span><span class="p">(</span><span class="s2">"[ocean.ice] cfl_trunc &gt; 1.0 is permitted but unwise "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="s2">"(SIS2: 'instability can occur past 0.5')"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end if</span>
+
+<span class="w">      </span><span class="c">! ---- Sea-ice PR 36: cfl_trunc / cfl_trunc_dyn_its / project_ci ----</span>
+<span class="w">      </span><span class="c">! require dynamics; a knob that only has meaning inside a disabled</span>
+<span class="w">      </span><span class="c">! feature is a wordless no-op — fail loud instead (same pattern as</span>
+<span class="w">      </span><span class="c">! a_face_stress below). Deliberately OUTSIDE the `if (dynamics)`</span>
+<span class="w">      </span><span class="c">! envelope above: it must fire precisely when `dynamics` is false.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">cfl_trunc</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">dynamics</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] cfl_trunc &gt; 0 requires dynamics=true "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"(the knob only reaches the EVP velocity solve)"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">cfl_trunc_dyn_its</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">dynamics</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] cfl_trunc_dyn_its=true requires "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"dynamics=true (the knob only reaches the EVP velocity solve)"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">project_ci</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">ice</span><span class="p">%</span><span class="n">dynamics</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.ice] project_ci=true requires dynamics=true "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"(the knob only reaches the EVP subcycle loop)"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">   end subroutine </span><span class="n">validate_sea_ice_dynamics</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

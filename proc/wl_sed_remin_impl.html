@@ -1,0 +1,2246 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>wl_sed_remin_impl &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>wl_sed_remin_impl
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">109 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_wombatlite_sink.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_wombatlite_sink.f90.html'>rdb_wombatlite_sink.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_wombatlite_sink.html'>rdb_wombatlite_sink</a></li>
+            <li class="breadcrumb-item active" aria-current="page">wl_sed_remin_impl</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-aavg">aavg</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-acc~27">acc</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-amt_c">amt_c</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-amt_ca">amt_ca</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-amt_fe">amt_fe</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-davg~2">davg</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-dcal">dcal</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-depth~8">depth</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-dn~4">dn</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-dtr">dtr</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-fac~5">fac</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-fden">fden</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-fl_new">fl_new</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-flr">flr</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-frdn">frdn</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-ft~2">ft</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-gfe">gfe</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-gn~2">gn</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-go2">go2</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-good~4">good</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-i~625">i</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-j~547">j</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-k~374">k</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-kb~4">kb</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-navg">navg</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-nit~2">nit</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-no3m">no3m</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-o2m">o2m</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-oavg">oavg</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-omsed">omsed</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-phos~2">phos</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-r_al~4">r_al</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-r_co2~4">r_co2</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-r_co3~2">r_co3</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-r_h~5">r_h</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-r_hco3~2">r_hco3</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-r_oa~2">r_oa</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-r_oc~2">r_oc</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-r_pco2~4">r_pco2</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-rate_c">rate_c</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-rc~3">rc</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-sa~8">sa</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-savg">savg</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-sd">sd</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-sn~10">sn</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-so">so</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-sp">sp</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-ss~15">ss</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-st~6">st</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-tavg">tavg</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-tt~6">tt</a>
+            <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#variable-wk~5">wk</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/wl_sed_remin_impl.html#src">wl_sed_remin_impl</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine wl_sed_remin_impl(nx, ny, nz, p, dt, convert, sil, h, zw, temp, salt, no3, o2, dic, alk, fe, det_sed, detfe_sed, caco3_sed, fe_floor, bad)  
+</h2>
+    
+
+    <p>Remineralisation at <code>detlrem_sed*bbioh**T</code> (CaCO3: <code>caco3lrem_sed</code>, <code>max(1-omegamax_sed, 1-omega_sed)**4.5</code>),
+denitrification <code>min(0.9*94/122, 0.083+0.21*0.98**(O2-NO3))</code> of the carbon; fluxes no3 <code>rC*16/122 - denit</code>,
+o2 <code>-rC*164/122*(1-fdenit)</code>, dic <code>rC + D</code>, alk <code>-(no3 flux) + 2D</code>, fe. A pool loses <code>min(1, dt*rate)</code>.
+One step: bottom-water mean over <code>bottom_thickness</code>, the iron floor of the pool in columns &lt;= 200 m
+(an EXTERNAL iron source, as the reference; booked in <code>fe_floor</code>, mol Fe m-2 cumulative), the
+pore-water carbonate solve, the fluxes into the first live layer from the bed (content sources over
+<code>dt</code>) and the pool decrements. Columns without live water are skipped. A failed carbonate solve
+leaves NaN in the dissolution and sets <code>bad(i,j) = 1</code> (else 0); the caller counts the owned cells
+(<code>wl_sed_count_failed</code>) and stops every rank.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~673"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~665"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~445"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-p~56"></span>
+              type(<a href='../type/wl_params_t.html'>wl_params_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>p</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~157"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-convert~5"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>convert</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sil~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sil</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h~123"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zw~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zw</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-temp~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>temp</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-salt~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>salt</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-no3~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>no3</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-o2~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>o2</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dic~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dic</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-alk~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>alk</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fe~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fe</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-det_sed"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>det_sed</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-detfe_sed"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>detfe_sed</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-caco3_sed"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>caco3_sed</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fe_floor"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fe_floor</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bad~24"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bad</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~wl_sed_remin_impl~~CallsGraph Pages: 1 -->
+<svg id="procwl_sed_remin_implCallsGraph" width="641pt" height="300pt"
+ viewBox="0.00 0.00 641.00 300.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~wl_sed_remin_impl~~CallsGraph" class="graph" transform="scale(0.916565 0.916565) rotate(0) translate(4 323.27)">
+<title>proc~~wl_sed_remin_impl~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-323.27 695.35,-323.27 695.35,4 -4,4"/>
+<!-- proc~wl_sed_remin_impl -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node1" class="node">
+<title>proc~wl_sed_remin_impl</title>
+<polygon fill="none" stroke="black" points="111.27,-171.27 0,-171.27 0,-147 111.27,-147 111.27,-171.27"/>
+<text xml:space="preserve" text-anchor="middle" x="55.63" y="-155.53" font-family="Helvetica,sans-Serif" font-size="10.50">wl_sed_remin_impl</text>
+</g>
+<!-- local -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node2" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="237.4,-318.27 183.4,-318.27 183.4,-294 237.4,-294 237.4,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="210.4" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~wl_sed_remin_impl&#45;&gt;local -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge1" class="edge">
+<title>proc~wl_sed_remin_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff0000" d="M62.24,-171.48C74.23,-196.56 104.8,-253.74 147.27,-285.13 154.67,-290.61 163.6,-294.72 172.35,-297.78"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="171.17,-301.08 181.76,-300.68 173.23,-294.39 171.17,-301.08"/>
+</g>
+<!-- proc~pt_from_ct -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node3" class="node">
+<title>proc~pt_from_ct</title>
+<g id="a_proc~~wl_sed_remin_impl~~CallsGraph_node3"><a xlink:href="../proc/pt_from_ct.html" xlink:title="pt_from_ct">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="243.91,-276.27 176.89,-276.27 176.89,-252 243.91,-252 243.91,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="210.4" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pt_from_ct</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_sed_remin_impl&#45;&gt;proc~pt_from_ct -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge2" class="edge">
+<title>proc~wl_sed_remin_impl&#45;&gt;proc~pt_from_ct</title>
+<path fill="none" stroke="#ff0000" d="M67.08,-171.73C82.76,-189.88 114.08,-223.39 147.27,-243.13 153.04,-246.57 159.44,-249.53 165.89,-252.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="164.64,-255.33 175.24,-255.41 167,-248.74 164.64,-255.33"/>
+</g>
+<!-- proc~sp_from_sr -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node4" class="node">
+<title>proc~sp_from_sr</title>
+<g id="a_proc~~wl_sed_remin_impl~~CallsGraph_node4"><a xlink:href="../proc/sp_from_sr.html" xlink:title="sp_from_sr">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="244.66,-234.27 176.14,-234.27 176.14,-210 244.66,-210 244.66,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="210.4" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sp_from_sr</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_sed_remin_impl&#45;&gt;proc~sp_from_sr -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge3" class="edge">
+<title>proc~wl_sed_remin_impl&#45;&gt;proc~sp_from_sr</title>
+<path fill="none" stroke="#ff0000" d="M81.71,-171.64C99.73,-180.41 124.72,-192.13 147.27,-201.13 153.02,-203.43 159.13,-205.7 165.19,-207.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="163.92,-211.11 174.52,-211.07 166.21,-204.5 163.92,-211.11"/>
+</g>
+<!-- proc~wl_carbonate_cell -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node5" class="node">
+<title>proc~wl_carbonate_cell</title>
+<g id="a_proc~~wl_sed_remin_impl~~CallsGraph_node5"><a xlink:href="../proc/wl_carbonate_cell.html" xlink:title="wl_carbonate_cell">
+<polygon fill="#d9534f" stroke="#d9534f" points="263.79,-192.27 157.02,-192.27 157.02,-168 263.79,-168 263.79,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="210.4" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wl_carbonate_cell</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_sed_remin_impl&#45;&gt;proc~wl_carbonate_cell -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge4" class="edge">
+<title>proc~wl_sed_remin_impl&#45;&gt;proc~wl_carbonate_cell</title>
+<path fill="none" stroke="#ff0000" d="M111.36,-166.66C122.4,-168.18 134.1,-169.78 145.43,-171.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="144.72,-174.78 155.1,-172.67 145.67,-167.84 144.72,-174.78"/>
+</g>
+<!-- rdb_conc_add_source -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node6" class="node">
+<title>rdb_conc_add_source</title>
+<polygon fill="#777777" stroke="#777777" points="273.54,-150.27 147.27,-150.27 147.27,-126 273.54,-126 273.54,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="210.4" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_conc_add_source</text>
+</g>
+<!-- proc~wl_sed_remin_impl&#45;&gt;rdb_conc_add_source -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge5" class="edge">
+<title>proc~wl_sed_remin_impl&#45;&gt;rdb_conc_add_source</title>
+<path fill="none" stroke="#ff0000" d="M111.36,-151.61C119.3,-150.52 127.59,-149.38 135.83,-148.25"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="136.08,-151.75 145.51,-146.92 135.13,-144.81 136.08,-151.75"/>
+</g>
+<!-- rdb_sm_pow -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node7" class="node">
+<title>rdb_sm_pow</title>
+<polygon fill="#777777" stroke="#777777" points="249.16,-108.27 171.64,-108.27 171.64,-84 249.16,-84 249.16,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="210.4" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_pow</text>
+</g>
+<!-- proc~wl_sed_remin_impl&#45;&gt;rdb_sm_pow -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge6" class="edge">
+<title>proc~wl_sed_remin_impl&#45;&gt;rdb_sm_pow</title>
+<path fill="none" stroke="#ff0000" d="M81.71,-146.63C99.73,-137.86 124.72,-126.14 147.27,-117.14 151.61,-115.4 156.16,-113.68 160.74,-112.02"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="161.69,-115.4 169.95,-108.76 159.36,-108.8 161.69,-115.4"/>
+</g>
+<!-- rdb_vl_first_live_up -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node8" class="node">
+<title>rdb_vl_first_live_up</title>
+<polygon fill="#777777" stroke="#777777" points="266.41,-66.27 154.39,-66.27 154.39,-42 266.41,-42 266.41,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="210.4" y="-50.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_first_live_up</text>
+</g>
+<!-- proc~wl_sed_remin_impl&#45;&gt;rdb_vl_first_live_up -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge7" class="edge">
+<title>proc~wl_sed_remin_impl&#45;&gt;rdb_vl_first_live_up</title>
+<path fill="none" stroke="#ff0000" d="M67.08,-146.54C82.76,-128.39 114.08,-94.88 147.27,-75.14 149.54,-73.78 151.91,-72.51 154.34,-71.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="155.51,-74.61 163.21,-67.34 152.66,-68.22 155.51,-74.61"/>
+</g>
+<!-- rdb_vl_is_live -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node9" class="node">
+<title>rdb_vl_is_live</title>
+<polygon fill="#777777" stroke="#777777" points="251.04,-24.27 169.77,-24.27 169.77,0 251.04,0 251.04,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="210.4" y="-8.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_is_live</text>
+</g>
+<!-- proc~wl_sed_remin_impl&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge8" class="edge">
+<title>proc~wl_sed_remin_impl&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#ff0000" d="M62.24,-146.79C74.23,-121.71 104.8,-64.53 147.27,-33.14 150.88,-30.47 154.84,-28.13 158.97,-26.07"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="160.29,-29.32 168.08,-22.13 157.51,-22.89 160.29,-29.32"/>
+</g>
+<!-- proc~ct_from_pt -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node10" class="node">
+<title>proc~ct_from_pt</title>
+<g id="a_proc~~wl_sed_remin_impl~~CallsGraph_node10"><a xlink:href="../proc/ct_from_pt.html" xlink:title="ct_from_pt">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="412.56,-276.27 345.54,-276.27 345.54,-252 412.56,-252 412.56,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.05" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ct_from_pt</text>
+</a>
+</g>
+</g>
+<!-- proc~pt_from_ct&#45;&gt;proc~ct_from_pt -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge9" class="edge">
+<title>proc~pt_from_ct&#45;&gt;proc~ct_from_pt</title>
+<path fill="none" stroke="#ffbf00" d="M244.33,-264.13C270.01,-264.13 305.91,-264.13 334.05,-264.13"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="333.68,-267.64 343.68,-264.14 333.68,-260.64 333.68,-267.64"/>
+</g>
+<!-- proc~gibbs_pt0_pt0 -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node11" class="node">
+<title>proc~gibbs_pt0_pt0</title>
+<g id="a_proc~~wl_sed_remin_impl~~CallsGraph_node11"><a xlink:href="../proc/gibbs_pt0_pt0.html" xlink:title="gibbs_pt0_pt0">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="421.56,-318.27 336.54,-318.27 336.54,-294 421.56,-294 421.56,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.05" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">gibbs_pt0_pt0</text>
+</a>
+</g>
+</g>
+<!-- proc~pt_from_ct&#45;&gt;proc~gibbs_pt0_pt0 -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge10" class="edge">
+<title>proc~pt_from_ct&#45;&gt;proc~gibbs_pt0_pt0</title>
+<path fill="none" stroke="#ffbf00" d="M244.33,-272.43C267.4,-278.25 298.73,-286.14 325.27,-292.83"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="324.29,-296.2 334.84,-295.25 326,-289.41 324.29,-296.2"/>
+</g>
+<!-- proc~wl_carbonate_constants -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node12" class="node">
+<title>proc~wl_carbonate_constants</title>
+<g id="a_proc~~wl_sed_remin_impl~~CallsGraph_node12"><a xlink:href="../proc/wl_carbonate_constants.html" xlink:title="wl_carbonate_constants">
+<polygon fill="#d9534f" stroke="#d9534f" points="448.56,-212.27 309.54,-212.27 309.54,-188 448.56,-188 448.56,-212.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.05" y="-196.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wl_carbonate_constants</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_carbonate_cell&#45;&gt;proc~wl_carbonate_constants -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge11" class="edge">
+<title>proc~wl_carbonate_cell&#45;&gt;proc~wl_carbonate_constants</title>
+<path fill="none" stroke="#00ff3f" d="M264.13,-186.46C274.86,-187.75 286.37,-189.13 297.81,-190.5"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="297.34,-193.97 307.68,-191.69 298.17,-187.02 297.34,-193.97"/>
+</g>
+<!-- proc~wl_solve_h -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node13" class="node">
+<title>proc~wl_solve_h</title>
+<g id="a_proc~~wl_sed_remin_impl~~CallsGraph_node13"><a xlink:href="../proc/wl_solve_h.html" xlink:title="wl_solve_h">
+<polygon fill="#d9534f" stroke="#d9534f" points="412.94,-132.27 345.17,-132.27 345.17,-108 412.94,-108 412.94,-132.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.05" y="-116.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wl_solve_h</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_carbonate_cell&#45;&gt;proc~wl_solve_h -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge12" class="edge">
+<title>proc~wl_carbonate_cell&#45;&gt;proc~wl_solve_h</title>
+<path fill="none" stroke="#00ff3f" d="M249.26,-167.55C257.29,-164.82 265.71,-161.92 273.54,-159.13 293.68,-151.98 315.87,-143.74 334.61,-136.69"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="335.66,-140.04 343.78,-133.23 333.19,-133.49 335.66,-140.04"/>
+</g>
+<!-- rdb_sm_exp -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node14" class="node">
+<title>rdb_sm_exp</title>
+<polygon fill="#777777" stroke="#777777" points="571.83,-151.27 497.31,-151.27 497.31,-127 571.83,-127 571.83,-151.27"/>
+<text xml:space="preserve" text-anchor="middle" x="534.57" y="-135.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_exp</text>
+</g>
+<!-- proc~wl_carbonate_cell&#45;&gt;rdb_sm_exp -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge13" class="edge">
+<title>proc~wl_carbonate_cell&#45;&gt;rdb_sm_exp</title>
+<path fill="none" stroke="#00ff3f" d="M264.24,-173.41C325.83,-165.57 426.7,-152.74 485.96,-145.19"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="486.25,-148.69 495.73,-143.95 485.37,-141.74 486.25,-148.69"/>
+</g>
+<!-- rdb_ct_from_pt -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node18" class="node">
+<title>rdb_ct_from_pt</title>
+<polygon fill="#777777" stroke="#777777" points="579.71,-319.27 489.44,-319.27 489.44,-295 579.71,-295 579.71,-319.27"/>
+<text xml:space="preserve" text-anchor="middle" x="534.57" y="-303.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ct_from_pt</text>
+</g>
+<!-- proc~ct_from_pt&#45;&gt;rdb_ct_from_pt -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge14" class="edge">
+<title>proc~ct_from_pt&#45;&gt;rdb_ct_from_pt</title>
+<path fill="none" stroke="#ff0000" d="M412.98,-273.36C431.98,-278.68 456.35,-285.51 478.21,-291.63"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="477.01,-294.93 487.58,-294.25 478.9,-288.19 477.01,-294.93"/>
+</g>
+<!-- proc~wl_carbonate_constants&#45;&gt;rdb_sm_exp -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge17" class="edge">
+<title>proc~wl_carbonate_constants&#45;&gt;rdb_sm_exp</title>
+<path fill="none" stroke="#00ff66" d="M413.57,-187.63C424.73,-183.41 437.2,-178.63 448.56,-174.13 463.23,-168.33 479.24,-161.8 493.37,-155.96"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="494.46,-159.29 502.35,-152.23 491.78,-152.83 494.46,-159.29"/>
+</g>
+<!-- proc~wl_pressure_corr -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node16" class="node">
+<title>proc~wl_pressure_corr</title>
+<g id="a_proc~~wl_sed_remin_impl~~CallsGraph_node16"><a xlink:href="../proc/wl_pressure_corr.html" xlink:title="wl_pressure_corr">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="584.58,-277.27 484.56,-277.27 484.56,-253 584.58,-253 584.58,-277.27"/>
+<text xml:space="preserve" text-anchor="middle" x="534.57" y="-261.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wl_pressure_corr</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_carbonate_constants&#45;&gt;proc~wl_pressure_corr -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge15" class="edge">
+<title>proc~wl_carbonate_constants&#45;&gt;proc~wl_pressure_corr</title>
+<path fill="none" stroke="#00ff66" d="M409.65,-212.67C433.47,-222.75 467.17,-237.02 493.42,-248.14"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="491.83,-251.26 502.41,-251.94 494.56,-244.82 491.83,-251.26"/>
+</g>
+<!-- proc~wl_sw_ptmp -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node17" class="node">
+<title>proc~wl_sw_ptmp</title>
+<g id="a_proc~~wl_sed_remin_impl~~CallsGraph_node17"><a xlink:href="../proc/wl_sw_ptmp.html" xlink:title="wl_sw_ptmp">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="571.83,-235.27 497.31,-235.27 497.31,-211 571.83,-211 571.83,-235.27"/>
+<text xml:space="preserve" text-anchor="middle" x="534.57" y="-219.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wl_sw_ptmp</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_carbonate_constants&#45;&gt;proc~wl_sw_ptmp -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge16" class="edge">
+<title>proc~wl_carbonate_constants&#45;&gt;proc~wl_sw_ptmp</title>
+<path fill="none" stroke="#00ff66" d="M448.73,-210.42C461.18,-212.29 473.92,-214.2 485.62,-215.95"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="485.02,-219.4 495.42,-217.42 486.05,-212.48 485.02,-219.4"/>
+</g>
+<!-- rdb_sm_log -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node19" class="node">
+<title>rdb_sm_log</title>
+<polygon fill="#777777" stroke="#777777" points="570.71,-193.27 498.44,-193.27 498.44,-169 570.71,-169 570.71,-193.27"/>
+<text xml:space="preserve" text-anchor="middle" x="534.57" y="-177.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_log</text>
+</g>
+<!-- proc~wl_carbonate_constants&#45;&gt;rdb_sm_log -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge18" class="edge">
+<title>proc~wl_carbonate_constants&#45;&gt;rdb_sm_log</title>
+<path fill="none" stroke="#00ff66" d="M448.73,-191.64C461.67,-190.03 474.93,-188.39 487,-186.9"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="487.17,-190.4 496.66,-185.7 486.31,-183.46 487.17,-190.4"/>
+</g>
+<!-- proc~wl_solve_h&#45;&gt;rdb_sm_exp -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge20" class="edge">
+<title>proc~wl_solve_h&#45;&gt;rdb_sm_exp</title>
+<path fill="none" stroke="#0066ff" d="M413.36,-124.26C434.51,-126.87 462.21,-130.3 485.69,-133.21"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="484.97,-136.65 495.33,-134.4 485.83,-129.7 484.97,-136.65"/>
+</g>
+<!-- proc~wl_alk_residual -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node15" class="node">
+<title>proc~wl_alk_residual</title>
+<g id="a_proc~~wl_sed_remin_impl~~CallsGraph_node15"><a xlink:href="../proc/wl_alk_residual.html" xlink:title="wl_alk_residual">
+<polygon fill="#d9534f" stroke="#d9534f" points="580.08,-109.27 489.06,-109.27 489.06,-85 580.08,-85 580.08,-109.27"/>
+<text xml:space="preserve" text-anchor="middle" x="534.57" y="-93.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wl_alk_residual</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_solve_h&#45;&gt;proc~wl_alk_residual -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge19" class="edge">
+<title>proc~wl_solve_h&#45;&gt;proc~wl_alk_residual</title>
+<path fill="none" stroke="#0066ff" d="M413.36,-115.14C432.05,-112.34 455.86,-108.78 477.35,-105.56"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="477.8,-109.03 487.18,-104.09 476.77,-102.11 477.8,-109.03"/>
+</g>
+<!-- proc~wl_sw_adtg -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_node20" class="node">
+<title>proc~wl_sw_adtg</title>
+<g id="a_proc~~wl_sed_remin_impl~~CallsGraph_node20"><a xlink:href="../proc/wl_sw_adtg.html" xlink:title="wl_sw_adtg">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="691.35,-235.27 620.58,-235.27 620.58,-211 691.35,-211 691.35,-235.27"/>
+<text xml:space="preserve" text-anchor="middle" x="655.97" y="-219.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wl_sw_adtg</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_sw_ptmp&#45;&gt;proc~wl_sw_adtg -->
+<g id="proc~~wl_sed_remin_impl~~CallsGraph_edge21" class="edge">
+<title>proc~wl_sw_ptmp&#45;&gt;proc~wl_sw_adtg</title>
+<path fill="none" stroke="#00ff66" d="M572.04,-223.13C583.68,-223.13 596.72,-223.13 608.95,-223.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="608.84,-226.64 618.84,-223.14 608.84,-219.64 608.84,-226.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocwl_sed_remin_implCallsGraph = svgPanZoom('#procwl_sed_remin_implCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~wl_sed_remin_impl~~CalledByGraph Pages: 1 -->
+<svg id="procwl_sed_remin_implCalledByGraph" width="641pt" height="53pt"
+ viewBox="0.00 0.00 641.00 53.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph" class="graph" transform="scale(0.715905 0.715905) rotate(0) translate(4 70.27)">
+<title>proc~~wl_sed_remin_impl~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 891.37,-70.27 891.37,4 -4,4"/>
+<!-- proc~wl_sed_remin_impl -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_node1" class="node">
+<title>proc~wl_sed_remin_impl</title>
+<polygon fill="none" stroke="black" points="887.37,-45.27 776.1,-45.27 776.1,-21 887.37,-21 887.37,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="831.74" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">wl_sed_remin_impl</text>
+</g>
+<!-- proc~ocean_wombatlite_source -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_node2" class="node">
+<title>proc~ocean_wombatlite_source</title>
+<g id="a_proc~~wl_sed_remin_impl~~CalledByGraph_node2"><a xlink:href="../proc/ocean_wombatlite_source.html" xlink:title="ocean_wombatlite_source">
+<polygon fill="#d9534f" stroke="#d9534f" points="740.1,-45.27 590.58,-45.27 590.58,-21 740.1,-21 740.1,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="665.34" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_wombatlite_source</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_wombatlite_source&#45;&gt;proc~wl_sed_remin_impl -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_edge1" class="edge">
+<title>proc~ocean_wombatlite_source&#45;&gt;proc~wl_sed_remin_impl</title>
+<path fill="none" stroke="#ff0000" d="M740.36,-33.13C748.38,-33.13 756.5,-33.13 764.42,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="764.32,-36.64 774.32,-33.14 764.32,-29.64 764.32,-36.64"/>
+</g>
+<!-- proc~apply_deferred_thermo -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_node3" class="node">
+<title>proc~apply_deferred_thermo</title>
+<g id="a_proc~~wl_sed_remin_impl~~CalledByGraph_node3"><a xlink:href="../proc/apply_deferred_thermo.html" xlink:title="apply_deferred_thermo">
+<polygon fill="#d9534f" stroke="#d9534f" points="554.58,-66.27 418.56,-66.27 418.56,-42 554.58,-42 554.58,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="486.57" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_thermo</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_thermo&#45;&gt;proc~ocean_wombatlite_source -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_edge2" class="edge">
+<title>proc~apply_deferred_thermo&#45;&gt;proc~ocean_wombatlite_source</title>
+<path fill="none" stroke="#ff0000" d="M554.9,-46.14C562.73,-45.21 570.79,-44.25 578.82,-43.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="579.1,-46.79 588.61,-42.13 578.27,-39.84 579.1,-46.79"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_node4" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~wl_sed_remin_impl~~CalledByGraph_node4"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="532.08,-24.27 441.06,-24.27 441.06,0 532.08,0 532.08,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="486.57" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ocean_wombatlite_source -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_edge3" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ocean_wombatlite_source</title>
+<path fill="none" stroke="#ff0000" d="M532.18,-17.43C546.47,-19.13 562.81,-21.07 579.01,-23"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="578.33,-26.44 588.67,-24.15 579.15,-19.49 578.33,-26.44"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_node5" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~wl_sed_remin_impl~~CalledByGraph_node5"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="382.56,-45.27 258.54,-45.27 258.54,-21 382.56,-21 382.56,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="320.55" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_edge4" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo</title>
+<path fill="none" stroke="#ff0000" d="M382.62,-40.95C390.49,-41.96 398.62,-43 406.72,-44.04"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="406.24,-47.51 416.6,-45.31 407.13,-40.56 406.24,-47.51"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_edge5" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#00ffff" d="M382.62,-25.32C397.94,-23.35 414.3,-21.26 429.36,-19.33"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="429.62,-22.83 439.09,-18.09 428.73,-15.88 429.62,-22.83"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_node6" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~wl_sed_remin_impl~~CalledByGraph_node6"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="222.54,-45.27 146.52,-45.27 146.52,-21 222.54,-21 222.54,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="184.53" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_edge6" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#ff0000" d="M222.86,-33.13C230.42,-33.13 238.62,-33.13 246.93,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="246.77,-36.64 256.77,-33.14 246.77,-29.64 246.77,-36.64"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_node7" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~wl_sed_remin_impl~~CalledByGraph_node7"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="110.52,-66.27 0,-66.27 0,-42 110.52,-42 110.52,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="55.26" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_edge7" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M110.97,-45.11C118.94,-43.79 127.1,-42.45 134.93,-41.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="135.33,-44.64 144.63,-39.55 134.19,-37.73 135.33,-44.64"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_node8" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~wl_sed_remin_impl~~CalledByGraph_node8"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="103.02,-24.27 7.5,-24.27 7.5,0 103.02,0 103.02,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="55.26" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~wl_sed_remin_impl~~CalledByGraph_edge8" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M103.29,-19.89C113.69,-21.61 124.73,-23.43 135.18,-25.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="134.3,-28.56 144.74,-26.73 135.44,-21.65 134.3,-28.56"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocwl_sed_remin_implCalledByGraph = svgPanZoom('#procwl_sed_remin_implCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aavg"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aavg</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-acc~27"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>acc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-amt_c"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>amt_c</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-amt_ca"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>amt_ca</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-amt_fe"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>amt_fe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-davg~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>davg</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dcal"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dcal</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-depth~8"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>depth</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dn~4"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dn</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dtr"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dtr</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fac~5"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fac</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fden"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fden</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fl_new"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fl_new</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-flr"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>flr</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-frdn"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>frdn</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ft~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ft</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-gfe"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>gfe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-gn~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>gn</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-go2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>go2</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-good~4"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>good</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-i~625"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>i</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-j~547"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>j</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k~374"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kb~4"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kb</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-navg"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>navg</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nit~2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nit</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-no3m"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>no3m</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-o2m"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>o2m</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-oavg"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>oavg</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-omsed"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>omsed</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-phos~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>phos</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-r_al~4"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>r_al</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-r_co2~4"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>r_co2</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-r_co3~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>r_co3</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-r_h~5"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>r_h</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-r_hco3~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>r_hco3</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-r_oa~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>r_oa</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-r_oc~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>r_oc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-r_pco2~4"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>r_pco2</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rate_c"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rate_c</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rc~3"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sa~8"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sa</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-savg"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>savg</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sd"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sd</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sn~10"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sn</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-so"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>so</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sp"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sp</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ss~15"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ss</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-st~6"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>st</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tavg"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tavg</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tt~6"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tt</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wk~5"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wk</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">wl_sed_remin_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">convert</span><span class="p">,</span><span class="w"> </span><span class="n">sil</span><span class="p">,</span><span class="w"> </span><span class="n">h</span><span class="p">,</span><span class="w"> </span><span class="n">zw</span><span class="p">,</span><span class="w"> </span><span class="n">temp</span><span class="p">,</span><span class="w"> </span><span class="n">salt</span><span class="p">,</span><span class="w"> </span><span class="n">no3</span><span class="p">,</span><span class="w"> </span><span class="n">o2</span><span class="p">,</span><span class="w"> </span><span class="n">dic</span><span class="p">,</span><span class="w"> </span><span class="n">alk</span><span class="p">,</span><span class="w"> </span><span class="n">fe</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">det_sed</span><span class="p">,</span><span class="w"> </span><span class="n">detfe_sed</span><span class="p">,</span><span class="w"> </span><span class="n">caco3_sed</span><span class="p">,</span><span class="w"> </span><span class="n">fe_floor</span><span class="p">,</span><span class="w"> </span><span class="n">bad</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Remineralisation at `detlrem_sed*bbioh**T` (CaCO3: `caco3lrem_sed`, `max(1-omegamax_sed, 1-omega_sed)**4.5`),</span>
+<span class="w">      </span><span class="c">!! denitrification `min(0.9*94/122, 0.083+0.21*0.98**(O2-NO3))` of the carbon; fluxes no3 `rC*16/122 - denit`,</span>
+<span class="w">      </span><span class="c">!! o2 `-rC*164/122*(1-fdenit)`, dic `rC + D`, alk `-(no3 flux) + 2D`, fe. A pool loses `min(1, dt*rate)`.</span>
+<span class="w">      </span><span class="c">!! One step: bottom-water mean over `bottom_thickness`, the iron floor of the pool in columns &lt;= 200 m</span>
+<span class="w">      </span><span class="c">!! (an EXTERNAL iron source, as the reference; booked in `fe_floor`, mol Fe m-2 cumulative), the</span>
+<span class="w">      </span><span class="c">!! pore-water carbonate solve, the fluxes into the first live layer from the bed (content sources over</span>
+<span class="w">      </span><span class="c">!! `dt`) and the pool decrements. Columns without live water are skipped. A failed carbonate solve</span>
+<span class="w">      </span><span class="c">!! leaves NaN in the dissolution and sets `bad(i,j) = 1` (else 0); the caller counts the owned cells</span>
+<span class="w">      </span><span class="c">!! (`wl_sed_count_failed`) and stops every rank.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">wl_params_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">p</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">sil</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">convert</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">h</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">),</span><span class="w"> </span><span class="n">zw</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">),</span><span class="w"> </span><span class="n">temp</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">),</span><span class="w"> </span><span class="n">salt</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">no3</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">),</span><span class="w"> </span><span class="n">o2</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">),</span><span class="w"> </span><span class="n">dic</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">),</span><span class="w"> </span><span class="n">alk</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fe</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">det_sed</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">detfe_sed</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">caco3_sed</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fe_floor</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">bad</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">nit</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">acc</span><span class="p">,</span><span class="w"> </span><span class="n">wk</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">,</span><span class="w"> </span><span class="n">ss</span><span class="p">,</span><span class="w"> </span><span class="n">so</span><span class="p">,</span><span class="w"> </span><span class="n">sn</span><span class="p">,</span><span class="w"> </span><span class="n">sd</span><span class="p">,</span><span class="w"> </span><span class="n">sa</span><span class="p">,</span><span class="w"> </span><span class="n">tavg</span><span class="p">,</span><span class="w"> </span><span class="n">savg</span><span class="p">,</span><span class="w"> </span><span class="n">oavg</span><span class="p">,</span><span class="w"> </span><span class="n">navg</span><span class="p">,</span><span class="w"> </span><span class="n">davg</span><span class="p">,</span><span class="w"> </span><span class="n">aavg</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tt</span><span class="p">,</span><span class="w"> </span><span class="n">sp</span><span class="p">,</span><span class="w"> </span><span class="n">ft</span><span class="p">,</span><span class="w"> </span><span class="n">rate_c</span><span class="p">,</span><span class="w"> </span><span class="n">amt_c</span><span class="p">,</span><span class="w"> </span><span class="n">amt_fe</span><span class="p">,</span><span class="w"> </span><span class="n">amt_ca</span><span class="p">,</span><span class="w"> </span><span class="n">rc</span><span class="p">,</span><span class="w"> </span><span class="n">dn</span><span class="p">,</span><span class="w"> </span><span class="n">frdn</span><span class="p">,</span><span class="w"> </span><span class="n">fden</span><span class="p">,</span><span class="w"> </span><span class="n">gn</span><span class="p">,</span><span class="w"> </span><span class="n">go2</span><span class="p">,</span><span class="w"> </span><span class="n">gfe</span><span class="p">,</span><span class="w"> </span><span class="n">dcal</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">phos</span><span class="p">,</span><span class="w"> </span><span class="n">omsed</span><span class="p">,</span><span class="w"> </span><span class="n">depth</span><span class="p">,</span><span class="w"> </span><span class="n">flr</span><span class="p">,</span><span class="w"> </span><span class="n">r_h</span><span class="p">,</span><span class="w"> </span><span class="n">r_co2</span><span class="p">,</span><span class="w"> </span><span class="n">r_hco3</span><span class="p">,</span><span class="w"> </span><span class="n">r_co3</span><span class="p">,</span><span class="w"> </span><span class="n">r_oc</span><span class="p">,</span><span class="w"> </span><span class="n">r_oa</span><span class="p">,</span><span class="w"> </span><span class="n">r_al</span><span class="p">,</span><span class="w"> </span><span class="n">r_pco2</span><span class="p">,</span><span class="w"> </span><span class="n">fac</span><span class="p">,</span><span class="w"> </span><span class="n">o2m</span><span class="p">,</span><span class="w"> </span><span class="n">no3m</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dtr</span><span class="p">,</span><span class="w"> </span><span class="n">fl_new</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">good</span>
+
+<span class="w">      </span><span class="n">dtr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dt</span><span class="o">/</span><span class="n">p</span><span class="p">%</span><span class="n">Rho_0</span>
+<span class="w">      </span><span class="n">flr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">p</span><span class="p">%</span><span class="n">detfesedfloor</span><span class="o">*</span><span class="mf">1.0e-6_wp</span>
+<span class="w">      </span><span class="k">do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">j</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nx</span><span class="p">)</span><span class="w"> </span><span class="n">local</span><span class="p">(</span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">nit</span><span class="p">,</span><span class="w"> </span><span class="n">phos</span><span class="p">,</span><span class="w"> </span><span class="n">acc</span><span class="p">,</span><span class="w"> </span><span class="n">wk</span><span class="p">,</span><span class="w"> </span><span class="n">st</span><span class="p">,</span><span class="w"> </span><span class="n">ss</span><span class="p">,</span><span class="w"> </span><span class="n">so</span><span class="p">,</span><span class="w"> </span><span class="n">sn</span><span class="p">,</span><span class="w"> </span><span class="n">sd</span><span class="p">,</span><span class="w"> </span><span class="n">sa</span><span class="p">,</span><span class="w"> </span><span class="n">tavg</span><span class="p">,</span><span class="w"> </span><span class="n">savg</span><span class="p">,</span><span class="w"> </span><span class="n">oavg</span><span class="p">,</span><span class="w"> </span><span class="n">navg</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                          </span><span class="n">davg</span><span class="p">,</span><span class="w"> </span><span class="n">aavg</span><span class="p">,</span><span class="w"> </span><span class="n">tt</span><span class="p">,</span><span class="w"> </span><span class="n">sp</span><span class="p">,</span><span class="w"> </span><span class="n">ft</span><span class="p">,</span><span class="w"> </span><span class="n">rate_c</span><span class="p">,</span><span class="w"> </span><span class="n">amt_c</span><span class="p">,</span><span class="w"> </span><span class="n">amt_fe</span><span class="p">,</span><span class="w"> </span><span class="n">amt_ca</span><span class="p">,</span><span class="w"> </span><span class="n">rc</span><span class="p">,</span><span class="w"> </span><span class="n">dn</span><span class="p">,</span><span class="w"> </span><span class="n">frdn</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                          </span><span class="n">fden</span><span class="p">,</span><span class="w"> </span><span class="n">gn</span><span class="p">,</span><span class="w"> </span><span class="n">go2</span><span class="p">,</span><span class="w"> </span><span class="n">gfe</span><span class="p">,</span><span class="w"> </span><span class="n">dcal</span><span class="p">,</span><span class="w"> </span><span class="n">omsed</span><span class="p">,</span><span class="w"> </span><span class="n">depth</span><span class="p">,</span><span class="w"> </span><span class="n">r_h</span><span class="p">,</span><span class="w"> </span><span class="n">r_co2</span><span class="p">,</span><span class="w"> </span><span class="n">r_hco3</span><span class="p">,</span><span class="w"> </span><span class="n">r_co3</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                          </span><span class="n">r_oc</span><span class="p">,</span><span class="w"> </span><span class="n">r_oa</span><span class="p">,</span><span class="w"> </span><span class="n">r_al</span><span class="p">,</span><span class="w"> </span><span class="n">r_pco2</span><span class="p">,</span><span class="w"> </span><span class="n">fac</span><span class="p">,</span><span class="w"> </span><span class="n">o2m</span><span class="p">,</span><span class="w"> </span><span class="n">no3m</span><span class="p">,</span><span class="w"> </span><span class="n">good</span><span class="p">,</span><span class="w"> </span><span class="n">fl_new</span><span class="p">)</span>
+<span class="w">         </span><span class="n">bad</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">kb</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rdb_vl_first_live_up</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">h</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">rdb_vl_is_live</span><span class="p">(</span><span class="n">h</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="w">            </span><span class="c">! bottom-water means over the lowest `bottom_thickness` metres of live water</span>
+<span class="w">            </span><span class="n">acc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">st</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">ss</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">so</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">sn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">sd</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">sa</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">               </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">rdb_vl_is_live</span><span class="p">(</span><span class="n">h</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">                  </span><span class="n">wk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">h</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">p</span><span class="p">%</span><span class="n">bottom_thickness</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">acc</span><span class="p">)</span>
+<span class="w">                  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">wk</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">exit</span>
+<span class="k">                  </span><span class="n">st</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">st</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">wk</span><span class="o">*</span><span class="n">temp</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">                  </span><span class="n">ss</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ss</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">wk</span><span class="o">*</span><span class="n">salt</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">                  </span><span class="n">so</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">so</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">wk</span><span class="o">*</span><span class="n">o2</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">                  </span><span class="n">sn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sn</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">wk</span><span class="o">*</span><span class="n">no3</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">                  </span><span class="n">sd</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sd</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">wk</span><span class="o">*</span><span class="n">dic</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">                  </span><span class="n">sa</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sa</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">wk</span><span class="o">*</span><span class="n">alk</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">                  </span><span class="n">acc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">acc</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">wk</span>
+<span class="w">                  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">acc</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">p</span><span class="p">%</span><span class="n">bottom_thickness</span><span class="p">)</span><span class="w"> </span><span class="k">exit</span>
+<span class="k">               end if</span>
+<span class="k">            end do</span>
+<span class="k">            </span><span class="n">tavg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">st</span><span class="o">/</span><span class="n">acc</span>
+<span class="w">            </span><span class="n">savg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ss</span><span class="o">/</span><span class="n">acc</span>
+<span class="w">            </span><span class="n">oavg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">so</span><span class="o">/</span><span class="n">acc</span>
+<span class="w">            </span><span class="n">navg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sn</span><span class="o">/</span><span class="n">acc</span>
+<span class="w">            </span><span class="n">davg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sd</span><span class="o">/</span><span class="n">acc</span>
+<span class="w">            </span><span class="n">aavg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sa</span><span class="o">/</span><span class="n">acc</span>
+<span class="w">            </span><span class="n">depth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zw</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">)</span>
+<span class="w">            </span><span class="c">! iron floor of the pool in shallow columns (written back and booked in `fe_floor`)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">depth</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">WL_SED_FE_FLOOR_DEPTH</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               if</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">detfe_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">                  </span><span class="n">fl_new</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">detfe_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">),</span><span class="w"> </span><span class="n">flr</span><span class="p">)</span>
+<span class="w">                  </span><span class="n">fe_floor</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fe_floor</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">fl_new</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">detfe_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">))</span>
+<span class="w">                  </span><span class="n">detfe_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fl_new</span>
+<span class="w">               </span><span class="k">end if</span>
+<span class="k">            end if</span>
+<span class="w">            </span><span class="c">! temperature factor, remineralised amounts (mol m-2 over dt) and rates</span>
+<span class="w">            </span><span class="n">ft</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rdb_sm_pow</span><span class="p">(</span><span class="n">p</span><span class="p">%</span><span class="n">bbioh</span><span class="p">,</span><span class="w"> </span><span class="n">tavg</span><span class="p">)</span>
+<span class="w">            </span><span class="n">rate_c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">WL_NAN</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">ft</span><span class="p">))</span><span class="w"> </span><span class="n">rate_c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="mf">1.0_wp</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="o">*</span><span class="n">p</span><span class="p">%</span><span class="n">detlrem_sed</span><span class="o">*</span><span class="n">ft</span><span class="p">)</span>
+<span class="w">            </span><span class="n">amt_c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rate_c</span><span class="o">*</span><span class="n">det_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span>
+<span class="w">            </span><span class="n">amt_fe</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rate_c</span><span class="o">*</span><span class="n">detfe_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span>
+<span class="w">            </span><span class="n">rc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">amt_c</span><span class="o">/</span><span class="n">dt</span>
+<span class="w">            </span><span class="c">! benthic denitrification</span>
+<span class="w">            </span><span class="n">dn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="n">fden</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">p</span><span class="p">%</span><span class="n">do_benthic_denitrification</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">o2m</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oavg</span><span class="o">*</span><span class="mf">1.0e3_wp</span><span class="o">*</span><span class="n">p</span><span class="p">%</span><span class="n">Rho_0</span>
+<span class="w">               </span><span class="n">no3m</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">navg</span><span class="o">*</span><span class="mf">1.0e3_wp</span><span class="o">*</span><span class="n">p</span><span class="p">%</span><span class="n">Rho_0</span>
+<span class="w">               </span><span class="n">frdn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.083_wp</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">0.21_wp</span><span class="o">*</span><span class="n">rdb_sm_pow</span><span class="p">(</span><span class="mf">0.98_wp</span><span class="p">,</span><span class="w"> </span><span class="n">o2m</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">no3m</span><span class="p">)</span>
+<span class="w">               </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">frdn</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">                  </span><span class="n">frdn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">WL_DENIT_MAX</span><span class="p">,</span><span class="w"> </span><span class="n">frdn</span><span class="p">)</span>
+<span class="w">               </span><span class="k">else</span>
+<span class="k">                  </span><span class="n">frdn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">WL_NAN</span>
+<span class="w">               </span><span class="k">end if</span>
+<span class="k">               </span><span class="n">dn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rc</span><span class="o">*</span><span class="n">frdn</span>
+<span class="w">               </span><span class="n">fden</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">frdn</span><span class="o">*</span><span class="mi">12</span><span class="mf">2.0_wp</span><span class="o">/</span><span class="mi">9</span><span class="mf">4.0_wp</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            </span><span class="n">gn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rc</span><span class="o">*</span><span class="n">WL_N2C</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dn</span>
+<span class="w">            </span><span class="n">go2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">rc</span><span class="o">*</span><span class="n">WL_O2C</span><span class="o">*</span><span class="p">(</span><span class="mf">1.0_wp</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">fden</span><span class="p">)</span>
+<span class="w">            </span><span class="n">gfe</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">amt_fe</span><span class="o">/</span><span class="n">dt</span>
+<span class="w">            </span><span class="c">! pore-water calcite saturation: bottom DIC + the sediment carbon over `bottom_thickness`</span>
+<span class="w">            </span><span class="n">tt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tavg</span>
+<span class="w">            </span><span class="n">sp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">savg</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">convert</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">tt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pt_from_ct</span><span class="p">(</span><span class="n">sp</span><span class="p">,</span><span class="w"> </span><span class="n">tt</span><span class="p">)</span>
+<span class="w">               </span><span class="n">sp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sp_from_sr</span><span class="p">(</span><span class="n">sp</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            </span><span class="n">phos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">navg</span><span class="o">/</span><span class="mi">1</span><span class="mf">6.0_wp</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">phos</span><span class="p">))</span><span class="w"> </span><span class="n">phos</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">phos</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w">    </span><span class="c">! a NaN stays NaN and fails the solve</span>
+<span class="w">            </span><span class="k">call </span><span class="n">wl_carbonate_cell</span><span class="p">(</span><span class="n">tt</span><span class="p">,</span><span class="w"> </span><span class="n">sp</span><span class="p">,</span><span class="w"> </span><span class="n">davg</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">det_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="o">/</span><span class="p">(</span><span class="n">p</span><span class="p">%</span><span class="n">bottom_thickness</span><span class="o">*</span><span class="n">p</span><span class="p">%</span><span class="n">Rho_0</span><span class="p">),</span><span class="w"> </span><span class="n">aavg</span><span class="p">,</span><span class="w"> </span><span class="n">phos</span><span class="p">,</span><span class="w"> </span><span class="n">sil</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">depth</span><span class="p">,</span><span class="w"> </span><span class="n">r_h</span><span class="p">,</span><span class="w"> </span><span class="n">r_co2</span><span class="p">,</span><span class="w"> </span><span class="n">r_hco3</span><span class="p">,</span><span class="w"> </span><span class="n">r_co3</span><span class="p">,</span><span class="w"> </span><span class="n">r_oc</span><span class="p">,</span><span class="w"> </span><span class="n">r_oa</span><span class="p">,</span><span class="w"> </span><span class="n">r_al</span><span class="p">,</span><span class="w"> </span><span class="n">r_pco2</span><span class="p">,</span><span class="w"> </span><span class="n">nit</span><span class="p">,</span><span class="w"> </span><span class="n">good</span><span class="p">)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">good</span><span class="p">)</span><span class="w"> </span><span class="n">bad</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.0_wp</span>
+<span class="w">            </span><span class="n">omsed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">r_oc</span>
+<span class="w">            </span><span class="n">fac</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">WL_NAN</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">omsed</span><span class="p">))</span><span class="w"> </span><span class="n">fac</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="mf">1.0_wp</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">p</span><span class="p">%</span><span class="n">omegamax_sed</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0_wp</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">omsed</span><span class="p">)</span>
+<span class="w">            </span><span class="n">dcal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">p</span><span class="p">%</span><span class="n">caco3lrem_sed</span><span class="o">*</span><span class="n">ft</span><span class="o">*</span><span class="n">rdb_sm_pow</span><span class="p">(</span><span class="n">fac</span><span class="p">,</span><span class="w"> </span><span class="mf">4.5_wp</span><span class="p">)</span>
+<span class="w">            </span><span class="n">amt_ca</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">WL_NAN</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">dcal</span><span class="p">))</span><span class="w"> </span><span class="n">amt_ca</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="mf">1.0_wp</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="o">*</span><span class="n">dcal</span><span class="p">)</span><span class="o">*</span><span class="n">caco3_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span>
+<span class="w">            </span><span class="n">dcal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">amt_ca</span><span class="o">/</span><span class="n">dt</span>
+<span class="w">            </span><span class="c">! deposit into the bed layer, then the pools</span>
+<span class="w">            </span><span class="n">no3</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rdb_conc_add_source</span><span class="p">(</span><span class="n">no3</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">),</span><span class="w"> </span><span class="n">h</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">),</span><span class="w"> </span><span class="n">gn</span><span class="o">*</span><span class="n">dtr</span><span class="p">)</span>
+<span class="w">            </span><span class="n">o2</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rdb_conc_add_source</span><span class="p">(</span><span class="n">o2</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">),</span><span class="w"> </span><span class="n">h</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">),</span><span class="w"> </span><span class="n">go2</span><span class="o">*</span><span class="n">dtr</span><span class="p">)</span>
+<span class="w">            </span><span class="n">dic</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rdb_conc_add_source</span><span class="p">(</span><span class="n">dic</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">),</span><span class="w"> </span><span class="n">h</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">),</span><span class="w"> </span><span class="p">(</span><span class="n">rc</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dcal</span><span class="p">)</span><span class="o">*</span><span class="n">dtr</span><span class="p">)</span>
+<span class="w">            </span><span class="n">alk</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rdb_conc_add_source</span><span class="p">(</span><span class="n">alk</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">),</span><span class="w"> </span><span class="n">h</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">),</span><span class="w"> </span><span class="p">(</span><span class="o">-</span><span class="n">gn</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">2.0_wp</span><span class="o">*</span><span class="n">dcal</span><span class="p">)</span><span class="o">*</span><span class="n">dtr</span><span class="p">)</span>
+<span class="w">            </span><span class="n">fe</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rdb_conc_add_source</span><span class="p">(</span><span class="n">fe</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">),</span><span class="w"> </span><span class="n">h</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">),</span><span class="w"> </span><span class="n">gfe</span><span class="o">*</span><span class="n">dtr</span><span class="p">)</span>
+<span class="w">            </span><span class="n">det_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">det_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">amt_c</span>
+<span class="w">            </span><span class="n">detfe_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">detfe_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">amt_fe</span>
+<span class="w">            </span><span class="n">caco3_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">caco3_sed</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">amt_ca</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end do</span>
+<span class="k">   end subroutine </span><span class="n">wl_sed_remin_impl</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

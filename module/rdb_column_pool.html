@@ -1,0 +1,1895 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_column_pool &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_column_pool
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for modules and submodules.">93 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_column_pool.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_column_pool.f90.html'>rdb_column_pool.F90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">rdb_column_pool</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_column_pool.html#variable-col_ipool">col_ipool</a>
+            <a class="list-group-item" href="../module/rdb_column_pool.html#variable-col_pool">col_pool</a>
+            <a class="list-group-item" href="../module/rdb_column_pool.html#variable-poison_mode">poison_mode</a>
+            <a class="list-group-item" href="../module/rdb_column_pool.html#variable-reserve_int">reserve_int</a>
+            <a class="list-group-item" href="../module/rdb_column_pool.html#variable-reserve_real">reserve_real</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#funcs-0"
+         aria-expanded="false" aria-controls="funcs-0">
+         <h4 class="card-header bg-primary text-white">Functions</h4>
+      </a>
+      <div id="funcs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_column_pool.html#proc-column_pool_reserved_bytes">column_pool_reserved_bytes</a>
+            <a class="list-group-item" href="../module/rdb_column_pool.html#proc-poison_from_environment">poison_from_environment</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#subs-0"
+         aria-expanded="false" aria-controls="subs-0">
+         <h4 class="card-header bg-primary text-white">Subroutines</h4>
+      </a>
+      <div id="subs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_column_pool.html#proc-column_pool_cleanup">column_pool_cleanup</a>
+            <a class="list-group-item" href="../module/rdb_column_pool.html#proc-column_pool_ensure">column_pool_ensure</a>
+            <a class="list-group-item" href="../module/rdb_column_pool.html#proc-column_pool_reserve">column_pool_reserve</a>
+            <a class="list-group-item" href="../module/rdb_column_pool.html#proc-column_pool_set_poison">column_pool_set_poison</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      <p>Scratch workspaces (<code>rdb_constants :: WS_LANES</code>) shared by the column kernels (ALE remap,
+density targets, kappa-shear, Redi, GM, wave speed, tidal and BBL mixing, min-thickness
+borrow, diagnostic remaps). Kernels write every slot they read in the same call and run in
+order on one device queue, so one pool serves all: <code>col_pool</code> (<code>real(wp)</code>) and <code>col_ipool</code>
+(integer), sized to the largest request and device-mapped once.</p>
+<p>Protocol:
+  * An owner calls <code>column_pool_reserve</code> at setup with its largest request (elements), so
+    the setup memory report counts the pool. It records a size only; nothing is mapped
+    before the device is bound.
+  * Before EVERY launch: <code>column_pool_ensure(nreal, nints)</code> (a size compare unless it must
+    grow), then pass <code>col_pool</code> / <code>col_ipool</code> (or an element) to the explicit-shape <code>ws</code>
+    dummies, inside <code>!$acc data present(ws)</code>.
+  * <code>column_pool_cleanup</code> releases both arrays (engine exit-data path).</p>
+<p>Debug: <code>RDB_DEBUG_POISON_COLUMN_POOL</code> (non-empty, not <code>0</code>) fills the pool with NaN (integer
+pool <code>-huge(0)</code>) on every ensure, so a read of an unwritten slot fails loudly.</p>
+<br>          <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='http://fortranwiki.org/fortran/show/iso_fortran_env'>iso_fortran_env</a></li>
+                  <li class="list-inline-item"><a href='http://fortranwiki.org/fortran/show/ieee_arithmetic'>ieee_arithmetic</a></li>
+                  <li class="list-inline-item">pic_logger</li>
+                  <li class="list-inline-item"><a href='rdb_constants.html'>rdb_constants</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_column_pool~~UsesGraph Pages: 1 -->
+<svg id="modulerdb_column_poolUsesGraph" width="339pt" height="158pt"
+ viewBox="0.00 0.00 339.00 158.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_column_pool~~UsesGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 154.27)">
+<title>module~~rdb_column_pool~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-154.27 334.81,-154.27 334.81,4 -4,4"/>
+<!-- module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsesGraph_node1" class="node">
+<title>module~rdb_column_pool</title>
+<polygon fill="none" stroke="black" points="330.81,-87.27 227.79,-87.27 227.79,-63 330.81,-63 330.81,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="279.3" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_column_pool</text>
+</g>
+<!-- ieee_arithmetic -->
+<g id="module~~rdb_column_pool~~UsesGraph_node2" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_module~~rdb_column_pool~~UsesGraph_node2"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.79,-150.27 97.02,-150.27 97.02,-126 191.79,-126 191.79,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_column_pool&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_column_pool~~UsesGraph_edge1" class="edge">
+<title>module~rdb_column_pool&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M253.02,-87.63C235.82,-96.08 212.5,-107.42 191.79,-117.14 189.2,-118.35 186.52,-119.59 183.82,-120.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="182.44,-117.62 174.8,-124.97 185.35,-123.99 182.44,-117.62"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="module~~rdb_column_pool~~UsesGraph_node3" class="node">
+<title>iso_fortran_env</title>
+<g id="a_module~~rdb_column_pool~~UsesGraph_node3"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.04,-108.27 97.77,-108.27 97.77,-84 191.04,-84 191.04,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_column_pool&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_column_pool~~UsesGraph_edge2" class="edge">
+<title>module~rdb_column_pool&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M227.3,-83.19C219.15,-84.48 210.67,-85.82 202.39,-87.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="202.09,-83.63 192.76,-88.65 203.19,-90.55 202.09,-83.63"/>
+</g>
+<!-- module~rdb_constants -->
+<g id="module~~rdb_column_pool~~UsesGraph_node4" class="node">
+<title>module~rdb_constants</title>
+<g id="a_module~~rdb_column_pool~~UsesGraph_node4"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="187.29,-66.27 101.52,-66.27 101.52,-42 187.29,-42 187.29,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_column_pool&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_column_pool~~UsesGraph_edge3" class="edge">
+<title>module~rdb_column_pool&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M227.3,-67.08C217.93,-65.6 208.13,-64.05 198.7,-62.56"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="199.35,-59.12 188.93,-61.01 198.26,-66.03 199.35,-59.12"/>
+</g>
+<!-- pic_logger -->
+<g id="module~~rdb_column_pool~~UsesGraph_node5" class="node">
+<title>pic_logger</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="177.91,-24.27 110.9,-24.27 110.9,0 177.91,0 177.91,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_logger</text>
+</g>
+<!-- module~rdb_column_pool&#45;&gt;pic_logger -->
+<g id="module~~rdb_column_pool~~UsesGraph_edge4" class="edge">
+<title>module~rdb_column_pool&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M253.02,-62.64C235.82,-54.19 212.5,-42.85 191.79,-33.13 189.2,-31.92 186.52,-30.68 183.82,-29.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="185.35,-26.28 174.8,-25.3 182.44,-32.65 185.35,-26.28"/>
+</g>
+<!-- pic_types -->
+<g id="module~~rdb_column_pool~~UsesGraph_node6" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-66.27 0,-66.27 0,-42 61.02,-42 61.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="module~~rdb_column_pool~~UsesGraph_edge5" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M101.1,-54.13C91.79,-54.13 81.94,-54.13 72.67,-54.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="72.85,-50.64 62.85,-54.14 72.85,-57.64 72.85,-50.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_column_pool~~UsedByGraph Pages: 1 -->
+<svg id="modulerdb_column_poolUsedByGraph" width="641pt" height="269pt"
+ viewBox="0.00 0.00 641.00 269.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_column_pool~~UsedByGraph" class="graph" transform="scale(0.290831 0.290831) rotate(0) translate(4 919.43)">
+<title>module~~rdb_column_pool~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-919.43 2200.03,-919.43 2200.03,4 -4,4"/>
+<!-- module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node1" class="node">
+<title>module~rdb_column_pool</title>
+<polygon fill="none" stroke="black" points="103.02,-614.97 0,-614.97 0,-590.7 103.02,-590.7 103.02,-614.97"/>
+<text xml:space="preserve" text-anchor="middle" x="51.51" y="-599.23" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_column_pool</text>
+</g>
+<!-- module~rdb_ocean_bbl_mixing -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node2" class="node">
+<title>module~rdb_ocean_bbl_mixing</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node2"><a xlink:href="../module/rdb_ocean_bbl_mixing.html" xlink:title="rdb_ocean_bbl_mixing">
+<polygon fill="#337ab7" stroke="#337ab7" points="451.93,-635.97 321.16,-635.97 321.16,-611.7 451.93,-611.7 451.93,-635.97"/>
+<text xml:space="preserve" text-anchor="middle" x="386.55" y="-620.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bbl_mixing</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge1" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M383.88,-636.11C375.47,-692.75 333.22,-924.99 208.78,-897.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M206.78,-897.83C88.75,-872.07 60.61,-691.7 54.26,-626.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="57.78,-626.42 53.42,-616.77 50.81,-627.03 57.78,-626.42"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node11" class="node">
+<title>module~rdb_ocean_tidal_mixing</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node11"><a xlink:href="../module/rdb_ocean_tidal_mixing.html" xlink:title="rdb_ocean_tidal_mixing">
+<polygon fill="#337ab7" stroke="#337ab7" points="276.54,-614.97 139.02,-614.97 139.02,-590.7 276.54,-590.7 276.54,-614.97"/>
+<text xml:space="preserve" text-anchor="middle" x="207.78" y="-599.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_tidal_mixing</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge36" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_ocean_tidal_mixing</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M320.73,-616.13C310.13,-614.87 299.03,-613.56 288.13,-612.26"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="288.7,-608.8 278.36,-611.1 287.88,-615.75 288.7,-608.8"/>
+</g>
+<!-- module~rdb_ocean_console -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node3" class="node">
+<title>module~rdb_ocean_console</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node3"><a xlink:href="../module/rdb_ocean_console.html" xlink:title="rdb_ocean_console">
+<polygon fill="#337ab7" stroke="#337ab7" points="2066.38,-587.97 1952.11,-587.97 1952.11,-563.7 2066.38,-563.7 2066.38,-587.97"/>
+<text xml:space="preserve" text-anchor="middle" x="2009.25" y="-572.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge2" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1684.08,-573.83C1645.28,-571.75 1537.78,-547.51 1509.19,-573.83"/>
+</g>
+<!-- module~rdb_ocean_engine -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node5" class="node">
+<title>module~rdb_ocean_engine</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node5"><a xlink:href="../module/rdb_ocean_engine.html" xlink:title="rdb_ocean_engine">
+<polygon fill="#337ab7" stroke="#337ab7" points="1911.99,-431.97 1802.22,-431.97 1802.22,-407.7 1911.99,-407.7 1911.99,-431.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1857.1" y="-416.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge22" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1970.07,-563.2C1962.3,-559.61 1954.51,-555.18 1947.99,-549.83 1911.27,-519.74 1883.12,-470.93 1868.74,-442.46"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1871.96,-441.09 1864.42,-433.65 1865.68,-444.17 1871.96,-441.09"/>
+</g>
+<!-- module~rdb_ocean_dyn -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node19" class="node">
+<title>module~rdb_ocean_dyn</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node19"><a xlink:href="../module/rdb_ocean_dyn.html" xlink:title="rdb_ocean_dyn">
+<polygon fill="#337ab7" stroke="#337ab7" points="918.87,-439.97 826.35,-439.97 826.35,-415.7 918.87,-415.7 918.87,-439.97"/>
+<text xml:space="preserve" text-anchor="middle" x="872.61" y="-424.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge59" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#00ff24" stroke-dasharray="5,2" d="M1856.1,-573.83C1781.62,-561.11 1761.54,-577.87 1686.08,-573.83"/>
+<path fill="none" stroke="#00ff24" stroke-dasharray="5,2" d="M1684.08,-573.83C1604.65,-569.58 1588.56,-541.04 1509.19,-535.83"/>
+</g>
+<!-- module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node28" class="node">
+<title>module~rdb_ice_cice_hooks</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node28"><a xlink:href="../module/rdb_ice_cice_hooks.html" xlink:title="rdb_ice_cice_hooks">
+<polygon fill="#337ab7" stroke="#337ab7" points="1742.22,-469.97 1627.95,-469.97 1627.95,-445.7 1742.22,-445.7 1742.22,-469.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1685.08" y="-454.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge96" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1951.9,-579.21C1923.57,-579.86 1888.81,-579.08 1858.1,-573.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1856.1,-573.83C1791.99,-562.88 1733.09,-508.85 1704.41,-478.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1707.2,-476.41 1697.85,-471.44 1702.06,-481.16 1707.2,-476.41"/>
+</g>
+<!-- module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node4" class="node">
+<title>module~rdb_ocean_diag_fills</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node4"><a xlink:href="../module/rdb_ocean_diag_fills.html" xlink:title="rdb_ocean_diag_fills">
+<polygon fill="#337ab7" stroke="#337ab7" points="1567.95,-233.97 1448.43,-233.97 1448.43,-209.7 1567.95,-209.7 1567.95,-233.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1508.19" y="-218.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge3" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1492.81,-209.34C1454.21,-176.66 1343.82,-88.78 1234.41,-53.83 1081.32,-4.93 1033.99,-40.05 873.61,-29.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M871.61,-29.83C834.38,-27.51 827.35,-13.54 790.35,-8.83 725.09,-0.54 706.55,5.43 642.33,-8.83 599.28,-18.39 595.29,-40.42 552.44,-50.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M550.44,-50.83C366.21,-92.77 351.27,-179.74 208.78,-303.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M206.78,-303.83C115.57,-379.7 71.99,-523.38 57.87,-579.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="54.54,-578.39 55.58,-588.94 61.34,-580.04 54.54,-578.39"/>
+</g>
+<!-- module~rdb_ocean_kappa_shear -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node7" class="node">
+<title>module~rdb_ocean_kappa_shear</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node7"><a xlink:href="../module/rdb_ocean_kappa_shear.html" xlink:title="rdb_ocean_kappa_shear">
+<polygon fill="#337ab7" stroke="#337ab7" points="786.97,-41.97 645.7,-41.97 645.7,-17.7 786.97,-17.7 786.97,-41.97"/>
+<text xml:space="preserve" text-anchor="middle" x="716.34" y="-26.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_kappa_shear</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_kappa_shear -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge28" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_kappa_shear</title>
+<path fill="none" stroke="#00ff7f" stroke-dasharray="5,2" d="M871.61,-29.83C847.95,-28.33 822.21,-27.86 798.65,-27.9"/>
+<polygon fill="#00ff7f" stroke="#00ff7f" points="798.78,-24.4 788.8,-27.95 798.82,-31.4 798.78,-24.4"/>
+</g>
+<!-- module~rdb_ocean_vcoord -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node12" class="node">
+<title>module~rdb_ocean_vcoord</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node12"><a xlink:href="../module/rdb_ocean_vcoord.html" xlink:title="rdb_ocean_vcoord">
+<polygon fill="#337ab7" stroke="#337ab7" points="606.33,-399.97 496.56,-399.97 496.56,-375.7 606.33,-375.7 606.33,-399.97"/>
+<text xml:space="preserve" text-anchor="middle" x="551.44" y="-384.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_vcoord</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_vcoord -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge41" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_vcoord</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1494.1,-234.29C1434.3,-290.19 1178.88,-518.53 918.87,-593.83 879.37,-605.27 865.24,-607.18 826.35,-593.83 807.18,-587.25 806.47,-578.13 790.35,-565.83 713.9,-507.51 622.65,-439.75 578.68,-407.22"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="580.89,-404.49 570.76,-401.36 576.72,-410.12 580.89,-404.49"/>
+</g>
+<!-- module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node23" class="node">
+<title>module~rdb_ocean_state</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node23"><a xlink:href="../module/rdb_ocean_state.html" xlink:title="rdb_ocean_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="1054.14,-279.97 954.87,-279.97 954.87,-255.7 1054.14,-255.7 1054.14,-279.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1004.5" y="-264.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge77" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1340.42,-227.83C1228.94,-223.64 1200.28,-229.12 1090.14,-246.83 1080.69,-248.35 1070.74,-250.41 1061.12,-252.63"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="1060.39,-249.21 1051.49,-254.95 1062.03,-256.01 1060.39,-249.21"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node31" class="node">
+<title>module~rdb_ocean_diag_ice_cice</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node31"><a xlink:href="../module/rdb_ocean_diag_ice_cice.html" xlink:title="rdb_ocean_diag_ice_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="1234.41,-199.97 1090.14,-199.97 1090.14,-175.7 1234.41,-175.7 1234.41,-199.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.27" y="-184.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge101" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1448.09,-226.1C1416.69,-227.83 1377.46,-229.15 1342.42,-227.83"/>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1340.42,-227.83C1295.93,-226.16 1246.62,-214.16 1211.34,-203.74"/>
+<polygon fill="#dfff00" stroke="#dfff00" points="1212.44,-200.41 1201.86,-200.86 1210.41,-207.11 1212.44,-200.41"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_fast -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node32" class="node">
+<title>module~rdb_ocean_diag_ice_fast</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node32"><a xlink:href="../module/rdb_ocean_diag_ice_fast.html" xlink:title="rdb_ocean_diag_ice_fast">
+<polygon fill="#337ab7" stroke="#337ab7" points="1412.43,-199.97 1270.41,-199.97 1270.41,-175.7 1412.43,-175.7 1412.43,-199.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1341.42" y="-184.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_fast</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_fast -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge103" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_fast</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1448.17,-209.65C1437.3,-207.41 1425.83,-205.04 1414.62,-202.73"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1415.51,-199.34 1405.01,-200.75 1414.1,-206.2 1415.51,-199.34"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge4" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1684.08,-417.83C1647.48,-417.88 1630.79,-411.95 1603.95,-436.83 1565.3,-472.67 1603.71,-511.11 1567.95,-549.83 1548.81,-570.56 1529.73,-554.49 1509.19,-573.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1507.19,-573.83C1410.62,-664.77 1513.42,-770.84 1412.43,-856.83 1326.99,-929.59 1275.5,-897.83 1163.27,-897.83 1163.27,-897.83 1163.27,-897.83 871.61,-897.83 729.76,-897.83 693.41,-882.04 552.44,-897.83"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge18" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M1830.61,-407.2C1784.59,-384.17 1684.91,-333.27 1603.95,-284.83 1580.67,-270.91 1555.1,-253.79 1536.39,-240.92"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="1538.49,-238.11 1528.27,-235.29 1534.5,-243.86 1538.49,-238.11"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_vcoord -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge43" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_vcoord</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1507.19,-459.83C1390.32,-524.82 1419.59,-834.53 1412.43,-840.83 1399.86,-851.9 1113.03,-838.79 1090.14,-834.83 1051.23,-828.11 1043.48,-818.66 1005.5,-807.83"/>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1003.5,-807.83C835,-771.01 750.95,-799.82 642.33,-665.83 602.41,-616.59 625.74,-588.17 606.33,-527.83 592.86,-485.97 573.71,-438.41 562.24,-410.89"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="565.52,-409.66 558.42,-401.8 559.06,-412.37 565.52,-409.66"/>
+</g>
+<!-- module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node18" class="node">
+<title>module~rdb_ocean_diag_derived</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node18"><a xlink:href="../module/rdb_ocean_diag_derived.html" xlink:title="rdb_ocean_diag_derived">
+<polygon fill="#337ab7" stroke="#337ab7" points="1756.09,-233.97 1614.07,-233.97 1614.07,-209.7 1756.09,-209.7 1756.09,-233.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1685.08" y="-218.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge57" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1853.48,-407.31C1846.01,-374.85 1821.49,-287.4 1766.22,-242.83 1764.93,-241.79 1763.58,-240.8 1762.2,-239.85"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="1764.31,-237.03 1753.9,-235.07 1760.81,-243.09 1764.31,-237.03"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge60" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#00ff24" stroke-dasharray="5,2" d="M1684.08,-417.83C1675.69,-417.84 1513.78,-457.31 1509.19,-459.83"/>
+<path fill="none" stroke="#00ff24" stroke-dasharray="5,2" d="M1507.19,-459.83C1458.29,-486.71 1060.91,-443.45 1005.5,-436.83"/>
+<path fill="none" stroke="#00ff24" stroke-dasharray="5,2" d="M1003.5,-436.83C979.73,-433.01 953.26,-430.81 930.44,-429.55"/>
+<polygon fill="#00ff24" stroke="#00ff24" points="930.9,-426.06 920.74,-429.06 930.55,-433.06 930.9,-426.06"/>
+</g>
+<!-- module~rdb_ocean_setup -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node21" class="node">
+<title>module~rdb_ocean_setup</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node21"><a xlink:href="../module/rdb_ocean_setup.html" xlink:title="rdb_ocean_setup">
+<polygon fill="#337ab7" stroke="#337ab7" points="1213.41,-667.97 1111.14,-667.97 1111.14,-643.7 1213.41,-643.7 1213.41,-667.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.27" y="-652.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge66" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1507.19,-459.83C1402.72,-518.55 1373.88,-528.37 1270.41,-588.83 1243.43,-604.6 1213.31,-623.56 1191.89,-637.29"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1190.21,-634.21 1183.69,-642.56 1193.99,-640.09 1190.21,-634.21"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge80" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1801.74,-418.83C1768.37,-418.31 1724.76,-417.78 1686.08,-417.83"/>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1684.08,-417.83C1646.91,-417.88 1632.48,-417.68 1603.95,-393.83 1576.8,-371.14 1594.85,-345.82 1567.95,-322.83 1547.08,-305 1536.64,-303.83 1509.19,-303.83"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge97" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1801.84,-431.96C1786.44,-435.4 1769.49,-439.19 1753.42,-442.78"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1752.94,-439.3 1743.94,-444.9 1754.47,-446.14 1752.94,-439.3"/>
+</g>
+<!-- module~rdb_ice_transport -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node29" class="node">
+<title>module~rdb_ice_transport</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node29"><a xlink:href="../module/rdb_ice_transport.html" xlink:title="rdb_ice_transport">
+<polygon fill="#337ab7" stroke="#337ab7" points="1560.45,-355.97 1455.93,-355.97 1455.93,-331.7 1560.45,-331.7 1560.45,-355.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1508.19" y="-340.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_transport</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_transport -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge98" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_transport</title>
+<path fill="none" stroke="#ff5f00" stroke-dasharray="5,2" d="M1684.08,-417.83C1646.91,-417.88 1637.6,-409.65 1603.95,-393.83 1586.55,-385.65 1584.8,-379.09 1567.95,-369.83 1562.45,-366.81 1556.53,-363.86 1550.64,-361.1"/>
+<polygon fill="#ff5f00" stroke="#ff5f00" points="1552.1,-357.92 1541.55,-356.98 1549.21,-364.3 1552.1,-357.92"/>
+</g>
+<!-- module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node33" class="node">
+<title>module~rdb_ocean_ic_inject</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node33"><a xlink:href="../module/rdb_ocean_ic_inject.html" xlink:title="rdb_ocean_ic_inject">
+<polygon fill="#337ab7" stroke="#337ab7" points="1743.34,-275.97 1626.82,-275.97 1626.82,-251.7 1743.34,-251.7 1743.34,-275.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1685.08" y="-260.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge105" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#1fff00" stroke-dasharray="5,2" d="M1844.92,-407.45C1828.35,-389.33 1796.02,-354.8 1766.22,-327.83 1748.67,-311.96 1727.74,-295.31 1711.68,-282.98"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="1714.12,-280.44 1704.04,-277.17 1709.88,-286.01 1714.12,-280.44"/>
+</g>
+<!-- module~rdb_wombatlite -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node43" class="node">
+<title>module~rdb_wombatlite</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node43"><a xlink:href="../module/rdb_wombatlite.html" xlink:title="rdb_wombatlite">
+<polygon fill="#337ab7" stroke="#337ab7" points="763.35,-631.97 669.33,-631.97 669.33,-607.7 763.35,-607.7 763.35,-631.97"/>
+<text xml:space="preserve" text-anchor="middle" x="716.34" y="-616.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_wombatlite</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_wombatlite -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge109" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_wombatlite</title>
+<path fill="none" stroke="#ff005f" stroke-dasharray="5,2" d="M1003.5,-807.83C891.92,-773.38 783.06,-681.08 738.47,-640.02"/>
+<polygon fill="#ff005f" stroke="#ff005f" points="740.99,-637.59 731.29,-633.33 736.22,-642.71 740.99,-637.59"/>
+</g>
+<!-- module~rdb_ocean_gm -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node6" class="node">
+<title>module~rdb_ocean_gm</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node6"><a xlink:href="../module/rdb_ocean_gm.html" xlink:title="rdb_ocean_gm">
+<polygon fill="#337ab7" stroke="#337ab7" points="596.58,-281.97 506.31,-281.97 506.31,-257.7 596.58,-257.7 596.58,-281.97"/>
+<text xml:space="preserve" text-anchor="middle" x="551.44" y="-266.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_gm</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_gm&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge5" class="edge">
+<title>module~rdb_ocean_gm&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M537.08,-282.22C510.46,-305.46 448.17,-352.84 387.55,-347.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M385.55,-347.83C304.86,-341.17 269.83,-250.66 208.78,-303.83"/>
+</g>
+<!-- module~rdb_ocean_kappa_shear&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge6" class="edge">
+<title>module~rdb_ocean_kappa_shear&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M645.36,-35.43C616.35,-38.64 582.51,-43.52 552.44,-50.83"/>
+</g>
+<!-- module~rdb_ocean_min_thickness -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node8" class="node">
+<title>module~rdb_ocean_min_thickness</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node8"><a xlink:href="../module/rdb_ocean_min_thickness.html" xlink:title="rdb_ocean_min_thickness">
+<polygon fill="#337ab7" stroke="#337ab7" points="790.35,-861.97 642.33,-861.97 642.33,-837.7 790.35,-837.7 790.35,-861.97"/>
+<text xml:space="preserve" text-anchor="middle" x="716.34" y="-846.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_min_thickness</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_min_thickness&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge7" class="edge">
+<title>module~rdb_ocean_min_thickness&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M686.62,-862.39C654.61,-875.4 600.96,-894.32 552.44,-897.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M550.44,-897.83C398.99,-908.8 357.14,-930.21 208.78,-897.83"/>
+</g>
+<!-- module~rdb_ocean_redi -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node9" class="node">
+<title>module~rdb_ocean_redi</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node9"><a xlink:href="../module/rdb_ocean_redi.html" xlink:title="rdb_ocean_redi">
+<polygon fill="#337ab7" stroke="#337ab7" points="762.97,-83.97 669.7,-83.97 669.7,-59.7 762.97,-59.7 762.97,-83.97"/>
+<text xml:space="preserve" text-anchor="middle" x="716.34" y="-68.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_redi</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_redi&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge8" class="edge">
+<title>module~rdb_ocean_redi&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M677.71,-59.27C644.42,-49.98 594.7,-40.56 552.44,-50.83"/>
+</g>
+<!-- module~rdb_ocean_remap -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node10" class="node">
+<title>module~rdb_ocean_remap</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node10"><a xlink:href="../module/rdb_ocean_remap.html" xlink:title="rdb_ocean_remap">
+<polygon fill="#337ab7" stroke="#337ab7" points="770.1,-399.97 662.58,-399.97 662.58,-375.7 770.1,-375.7 770.1,-399.97"/>
+<text xml:space="preserve" text-anchor="middle" x="716.34" y="-384.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_remap</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_remap&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge9" class="edge">
+<title>module~rdb_ocean_remap&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M662.3,-376.47C644.57,-372.98 624.66,-369.39 606.33,-366.83 509.66,-353.36 484.82,-355.86 387.55,-347.83"/>
+</g>
+<!-- module~rdb_ocean_remap&#45;&gt;module~rdb_ocean_vcoord -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge44" class="edge">
+<title>module~rdb_ocean_remap&#45;&gt;module~rdb_ocean_vcoord</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M662.45,-387.83C648.24,-387.83 632.7,-387.83 617.89,-387.83"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="618.26,-384.33 608.26,-387.83 618.26,-391.33 618.26,-384.33"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge10" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M138.67,-602.83C130.64,-602.83 122.48,-602.83 114.54,-602.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="114.63,-599.33 104.63,-602.83 114.63,-606.33 114.63,-599.33"/>
+</g>
+<!-- module~rdb_ocean_vcoord&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge11" class="edge">
+<title>module~rdb_ocean_vcoord&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M513.8,-375.3C481.14,-364.98 431.81,-351.49 387.55,-347.83"/>
+</g>
+<!-- module~rdb_ocean_wave_speed -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node13" class="node">
+<title>module~rdb_ocean_wave_speed</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node13"><a xlink:href="../module/rdb_ocean_wave_speed.html" xlink:title="rdb_ocean_wave_speed">
+<polygon fill="#337ab7" stroke="#337ab7" points="455.68,-271.97 317.41,-271.97 317.41,-247.7 455.68,-247.7 455.68,-271.97"/>
+<text xml:space="preserve" text-anchor="middle" x="386.55" y="-256.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_wave_speed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_wave_speed&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge12" class="edge">
+<title>module~rdb_ocean_wave_speed&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M317.04,-262.27C281.09,-266.86 238.47,-277.97 208.78,-303.83"/>
+</g>
+<!-- module~rdb_continuity -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node14" class="node">
+<title>module~rdb_continuity</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node14"><a xlink:href="../module/rdb_continuity.html" xlink:title="rdb_continuity">
+<polygon fill="#337ab7" stroke="#337ab7" points="759.97,-281.97 672.7,-281.97 672.7,-257.7 759.97,-257.7 759.97,-281.97"/>
+<text xml:space="preserve" text-anchor="middle" x="716.34" y="-266.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_continuity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_continuity&#45;&gt;module~rdb_ocean_gm -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge24" class="edge">
+<title>module~rdb_continuity&#45;&gt;module~rdb_ocean_gm</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M672.54,-269.83C652.9,-269.83 629.35,-269.83 608.32,-269.83"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="608.46,-266.33 598.46,-269.83 608.46,-273.33 608.46,-266.33"/>
+</g>
+<!-- module~rdb_driver -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node15" class="node">
+<title>module~rdb_driver</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node15"><a xlink:href="../module/rdb_driver.html" xlink:title="rdb_driver">
+<polygon fill="#337ab7" stroke="#337ab7" points="2184.4,-547.97 2118.13,-547.97 2118.13,-523.7 2184.4,-523.7 2184.4,-547.97"/>
+<text xml:space="preserve" text-anchor="middle" x="2151.27" y="-532.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_console -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge15" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_console</title>
+<path fill="none" stroke="#ff7f00" stroke-dasharray="5,2" d="M2117.79,-545.11C2102.14,-549.58 2082.93,-555.07 2065.1,-560.16"/>
+<polygon fill="#ff7f00" stroke="#ff7f00" points="2064.33,-556.74 2055.67,-562.86 2066.25,-563.48 2064.33,-556.74"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge19" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M2117.67,-529.86C2076.77,-521.65 2005.09,-504.87 1947.99,-478.83 1924.49,-468.12 1900.13,-451.75 1882.71,-438.97"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1885.11,-436.39 1875.01,-433.2 1880.92,-442 1885.11,-436.39"/>
+</g>
+<!-- module~rdb_restart_schedule -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node26" class="node">
+<title>module~rdb_restart_schedule</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node26"><a xlink:href="../module/rdb_restart_schedule.html" xlink:title="rdb_restart_schedule">
+<polygon fill="#337ab7" stroke="#337ab7" points="2070.51,-469.97 1947.99,-469.97 1947.99,-445.7 2070.51,-445.7 2070.51,-469.97"/>
+<text xml:space="preserve" text-anchor="middle" x="2009.25" y="-454.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_restart_schedule -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge95" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_restart_schedule</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M2127.77,-523.3C2104.71,-510.45 2068.61,-490.34 2042.5,-475.8"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="2044.45,-472.88 2034.01,-471.07 2041.05,-478.99 2044.45,-472.88"/>
+</g>
+<!-- module~rdb_handle -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node16" class="node">
+<title>module~rdb_handle</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node16"><a xlink:href="../module/rdb_handle.html" xlink:title="rdb_handle">
+<polygon fill="#337ab7" stroke="#337ab7" points="2045.01,-389.97 1973.49,-389.97 1973.49,-365.7 2045.01,-365.7 2045.01,-389.97"/>
+<text xml:space="preserve" text-anchor="middle" x="2009.25" y="-374.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge20" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1973.05,-387.68C1955.5,-392.59 1933.87,-398.64 1914.12,-404.16"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1913.21,-400.78 1904.52,-406.85 1915.1,-407.53 1913.21,-400.78"/>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge73" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1973.12,-368.98C1891.98,-349.33 1685.03,-303.82 1509.19,-303.83"/>
+</g>
+<!-- module~rdb_ocean_api -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node17" class="node">
+<title>module~rdb_ocean_api</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node17"><a xlink:href="../module/rdb_ocean_api.html" xlink:title="rdb_ocean_api">
+<polygon fill="#337ab7" stroke="#337ab7" points="2196.03,-409.97 2106.51,-409.97 2106.51,-385.7 2196.03,-385.7 2196.03,-409.97"/>
+<text xml:space="preserve" text-anchor="middle" x="2151.27" y="-394.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge16" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M2008.25,-201.83C1951.83,-165.11 1925.27,-217.31 1858.1,-221.83"/>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M1856.1,-221.83C1815.17,-224.59 1806.97,-205.53 1766.22,-200.83 1694.57,-192.58 1675.64,-192.98 1603.95,-200.83 1592.14,-202.13 1579.66,-204.3 1567.76,-206.77"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="1567.08,-203.33 1558.05,-208.89 1568.57,-210.17 1567.08,-203.33"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge21" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M2106.21,-401.15C2057.74,-404.8 1979.34,-410.7 1923.65,-414.9"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1923.7,-411.38 1914,-415.62 1924.23,-418.36 1923.7,-411.38"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_handle -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge55" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_handle</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M2106.35,-391.56C2090.47,-389.29 2072.51,-386.73 2056.44,-384.43"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="2057.03,-380.98 2046.64,-383.03 2056.04,-387.91 2057.03,-380.98"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge56" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1856.1,-221.83C1827.37,-223.77 1795.85,-224.23 1767.83,-224.06"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="1768.01,-220.56 1757.98,-223.97 1767.95,-227.56 1768.01,-220.56"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge58" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#00ff24" stroke-dasharray="5,2" d="M2142.25,-410.33C2129.55,-428.91 2102.9,-463.3 2070.51,-478.83 1844.41,-587.26 1759.41,-552.24 1509.19,-535.83"/>
+<path fill="none" stroke="#00ff24" stroke-dasharray="5,2" d="M1507.19,-535.83C1321.51,-520.24 1272.72,-530.05 1090.14,-492.83 1030,-480.57 962.53,-459.04 919.13,-444.13"/>
+<polygon fill="#00ff24" stroke="#00ff24" points="920.39,-440.86 909.8,-440.9 918.1,-447.48 920.39,-440.86"/>
+</g>
+<!-- module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node30" class="node">
+<title>module~rdb_ocean_balance_velocity</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node30"><a xlink:href="../module/rdb_ocean_balance_velocity.html" xlink:title="rdb_ocean_balance_velocity">
+<polygon fill="#337ab7" stroke="#337ab7" points="1766.22,-39.97 1603.95,-39.97 1603.95,-15.7 1766.22,-15.7 1766.22,-39.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1685.08" y="-24.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_velocity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge99" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance_velocity</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M2145.54,-385.22C2131.37,-349.38 2085.52,-246.67 2010.25,-201.83"/>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M2008.25,-201.83C1899.93,-137.31 1880.76,-106.54 1766.22,-53.83 1758.55,-50.3 1750.27,-47.05 1742.04,-44.11"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="1743.33,-40.86 1732.73,-40.94 1741.07,-47.48 1743.33,-40.86"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge104" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#1fff00" stroke-dasharray="5,2" d="M1856.1,-221.83C1850.4,-222.22 1792.69,-236.65 1746.06,-248.49"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="1745.39,-245.05 1736.56,-250.91 1747.11,-251.84 1745.39,-245.05"/>
+</g>
+<!-- module~rdb_ocean_reinit -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node34" class="node">
+<title>module~rdb_ocean_reinit</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node34"><a xlink:href="../module/rdb_ocean_reinit.html" xlink:title="rdb_ocean_reinit">
+<polygon fill="#337ab7" stroke="#337ab7" points="1907.11,-193.97 1807.09,-193.97 1807.09,-169.7 1907.11,-169.7 1907.11,-193.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1857.1" y="-178.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge107" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M2008.25,-201.83C1981.52,-185.91 1947.44,-180.44 1918.5,-179.15"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="1918.88,-175.66 1908.79,-178.88 1918.69,-182.66 1918.88,-175.66"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge17" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M1613.7,-221.83C1602.5,-221.83 1590.91,-221.83 1579.71,-221.83"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="1579.72,-218.33 1569.72,-221.83 1579.72,-225.33 1579.72,-218.33"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge76" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1626.85,-234.46C1619.02,-236.87 1611.19,-239.65 1603.95,-242.83 1558.1,-262.99 1559.24,-305.75 1509.19,-303.83"/>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1507.19,-303.83C1401.49,-299.78 1374.97,-311.84 1270.41,-327.83 1222.36,-335.18 1210.74,-360.32 1163.27,-349.83"/>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1161.27,-349.83C1129.45,-342.21 1119.6,-345.08 1090.14,-330.83 1066.76,-319.53 1043.33,-301.43 1027.06,-287.52"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="1029.78,-285.25 1019.95,-281.3 1025.17,-290.52 1029.78,-285.25"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_bbl_mixing -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge13" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_bbl_mixing</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M848.32,-440.42C802.75,-464.75 698.19,-519.06 606.33,-555.83 543.13,-581.13 525.67,-582.98 460.56,-602.83 454.8,-604.59 448.78,-606.39 442.77,-608.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="442.09,-604.7 433.47,-610.86 444.05,-611.42 442.09,-604.7"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_gm -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge25" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_gm</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M847.41,-415.41C840.39,-411.42 832.86,-406.75 826.35,-401.83 808.54,-388.39 807.17,-381.5 790.35,-366.83 759.32,-339.78 755.51,-325.25 717.34,-309.83"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M715.34,-309.83C710.19,-307.75 653.32,-293.95 608.21,-283.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="609.04,-279.73 598.5,-280.8 607.41,-286.54 609.04,-279.73"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_kappa_shear -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge29" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_kappa_shear</title>
+<path fill="none" stroke="#00ff7f" stroke-dasharray="5,2" d="M868.29,-415.4C860.45,-385.8 840.38,-308.79 826.35,-243.83 807.92,-158.54 849.03,-115.41 790.35,-50.83 789.88,-50.31 789.4,-49.81 788.9,-49.31"/>
+<polygon fill="#00ff7f" stroke="#00ff7f" points="791.24,-46.7 781.21,-43.27 786.91,-52.2 791.24,-46.7"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_min_thickness -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge31" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_min_thickness</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M866.99,-440.46C845.39,-499.55 754.16,-749.12 725.79,-826.71"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="722.6,-825.24 722.46,-835.83 729.18,-827.64 722.6,-825.24"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_redi -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge33" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_redi</title>
+<path fill="none" stroke="#007fff" stroke-dasharray="5,2" d="M868.6,-415.41C855.81,-362.9 805.93,-160.61 790.35,-135.83 779.13,-117.99 761.45,-102.31 746.3,-90.93"/>
+<polygon fill="#007fff" stroke="#007fff" points="748.66,-88.32 738.5,-85.31 744.57,-94 748.66,-88.32"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_remap -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge35" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_remap</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M826.16,-416.05C810.78,-412.06 793.36,-407.54 777.04,-403.31"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="777.98,-399.94 767.43,-400.82 776.23,-406.72 777.98,-399.94"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge37" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_tidal_mixing</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M715.34,-427.83C678.57,-431.91 672.97,-447.09 642.33,-467.83 599.48,-496.84 603.48,-533.26 552.44,-541.83"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M550.44,-541.83C445.84,-559.4 415.77,-536.43 312.54,-560.83 288.92,-566.42 263.66,-576.55 243.97,-585.46"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="242.62,-582.23 235.03,-589.61 245.57,-588.57 242.62,-582.23"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_vcoord -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge42" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_vcoord</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M825.9,-425.2C795.12,-424.07 753.68,-423.81 717.34,-427.83"/>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M715.34,-427.83C671.39,-432.7 622.27,-417.73 589.58,-404.73"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="591.13,-401.58 580.55,-401.01 588.46,-408.06 591.13,-401.58"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_wave_speed -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge47" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_wave_speed</title>
+<path fill="none" stroke="#ff007f" stroke-dasharray="5,2" d="M715.34,-309.83C624.84,-273.29 592.55,-308.48 496.56,-290.83 476.43,-287.13 454.67,-281.32 435.92,-275.73"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="437,-272.4 426.42,-272.83 434.96,-279.09 437,-272.4"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_continuity -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge52" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_continuity</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M842.44,-415.24C836.49,-411.6 830.73,-407.15 826.35,-401.83 794.74,-363.41 825.27,-331.27 790.35,-295.83 784.89,-290.3 778.18,-285.93 771.06,-282.5"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="772.4,-279.27 761.82,-278.68 769.72,-285.73 772.4,-279.27"/>
+</g>
+<!-- module~rdb_ocean_meke -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node20" class="node">
+<title>module~rdb_ocean_meke</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node20"><a xlink:href="../module/rdb_ocean_meke.html" xlink:title="rdb_ocean_meke">
+<polygon fill="#337ab7" stroke="#337ab7" points="767.85,-201.97 664.83,-201.97 664.83,-177.7 767.85,-177.7 767.85,-201.97"/>
+<text xml:space="preserve" text-anchor="middle" x="716.34" y="-186.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_meke</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_meke -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge64" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_meke</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M868.19,-415.49C859.26,-384.87 832.96,-303.89 790.35,-248.83 778.24,-233.19 761.2,-219.11 746.62,-208.64"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="748.93,-205.98 738.72,-203.15 744.94,-211.73 748.93,-205.98"/>
+</g>
+<!-- module~rdb_ocean_varmix -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node24" class="node">
+<title>module~rdb_ocean_varmix</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node24"><a xlink:href="../module/rdb_ocean_varmix.html" xlink:title="rdb_ocean_varmix">
+<polygon fill="#337ab7" stroke="#337ab7" points="606.33,-162.97 496.56,-162.97 496.56,-138.7 606.33,-138.7 606.33,-162.97"/>
+<text xml:space="preserve" text-anchor="middle" x="551.44" y="-147.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_varmix</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_varmix -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge88" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_varmix</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M868.53,-415.2C856.28,-365.46 810.69,-184.99 790.35,-168.83 742.3,-130.68 670.2,-130.65 617.97,-137.4"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="617.72,-133.9 608.31,-138.77 618.71,-140.83 617.72,-133.9"/>
+</g>
+<!-- module~rdb_ocean_vdiff -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node25" class="node">
+<title>module~rdb_ocean_vdiff</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node25"><a xlink:href="../module/rdb_ocean_vdiff.html" xlink:title="rdb_ocean_vdiff">
+<polygon fill="#337ab7" stroke="#337ab7" points="599.58,-633.97 503.31,-633.97 503.31,-609.7 599.58,-609.7 599.58,-633.97"/>
+<text xml:space="preserve" text-anchor="middle" x="551.44" y="-618.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_vdiff</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_vdiff -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge91" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_vdiff</title>
+<path fill="none" stroke="#b600ff" stroke-dasharray="5,2" d="M864.3,-440.37C845.1,-471.8 789.72,-553.33 717.34,-579.83"/>
+<path fill="none" stroke="#b600ff" stroke-dasharray="5,2" d="M715.34,-579.83C714.04,-580.31 656.98,-594.99 610.77,-606.87"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="610.17,-603.4 601.36,-609.28 611.92,-610.18 610.17,-603.4"/>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_wombatlite -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge108" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_wombatlite</title>
+<path fill="none" stroke="#ff005f" stroke-dasharray="5,2" d="M868.96,-440.2C861.79,-470.71 839.18,-550.24 790.35,-593.83 785.46,-598.2 779.79,-601.84 773.82,-604.88"/>
+<polygon fill="#ff005f" stroke="#ff005f" points="772.65,-601.57 764.94,-608.83 775.5,-607.97 772.65,-601.57"/>
+</g>
+<!-- module~rdb_ocean_meke&#45;&gt;module~rdb_ocean_gm -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge26" class="edge">
+<title>module~rdb_ocean_meke&#45;&gt;module~rdb_ocean_gm</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M675.35,-202.46C664.46,-206.33 652.79,-210.89 642.33,-215.83 620.73,-226.04 597.65,-239.98 580.29,-251.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="578.52,-248.11 572.05,-256.51 582.34,-253.98 578.52,-248.11"/>
+</g>
+<!-- module~rdb_ocean_meke&#45;&gt;module~rdb_ocean_wave_speed -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge48" class="edge">
+<title>module~rdb_ocean_meke&#45;&gt;module~rdb_ocean_wave_speed</title>
+<path fill="none" stroke="#ff007f" stroke-dasharray="5,2" d="M664.48,-200.69C608.93,-212.56 519.58,-231.64 457.46,-244.9"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="457.1,-241.4 448.05,-246.91 458.56,-248.25 457.1,-241.4"/>
+</g>
+<!-- module~rdb_ocean_meke&#45;&gt;module~rdb_ocean_varmix -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge89" class="edge">
+<title>module~rdb_ocean_meke&#45;&gt;module~rdb_ocean_varmix</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M664.69,-177.71C649.29,-174.02 632.16,-169.92 616.02,-166.05"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="617.04,-162.7 606.5,-163.78 615.41,-169.51 617.04,-162.7"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_vcoord -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge45" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_vcoord</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1003.5,-655.83C925.51,-636.59 706.19,-689.57 642.33,-640.83 600.43,-608.85 623.8,-577.56 606.33,-527.83 591.67,-486.12 572.76,-438.17 561.68,-410.6"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="565,-409.47 558.01,-401.51 558.51,-412.09 565,-409.47"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge61" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#00ff24" stroke-dasharray="5,2" d="M1110.87,-659.39C1080.25,-660.67 1040.45,-660.77 1005.5,-655.83"/>
+<path fill="none" stroke="#00ff24" stroke-dasharray="5,2" d="M1003.5,-655.83C980.3,-652.56 910.47,-507.23 883.97,-450.33"/>
+<polygon fill="#00ff24" stroke="#00ff24" points="887.29,-449.18 879.91,-441.58 880.94,-452.12 887.29,-449.18"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge83" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1156.27,-643.36C1134.02,-587.96 1043.96,-363.62 1014.72,-290.79"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="1018.11,-289.83 1011.13,-281.86 1011.61,-292.44 1018.11,-289.83"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_vdiff -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge92" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_vdiff</title>
+<path fill="none" stroke="#b600ff" stroke-dasharray="5,2" d="M1003.5,-655.83C965.75,-650.5 956.82,-666.12 918.87,-669.83 796.53,-681.8 761.05,-705.7 642.33,-673.83 618.6,-667.46 594.67,-653.14 577.47,-641.14"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="579.56,-638.33 569.4,-635.31 575.46,-644 579.56,-638.33"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node22" class="node">
+<title>module~rdb_ocean_setup_vmix</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node22"><a xlink:href="../module/rdb_ocean_setup_vmix.html" xlink:title="rdb_ocean_setup_vmix">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1407.93,-831.97 1274.91,-831.97 1274.91,-807.7 1407.93,-807.7 1407.93,-831.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1341.42" y="-816.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_min_thickness -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge32" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_min_thickness</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1161.27,-820.83C1032.03,-800.83 879.54,-819.98 791.1,-835.23"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="790.58,-831.77 781.34,-836.95 791.79,-838.67 790.58,-831.77"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge38" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_tidal_mixing</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M1003.5,-693.83C987.66,-682.92 331.28,-649.18 312.54,-644.83 288.74,-639.32 263.29,-629.09 243.55,-620.11"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="245.14,-616.99 234.59,-615.93 242.17,-623.33 245.14,-616.99"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_continuity -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge53" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_continuity</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1274.61,-826.52C1240.98,-828.35 1199.61,-828.14 1163.27,-820.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1161.27,-820.83C1073.7,-803.22 1079.22,-744.29 1005.5,-693.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1003.5,-693.83C983.61,-680.22 972.49,-686.29 954.87,-669.83 871.83,-592.28 877.83,-550.13 826.35,-448.83 808.32,-413.35 810.45,-401.19 790.35,-366.83 774.14,-339.13 751.38,-310.07 735.6,-291.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="738.36,-288.9 729.24,-283.5 733,-293.41 738.36,-288.9"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge72" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ffff" d="M1285.68,-807.21C1280.29,-804.87 1275.09,-802.1 1270.41,-798.83 1224.91,-767.06 1190.68,-709.85 1174.19,-678.28"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1177.44,-676.95 1169.79,-669.62 1171.2,-680.12 1177.44,-676.95"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_gm -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge27" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_gm</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M871.61,-229.83C775.44,-200.25 656.53,-232.13 594.54,-253.6"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="593.69,-250.19 585.43,-256.84 596.03,-256.79 593.69,-250.19"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_kappa_shear -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge30" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_kappa_shear</title>
+<path fill="none" stroke="#00ff7f" stroke-dasharray="5,2" d="M959.23,-255.21C934.07,-247.95 902.02,-238.57 873.61,-229.83"/>
+<path fill="none" stroke="#00ff7f" stroke-dasharray="5,2" d="M871.61,-229.83C788.1,-204.15 856.47,-107.94 790.35,-50.83 789.4,-50.01 788.42,-49.23 787.42,-48.47"/>
+<polygon fill="#00ff7f" stroke="#00ff7f" points="789.37,-45.57 779.03,-43.26 785.68,-51.51 789.37,-45.57"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_redi -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge34" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_redi</title>
+<path fill="none" stroke="#007fff" stroke-dasharray="5,2" d="M871.61,-229.83C805.76,-209.58 843.89,-141.18 790.35,-97.83 785.33,-93.77 779.62,-90.31 773.65,-87.38"/>
+<polygon fill="#007fff" stroke="#007fff" points="775.41,-84.33 764.85,-83.53 772.61,-90.74 775.41,-84.33"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge39" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_tidal_mixing</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M1001.47,-280.16C995.39,-312.97 974.21,-403.07 918.87,-448.83 789.39,-555.91 716.93,-507.55 552.44,-541.83"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_vcoord -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge46" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_vcoord</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M871.61,-229.83C828.46,-216.52 829.64,-268.57 790.35,-290.83 728.66,-325.79 651.84,-354.74 602.48,-371.66"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="601.54,-368.28 593.2,-374.8 603.79,-374.91 601.54,-368.28"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_wave_speed -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge49" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_wave_speed</title>
+<path fill="none" stroke="#ff007f" stroke-dasharray="5,2" d="M871.61,-229.83C817.06,-212.41 838.72,-160.5 790.35,-129.83 762.12,-111.94 749.58,-120.62 717.34,-111.83"/>
+<path fill="none" stroke="#ff007f" stroke-dasharray="5,2" d="M715.34,-111.83C621.21,-86.18 583.21,-84.99 496.56,-129.83 450.2,-153.83 415.78,-206.91 398.99,-237.3"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="395.95,-235.57 394.33,-246.04 402.12,-238.87 395.95,-235.57"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_continuity -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge54" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_continuity</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M871.61,-229.83C861.56,-226.74 809.02,-241.43 768.01,-253.88"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="767.05,-250.51 758.51,-256.78 769.1,-257.2 767.05,-250.51"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge62" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#00ff24" stroke-dasharray="5,2" d="M993.31,-280.39C971.12,-307.73 918.21,-372.9 890.77,-406.69"/>
+<polygon fill="#00ff24" stroke="#00ff24" points="888.29,-404.19 884.71,-414.16 893.73,-408.6 888.29,-404.19"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_meke -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge65" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_meke</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M871.61,-229.83C841.38,-220.53 807.38,-211.56 779.01,-204.48"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="780.05,-201.13 769.5,-202.13 778.37,-207.93 780.05,-201.13"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_varmix -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge90" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_varmix</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M715.34,-111.83C693.61,-105.91 638.51,-121.44 598.4,-134.63"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="597.34,-131.29 588.96,-137.79 599.56,-137.93 597.34,-131.29"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_vdiff -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge93" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_vdiff</title>
+<path fill="none" stroke="#b600ff" stroke-dasharray="5,2" d="M1002.59,-280.3C998.36,-328.26 976.21,-501.99 873.61,-579.83"/>
+<path fill="none" stroke="#b600ff" stroke-dasharray="5,2" d="M871.61,-579.83C816.99,-621.28 781.72,-556.26 717.34,-579.83"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_wombatlite -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge110" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_wombatlite</title>
+<path fill="none" stroke="#ff005f" stroke-dasharray="5,2" d="M871.61,-579.83C843.83,-600.91 806.02,-610.93 774.78,-615.67"/>
+<polygon fill="#ff005f" stroke="#ff005f" points="774.54,-612.17 765.1,-616.98 775.48,-619.11 774.54,-612.17"/>
+</g>
+<!-- module~rdb_ocean_varmix&#45;&gt;module~rdb_ocean_wave_speed -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge50" class="edge">
+<title>module~rdb_ocean_varmix&#45;&gt;module~rdb_ocean_wave_speed</title>
+<path fill="none" stroke="#ff007f" stroke-dasharray="5,2" d="M531.76,-163.34C503.24,-182.42 448.66,-218.94 415.44,-241.17"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="413.89,-238 407.53,-246.47 417.78,-243.81 413.89,-238"/>
+</g>
+<!-- module~rdb_ocean_vdiff&#45;&gt;module~rdb_ocean_bbl_mixing -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge14" class="edge">
+<title>module~rdb_ocean_vdiff&#45;&gt;module~rdb_ocean_bbl_mixing</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M502.89,-622.42C490.57,-622.57 476.98,-622.74 463.59,-622.9"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="463.89,-619.4 453.93,-623.02 463.98,-626.39 463.89,-619.4"/>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge23" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1958.67,-445.29C1945.92,-442.06 1932.07,-438.55 1918.83,-435.2"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1919.91,-431.86 1909.36,-432.8 1918.19,-438.65 1919.91,-431.86"/>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge63" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#00ff24" stroke-dasharray="5,2" d="M1947.67,-464.51C1898.77,-469.55 1828.16,-476.06 1766.22,-478.83 1465.99,-492.26 1384.29,-528.4 1090.14,-466.83 1051.08,-458.66 1044.91,-443.17 1005.5,-436.83"/>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge84" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1991.78,-445.34C1973.31,-431.91 1942,-410.89 1911.99,-398.83 1781.98,-346.6 1739.68,-366.6 1603.95,-331.83 1561.41,-320.94 1553.1,-304.16 1509.19,-303.83"/>
+</g>
+<!-- proc~validate_drag_pgf_mixing -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node27" class="node">
+<title>proc~validate_drag_pgf_mixing</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node27"><a xlink:href="../proc/validate_drag_pgf_mixing.html" xlink:title="validate_drag_pgf_mixing">
+<polygon fill="#d9534f" stroke="#d9534f" points="460.56,-593.97 312.54,-593.97 312.54,-569.7 460.56,-569.7 460.56,-593.97"/>
+<text xml:space="preserve" text-anchor="middle" x="386.55" y="-578.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_drag_pgf_mixing</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_drag_pgf_mixing&#45;&gt;module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge40" class="edge">
+<title>proc~validate_drag_pgf_mixing&#45;&gt;module~rdb_ocean_tidal_mixing</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M312.12,-590.56C304.19,-591.5 296.09,-592.46 288.1,-593.41"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="287.91,-589.91 278.39,-594.56 288.73,-596.86 287.91,-589.91"/>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge74" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1627.57,-447.3C1531.69,-429.16 1331.2,-390.08 1163.27,-349.83"/>
+</g>
+<!-- module~rdb_ice_transport&#45;&gt;module~rdb_continuity -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge51" class="edge">
+<title>module~rdb_ice_transport&#45;&gt;module~rdb_continuity</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1455.47,-348.76C1400.65,-353.71 1311.52,-361.01 1234.41,-363.83 1170.33,-366.18 1153.77,-371.73 1090.14,-363.83 970.99,-349.04 835.23,-308.63 765.02,-285.9"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="766.36,-282.66 755.77,-282.88 764.19,-289.31 766.36,-282.66"/>
+</g>
+<!-- module~rdb_ocean_balance_velocity&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge75" class="edge">
+<title>module~rdb_ocean_balance_velocity&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1620.7,-15.2C1516.56,1.96 1306.55,21.19 1163.27,-67.83"/>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1161.27,-67.83C1133.03,-84.36 1115.23,-65.82 1090.14,-86.83 1040.47,-128.44 1018.22,-205.69 1009.83,-244.42"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="1006.43,-243.57 1007.87,-254.06 1013.29,-244.96 1006.43,-243.57"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge78" class="edge">
+<title>module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1122.24,-200.37C1111.63,-204.24 1100.28,-208.82 1090.14,-213.83 1069.83,-223.88 1048.32,-237.65 1032.06,-248.77"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="1030.14,-245.85 1023.92,-254.43 1034.13,-251.59 1030.14,-245.85"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_fast&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge79" class="edge">
+<title>module~rdb_ocean_diag_ice_fast&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1308.21,-175.31C1258.74,-158.18 1162.25,-133.18 1090.14,-166.83 1055.47,-183.01 1029.98,-221.16 1016.47,-245.67"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="1013.54,-243.72 1011.97,-254.2 1019.73,-246.98 1013.54,-243.72"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_fast&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge102" class="edge">
+<title>module~rdb_ocean_diag_ice_fast&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1270.15,-187.83C1262.27,-187.83 1254.19,-187.83 1246.18,-187.83"/>
+<polygon fill="#dfff00" stroke="#dfff00" points="1246.42,-184.33 1236.42,-187.83 1246.42,-191.33 1246.42,-184.33"/>
+</g>
+<!-- module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge81" class="edge">
+<title>module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1640.86,-276.44C1597.74,-288.53 1534.4,-304.8 1509.19,-303.83"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge82" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" stroke-dasharray="5,2" d="M1818.53,-169.34C1691.06,-127.92 1276.77,-1.41 1163.27,-67.83"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge100" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance_velocity</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M1820.06,-169.33C1813.48,-165.77 1807.14,-161.33 1802.22,-155.83 1770.15,-120.02 1800.65,-87.39 1766.22,-53.83 1763.16,-50.85 1759.75,-48.21 1756.12,-45.87"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="1757.84,-42.82 1747.39,-41.09 1754.48,-48.96 1757.84,-42.82"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge106" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#1fff00" stroke-dasharray="5,2" d="M1825.78,-194.36C1817.83,-198.21 1809.45,-202.77 1802.22,-207.83 1783.93,-220.62 1785.65,-231.87 1766.22,-242.83 1762.38,-245 1758.32,-246.95 1754.14,-248.7"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="1753.11,-245.34 1744.97,-252.13 1755.56,-251.9 1753.11,-245.34"/>
+</g>
+<!-- module~rdb_ocean_setup_bc -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node35" class="node">
+<title>module~rdb_ocean_setup_bc</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node35"><a xlink:href="../module/rdb_ocean_setup_bc.html" xlink:title="rdb_ocean_setup_bc">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1401.55,-663.97 1281.28,-663.97 1281.28,-639.7 1401.55,-639.7 1401.55,-663.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1341.42" y="-648.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge67" class="edge">
+<title>module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ffff" d="M1280.94,-653.18C1262.96,-653.58 1243.19,-654.03 1225.06,-654.44"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1225.16,-650.93 1215.24,-654.66 1225.32,-657.93 1225.16,-650.93"/>
+</g>
+<!-- module~rdb_ocean_setup_bt -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node36" class="node">
+<title>module~rdb_ocean_setup_bt</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node36"><a xlink:href="../module/rdb_ocean_setup_bt.html" xlink:title="rdb_ocean_setup_bt">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1400.43,-621.97 1282.41,-621.97 1282.41,-597.7 1400.43,-597.7 1400.43,-621.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1341.42" y="-606.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge68" class="edge">
+<title>module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ffff" d="M1292.01,-622.4C1270.72,-627.93 1245.49,-634.48 1223.04,-640.31"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1222.19,-636.92 1213.39,-642.82 1223.95,-643.69 1222.19,-636.92"/>
+</g>
+<!-- module~rdb_ocean_setup_cavity -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node37" class="node">
+<title>module~rdb_ocean_setup_cavity</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node37"><a xlink:href="../module/rdb_ocean_setup_cavity.html" xlink:title="rdb_ocean_setup_cavity">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1410.93,-789.97 1271.91,-789.97 1271.91,-765.7 1410.93,-765.7 1410.93,-789.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1341.42" y="-774.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge69" class="edge">
+<title>module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ffff" d="M1288.42,-765.23C1282.16,-762.85 1276.01,-760.07 1270.41,-756.83 1233.83,-735.71 1199.84,-699.78 1180.33,-676.95"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1183.2,-674.92 1174.1,-669.5 1177.83,-679.42 1183.2,-674.92"/>
+</g>
+<!-- module~rdb_ocean_setup_grid -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node38" class="node">
+<title>module~rdb_ocean_setup_grid</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node38"><a xlink:href="../module/rdb_ocean_setup_grid.html" xlink:title="rdb_ocean_setup_grid">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1405.68,-747.97 1277.16,-747.97 1277.16,-723.7 1405.68,-723.7 1405.68,-747.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1341.42" y="-732.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge70" class="edge">
+<title>module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ffff" d="M1293.61,-723.3C1285.76,-720.77 1277.78,-717.93 1270.41,-714.83 1242.98,-703.32 1213.5,-686.74 1192.41,-674.09"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1194.44,-671.23 1184.08,-669.02 1190.8,-677.21 1194.44,-671.23"/>
+</g>
+<!-- module~rdb_ocean_setup_lateral -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node39" class="node">
+<title>module~rdb_ocean_setup_lateral</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node39"><a xlink:href="../module/rdb_ocean_setup_lateral.html" xlink:title="rdb_ocean_setup_lateral">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1412.43,-705.97 1270.41,-705.97 1270.41,-681.7 1412.43,-681.7 1412.43,-705.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1341.42" y="-690.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge71" class="edge">
+<title>module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ffff" d="M1281.93,-681.29C1263.65,-677.36 1243.43,-673.03 1224.94,-669.06"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1225.68,-665.64 1215.17,-666.97 1224.21,-672.48 1225.68,-665.64"/>
+</g>
+<!-- module~rdb_ocean_state_restart -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node40" class="node">
+<title>module~rdb_ocean_state_restart</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node40"><a xlink:href="../module/rdb_ocean_state_restart.html" xlink:title="rdb_ocean_state_restart">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1231.78,-119.97 1092.76,-119.97 1092.76,-95.7 1231.78,-95.7 1231.78,-119.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.27" y="-104.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge85" class="edge">
+<title>module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" d="M1113.42,-120.38C1105.14,-123.88 1097,-128.3 1090.14,-133.83 1052.71,-164.04 1026.94,-215.47 1014.35,-245.06"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="1011.16,-243.6 1010.61,-254.18 1017.64,-246.25 1011.16,-243.6"/>
+</g>
+<!-- module~rdb_ocean_state_seed -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node41" class="node">
+<title>module~rdb_ocean_state_seed</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node41"><a xlink:href="../module/rdb_ocean_state_seed.html" xlink:title="rdb_ocean_state_seed">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1227.28,-321.97 1097.26,-321.97 1097.26,-297.7 1227.28,-297.7 1227.28,-321.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.27" y="-306.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge86" class="edge">
+<title>module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" d="M1114.54,-297.23C1098.37,-292.87 1080.05,-287.93 1063.11,-283.36"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="1064.24,-280.04 1053.67,-280.82 1062.41,-286.8 1064.24,-280.04"/>
+</g>
+<!-- module~rdb_ocean_state_topo -->
+<g id="module~~rdb_column_pool~~UsedByGraph_node42" class="node">
+<title>module~rdb_ocean_state_topo</title>
+<g id="a_module~~rdb_column_pool~~UsedByGraph_node42"><a xlink:href="../module/rdb_ocean_state_topo.html" xlink:title="rdb_ocean_state_topo">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1226.53,-279.97 1098.01,-279.97 1098.01,-255.7 1226.53,-255.7 1226.53,-279.97"/>
+<text xml:space="preserve" text-anchor="middle" x="1162.27" y="-264.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge87" class="edge">
+<title>module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0024ff" d="M1097.92,-267.83C1087.28,-267.83 1076.26,-267.83 1065.71,-267.83"/>
+<polygon fill="#0024ff" stroke="#0024ff" points="1065.98,-264.33 1055.98,-267.83 1065.98,-271.33 1065.98,-264.33"/>
+</g>
+<!-- module~rdb_wombatlite&#45;&gt;module~rdb_ocean_vdiff -->
+<g id="module~~rdb_column_pool~~UsedByGraph_edge94" class="edge">
+<title>module~rdb_wombatlite&#45;&gt;module~rdb_ocean_vdiff</title>
+<path fill="none" stroke="#b600ff" stroke-dasharray="5,2" d="M669.1,-620.4C651.1,-620.62 630.26,-620.88 611.21,-621.11"/>
+<polygon fill="#b600ff" stroke="#b600ff" points="611.41,-617.61 601.45,-621.23 611.49,-624.61 611.41,-617.61"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_column_poolUsedByGraph = svgPanZoom('#modulerdb_column_poolUsedByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+        <section>
+          <h2>Variables</h2>
+            <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-col_ipool"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable, target, save
+            </td>
+            <td>::</td>
+            <td><strong>col_ipool</strong>(:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                <p>Shared integer workspace (index scratch of kappa-shear and Redi).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-col_pool"></span>
+              real(kind=wp),
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable, target, save
+            </td>
+            <td>::</td>
+            <td><strong>col_pool</strong>(:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                <p>Shared real workspace, device-mapped while allocated.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-poison_mode"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+              save
+            </td>
+            <td>::</td>
+            <td><strong>poison_mode</strong></td>
+<td> =</td>
+                <td>-1</td>
+            <td>
+                <p>-1 = environment not read yet, 0 = off, 1 = poison before every launch.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-reserve_int"></span>
+              integer(kind=int64),
+            </td>
+              <td>private,</td>
+            <td>
+              save
+            </td>
+            <td>::</td>
+            <td><strong>reserve_int</strong></td>
+<td> =</td>
+                <td>0_int64</td>
+            <td>
+                <p>Largest integer request announced by <code>column_pool_reserve</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-reserve_real"></span>
+              integer(kind=int64),
+            </td>
+              <td>private,</td>
+            <td>
+              save
+            </td>
+            <td>::</td>
+            <td><strong>reserve_real</strong></td>
+<td> =</td>
+                <td>0_int64</td>
+            <td>
+                <p>Largest real request announced by <code>column_pool_reserve</code>.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+        </section>
+        <br>
+
+
+
+
+
+        <section>
+          <h2>Functions</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-column_pool_reserved_bytes"></span> <h3>public pure function <a href='../proc/column_pool_reserved_bytes.html'>column_pool_reserved_bytes</a>() result(nbytes)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Bytes the pool will hold once mapped: the reserved sizes (or the live ones, if larger).
+Not part of the state&rsquo;s counted mapping: the pool maps at the first launch, so the
+memory report logs it on its own line and its growth after setup as device growth.</p>
+
+  <h4>Arguments</h4>
+    <em>None</em>
+    <h4>
+    Return Value
+    <small>integer(kind=int64)</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-poison_from_environment"></span> <h3>private  function <a href='../proc/poison_from_environment.html'>poison_from_environment</a>() result(mode)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>1 when <code>RDB_DEBUG_POISON_COLUMN_POOL</code> is set, non-empty and not <code>0</code>, else 0.  A value
+longer than the buffer (<code>status = -1</code>, truncated) is a set value, not an unset one.</p>
+
+  <h4>Arguments</h4>
+    <em>None</em>
+    <h4>
+    Return Value
+    <small>integer</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Subroutines</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-column_pool_cleanup"></span> <h3>public  subroutine <a href='../proc/column_pool_cleanup.html'>column_pool_cleanup</a>()  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Release both pools and forget the reserved sizes (engine exit-data path).</p>
+
+  <h4>Arguments</h4>
+    <em>None</em>
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-column_pool_ensure"></span> <h3>public  subroutine <a href='../proc/column_pool_ensure.html'>column_pool_ensure</a>(nreal, nints)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Make <code>col_pool</code> at least <code>nreal</code> and <code>col_ipool</code> at least <code>nints</code> elements (and at least
+every reserved size), device-mapped.  Grow-only: an array that has to grow is unmapped,
+reallocated and remapped (its contents are scratch).  Call before every launch.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nreal~2"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nreal</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nints~2"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nints</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-column_pool_reserve"></span> <h3>public  subroutine <a href='../proc/column_pool_reserve.html'>column_pool_reserve</a>(nreal, nints)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Announce a request (elements) so the first <code>column_pool_ensure</code> allocates it at once.
+Records the size only; safe before the device is bound.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nreal"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nreal</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nints"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nints</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-column_pool_set_poison"></span> <h3>public  subroutine <a href='../proc/column_pool_set_poison.html'>column_pool_set_poison</a>(on)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Turn the before-launch NaN fill on or off, overriding the environment (tests).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-on"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>on</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

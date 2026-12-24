@@ -1,0 +1,4625 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ocean_bbl_mixing &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ocean_bbl_mixing
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.3% of total for modules and submodules.">373 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_bbl_mixing.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_bbl_mixing.f90.html'>rdb_ocean_bbl_mixing.F90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">rdb_ocean_bbl_mixing</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#variable-b_hl">B_HL</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#variable-b_hr">B_HR</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#variable-b_ld">B_LD</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#variable-b_n2">B_N2</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#variable-b_nslot">B_NSLOT</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#variable-b_nwork_cap">B_NWORK_CAP</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#variable-b_s">B_S</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#variable-b_sr">B_SR</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#variable-b_t">B_T</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#variable-b_tr">B_TR</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#variable-bbl_nwork_override">bbl_nwork_override</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#types-0"
+         aria-expanded="false" aria-controls="types-0">
+         <h4 class="card-header bg-primary text-white">Derived Types</h4>
+      </a>
+      <div id="types-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#type-ocean_bbl_mixing_t">ocean_bbl_mixing_t</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#funcs-0"
+         aria-expanded="false" aria-controls="funcs-0">
+         <h4 class="card-header bg-primary text-white">Functions</h4>
+      </a>
+      <div id="funcs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-bbl_ws_elems">bbl_ws_elems</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-bbl_ws_nblk">bbl_ws_nblk</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-ocean_bbl_mixing_bytes">ocean_bbl_mixing_bytes</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#subs-0"
+         aria-expanded="false" aria-controls="subs-0">
+         <h4 class="card-header bg-primary text-white">Subroutines</h4>
+      </a>
+      <div id="subs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-bbl_column_sweep">bbl_column_sweep</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-bbl_column_sweep_l">bbl_column_sweep_l</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-bbl_mixing_compute">bbl_mixing_compute</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-bbl_mixing_compute_impl">bbl_mixing_compute_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-bbl_mixing_merge_into_kt">bbl_mixing_merge_into_kt</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-bbl_mixing_set_nwork">bbl_mixing_set_nwork</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-bbl_mixing_set_tke">bbl_mixing_set_tke</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-bbl_mixing_set_tke_impl">bbl_mixing_set_tke_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-bbl_merge_kt_impl">bbl_merge_kt_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-bbl_mixing_column_kernel">bbl_mixing_column_kernel</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-ocean_bbl_mixing_destroy">ocean_bbl_mixing_destroy</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-ocean_bbl_mixing_enter_data">ocean_bbl_mixing_enter_data</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-ocean_bbl_mixing_enter_data_impl">ocean_bbl_mixing_enter_data_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-ocean_bbl_mixing_exit_data">ocean_bbl_mixing_exit_data</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-ocean_bbl_mixing_exit_data_impl">ocean_bbl_mixing_exit_data_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_bbl_mixing.html#proc-ocean_bbl_mixing_init">ocean_bbl_mixing_init</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      <p>Tracer diffusivity generated by bottom drag: the mean-flow KE the bottom stress removes in the
+viscous BBL is partly spent mixing the water above the bed. A law-of-the-wall profile sets the
+diffusivity, an energy ledger limits it, and it is ADDED to the interior tracer diffusivities
+(the BBL viscosity is already carried by <code>kv_bbl</code> in the vertical-friction glue).</p>
+<p>Pipeline:
+  1. <code>bbl_mixing_set_tke</code> (per outer step): per face <code>u*_f = kv_bbl_f/(sqrt(c_d) bbl_thick_f)</code>
+     and the BBL-mean along-face velocity <code>ubar_f</code>; per cell <code>u*_h</code>, the BBL mean-KE loss
+     <code>P_bbl = sqrt(c_d) Sum_f (A_f/A_T) u*_f ubar_f^2</code>, and <code>|f|_h</code>.
+  2. <code>bbl_mixing_compute</code> (thermo cadence): sweep up from the bed. The power <code>effic * P_bbl</code>
+     decays as <code>exp(-h/lambda)</code>, <code>1/lambda = max(1/max_decay, |f|/u*_h)</code>. The wall-law <code>Kd</code>
+     is cut so <code>Kd dz max(N^2, N^2_min)</code> never exceeds the power left, and the power used is
+     removed.
+  3. <code>bbl_mixing_merge_into_kt</code> (every stage): <code>kt += kd_int</code> on the interior interfaces.</p>
+<p>Wall law: <code>Kd = kappa u* z</code> (von Karman 1941), closed at the surface by <code>(1 - z/D)</code> and capped
+by <code>u*/|f|</code> (rotation limit of the neutral BL; Killworth &amp; Edwards 1999). Energy ledger:
+stratified-BL TKE budget with mixing efficiency (Osborn 1980). <code>N^2_min = Omega^2</code>
+(<code>use_omega</code>) is the internal-tide rotation floor.</p>
+<p>Interface convention (shared with <code>rdb_ocean_tidal_mixing</code>): <code>kd_int(:,:,K)</code> is the bottom
+interface of layer <code>K</code> (k=1 bed, k=nz surface); <code>K = kbed</code> and <code>K = nz+1</code> are exactly 0. <code>N^2</code>
+is <code>column_layer_n2</code>.</p>
+<p>Default off (<code>enable = .false.</code>): no state allocated, pipeline bit-identical.</p>
+<br>          <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='rdb_grid.html'>rdb_grid</a></li>
+                  <li class="list-inline-item"><a href='rdb_mem_report.html'>rdb_mem_report</a></li>
+                  <li class="list-inline-item"><a href='rdb_constants.html'>rdb_constants</a></li>
+                  <li class="list-inline-item"><a href='http://fortranwiki.org/fortran/show/ieee_arithmetic'>ieee_arithmetic</a></li>
+                  <li class="list-inline-item"><a href='rdb_ocean_tidal_mixing.html'>rdb_ocean_tidal_mixing</a></li>
+                  <li class="list-inline-item"><a href='rdb_column_pool.html'>rdb_column_pool</a></li>
+                  <li class="list-inline-item"><a href='rdb_ocean_density_salinity.html'>rdb_ocean_density_salinity</a></li>
+                  <li class="list-inline-item"><a href='rdb_array_utils.html'>rdb_array_utils</a></li>
+                  <li class="list-inline-item"><a href='rdb_eos.html'>rdb_eos</a></li>
+                  <li class="list-inline-item"><a href='http://fortranwiki.org/fortran/show/iso_fortran_env'>iso_fortran_env</a></li>
+                  <li class="list-inline-item"><a href='rdb_multilayer_state.html'>rdb_multilayer_state</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ocean_bbl_mixing~~UsesGraph Pages: 1 -->
+<svg id="modulerdb_ocean_bbl_mixingUsesGraph" width="641pt" height="327pt"
+ viewBox="0.00 0.00 641.00 327.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph" class="graph" transform="scale(0.546271 0.546271) rotate(0) translate(4 595.29)">
+<title>module~~rdb_ocean_bbl_mixing~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-595.29 1169.41,-595.29 1169.41,4 -4,4"/>
+<!-- module~rdb_ocean_bbl_mixing -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node1" class="node">
+<title>module~rdb_ocean_bbl_mixing</title>
+<polygon fill="none" stroke="black" points="1165.41,-361.32 1034.64,-361.32 1034.64,-337.05 1165.41,-337.05 1165.41,-361.32"/>
+<text xml:space="preserve" text-anchor="middle" x="1100.02" y="-345.58" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_bbl_mixing</text>
+</g>
+<!-- ieee_arithmetic -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node2" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node2"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="323.68,-121.32 228.91,-121.32 228.91,-97.05 323.68,-97.05 323.68,-121.32"/>
+<text xml:space="preserve" text-anchor="middle" x="276.3" y="-105.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge1" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M928.88,-71.18C895.38,-50.81 615.11,-68.91 575.96,-71.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M573.96,-71.18C506.44,-76.56 489.15,-64.61 421.57,-69.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M419.57,-69.18C384.65,-71.55 346.56,-82.75 318.58,-92.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="317.62,-89.32 309.43,-96.05 320.02,-95.9 317.62,-89.32"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node3" class="node">
+<title>iso_fortran_env</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node3"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="190.29,-513.32 97.02,-513.32 97.02,-489.05 190.29,-489.05 190.29,-513.32"/>
+<text xml:space="preserve" text-anchor="middle" x="143.66" y="-497.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge2" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M747.11,-579.18C672.02,-591.33 651.64,-571.49 575.96,-579.18"/>
+</g>
+<!-- module~rdb_array_utils -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node4" class="node">
+<title>module~rdb_array_utils</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node4"><a xlink:href="../module/rdb_array_utils.html" xlink:title="rdb_array_utils">
+<polygon fill="#337ab7" stroke="#337ab7" points="793.24,-43.32 702.97,-43.32 702.97,-19.05 793.24,-19.05 793.24,-43.32"/>
+<text xml:space="preserve" text-anchor="middle" x="748.11" y="-27.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_array_utils</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_array_utils -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge3" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_array_utils</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M928.88,-71.18C891.13,-48.5 841.95,-38.65 804.58,-34.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="805.2,-30.93 794.89,-33.39 804.48,-37.89 805.2,-30.93"/>
+</g>
+<!-- module~rdb_column_pool -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node5" class="node">
+<title>module~rdb_column_pool</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node5"><a xlink:href="../module/rdb_column_pool.html" xlink:title="rdb_column_pool">
+<polygon fill="#337ab7" stroke="#337ab7" points="472.08,-121.32 369.06,-121.32 369.06,-97.05 472.08,-97.05 472.08,-121.32"/>
+<text xml:space="preserve" text-anchor="middle" x="420.57" y="-105.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_column_pool</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge4" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M573.96,-71.18C537.4,-73.31 497.24,-83.67 467.33,-93.03"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="466.29,-89.69 457.84,-96.09 468.44,-96.36 466.29,-89.69"/>
+</g>
+<!-- module~rdb_constants -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node6" class="node">
+<title>module~rdb_constants</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node6"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="186.54,-279.32 100.77,-279.32 100.77,-255.05 186.54,-255.05 186.54,-279.32"/>
+<text xml:space="preserve" text-anchor="middle" x="143.66" y="-263.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge5" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1095.85,-336.57C1083.68,-291.19 1035.38,-135.46 930.88,-71.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M928.88,-71.18C883.31,-43.16 876.74,-24.23 825.12,-10.18 759.07,7.79 739.15,-2.76 671.1,-10.18 628.06,-14.88 619.19,-28.7 575.96,-31.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M573.96,-31.18C417.49,-37.04 347.01,11.54 226.29,-88.18 177.21,-128.73 156.33,-205.12 148.59,-243.67"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="145.16,-243.01 146.77,-253.48 152.04,-244.29 145.16,-243.01"/>
+</g>
+<!-- module~rdb_eos -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node7" class="node">
+<title>module~rdb_eos</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node7"><a xlink:href="../module/rdb_eos.html" xlink:title="rdb_eos">
+<polygon fill="#337ab7" stroke="#337ab7" points="601.96,-239.32 547.96,-239.32 547.96,-215.05 601.96,-215.05 601.96,-239.32"/>
+<text xml:space="preserve" text-anchor="middle" x="574.96" y="-223.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_eos</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_eos -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge6" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_eos</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M928.88,-71.18C899.38,-53.46 689.91,-164.67 608.35,-209.27"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="607.02,-206.01 599.94,-213.89 610.39,-212.15 607.02,-206.01"/>
+</g>
+<!-- module~rdb_grid -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node8" class="node">
+<title>module~rdb_grid</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node8"><a xlink:href="../module/rdb_grid.html" xlink:title="rdb_grid">
+<polygon fill="#337ab7" stroke="#337ab7" points="304.18,-279.32 248.41,-279.32 248.41,-255.05 304.18,-255.05 304.18,-279.32"/>
+<text xml:space="preserve" text-anchor="middle" x="276.3" y="-263.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge7" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M928.88,-503.18C920.94,-505.26 452.58,-332.13 314.94,-281.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="316.52,-277.99 305.92,-277.8 314.09,-284.55 316.52,-277.99"/>
+</g>
+<!-- module~rdb_mem_report -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node9" class="node">
+<title>module~rdb_mem_report</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node9"><a xlink:href="../module/rdb_mem_report.html" xlink:title="rdb_mem_report">
+<polygon fill="#337ab7" stroke="#337ab7" points="326.31,-553.32 226.29,-553.32 226.29,-529.05 326.31,-529.05 326.31,-553.32"/>
+<text xml:space="preserve" text-anchor="middle" x="276.3" y="-537.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_mem_report -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge8" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M928.88,-503.18C845.15,-525.85 834.96,-566.79 749.11,-579.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M747.11,-579.18C697.46,-586.35 684.92,-571.1 635.1,-565.18 540.27,-553.93 515.82,-525.76 421.57,-541.18"/>
+</g>
+<!-- module~rdb_multilayer_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node10" class="node">
+<title>module~rdb_multilayer_state</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node10"><a xlink:href="../module/rdb_multilayer_state.html" xlink:title="rdb_multilayer_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="635.1,-437.32 514.83,-437.32 514.83,-413.05 635.1,-413.05 635.1,-437.32"/>
+<text xml:space="preserve" text-anchor="middle" x="574.96" y="-421.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_multilayer_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_multilayer_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge9" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M928.88,-503.18C812.05,-534.7 670.97,-474.47 608.47,-442.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="610.27,-439.83 599.78,-438.35 607.06,-446.05 610.27,-439.83"/>
+</g>
+<!-- module~rdb_ocean_density_salinity -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node11" class="node">
+<title>module~rdb_ocean_density_salinity</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node11"><a xlink:href="../module/rdb_ocean_density_salinity.html" xlink:title="rdb_ocean_density_salinity">
+<polygon fill="#337ab7" stroke="#337ab7" points="825.12,-361.32 671.1,-361.32 671.1,-337.05 825.12,-337.05 825.12,-361.32"/>
+<text xml:space="preserve" text-anchor="middle" x="748.11" y="-345.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_density_salinity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_ocean_density_salinity -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge10" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_ocean_density_salinity</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1091.6,-361.6C1071.1,-394.33 1009.99,-481.85 930.88,-503.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M928.88,-503.18C869.94,-519.08 871.53,-452.84 825.12,-413.18 807.63,-398.24 787.75,-381.5 772.7,-368.89"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="775.1,-366.34 765.18,-362.6 770.6,-371.7 775.1,-366.34"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node12" class="node">
+<title>module~rdb_ocean_tidal_mixing</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node12"><a xlink:href="../module/rdb_ocean_tidal_mixing.html" xlink:title="rdb_ocean_tidal_mixing">
+<polygon fill="#337ab7" stroke="#337ab7" points="998.64,-361.32 861.12,-361.32 861.12,-337.05 998.64,-337.05 998.64,-361.32"/>
+<text xml:space="preserve" text-anchor="middle" x="929.88" y="-345.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_tidal_mixing</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_ocean_tidal_mixing -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge11" class="edge">
+<title>module~rdb_ocean_bbl_mixing&#45;&gt;module~rdb_ocean_tidal_mixing</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1034.5,-349.18C1026.57,-349.18 1018.39,-349.18 1010.27,-349.18"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1010.38,-345.68 1000.38,-349.18 1010.38,-352.68 1010.38,-345.68"/>
+</g>
+<!-- module~rdb_array_utils&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge12" class="edge">
+<title>module~rdb_array_utils&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#e7ff00" stroke-dasharray="5,2" d="M702.74,-29.79C668.17,-29.04 618.98,-28.71 575.96,-31.18"/>
+</g>
+<!-- module~rdb_column_pool&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge13" class="edge">
+<title>module~rdb_column_pool&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M368.61,-109.18C357.84,-109.18 346.4,-109.18 335.39,-109.18"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="335.63,-105.68 325.63,-109.18 335.63,-112.68 335.63,-105.68"/>
+</g>
+<!-- module~rdb_column_pool&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge14" class="edge">
+<title>module~rdb_column_pool&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M403.82,-121.66C390.95,-132.64 373.15,-149.72 362.31,-168.18 334.12,-216.2 352.77,-239.19 326.31,-288.18 293.48,-348.97 264.07,-349.34 226.29,-407.18 206.51,-437.47 216.21,-454.95 190.29,-480.18 189.55,-480.9 188.78,-481.6 187.99,-482.28"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="186.19,-479.27 179.99,-487.86 190.2,-485.01 186.19,-479.27"/>
+</g>
+<!-- module~rdb_column_pool&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge15" class="edge">
+<title>module~rdb_column_pool&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M368.82,-121.1C341.34,-128.13 307.04,-137.87 277.3,-149.18"/>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M275.3,-149.18C252.45,-157.88 245.59,-159.17 226.29,-174.18 199.62,-194.93 174.91,-225.28 159.82,-245.61"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="157.15,-243.33 154.1,-253.47 162.81,-247.44 157.15,-243.33"/>
+</g>
+<!-- pic_logger -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node17" class="node">
+<title>pic_logger</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="177.16,-429.32 110.15,-429.32 110.15,-405.05 177.16,-405.05 177.16,-429.32"/>
+<text xml:space="preserve" text-anchor="middle" x="143.66" y="-413.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_logger</text>
+</g>
+<!-- module~rdb_column_pool&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge16" class="edge">
+<title>module~rdb_column_pool&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M399.34,-121.67C355.33,-149.13 252.71,-214.8 226.29,-246.18 187.82,-291.88 162.85,-358.79 151.58,-393.82"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="148.25,-392.77 148.62,-403.35 154.93,-394.84 148.25,-392.77"/>
+</g>
+<!-- pic_types -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node19" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-279.32 0,-279.32 0,-255.05 61.02,-255.05 61.02,-279.32"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-263.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge17" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#00ff2e" stroke-dasharray="5,2" d="M100.32,-267.18C91.28,-267.18 81.74,-267.18 72.74,-267.18"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="72.82,-263.68 62.82,-267.18 72.82,-270.68 72.82,-263.68"/>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge18" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M547.5,-226.64C517.07,-226.23 465.65,-226.16 421.57,-229.18"/>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M419.57,-229.18C356.48,-233.51 340.53,-226.48 277.3,-227.18"/>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M275.3,-227.18C242.09,-227.56 206.13,-239.48 180.36,-250.22"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="179.16,-246.93 171.37,-254.11 181.94,-253.35 179.16,-246.93"/>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge19" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M419.57,-229.18C383.32,-231.67 343.47,-243.11 315.19,-252.8"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="314.27,-249.41 306,-256.03 316.59,-256.01 314.27,-249.41"/>
+</g>
+<!-- module~rdb_teos10_convert -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node15" class="node">
+<title>module~rdb_teos10_convert</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node15"><a xlink:href="../module/rdb_teos10_convert.html" xlink:title="rdb_teos10_convert">
+<polygon fill="#337ab7" stroke="#337ab7" points="478.83,-201.32 362.31,-201.32 362.31,-177.05 478.83,-177.05 478.83,-201.32"/>
+<text xml:space="preserve" text-anchor="middle" x="420.57" y="-185.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_teos10_convert</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_eos&#45;&gt;module~rdb_teos10_convert -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge20" class="edge">
+<title>module~rdb_eos&#45;&gt;module~rdb_teos10_convert</title>
+<path fill="none" stroke="#00ffb9" stroke-dasharray="5,2" d="M547.77,-220.65C529.92,-216.2 505.53,-210.12 482.94,-204.49"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="484.05,-201.16 473.5,-202.13 482.36,-207.95 484.05,-201.16"/>
+</g>
+<!-- module~rdb_grid&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge21" class="edge">
+<title>module~rdb_grid&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00b9ff" stroke-dasharray="5,2" d="M248.23,-267.18C233.7,-267.18 215.27,-267.18 198,-267.18"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="198.38,-263.68 188.38,-267.18 198.38,-270.68 198.38,-263.68"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge22" class="edge">
+<title>module~rdb_mem_report&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#002eff" stroke-dasharray="5,2" d="M234.32,-528.64C222.28,-524.95 208.96,-520.87 196.34,-517.01"/>
+<polygon fill="#002eff" stroke="#002eff" points="197.52,-513.71 186.94,-514.13 195.47,-520.4 197.52,-513.71"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge23" class="edge">
+<title>module~rdb_mem_report&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#002eff" stroke-dasharray="5,2" d="M242.82,-528.65C236.66,-525.06 230.76,-520.61 226.29,-515.18 191.19,-472.51 207.51,-448.69 190.29,-396.18 178.03,-358.8 162.53,-315.79 153.12,-290.08"/>
+<polygon fill="#002eff" stroke="#002eff" points="156.51,-289.17 149.77,-280.99 149.94,-291.59 156.51,-289.17"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge24" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#002eff" stroke-dasharray="5,2" d="M244.16,-528.57C237.7,-524.94 231.33,-520.49 226.29,-515.18 200.26,-487.81 217.08,-464.82 190.29,-438.18 189.13,-437.03 187.9,-435.93 186.6,-434.89"/>
+<polygon fill="#002eff" stroke="#002eff" points="188.94,-432.24 178.68,-429.62 185.06,-438.07 188.94,-432.24"/>
+</g>
+<!-- pic_strings -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node18" class="node">
+<title>pic_strings</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="177.54,-471.32 109.77,-471.32 109.77,-447.05 177.54,-447.05 177.54,-471.32"/>
+<text xml:space="preserve" text-anchor="middle" x="143.66" y="-455.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_strings</text>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_strings -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge25" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#002eff" stroke-dasharray="5,2" d="M248.28,-528.6C240.89,-524.7 233.06,-520.12 226.29,-515.18 208.25,-502.05 208.69,-492.81 190.29,-480.18 188.76,-479.13 187.16,-478.11 185.53,-477.12"/>
+<polygon fill="#002eff" stroke="#002eff" points="187.65,-474.29 177.2,-472.54 184.28,-480.43 187.65,-474.29"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge26" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#5c00ff" stroke-dasharray="5,2" d="M560.73,-437.6C548.03,-449.94 528.77,-469.77 514.83,-489.18 495.34,-516.33 503.64,-532.8 478.83,-555.18 458.34,-573.67 448.39,-572.7 421.57,-579.18"/>
+<path fill="none" stroke="#5c00ff" stroke-dasharray="5,2" d="M419.57,-579.18C335.75,-599.46 306.85,-592.94 226.29,-562.18 202.8,-553.22 180.23,-535.41 164.8,-521.34"/>
+<polygon fill="#5c00ff" stroke="#5c00ff" points="167.36,-518.94 157.69,-514.62 162.56,-524.03 167.36,-518.94"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge27" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#5c00ff" stroke-dasharray="5,2" d="M419.57,-381.18C333.66,-350.09 235.28,-307.56 182.63,-284.23"/>
+<polygon fill="#5c00ff" stroke="#5c00ff" points="184.36,-281.17 173.8,-280.31 181.52,-287.57 184.36,-281.17"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge30" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#5c00ff" stroke-dasharray="5,2" d="M524.76,-412.61C494.67,-404.51 455.56,-393.27 421.57,-381.18"/>
+<path fill="none" stroke="#5c00ff" stroke-dasharray="5,2" d="M419.57,-381.18C393.57,-371.94 382.92,-375.54 362.31,-357.18 337.94,-335.48 349.67,-315.98 326.31,-293.18 322.72,-289.68 318.57,-286.53 314.23,-283.73"/>
+<polygon fill="#5c00ff" stroke="#5c00ff" points="316.29,-280.88 305.88,-278.92 312.8,-286.95 316.29,-280.88"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge31" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#5c00ff" stroke-dasharray="5,2" d="M535.01,-437.72C527.74,-441.27 520.61,-445.71 514.83,-451.18 489.13,-475.5 505.64,-499.1 478.83,-522.18 458.51,-539.68 447.87,-535.95 421.57,-541.18"/>
+<path fill="none" stroke="#5c00ff" stroke-dasharray="5,2" d="M419.57,-541.18C393.1,-546.45 363.31,-547.22 337.85,-546.38"/>
+<polygon fill="#5c00ff" stroke="#5c00ff" points="338.14,-542.89 328,-545.95 337.84,-549.88 338.14,-542.89"/>
+</g>
+<!-- module~rdb_efp -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node13" class="node">
+<title>module~rdb_efp</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node13"><a xlink:href="../module/rdb_efp.html" xlink:title="rdb_efp">
+<polygon fill="#337ab7" stroke="#337ab7" points="447.57,-433.32 393.57,-433.32 393.57,-409.05 447.57,-409.05 447.57,-433.32"/>
+<text xml:space="preserve" text-anchor="middle" x="420.57" y="-417.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_efp -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge28" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_efp</title>
+<path fill="none" stroke="#5c00ff" stroke-dasharray="5,2" d="M514.61,-423.63C496.05,-423.14 476.08,-422.61 459.42,-422.18"/>
+<polygon fill="#5c00ff" stroke="#5c00ff" points="459.55,-418.68 449.46,-421.92 459.36,-425.68 459.55,-418.68"/>
+</g>
+<!-- module~rdb_error_ring -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node14" class="node">
+<title>module~rdb_error_ring</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node14"><a xlink:href="../module/rdb_error_ring.html" xlink:title="rdb_error_ring">
+<polygon fill="#337ab7" stroke="#337ab7" points="319.93,-473.32 232.66,-473.32 232.66,-449.05 319.93,-449.05 319.93,-473.32"/>
+<text xml:space="preserve" text-anchor="middle" x="276.3" y="-457.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge29" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#5c00ff" stroke-dasharray="5,2" d="M514.45,-436.6C502.68,-438.64 490.38,-440.61 478.83,-442.18 429.12,-448.96 372.19,-454.08 331.55,-457.29"/>
+<polygon fill="#5c00ff" stroke="#5c00ff" points="331.48,-453.79 321.78,-458.05 332.02,-460.77 331.48,-453.79"/>
+</g>
+<!-- module~rdb_tracer -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_node16" class="node">
+<title>module~rdb_tracer</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsesGraph_node16"><a xlink:href="../module/rdb_tracer.html" xlink:title="rdb_tracer">
+<polygon fill="#337ab7" stroke="#337ab7" points="454.08,-513.32 387.06,-513.32 387.06,-489.05 454.08,-489.05 454.08,-513.32"/>
+<text xml:space="preserve" text-anchor="middle" x="420.57" y="-497.58" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_tracer</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_tracer -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge32" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_tracer</title>
+<path fill="none" stroke="#5c00ff" stroke-dasharray="5,2" d="M542.78,-437.69C533.62,-441.68 523.68,-446.34 514.83,-451.18 497.96,-460.42 495.64,-465.85 478.83,-475.18 473.46,-478.17 467.69,-481.09 461.95,-483.85"/>
+<polygon fill="#5c00ff" stroke="#5c00ff" points="460.71,-480.56 453.11,-487.95 463.66,-486.91 460.71,-480.56"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge33" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#5c00ff" stroke-dasharray="5,2" d="M419.57,-381.18C339.59,-352.73 239.34,-380.56 184.71,-400.64"/>
+<polygon fill="#5c00ff" stroke="#5c00ff" points="183.62,-397.31 175.5,-404.12 186.09,-403.85 183.62,-397.31"/>
+</g>
+<!-- module~rdb_ocean_density_salinity&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge34" class="edge">
+<title>module~rdb_ocean_density_salinity&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#e700ff" stroke-dasharray="5,2" d="M736.69,-361.59C699.52,-404.6 567.78,-546.49 421.57,-579.18"/>
+</g>
+<!-- module~rdb_ocean_density_salinity&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge35" class="edge">
+<title>module~rdb_ocean_density_salinity&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#e700ff" stroke-dasharray="5,2" d="M704.14,-336.64C596.44,-305.42 320.54,-226.7 277.3,-227.18"/>
+</g>
+<!-- module~rdb_ocean_density_salinity&#45;&gt;module~rdb_eos -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge36" class="edge">
+<title>module~rdb_ocean_density_salinity&#45;&gt;module~rdb_eos</title>
+<path fill="none" stroke="#e700ff" stroke-dasharray="5,2" d="M729.44,-336.59C699.38,-315.16 638.14,-271.5 602.78,-246.3"/>
+<polygon fill="#e700ff" stroke="#e700ff" points="604.95,-243.55 594.77,-240.59 600.88,-249.25 604.95,-243.55"/>
+</g>
+<!-- module~rdb_ocean_density_salinity&#45;&gt;module~rdb_multilayer_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge37" class="edge">
+<title>module~rdb_ocean_density_salinity&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#e700ff" stroke-dasharray="5,2" d="M706.43,-361.81C694.88,-365.74 682.37,-370.33 671.1,-375.18 649.22,-384.61 625.51,-397.07 607.23,-407.19"/>
+<polygon fill="#e700ff" stroke="#e700ff" points="605.75,-404.01 598.73,-411.95 609.17,-410.11 605.75,-404.01"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge38" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M920.15,-336.6C903.72,-313.65 866.16,-264.47 825.12,-233.18 726.76,-158.19 699.4,-117.15 575.96,-109.18"/>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M573.96,-109.18C506.31,-91.11 491.44,-64.45 421.57,-69.18"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge39" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M918.92,-361.66C880.47,-408.34 735.89,-570.44 575.96,-579.18"/>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M573.96,-579.18C506.58,-586.03 487.65,-564.3 421.57,-579.18"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_array_utils -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge40" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_array_utils</title>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M926.07,-336.76C916.86,-298.01 884.71,-177.01 825.12,-95.18 812.34,-77.63 793.75,-61.87 778.15,-50.37"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="780.32,-47.62 770.14,-44.67 776.26,-53.32 780.32,-47.62"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_column_pool -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge41" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_column_pool</title>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M573.96,-109.18C544.39,-107.28 511.53,-107.04 483.91,-107.37"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="483.88,-103.87 473.93,-107.53 483.99,-110.87 483.88,-103.87"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge42" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M911.5,-336.59C880.51,-314.78 812.94,-270.11 749.11,-247.18"/>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M747.11,-247.18C697.22,-229.26 685.83,-221.58 635.1,-206.18 558.06,-182.8 352.55,-120.56 277.3,-149.18"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_eos -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge43" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_eos</title>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M747.11,-247.18C702.89,-231.98 648.85,-227.89 613.48,-227"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="613.81,-223.51 603.76,-226.84 613.7,-230.51 613.81,-223.51"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge44" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M747.11,-247.18C736.96,-243.69 426.34,-259.44 315.84,-265.17"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="315.9,-261.66 306.1,-265.68 316.27,-268.65 315.9,-261.66"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_mem_report -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge45" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M906.2,-361.61C885.44,-372.73 853.7,-389.09 825.12,-401.18 650.29,-475.18 607.76,-504.12 421.57,-541.18"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_multilayer_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge46" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M870.6,-361.73C808.88,-375.03 711.46,-396.01 645.7,-410.17"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="645.14,-406.71 636.1,-412.23 646.61,-413.55 645.14,-406.71"/>
+</g>
+<!-- module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_ocean_density_salinity -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge47" class="edge">
+<title>module~rdb_ocean_tidal_mixing&#45;&gt;module~rdb_ocean_density_salinity</title>
+<path fill="none" stroke="#ff008b" stroke-dasharray="5,2" d="M860.66,-349.18C852.83,-349.18 844.76,-349.18 836.72,-349.18"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="836.91,-345.68 826.91,-349.18 836.91,-352.68 836.91,-345.68"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge48" class="edge">
+<title>module~rdb_efp&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M393.13,-415.27C381.92,-411.41 369.75,-405.16 362.31,-395.18 292.54,-301.69 393.17,-230.78 326.31,-135.18 324.5,-132.59 322.35,-130.24 319.97,-128.11"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="322.55,-125.66 312.42,-122.56 318.41,-131.3 322.55,-125.66"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge49" class="edge">
+<title>module~rdb_efp&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M275.3,-421.18C252.17,-424.43 245.52,-426.92 226.29,-440.18 206.6,-453.77 209.55,-466 190.29,-480.18 188.97,-481.15 187.6,-482.09 186.2,-483"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="184.77,-479.79 177.85,-487.81 188.26,-485.86 184.77,-479.79"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge50" class="edge">
+<title>module~rdb_efp&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M393.2,-419C364.52,-417.14 317.41,-415.55 277.3,-421.18"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M275.3,-421.18C246.65,-425.21 214.14,-424.23 188.72,-422.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="189.35,-418.78 179.08,-421.4 188.74,-425.75 189.35,-418.78"/>
+</g>
+<!-- module~rdb_error_ring&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge51" class="edge">
+<title>module~rdb_error_ring&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M237.86,-448.58C222.42,-443.38 204.43,-437.31 188.39,-431.91"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="189.68,-428.65 179.09,-428.78 187.45,-435.29 189.68,-428.65"/>
+</g>
+<!-- module~rdb_teos10_convert&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge52" class="edge">
+<title>module~rdb_teos10_convert&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M390.33,-176.56C355.06,-162.09 297.92,-141.34 277.3,-149.18"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge53" class="edge">
+<title>module~rdb_tracer&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M275.3,-501.18C252.24,-492.47 225.2,-491.15 201.73,-492.53"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="201.73,-489.02 192.03,-493.28 202.27,-495.99 201.73,-489.02"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge54" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M386.76,-507.59C357.14,-511.9 312.88,-514.63 277.3,-501.18"/>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M275.3,-501.18C253.45,-492.92 242.75,-498.76 226.29,-482.18 219.16,-475.01 172.17,-344.49 152.89,-290.38"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="156.28,-289.46 149.63,-281.21 149.68,-291.81 156.28,-289.46"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge55" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M405.06,-488.68C392.61,-477.42 374.76,-459.95 362.31,-442.18 327.13,-391.99 299.1,-325.01 285.77,-290.27"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="289.16,-289.34 282.36,-281.22 282.61,-291.81 289.16,-289.34"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_mem_report -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsesGraph_edge56" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M386.57,-510.46C370.67,-514.93 351.15,-520.42 333.03,-525.52"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="332.11,-522.14 323.43,-528.21 334,-528.88 332.11,-522.14"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_ocean_bbl_mixingUsesGraph = svgPanZoom('#modulerdb_ocean_bbl_mixingUsesGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ocean_bbl_mixing~~UsedByGraph Pages: 1 -->
+<svg id="modulerdb_ocean_bbl_mixingUsedByGraph" width="641pt" height="263pt"
+ viewBox="0.00 0.00 641.00 263.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph" class="graph" transform="scale(0.354783 0.354783) rotate(0) translate(4 738.53)">
+<title>module~~rdb_ocean_bbl_mixing~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-738.53 1802.74,-738.53 1802.74,4 -4,4"/>
+<!-- module~rdb_ocean_bbl_mixing -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node1" class="node">
+<title>module~rdb_ocean_bbl_mixing</title>
+<polygon fill="none" stroke="black" points="130.77,-353.15 0,-353.15 0,-328.88 130.77,-328.88 130.77,-353.15"/>
+<text xml:space="preserve" text-anchor="middle" x="65.39" y="-337.41" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_bbl_mixing</text>
+</g>
+<!-- module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node2" class="node">
+<title>module~rdb_ocean_dyn</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node2"><a xlink:href="../module/rdb_ocean_dyn.html" xlink:title="rdb_ocean_dyn">
+<polygon fill="#337ab7" stroke="#337ab7" points="521.58,-373.15 429.06,-373.15 429.06,-348.88 521.58,-348.88 521.58,-373.15"/>
+<text xml:space="preserve" text-anchor="middle" x="475.32" y="-357.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_bbl_mixing -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge1" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_bbl_mixing</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M345.05,-361.01C276.5,-355.81 198.44,-350.24 142.41,-346.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="142.88,-342.83 132.66,-345.62 142.39,-349.81 142.88,-342.83"/>
+</g>
+<!-- module~rdb_ocean_vdiff -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node3" class="node">
+<title>module~rdb_ocean_vdiff</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node3"><a xlink:href="../module/rdb_ocean_vdiff.html" xlink:title="rdb_ocean_vdiff">
+<polygon fill="#337ab7" stroke="#337ab7" points="263.04,-333.15 166.77,-333.15 166.77,-308.88 263.04,-308.88 263.04,-333.15"/>
+<text xml:space="preserve" text-anchor="middle" x="214.9" y="-317.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_vdiff</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_vdiff -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge9" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_vdiff</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M428.61,-362.68C404.34,-363.15 374.04,-363.06 347.05,-361.01"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M345.05,-361.01C313.45,-358.62 279.26,-347.62 254,-337.76"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="255.4,-334.55 244.81,-334.06 252.78,-341.04 255.4,-334.55"/>
+</g>
+<!-- module~rdb_wombatlite -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node10" class="node">
+<title>module~rdb_wombatlite</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node10"><a xlink:href="../module/rdb_wombatlite.html" xlink:title="rdb_wombatlite">
+<polygon fill="#337ab7" stroke="#337ab7" points="393.06,-333.15 299.04,-333.15 299.04,-308.88 393.06,-308.88 393.06,-333.15"/>
+<text xml:space="preserve" text-anchor="middle" x="346.05" y="-317.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_wombatlite</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_wombatlite -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge42" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_wombatlite</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M434.4,-348.46C422.79,-344.82 409.95,-340.78 397.77,-336.95"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="398.86,-333.63 388.27,-333.97 396.76,-340.3 398.86,-333.63"/>
+</g>
+<!-- module~rdb_ocean_vdiff&#45;&gt;module~rdb_ocean_bbl_mixing -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge2" class="edge">
+<title>module~rdb_ocean_vdiff&#45;&gt;module~rdb_ocean_bbl_mixing</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M166.42,-327.45C158.72,-328.49 150.57,-329.6 142.4,-330.71"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="142.2,-327.2 132.76,-332.01 143.14,-334.14 142.2,-327.2"/>
+</g>
+<!-- module~rdb_ocean_api -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node4" class="node">
+<title>module~rdb_ocean_api</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node4"><a xlink:href="../module/rdb_ocean_api.html" xlink:title="rdb_ocean_api">
+<polygon fill="#337ab7" stroke="#337ab7" points="1798.74,-382.15 1709.22,-382.15 1709.22,-357.88 1798.74,-357.88 1798.74,-382.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1753.98" y="-366.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge3" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1731.31,-382.62C1723.85,-387.51 1715.75,-393.51 1709.22,-400.01 1689.3,-419.84 1698.12,-438.97 1673.22,-452.01 1589.19,-496.04 1552.03,-457.06 1460.81,-431.01"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1458.81,-431.01C1433.67,-424.23 1428.68,-418.7 1404.93,-408.01 1352.85,-384.57 1345.55,-359.36 1288.79,-353.01"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1286.79,-353.01C1005.47,-321.52 665.78,-344.46 533.2,-355.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="532.94,-352.24 523.28,-356.59 533.54,-359.22 532.94,-352.24"/>
+</g>
+<!-- module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node6" class="node">
+<title>module~rdb_ocean_engine</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node6"><a xlink:href="../module/rdb_ocean_engine.html" xlink:title="rdb_ocean_engine">
+<polygon fill="#337ab7" stroke="#337ab7" points="1514.7,-365.15 1404.93,-365.15 1404.93,-340.88 1514.7,-340.88 1514.7,-365.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1459.81" y="-349.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge16" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1711.04,-382.64C1683.24,-389.45 1645.95,-395.6 1612.96,-391.01"/>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1610.96,-391.01C1577.34,-386.33 1540.36,-377.03 1511.52,-368.8"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="1512.52,-365.44 1501.94,-366.01 1510.57,-372.17 1512.52,-365.44"/>
+</g>
+<!-- module~rdb_handle -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node12" class="node">
+<title>module~rdb_handle</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node12"><a xlink:href="../module/rdb_handle.html" xlink:title="rdb_handle">
+<polygon fill="#337ab7" stroke="#337ab7" points="1647.72,-363.15 1576.2,-363.15 1576.2,-338.88 1647.72,-338.88 1647.72,-363.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1611.96" y="-347.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_handle -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge45" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_handle</title>
+<path fill="none" stroke="#ff5000" stroke-dasharray="5,2" d="M1709.06,-364.05C1693.18,-361.9 1675.22,-359.46 1659.15,-357.28"/>
+<polygon fill="#ff5000" stroke="#ff5000" points="1659.73,-353.83 1649.35,-355.95 1658.79,-360.76 1659.73,-353.83"/>
+</g>
+<!-- module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node14" class="node">
+<title>module~rdb_ocean_balance_velocity</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node14"><a xlink:href="../module/rdb_ocean_balance_velocity.html" xlink:title="rdb_ocean_balance_velocity">
+<polygon fill="#337ab7" stroke="#337ab7" points="1368.93,-47.15 1206.66,-47.15 1206.66,-22.88 1368.93,-22.88 1368.93,-47.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1287.79" y="-31.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_velocity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge48" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance_velocity</title>
+<path fill="none" stroke="#fff100" stroke-dasharray="5,2" d="M1610.96,-119.01C1557.04,-79.7 1527.42,-123.16 1460.81,-119.01"/>
+<path fill="none" stroke="#fff100" stroke-dasharray="5,2" d="M1458.81,-119.01C1410.12,-115.98 1413.2,-76.52 1368.93,-56.01 1365.36,-54.36 1361.65,-52.82 1357.85,-51.39"/>
+<polygon fill="#fff100" stroke="#fff100" points="1359.03,-48.09 1348.43,-48.13 1356.74,-54.71 1359.03,-48.09"/>
+</g>
+<!-- module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node15" class="node">
+<title>module~rdb_ocean_diag_derived</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node15"><a xlink:href="../module/rdb_ocean_diag_derived.html" xlink:title="rdb_ocean_diag_derived">
+<polygon fill="#337ab7" stroke="#337ab7" points="1358.8,-131.15 1216.78,-131.15 1216.78,-106.88 1358.8,-106.88 1358.8,-131.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1287.79" y="-115.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge50" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#bbff00" stroke-dasharray="5,2" d="M1458.81,-119.01C1430.07,-117.22 1398.55,-116.8 1370.53,-116.95"/>
+<polygon fill="#bbff00" stroke="#bbff00" points="1370.65,-113.45 1360.68,-117.04 1370.71,-120.45 1370.65,-113.45"/>
+</g>
+<!-- module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node16" class="node">
+<title>module~rdb_ocean_diag_fills</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node16"><a xlink:href="../module/rdb_ocean_diag_fills.html" xlink:title="rdb_ocean_diag_fills">
+<polygon fill="#337ab7" stroke="#337ab7" points="1170.66,-169.15 1051.14,-169.15 1051.14,-144.88 1170.66,-144.88 1170.66,-169.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1110.9" y="-153.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge52" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#6bff00" stroke-dasharray="5,2" d="M1458.81,-119.01C1417.87,-116.46 1409.51,-133.97 1368.93,-140.01 1306.32,-149.33 1234.37,-153.54 1182.55,-155.44"/>
+<polygon fill="#6bff00" stroke="#6bff00" points="1182.53,-151.94 1172.66,-155.79 1182.77,-158.94 1182.53,-151.94"/>
+</g>
+<!-- module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node19" class="node">
+<title>module~rdb_ocean_ic_inject</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node19"><a xlink:href="../module/rdb_ocean_ic_inject.html" xlink:title="rdb_ocean_ic_inject">
+<polygon fill="#337ab7" stroke="#337ab7" points="1346.05,-89.15 1229.53,-89.15 1229.53,-64.88 1346.05,-64.88 1346.05,-89.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1287.79" y="-73.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge58" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ff86" stroke-dasharray="5,2" d="M1458.81,-119.01C1453.11,-118.66 1395.39,-104.21 1348.77,-92.36"/>
+<polygon fill="#00ff86" stroke="#00ff86" points="1349.82,-89.02 1339.27,-89.95 1348.1,-95.8 1349.82,-89.02"/>
+</g>
+<!-- module~rdb_ocean_reinit -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node20" class="node">
+<title>module~rdb_ocean_reinit</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node20"><a xlink:href="../module/rdb_ocean_reinit.html" xlink:title="rdb_ocean_reinit">
+<polygon fill="#337ab7" stroke="#337ab7" points="1509.82,-68.15 1409.8,-68.15 1409.8,-43.88 1509.82,-43.88 1509.82,-68.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1459.81" y="-52.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge61" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit</title>
+<path fill="none" stroke="#00ffd6" stroke-dasharray="5,2" d="M1750.03,-357.62C1739.49,-316.3 1699.64,-182.22 1612.96,-119.01"/>
+<path fill="none" stroke="#00ffd6" stroke-dasharray="5,2" d="M1610.96,-119.01C1582.38,-98.17 1545.86,-82.65 1516,-72.23"/>
+<polygon fill="#00ffd6" stroke="#00ffd6" points="1517.36,-68.99 1506.76,-69.11 1515.11,-75.63 1517.36,-68.99"/>
+</g>
+<!-- module~rdb_ocean_console -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node5" class="node">
+<title>module~rdb_ocean_console</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node5"><a xlink:href="../module/rdb_ocean_console.html" xlink:title="rdb_ocean_console">
+<polygon fill="#337ab7" stroke="#337ab7" points="1669.09,-443.15 1554.82,-443.15 1554.82,-418.88 1669.09,-418.88 1669.09,-443.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1611.96" y="-427.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge4" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1554.68,-438.26C1526.05,-440.14 1491.02,-439.64 1460.81,-431.01"/>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge17" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1578.12,-418.38C1569.04,-414.48 1559.32,-409.91 1550.7,-405.01 1533.54,-395.27 1531.65,-389.12 1514.7,-379.01 1509.81,-376.09 1504.54,-373.23 1499.28,-370.54"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="1501.15,-367.56 1490.63,-366.26 1498.04,-373.83 1501.15,-367.56"/>
+</g>
+<!-- module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node13" class="node">
+<title>module~rdb_ice_cice_hooks</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node13"><a xlink:href="../module/rdb_ice_cice_hooks.html" xlink:title="rdb_ice_cice_hooks">
+<polygon fill="#337ab7" stroke="#337ab7" points="1344.93,-287.15 1230.66,-287.15 1230.66,-262.88 1344.93,-262.88 1344.93,-287.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1287.79" y="-271.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge46" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ffa100" stroke-dasharray="5,2" d="M1554.68,-423.25C1511.51,-415.51 1451.61,-400.78 1404.93,-374.01 1385.57,-362.91 1385.67,-353.77 1368.93,-339.01 1351.18,-323.36 1330.26,-306.71 1314.25,-294.31"/>
+<polygon fill="#ffa100" stroke="#ffa100" points="1316.71,-291.79 1306.65,-288.47 1312.44,-297.34 1316.71,-291.79"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge5" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1404.66,-356.07C1371.18,-357.21 1327.37,-357.33 1288.79,-353.01"/>
+</g>
+<!-- module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node7" class="node">
+<title>module~rdb_ocean_setup</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node7"><a xlink:href="../module/rdb_ocean_setup.html" xlink:title="rdb_ocean_setup">
+<polygon fill="#337ab7" stroke="#337ab7" points="816.12,-523.15 713.85,-523.15 713.85,-498.88 816.12,-498.88 816.12,-523.15"/>
+<text xml:space="preserve" text-anchor="middle" x="764.98" y="-507.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge19" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M1404.55,-361.54C1261.77,-384.02 885.67,-443.48 873.12,-448.01 843.51,-458.69 812.85,-477.66 791.96,-492"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="790.23,-488.94 784.05,-497.55 794.25,-494.67 790.23,-488.94"/>
+</g>
+<!-- module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node8" class="node">
+<title>module~rdb_ocean_state</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node8"><a xlink:href="../module/rdb_ocean_state.html" xlink:title="rdb_ocean_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="656.85,-272.15 557.58,-272.15 557.58,-247.88 656.85,-247.88 656.85,-272.15"/>
+<text xml:space="preserve" text-anchor="middle" x="607.21" y="-256.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge33" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1286.79,-235.01C1215.48,-204.09 1189.08,-244.28 1111.9,-235.01"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_wombatlite -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge43" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_wombatlite</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1404.77,-343.37C1393,-341.61 1380.57,-340.02 1368.93,-339.01 1002.87,-307.43 560.42,-315.16 404.66,-319.27"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="404.92,-315.76 395.02,-319.53 405.11,-322.76 404.92,-315.76"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge47" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ffa100" stroke-dasharray="5,2" d="M1439.8,-340.43C1422.02,-329.05 1394.46,-312.38 1368.93,-301.01 1360.95,-297.45 1352.32,-294.14 1343.79,-291.15"/>
+<polygon fill="#ffa100" stroke="#ffa100" points="1345.12,-287.91 1334.53,-288.03 1342.88,-294.54 1345.12,-287.91"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge51" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#bbff00" stroke-dasharray="5,2" d="M1450.67,-340.44C1435.21,-316.74 1400.37,-263.97 1368.93,-221.01 1348.03,-192.46 1322.6,-160.53 1306.07,-140.13"/>
+<polygon fill="#bbff00" stroke="#bbff00" points="1308.92,-138.09 1299.9,-132.54 1303.49,-142.5 1308.92,-138.09"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge54" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#6bff00" stroke-dasharray="5,2" d="M1451.11,-340.46C1437.37,-319.19 1406.52,-276.2 1368.93,-254.01 1337.41,-235.41 1322.38,-249.57 1288.79,-235.01"/>
+<path fill="none" stroke="#6bff00" stroke-dasharray="5,2" d="M1286.79,-235.01C1239.53,-214.52 1185.4,-190.25 1150.03,-174.29"/>
+<polygon fill="#6bff00" stroke="#6bff00" points="1151.62,-171.17 1141.07,-170.24 1148.74,-177.55 1151.62,-171.17"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge59" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ff86" stroke-dasharray="5,2" d="M1458.33,-340.46C1456.05,-299.15 1443.01,-166.21 1368.93,-98.01 1365.2,-94.58 1360.97,-91.69 1356.46,-89.26"/>
+<polygon fill="#00ff86" stroke="#00ff86" points="1358.15,-86.18 1347.59,-85.28 1355.28,-92.57 1358.15,-86.18"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge6" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M751.11,-498.61C725.96,-475.19 667.56,-424.69 608.21,-401.01"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M606.21,-401.01C582.67,-391.62 556.02,-383.06 533,-376.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="534.06,-372.96 523.48,-373.55 532.12,-379.69 534.06,-372.96"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_vdiff -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge10" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_vdiff</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M606.21,-401.01C542.59,-375.62 363.84,-397.23 299.04,-375.01 277.06,-367.48 255.15,-352.87 239.34,-340.75"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="241.54,-338.03 231.53,-334.55 237.18,-343.51 241.54,-338.03"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge36" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M747.59,-498.4C731.96,-485.73 708.55,-464.97 692.85,-443.01 655.54,-390.82 628.27,-319.56 615.79,-283.29"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="619.12,-282.2 612.62,-273.84 612.49,-284.43 619.12,-282.2"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge7" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M590.03,-272.6C567.74,-289.93 527.39,-321.3 501.24,-341.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="499.25,-338.75 493.5,-347.65 503.54,-344.28 499.25,-338.75"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_vdiff -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge11" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_vdiff</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M557.2,-268.04C532.88,-272 503.06,-276.81 476.32,-281.01"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M474.32,-281.01C396.91,-293.16 376.16,-286.16 299.04,-300.01 290.28,-301.58 281.08,-303.57 272.13,-305.68"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="271.31,-302.28 262.43,-308.05 272.98,-309.08 271.31,-302.28"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_wombatlite -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge44" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_wombatlite</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M474.32,-281.01C445.05,-285.6 413.26,-295.59 388.77,-304.44"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="387.65,-301.12 379.49,-307.88 390.08,-307.69 387.65,-301.12"/>
+</g>
+<!-- module~rdb_restart_schedule -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node9" class="node">
+<title>module~rdb_restart_schedule</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node9"><a xlink:href="../module/rdb_restart_schedule.html" xlink:title="rdb_restart_schedule">
+<polygon fill="#337ab7" stroke="#337ab7" points="1673.22,-523.15 1550.7,-523.15 1550.7,-498.88 1673.22,-498.88 1673.22,-523.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1611.96" y="-507.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge8" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1109.9,-719.01C1011.12,-681.75 970.62,-740.49 873.12,-700.01 697.18,-626.96 542.59,-445.24 492.95,-382.62"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="495.76,-380.53 486.83,-374.82 490.25,-384.85 495.76,-380.53"/>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge18" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1597.81,-498.57C1585.45,-486.77 1566.54,-468.46 1550.7,-452.01 1525.28,-425.62 1497.04,-394.14 1479.12,-373.88"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="1481.9,-371.74 1472.66,-366.55 1476.65,-376.37 1481.9,-371.74"/>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge37" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1598.75,-523.4C1543.23,-578.17 1308.84,-792.66 1111.9,-719.01"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1109.9,-719.01C989.6,-676.48 1101.26,-542.16 1015.14,-448.01 909,-331.98 834.92,-369.42 692.85,-302.01 676.35,-294.18 658.2,-285.22 642.95,-277.59"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="644.78,-274.59 634.27,-273.23 641.63,-280.85 644.78,-274.59"/>
+</g>
+<!-- module~rdb_wombatlite&#45;&gt;module~rdb_ocean_vdiff -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge12" class="edge">
+<title>module~rdb_wombatlite&#45;&gt;module~rdb_ocean_vdiff</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M298.79,-321.01C290.92,-321.01 282.65,-321.01 274.51,-321.01"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="274.66,-317.51 264.66,-321.01 274.66,-324.51 274.66,-317.51"/>
+</g>
+<!-- module~rdb_driver -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node11" class="node">
+<title>module~rdb_driver</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node11"><a xlink:href="../module/rdb_driver.html" xlink:title="rdb_driver">
+<polygon fill="#337ab7" stroke="#337ab7" points="1787.11,-433.15 1720.84,-433.15 1720.84,-408.88 1787.11,-408.88 1787.11,-433.15"/>
+<text xml:space="preserve" text-anchor="middle" x="1753.98" y="-417.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_console -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge13" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_console</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1720.5,-423.33C1708.52,-424.19 1694.45,-425.19 1680.51,-426.19"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="1680.64,-422.67 1670.92,-426.87 1681.14,-429.65 1680.64,-422.67"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge14" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1720.4,-412.62C1692.18,-405.69 1650.14,-396.18 1612.96,-391.01"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_restart_schedule -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge41" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_restart_schedule</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1739.7,-433.54C1724.51,-447.42 1698.47,-469.81 1673.22,-485.01 1668.03,-488.13 1662.4,-491.08 1656.74,-493.79"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="1655.63,-490.45 1647.97,-497.77 1658.52,-496.82 1655.63,-490.45"/>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge15" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1575.76,-351.48C1560.97,-351.68 1543.27,-351.91 1526.25,-352.14"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="1526.66,-348.63 1516.71,-352.27 1526.75,-355.63 1526.66,-348.63"/>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge26" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1594.56,-338.41C1557.13,-310.54 1461.44,-244.28 1368.93,-221.01 1298.99,-203.42 1278.59,-215.73 1206.66,-221.01 1164.2,-224.13 1154.17,-240.09 1111.9,-235.01"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1109.9,-235.01C1071.09,-229.63 804.08,-147.84 765.98,-157.01"/>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge27" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1243.4,-262.4C1208.28,-252.85 1157.36,-240.47 1111.9,-235.01"/>
+</g>
+<!-- module~rdb_ocean_balance_velocity&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge28" class="edge">
+<title>module~rdb_ocean_balance_velocity&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1238.48,-47.55C1191.21,-59.66 1124.53,-76.28 1111.9,-77.01"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge29" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1237.29,-106.38C1187.84,-93.88 1118.27,-76.64 1111.9,-77.01"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge53" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#6bff00" stroke-dasharray="5,2" d="M1229.04,-131.56C1213.6,-134.91 1196.76,-138.57 1180.78,-142.04"/>
+<polygon fill="#6bff00" stroke="#6bff00" points="1180.4,-138.55 1171.37,-144.09 1181.88,-145.39 1180.4,-138.55"/>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge30" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M943.13,-157.01C864.52,-152.64 842.53,-138.58 765.98,-157.01"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M763.98,-157.01C732.17,-164.67 721.23,-159.71 692.85,-176.01 665.05,-191.98 639.92,-219.36 624.4,-238.51"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="621.76,-236.2 618.32,-246.22 627.26,-240.53 621.76,-236.2"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node17" class="node">
+<title>module~rdb_ocean_diag_ice_cice</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node17"><a xlink:href="../module/rdb_ocean_diag_ice_cice.html" xlink:title="rdb_ocean_diag_ice_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="837.12,-129.15 692.85,-129.15 692.85,-104.88 837.12,-104.88 837.12,-129.15"/>
+<text xml:space="preserve" text-anchor="middle" x="764.98" y="-113.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge55" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#1aff00" stroke-dasharray="5,2" d="M1050.75,-158.6C1019.35,-159.04 980.12,-158.96 945.13,-157.01"/>
+<path fill="none" stroke="#1aff00" stroke-dasharray="5,2" d="M943.13,-157.01C899.24,-154.57 850.62,-142.92 815.44,-132.82"/>
+<polygon fill="#1aff00" stroke="#1aff00" points="816.54,-129.5 805.96,-130.04 814.57,-136.22 816.54,-129.5"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_fast -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node18" class="node">
+<title>module~rdb_ocean_diag_ice_fast</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node18"><a xlink:href="../module/rdb_ocean_diag_ice_fast.html" xlink:title="rdb_ocean_diag_ice_fast">
+<polygon fill="#337ab7" stroke="#337ab7" points="1015.14,-129.15 873.12,-129.15 873.12,-104.88 1015.14,-104.88 1015.14,-129.15"/>
+<text xml:space="preserve" text-anchor="middle" x="944.13" y="-113.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_fast</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_fast -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge57" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_fast</title>
+<path fill="none" stroke="#00ff35" stroke-dasharray="5,2" d="M1058.22,-144.46C1042.19,-140.57 1024.36,-136.24 1007.68,-132.19"/>
+<polygon fill="#00ff35" stroke="#00ff35" points="1008.93,-128.9 998.38,-129.94 1007.27,-135.7 1008.93,-128.9"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge31" class="edge">
+<title>module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M717.15,-129.6C708.59,-133.13 700.09,-137.54 692.85,-143.01 659.08,-168.55 633.04,-211.31 619.22,-237.45"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="616.18,-235.7 614.75,-246.2 622.42,-238.89 616.18,-235.7"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_fast&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge32" class="edge">
+<title>module~rdb_ocean_diag_ice_fast&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M908.86,-104.5C865.02,-89.32 791.66,-66.93 765.98,-77.01"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_fast&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge56" class="edge">
+<title>module~rdb_ocean_diag_ice_fast&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#1aff00" stroke-dasharray="5,2" d="M872.86,-117.01C864.98,-117.01 856.9,-117.01 848.89,-117.01"/>
+<polygon fill="#1aff00" stroke="#1aff00" points="849.13,-113.51 839.13,-117.01 849.13,-120.51 849.13,-113.51"/>
+</g>
+<!-- module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge34" class="edge">
+<title>module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1229.24,-75.34C1195.11,-74.77 1151,-74.75 1111.9,-77.01"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge35" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1438.67,-43.46C1421.03,-33.25 1394.32,-19.65 1368.93,-14.01 1298.53,1.63 1275.7,6.84 1206.66,-14.01 1158.25,-28.64 1162.39,-74.1 1111.9,-77.01"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1109.9,-77.01C957.23,-84.53 908.27,-21.16 765.98,-77.01"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M763.98,-77.01C733.76,-89.56 718.34,-75.49 692.85,-96.01 647.1,-132.83 623.48,-200.99 613.75,-236.74"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="610.45,-235.51 611.35,-246.07 617.23,-237.26 610.45,-235.51"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge49" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance_velocity</title>
+<path fill="none" stroke="#fff100" stroke-dasharray="5,2" d="M1409.64,-49.94C1400.45,-48.8 1390.57,-47.58 1380.57,-46.35"/>
+<polygon fill="#fff100" stroke="#fff100" points="1381.11,-42.89 1370.75,-45.13 1380.25,-49.83 1381.11,-42.89"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge60" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ff86" stroke-dasharray="5,2" d="M1409.64,-62.08C1393.39,-64.09 1375,-66.36 1357.56,-68.52"/>
+<polygon fill="#00ff86" stroke="#00ff86" points="1357.26,-65.03 1347.77,-69.73 1358.12,-71.97 1357.26,-65.03"/>
+</g>
+<!-- module~rdb_ocean_setup_bc -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node21" class="node">
+<title>module~rdb_ocean_setup_bc</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node21"><a xlink:href="../module/rdb_ocean_setup_bc.html" xlink:title="rdb_ocean_setup_bc">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1004.26,-649.15 883.99,-649.15 883.99,-624.88 1004.26,-624.88 1004.26,-649.15"/>
+<text xml:space="preserve" text-anchor="middle" x="944.13" y="-633.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge20" class="edge">
+<title>module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ff91" d="M891.07,-624.51C884.82,-622.11 878.69,-619.3 873.12,-616.01 835.67,-593.9 801.49,-555.96 782.25,-532.24"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="785.08,-530.18 776.12,-524.52 779.59,-534.53 785.08,-530.18"/>
+</g>
+<!-- module~rdb_ocean_setup_bt -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node22" class="node">
+<title>module~rdb_ocean_setup_bt</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node22"><a xlink:href="../module/rdb_ocean_setup_bt.html" xlink:title="rdb_ocean_setup_bt">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1003.14,-607.15 885.12,-607.15 885.12,-582.88 1003.14,-582.88 1003.14,-607.15"/>
+<text xml:space="preserve" text-anchor="middle" x="944.13" y="-591.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge21" class="edge">
+<title>module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ff91" d="M895.5,-582.41C887.9,-579.92 880.21,-577.11 873.12,-574.01 844.91,-561.7 814.87,-543.55 793.8,-529.88"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="795.77,-526.99 785.49,-524.42 791.92,-532.84 795.77,-526.99"/>
+</g>
+<!-- module~rdb_ocean_setup_cavity -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node23" class="node">
+<title>module~rdb_ocean_setup_cavity</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node23"><a xlink:href="../module/rdb_ocean_setup_cavity.html" xlink:title="rdb_ocean_setup_cavity">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1013.64,-565.15 874.62,-565.15 874.62,-540.88 1013.64,-540.88 1013.64,-565.15"/>
+<text xml:space="preserve" text-anchor="middle" x="944.13" y="-549.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge22" class="edge">
+<title>module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ff91" d="M889.98,-540.41C870.29,-535.74 847.8,-530.41 827.43,-525.58"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="828.37,-522.21 817.84,-523.3 826.76,-529.02 828.37,-522.21"/>
+</g>
+<!-- module~rdb_ocean_setup_grid -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node24" class="node">
+<title>module~rdb_ocean_setup_grid</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node24"><a xlink:href="../module/rdb_ocean_setup_grid.html" xlink:title="rdb_ocean_setup_grid">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1008.39,-523.15 879.87,-523.15 879.87,-498.88 1008.39,-498.88 1008.39,-523.15"/>
+<text xml:space="preserve" text-anchor="middle" x="944.13" y="-507.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge23" class="edge">
+<title>module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ff91" d="M879.68,-511.01C862.82,-511.01 844.64,-511.01 827.86,-511.01"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="828.02,-507.51 818.02,-511.01 828.02,-514.51 828.02,-507.51"/>
+</g>
+<!-- module~rdb_ocean_setup_lateral -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node25" class="node">
+<title>module~rdb_ocean_setup_lateral</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node25"><a xlink:href="../module/rdb_ocean_setup_lateral.html" xlink:title="rdb_ocean_setup_lateral">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1015.14,-481.15 873.12,-481.15 873.12,-456.88 1015.14,-456.88 1015.14,-481.15"/>
+<text xml:space="preserve" text-anchor="middle" x="944.13" y="-465.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge24" class="edge">
+<title>module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ff91" d="M889.98,-481.61C870.29,-486.28 847.8,-491.61 827.43,-496.44"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="826.76,-493 817.84,-498.72 828.37,-499.82 826.76,-493"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node26" class="node">
+<title>module~rdb_ocean_setup_vmix</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node26"><a xlink:href="../module/rdb_ocean_setup_vmix.html" xlink:title="rdb_ocean_setup_vmix">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1010.64,-691.15 877.62,-691.15 877.62,-666.88 1010.64,-666.88 1010.64,-691.15"/>
+<text xml:space="preserve" text-anchor="middle" x="944.13" y="-675.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge25" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#00ff91" d="M888.35,-666.46C882.97,-664.1 877.78,-661.31 873.12,-658.01 826.78,-625.2 792.69,-565.96 776.49,-533.61"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="779.7,-532.2 772.18,-524.73 773.4,-535.26 779.7,-532.2"/>
+</g>
+<!-- module~rdb_ocean_state_restart -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node27" class="node">
+<title>module~rdb_ocean_state_restart</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node27"><a xlink:href="../module/rdb_ocean_state_restart.html" xlink:title="rdb_ocean_state_restart">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="834.49,-293.15 695.47,-293.15 695.47,-268.88 834.49,-268.88 834.49,-293.15"/>
+<text xml:space="preserve" text-anchor="middle" x="764.98" y="-277.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge38" class="edge">
+<title>module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" d="M695.21,-271.74C686.25,-270.53 677.14,-269.3 668.34,-268.12"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="668.88,-264.66 658.5,-266.79 667.94,-271.59 668.88,-264.66"/>
+</g>
+<!-- module~rdb_ocean_state_seed -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node28" class="node">
+<title>module~rdb_ocean_state_seed</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node28"><a xlink:href="../module/rdb_ocean_state_seed.html" xlink:title="rdb_ocean_state_seed">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="829.99,-251.15 699.97,-251.15 699.97,-226.88 829.99,-226.88 829.99,-251.15"/>
+<text xml:space="preserve" text-anchor="middle" x="764.98" y="-235.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge39" class="edge">
+<title>module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" d="M699.73,-247.67C689.38,-249.07 678.69,-250.51 668.44,-251.89"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="668.03,-248.41 658.59,-253.22 668.97,-255.35 668.03,-248.41"/>
+</g>
+<!-- module~rdb_ocean_state_topo -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_node29" class="node">
+<title>module~rdb_ocean_state_topo</title>
+<g id="a_module~~rdb_ocean_bbl_mixing~~UsedByGraph_node29"><a xlink:href="../module/rdb_ocean_state_topo.html" xlink:title="rdb_ocean_state_topo">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="829.24,-209.15 700.72,-209.15 700.72,-184.88 829.24,-184.88 829.24,-209.15"/>
+<text xml:space="preserve" text-anchor="middle" x="764.98" y="-193.41" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_bbl_mixing~~UsedByGraph_edge40" class="edge">
+<title>module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#0091ff" d="M717.29,-209.53C709.06,-212.1 700.64,-214.95 692.85,-218.01 675.23,-224.92 656.3,-234.14 640.82,-242.17"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="639.27,-239.03 632.06,-246.8 642.53,-245.23 639.27,-239.03"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_ocean_bbl_mixingUsedByGraph = svgPanZoom('#modulerdb_ocean_bbl_mixingUsedByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+        <section>
+          <h2>Variables</h2>
+            <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b_hl"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>B_HL</strong></td>
+<td> =</td>
+                <td>2</td>
+            <td>
+                <p>Slots of a worker&rsquo;s lane of the column workspace: the raw thickness, the <code>max(h, 0)</code> thickness the
+sweep integrates, the stored T and S, their donor-substituted columns, and N^2.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b_hr"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>B_HR</strong></td>
+<td> =</td>
+                <td>1</td>
+            <td>
+                <p>Slots of a worker&rsquo;s lane of the column workspace: the raw thickness, the <code>max(h, 0)</code> thickness the
+sweep integrates, the stored T and S, their donor-substituted columns, and N^2.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b_ld"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>B_LD</strong></td>
+<td> =</td>
+                <td>WS_LANES*B_NSLOT</td>
+            <td>
+                <p>Layer stride of a lane (slot-inside layout).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b_n2"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>B_N2</strong></td>
+<td> =</td>
+                <td>7</td>
+            <td>
+                <p>Slots of a worker&rsquo;s lane of the column workspace: the raw thickness, the <code>max(h, 0)</code> thickness the
+sweep integrates, the stored T and S, their donor-substituted columns, and N^2.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b_nslot"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>B_NSLOT</strong></td>
+<td> =</td>
+                <td>7</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b_nwork_cap"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>B_NWORK_CAP</strong></td>
+<td> =</td>
+                <td>merge(16384, 1024, WS_LANES&gt;1)</td>
+            <td>
+                <p>Most workers of the column kernel.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b_s"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>B_S</strong></td>
+<td> =</td>
+                <td>6</td>
+            <td>
+                <p>Slots of a worker&rsquo;s lane of the column workspace: the raw thickness, the <code>max(h, 0)</code> thickness the
+sweep integrates, the stored T and S, their donor-substituted columns, and N^2.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b_sr"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>B_SR</strong></td>
+<td> =</td>
+                <td>4</td>
+            <td>
+                <p>Slots of a worker&rsquo;s lane of the column workspace: the raw thickness, the <code>max(h, 0)</code> thickness the
+sweep integrates, the stored T and S, their donor-substituted columns, and N^2.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b_t"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>B_T</strong></td>
+<td> =</td>
+                <td>5</td>
+            <td>
+                <p>Slots of a worker&rsquo;s lane of the column workspace: the raw thickness, the <code>max(h, 0)</code> thickness the
+sweep integrates, the stored T and S, their donor-substituted columns, and N^2.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b_tr"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>B_TR</strong></td>
+<td> =</td>
+                <td>3</td>
+            <td>
+                <p>Slots of a worker&rsquo;s lane of the column workspace: the raw thickness, the <code>max(h, 0)</code> thickness the
+sweep integrates, the stored T and S, their donor-substituted columns, and N^2.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bbl_nwork_override"></span>
+              integer,
+            </td>
+              <td>private,</td>
+            <td>
+              save
+            </td>
+            <td>::</td>
+            <td><strong>bbl_nwork_override</strong></td>
+<td> =</td>
+                <td>0</td>
+            <td>
+                <p>Test hook (<code>bbl_mixing_set_nwork</code>): &gt; 0 fixes the worker count.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+        </section>
+        <br>
+
+
+
+
+        <section>
+          <h2>Derived Types</h2>
+              <div class="card">
+    <div class="card-header codesum">
+      <span class="anchor" id="type-ocean_bbl_mixing_t"></span>
+      <h3>
+        type, public&nbsp;::&nbsp;
+        <a href='../type/ocean_bbl_mixing_t.html'>ocean_bbl_mixing_t</a>
+        
+      </h3>
+    </div>
+    <div class="card-body">
+      
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c_d"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c_d</strong></td>
+<td> =</td>
+                <td>0.0_wp</td>
+            <td>
+<p>Bottom drag coefficient of the per-face BBL (latched at
+configure from the bottom-drag configuration).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-effic~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>effic</strong></td>
+<td> =</td>
+                <td>0.2_wp</td>
+            <td>
+<p>Fraction of the BBL mean-KE loss that becomes mixing power
+(BBL_EFFIC).  OM3 value: 0.01.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-enable~45"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>enable</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>Master switch (default off =&gt; bit-identical).  Needs the
+per-face viscous BBL (<code>vdiff%bbl_glue .and. bbl_per_face</code>) and
+<code>c_d &gt; 0</code>; validated at configure.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eos~47"></span>
+              type(<a href='../type/eos_t.html'>eos_t</a>),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eos</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Value copy of the run&rsquo;s EOS, set at configure.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f_abs_h"></span>
+              real(kind=wp),
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>f_abs_h</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+<p><code>|f|</code> at the cell centre (mean of the four corners), (1/s).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is_init~25"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is_init</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>True between <code>init</code> and <code>destroy</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_int~10"></span>
+              real(kind=wp),
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>kd_int</strong>(:,:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+<p>BBL diffusivity at interfaces (m^2/s), (nx,ny,nz+1).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_max~9"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd_max</strong></td>
+<td> =</td>
+                <td>0.1_wp</td>
+            <td>
+<p>Cap on the BBL diffusivity (m^2/s), also the unstratified
+fill value (KD_MAX).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ke_loss_bbl"></span>
+              real(kind=wp),
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>ke_loss_bbl</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+<p>BBL mean-KE loss <code>P_bbl</code> (m^3/s^3), (nx,ny).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-max_decay~2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>max_decay</strong></td>
+<td> =</td>
+                <td>200.0_wp</td>
+            <td>
+<p>Upper bound (m) on the upward decay length of the power
+(BBL_MIXING_MAX_DECAY).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-omega2"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>omega2</strong></td>
+<td> =</td>
+                <td>OMEGA_EARTH**2</td>
+            <td>
+<p>Rotation floor <code>Omega^2</code> (s^-2) on <code>N^2</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rho0~34"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rho0</strong></td>
+<td> =</td>
+                <td>1035.0_wp</td>
+            <td>
+<p>Boussinesq reference density (kg/m^3).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-use_omega~2"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>use_omega</strong></td>
+<td> =</td>
+                <td>.true.</td>
+            <td>
+<p>Floor <code>N^2</code> at <code>Omega^2</code> in the energy bound
+(LOTW_BBL_USE_OMEGA).  <code>.false.</code>: no floor.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ustar_bbl"></span>
+              real(kind=wp),
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>ustar_bbl</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+<p>Cell friction velocity <code>u*_h</code> (m/s), (nx,ny).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-von_karman~5"></span>
+              real(kind=wp),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>von_karman</strong></td>
+<td> =</td>
+                <td>0.41_wp</td>
+            <td>
+<p>Von Karman constant (VON_KARMAN_BBL).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+        <h4>Type-Bound Procedures</h4>
+        <table class="table table-striped varlist">
+          <tbody>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_bbl_mixing_t.html#boundprocedure-bytes~31'>bytes</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_bbl_mixing_bytes.html'>ocean_bbl_mixing_bytes</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_bbl_mixing_t.html#boundprocedure-destroy~29'>destroy</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_bbl_mixing_destroy.html'>ocean_bbl_mixing_destroy</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_bbl_mixing_t.html#boundprocedure-enter_data~26'>enter_data</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_bbl_mixing_enter_data.html'>ocean_bbl_mixing_enter_data</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_bbl_mixing_t.html#boundprocedure-exit_data~26'>exit_data</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_bbl_mixing_exit_data.html'>ocean_bbl_mixing_exit_data</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_bbl_mixing_t.html#boundprocedure-init~31'>init</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_bbl_mixing_init.html'>ocean_bbl_mixing_init</a></td>
+                  <td></td>
+              </tr>
+          </tbody>
+        </table>
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Functions</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-bbl_ws_elems"></span> <h3>private pure function <a href='../proc/bbl_ws_elems.html'>bbl_ws_elems</a>(nz, nwork) result(n)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Elements of the <code>(WS_LANES, B_NSLOT, nz+1, nblk)</code> region of the shared column pool.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~382"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nwork~31"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nwork</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>integer(kind=int64)</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-bbl_ws_nblk"></span> <h3>private pure function <a href='../proc/bbl_ws_nblk.html'>bbl_ws_nblk</a>(nwork) result(nblk)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Blocks of the column workspace for <code>nwork</code> workers: whole blocks plus one spare, so the
+last lane&rsquo;s sequence association stays inside it (also for a test-hook <code>nwork</code> that is
+not a multiple of <code>WS_LANES</code>).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nwork~30"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nwork</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>integer</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_bbl_mixing_bytes"></span> <h3>private pure function <a href='../proc/ocean_bbl_mixing_bytes.html'>ocean_bbl_mixing_bytes</a>(this) result(nbytes)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Counted allocatable footprint (0 when unallocated).  Add a term
+when a new allocatable joins the type.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~331"></span>
+              class(<a href='../type/ocean_bbl_mixing_t.html'>ocean_bbl_mixing_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>integer(kind=int64)</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Subroutines</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-bbl_column_sweep"></span> <h3>public pure subroutine <a href='../proc/bbl_column_sweep.html'>bbl_column_sweep</a>(nz, kbed, h, n2, ustar, f_abs, tke_col, max_decay, use_omega, omega2, von_karman, kd_max, kd)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>One column&rsquo;s law-of-the-wall BBL diffusivity with the decaying energy ledger (see the
+module header). Bottom-up: <code>h(k)</code> layer thicknesses, <code>n2(k)</code> stratification at the TOP
+interface of layer <code>k</code>, <code>kd(K)</code> output at interface <code>K</code> (zero at <code>K &lt;= kbed</code> and <code>K =
+nz+1</code>). <code>tke_col</code> is the power offered at the bed (m^3/s^3). <code>D - z</code> is the live column
+depth minus the interface height above the bed. <code>kd_max</code> enters only the unstratified
+branch; the stratified branch scales the wall law by <code>used/need</code>.</p><a href="../proc/bbl_column_sweep.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~379"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kbed"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kbed</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h~111"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h</strong>(nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n2~26"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n2</strong>(nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ustar~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ustar</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f_abs~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f_abs</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tke_col"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tke_col</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-max_decay~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>max_decay</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-use_omega~3"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>use_omega</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-omega2~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>omega2</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-von_karman~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>von_karman</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_max~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd_max</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd</strong>(nz+1)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-bbl_column_sweep_l"></span> <h3>public pure subroutine <a href='../proc/bbl_column_sweep_l.html'>bbl_column_sweep_l</a>(ld, ldk, nz, kbed, h, n2, ustar, f_abs, tke_col, max_decay, use_omega, omega2, von_karman, kd_max, kd)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>bbl_column_sweep</code> on strided columns: <code>h</code> and <code>n2</code> have layer stride <code>ld</code> (a workspace
+lane), <code>kd</code> interface stride <code>ldk</code> (<code>nx*ny</code> from <code>kd_int(i,j,1)</code>).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ld~9"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ld</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ldk~4"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ldk</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~380"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kbed~2"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kbed</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h~112"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h</strong>((nz-1)*ld+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n2~27"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n2</strong>((nz-1)*ld+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ustar~11"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ustar</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f_abs~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f_abs</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tke_col~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tke_col</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-max_decay~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>max_decay</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-use_omega~4"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>use_omega</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-omega2~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>omega2</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-von_karman~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>von_karman</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_max~11"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd_max</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd</strong>(nz*ldk+1)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-bbl_mixing_compute"></span> <h3>public  subroutine <a href='../proc/bbl_mixing_compute.html'>bbl_mixing_compute</a>(grid, this, ms)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Fill <code>this%kd_int</code>.  Call at thermo cadence.  Outer shim:
+dereferences the tracer-registry concentration arrays on the host (the
+array-of-DT indirection blocks NVHPC device codegen).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~198"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~333"></span>
+              type(<a href='../type/ocean_bbl_mixing_t.html'>ocean_bbl_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~92"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(in),</td>
+              <td></td>            <td>
+              target
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-bbl_mixing_compute_impl"></span> <h3>public  subroutine <a href='../proc/bbl_mixing_compute_impl.html'>bbl_mixing_compute_impl</a>(nx, ny, nz, h, c_t, c_s, wet, k_bot, eos, rho0, ustar_h, ke_loss, f_abs, effic, max_decay, use_omega, omega2, von_karman, kd_max, kd_int)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Column kernel: gather, interface <code>N^2</code> (shared producer
+<code>column_layer_n2_l</code>), sweep.  Sizes its region of the shared column
+pool (<code>rdb_column_pool</code>) and runs <code>bbl_mixing_column_kernel</code> on it
+(not <code>pure</code> for that).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~551"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~545"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~381"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h~113"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h</strong>(nx,ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c_t"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c_t</strong>(nx,ny,nz)</td>
+            <td>
+<p>Temperature and salinity CONCENTRATION.  A filler&rsquo;s stored value
+is read through its donor (<code>rdb_vl_column_conc</code>): the N^2 of an
+interface next to a filler must not see the filler&rsquo;s stale water.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c_s~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c_s</strong>(nx,ny,nz)</td>
+            <td>
+<p>Temperature and salinity CONCENTRATION.  A filler&rsquo;s stored value
+is read through its donor (<code>rdb_vl_column_conc</code>): the N^2 of an
+interface next to a filler must not see the filler&rsquo;s stale water.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wet~18"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wet</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k_bot~6"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k_bot</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eos~48"></span>
+              type(<a href='../type/eos_t.html'>eos_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eos</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rho0~35"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rho0</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ustar_h~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ustar_h</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ke_loss~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ke_loss</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f_abs~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f_abs</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-effic~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>effic</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-max_decay~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>max_decay</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-use_omega~5"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>use_omega</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-omega2~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>omega2</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-von_karman~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>von_karman</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_max~12"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd_max</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_int~11"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd_int</strong>(nx,ny,nz+1)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-bbl_mixing_merge_into_kt"></span> <h3>public pure subroutine <a href='../proc/bbl_mixing_merge_into_kt.html'>bbl_mixing_merge_into_kt</a>(this, nx, ny, nzp1, kt)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Fold the BBL diffusivity into the vmix tracer diffusivity,
+ADDITIVELY and on the TRACER diffusivity only (the BBL viscosity
+is <code>kv_bbl</code> in the friction glue).  Called every stage; interior
+interfaces K=2..nzp1-1 only.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~334"></span>
+              type(<a href='../type/ocean_bbl_mixing_t.html'>ocean_bbl_mixing_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~553"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+<p>Interface-field extents (explicit shape: assumed-shape dummies
+in a <code>do concurrent</code> kernel make NVHPC walk the descriptor).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~547"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+<p>Interface-field extents (explicit shape: assumed-shape dummies
+in a <code>do concurrent</code> kernel make NVHPC walk the descriptor).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nzp1~22"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nzp1</strong></td>
+            <td>
+<p>Interface-field extents (explicit shape: assumed-shape dummies
+in a <code>do concurrent</code> kernel make NVHPC walk the descriptor).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kt~44"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kt</strong>(nx,ny,nzp1)</td>
+            <td>
+<p>Tracer diffusivity at interfaces; gets <code>kd_int</code>.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-bbl_mixing_set_nwork"></span> <h3>public  subroutine <a href='../proc/bbl_mixing_set_nwork.html'>bbl_mixing_set_nwork</a>(nwork)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Test hook: fix the column kernel&rsquo;s worker count (<code>&lt;= 0</code> restores the default).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nwork~32"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nwork</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-bbl_mixing_set_tke"></span> <h3>public pure subroutine <a href='../proc/bbl_mixing_set_tke.html'>bbl_mixing_set_tke</a>(grid, this, ms, kv_bbl_u, kv_bbl_v, bbl_thick_u, bbl_thick_v, f_corner, area_t, area_cu, area_cv)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Outer shim for <code>bbl_mixing_set_tke_impl</code> (see there): forwards the
+multilayer state and the per-face BBL fields.  No-op unless
+enabled.  Call once per outer step right after
+<code>vdiff_set_viscous_bbl</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~197"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~332"></span>
+              type(<a href='../type/ocean_bbl_mixing_t.html'>ocean_bbl_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~91"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kv_bbl_u"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kv_bbl_u</strong>(grid%nx_total+1,grid%ny_total)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kv_bbl_v"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kv_bbl_v</strong>(grid%nx_total,grid%ny_total+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bbl_thick_u"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bbl_thick_u</strong>(grid%nx_total+1,grid%ny_total)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bbl_thick_v"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bbl_thick_v</strong>(grid%nx_total,grid%ny_total+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f_corner~14"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f_corner</strong>(grid%nx_total+1,grid%ny_total+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-area_t"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>area_t</strong>(grid%nx_total,grid%ny_total)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-area_cu~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>area_cu</strong>(grid%nx_total+1,grid%ny_total)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-area_cv~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>area_cv</strong>(grid%nx_total,grid%ny_total+1)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-bbl_mixing_set_tke_impl"></span> <h3>public pure subroutine <a href='../proc/bbl_mixing_set_tke_impl.html'>bbl_mixing_set_tke_impl</a>(nx, ny, nz, c_d, u_x, v_y, h, wet, kv_u, kv_v, th_u, th_v, f_corner, area_t, area_cu, area_cv, ustar_h, ke_loss, f_abs)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Per-cell BBL friction velocity, KE loss and <code>|f|</code>.</p><a href="../proc/bbl_mixing_set_tke_impl.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~550"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~544"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~378"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c_d~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c_d</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-u_x"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>u_x</strong>(nx+1,ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v_y"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v_y</strong>(nx,ny+1,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h~110"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h</strong>(nx,ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wet~17"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wet</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kv_u"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kv_u</strong>(nx+1,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kv_v"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kv_v</strong>(nx,ny+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-th_u"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>th_u</strong>(nx+1,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-th_v"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>th_v</strong>(nx,ny+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f_corner~15"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f_corner</strong>(nx+1,ny+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-area_t~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>area_t</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-area_cu~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>area_cu</strong>(nx+1,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-area_cv~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>area_cv</strong>(nx,ny+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ustar_h"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ustar_h</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ke_loss"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ke_loss</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f_abs"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f_abs</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-bbl_merge_kt_impl"></span> <h3>private pure subroutine <a href='../proc/bbl_merge_kt_impl.html'>bbl_merge_kt_impl</a>(nx, ny, nzp1, kd_int, kt)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Flat explicit-shape impl of <code>bbl_mixing_merge_into_kt</code> (ifx re-maps a parent object on
+every launch of a loop indexing its components).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~554"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~548"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nzp1~23"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nzp1</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_int~13"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd_int</strong>(nx,ny,nzp1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kt~45"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kt</strong>(nx,ny,nzp1)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-bbl_mixing_column_kernel"></span> <h3>private pure subroutine <a href='../proc/bbl_mixing_column_kernel.html'>bbl_mixing_column_kernel</a>(nx, ny, nz, h, c_t, c_s, wet, k_bot, eos, rho0, ustar_h, ke_loss, f_abs, effic, max_decay, use_omega, omega2, von_karman, kd_max, kd_int, nwork, nblk, ws)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>nwork</code> persistent workers walk the columns; a worker keeps its
+column (raw and floored h, stored and donor T/S, N^2) in its lane of
+<code>ws</code> and the sweep writes <code>kd_int</code> in place.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~552"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~546"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~383"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h~114"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h</strong>(nx,ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c_t~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c_t</strong>(nx,ny,nz)</td>
+            <td>
+<p>Temperature and salinity CONCENTRATION.  A filler&rsquo;s stored value
+is read through its donor (<code>rdb_vl_column_conc</code>): the N^2 of an
+interface next to a filler must not see the filler&rsquo;s stale water.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c_s~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c_s</strong>(nx,ny,nz)</td>
+            <td>
+<p>Temperature and salinity CONCENTRATION.  A filler&rsquo;s stored value
+is read through its donor (<code>rdb_vl_column_conc</code>): the N^2 of an
+interface next to a filler must not see the filler&rsquo;s stale water.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wet~19"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wet</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k_bot~7"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k_bot</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eos~49"></span>
+              type(<a href='../type/eos_t.html'>eos_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eos</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rho0~36"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rho0</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ustar_h~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ustar_h</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ke_loss~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ke_loss</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f_abs~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f_abs</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-effic~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>effic</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-max_decay~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>max_decay</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-use_omega~6"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>use_omega</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-omega2~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>omega2</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-von_karman~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>von_karman</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_max~13"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd_max</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_int~12"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd_int</strong>(nx,ny,nz+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nwork~33"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nwork</strong></td>
+            <td>
+<p>Workers, and blocks of <code>ws</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nblk~25"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nblk</strong></td>
+            <td>
+<p>Workers, and blocks of <code>ws</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ws~20"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ws</strong>(WS_LANES,B_NSLOT,nz+1,nblk)</td>
+            <td>
+<p>Column workspace (a region of <code>rdb_column_pool :: col_pool</code>); worker <code>w</code> owns lane <code>mod(w-1, WS_LANES)+1</code> of block
+<code>(w-1)/WS_LANES+1</code>.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_bbl_mixing_destroy"></span> <h3>private  subroutine <a href='../proc/ocean_bbl_mixing_destroy.html'>ocean_bbl_mixing_destroy</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~326"></span>
+              class(<a href='../type/ocean_bbl_mixing_t.html'>ocean_bbl_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_bbl_mixing_enter_data"></span> <h3>private  subroutine <a href='../proc/ocean_bbl_mixing_enter_data.html'>ocean_bbl_mixing_enter_data</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Delegates to a non-polymorphic impl so the map parent is the object
+itself, not the <code>class</code> descriptor box (ifx keeps that stack box
+mapped, and a later object there fails with &ldquo;explicit extension&rdquo;).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~327"></span>
+              class(<a href='../type/ocean_bbl_mixing_t.html'>ocean_bbl_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_bbl_mixing_enter_data_impl"></span> <h3>private  subroutine <a href='../proc/ocean_bbl_mixing_enter_data_impl.html'>ocean_bbl_mixing_enter_data_impl</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Non-polymorphic body of <code>ocean_bbl_mixing_enter_data</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~328"></span>
+              type(<a href='../type/ocean_bbl_mixing_t.html'>ocean_bbl_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_bbl_mixing_exit_data"></span> <h3>private  subroutine <a href='../proc/ocean_bbl_mixing_exit_data.html'>ocean_bbl_mixing_exit_data</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Delegates to a non-polymorphic impl so the map parent is the object
+itself, not the <code>class</code> descriptor box (ifx keeps that stack box
+mapped, and a later object there fails with &ldquo;explicit extension&rdquo;).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~329"></span>
+              class(<a href='../type/ocean_bbl_mixing_t.html'>ocean_bbl_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_bbl_mixing_exit_data_impl"></span> <h3>private  subroutine <a href='../proc/ocean_bbl_mixing_exit_data_impl.html'>ocean_bbl_mixing_exit_data_impl</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Non-polymorphic body of <code>ocean_bbl_mixing_exit_data</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~330"></span>
+              type(<a href='../type/ocean_bbl_mixing_t.html'>ocean_bbl_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_bbl_mixing_init"></span> <h3>private  subroutine <a href='../proc/ocean_bbl_mixing_init.html'>ocean_bbl_mixing_init</a>(this, nx, ny, nz)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Allocate the persistent fields (zeroed).  Called only when the closure is enabled: by
+the engine before the restart read (so <code>kd_int</code> is restored), else by configure.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~325"></span>
+              class(<a href='../type/ocean_bbl_mixing_t.html'>ocean_bbl_mixing_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~549"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~543"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~377"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

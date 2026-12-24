@@ -1,0 +1,1233 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>bbl_mixing_column_kernel &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>bbl_mixing_column_kernel
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">40 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_bbl_mixing.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_bbl_mixing.f90.html'>rdb_ocean_bbl_mixing.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_bbl_mixing.html'>rdb_ocean_bbl_mixing</a></li>
+            <li class="breadcrumb-item active" aria-current="page">bbl_mixing_column_kernel</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/bbl_mixing_column_kernel.html#variable-blk~13">blk</a>
+            <a class="list-group-item" href="../proc/bbl_mixing_column_kernel.html#variable-cell~10">cell</a>
+            <a class="list-group-item" href="../proc/bbl_mixing_column_kernel.html#variable-i~511">i</a>
+            <a class="list-group-item" href="../proc/bbl_mixing_column_kernel.html#variable-j~459">j</a>
+            <a class="list-group-item" href="../proc/bbl_mixing_column_kernel.html#variable-k~317">k</a>
+            <a class="list-group-item" href="../proc/bbl_mixing_column_kernel.html#variable-lane~13">lane</a>
+            <a class="list-group-item" href="../proc/bbl_mixing_column_kernel.html#variable-w~52">w</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/bbl_mixing_column_kernel.html#src">bbl_mixing_column_kernel</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private pure subroutine bbl_mixing_column_kernel(nx, ny, nz, h, c_t, c_s, wet, k_bot, eos, rho0, ustar_h, ke_loss, f_abs, effic, max_decay, use_omega, omega2, von_karman, kd_max, kd_int, nwork, nblk, ws)  
+</h2>
+    
+
+    <p><code>nwork</code> persistent workers walk the columns; a worker keeps its
+column (raw and floored h, stored and donor T/S, N^2) in its lane of
+<code>ws</code> and the sweep writes <code>kd_int</code> in place.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~552"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~546"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~383"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h~114"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c_t~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c_t</strong>(nx,ny,nz)</td>
+            <td>
+                <p>Temperature and salinity CONCENTRATION.  A filler&rsquo;s stored value
+is read through its donor (<code>rdb_vl_column_conc</code>): the N^2 of an
+interface next to a filler must not see the filler&rsquo;s stale water.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c_s~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c_s</strong>(nx,ny,nz)</td>
+            <td>
+                <p>Temperature and salinity CONCENTRATION.  A filler&rsquo;s stored value
+is read through its donor (<code>rdb_vl_column_conc</code>): the N^2 of an
+interface next to a filler must not see the filler&rsquo;s stale water.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wet~19"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wet</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k_bot~7"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k_bot</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eos~49"></span>
+              type(<a href='../type/eos_t.html'>eos_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eos</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rho0~36"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rho0</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ustar_h~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ustar_h</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ke_loss~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ke_loss</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f_abs~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f_abs</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-effic~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>effic</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-max_decay~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>max_decay</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-use_omega~6"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>use_omega</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-omega2~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>omega2</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-von_karman~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>von_karman</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_max~13"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd_max</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd_int~12"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd_int</strong>(nx,ny,nz+1)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nwork~33"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nwork</strong></td>
+            <td>
+                <p>Workers, and blocks of <code>ws</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nblk~25"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nblk</strong></td>
+            <td>
+                <p>Workers, and blocks of <code>ws</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ws~20"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ws</strong>(WS_LANES,B_NSLOT,nz+1,nblk)</td>
+            <td>
+                <p>Column workspace (a region of <code>rdb_column_pool :: col_pool</code>); worker <code>w</code> owns lane <code>mod(w-1, WS_LANES)+1</code> of block
+<code>(w-1)/WS_LANES+1</code>.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~bbl_mixing_column_kernel~~CallsGraph Pages: 1 -->
+<svg id="procbbl_mixing_column_kernelCallsGraph" width="641pt" height="151pt"
+ viewBox="0.00 0.00 641.00 151.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph" class="graph" transform="scale(0.955889 0.955889) rotate(0) translate(4 154.27)">
+<title>proc~~bbl_mixing_column_kernel~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-154.27 666.58,-154.27 666.58,4 -4,4"/>
+<!-- proc~bbl_mixing_column_kernel -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_node1" class="node">
+<title>proc~bbl_mixing_column_kernel</title>
+<polygon fill="none" stroke="black" points="153.27,-87.27 0,-87.27 0,-63 153.27,-63 153.27,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="76.63" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50">bbl_mixing_column_kernel</text>
+</g>
+<!-- local -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_node2" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="280.15,-150.27 226.15,-150.27 226.15,-126 280.15,-126 280.15,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="253.15" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~bbl_mixing_column_kernel&#45;&gt;local -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_edge1" class="edge">
+<title>proc~bbl_mixing_column_kernel&#45;&gt;local</title>
+<path fill="none" stroke="#ff0000" d="M109.76,-87.59C132,-96.12 162.34,-107.58 189.27,-117.14 197.57,-120.08 206.52,-123.14 214.99,-125.98"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="213.74,-129.25 224.33,-129.09 215.95,-122.61 213.74,-129.25"/>
+</g>
+<!-- proc~bbl_column_sweep_l -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_node3" class="node">
+<title>proc~bbl_column_sweep_l</title>
+<g id="a_proc~~bbl_mixing_column_kernel~~CallsGraph_node3"><a xlink:href="../proc/bbl_column_sweep_l.html" xlink:title="bbl_column_sweep_l">
+<polygon fill="#d9534f" stroke="#d9534f" points="313.29,-108.27 193.02,-108.27 193.02,-84 313.29,-84 313.29,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="253.15" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">bbl_column_sweep_l</text>
+</a>
+</g>
+</g>
+<!-- proc~bbl_mixing_column_kernel&#45;&gt;proc~bbl_column_sweep_l -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_edge2" class="edge">
+<title>proc~bbl_mixing_column_kernel&#45;&gt;proc~bbl_column_sweep_l</title>
+<path fill="none" stroke="#ff0000" d="M153.67,-84.28C162.85,-85.39 172.18,-86.51 181.28,-87.61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="180.78,-91.07 191.13,-88.79 181.62,-84.12 180.78,-91.07"/>
+</g>
+<!-- proc~column_layer_n2_l -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_node4" class="node">
+<title>proc~column_layer_n2_l</title>
+<g id="a_proc~~bbl_mixing_column_kernel~~CallsGraph_node4"><a xlink:href="../proc/column_layer_n2_l.html" xlink:title="column_layer_n2_l">
+<polygon fill="#d9534f" stroke="#d9534f" points="308.41,-66.27 197.89,-66.27 197.89,-42 308.41,-42 308.41,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="253.15" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">column_layer_n2_l</text>
+</a>
+</g>
+</g>
+<!-- proc~bbl_mixing_column_kernel&#45;&gt;proc~column_layer_n2_l -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_edge3" class="edge">
+<title>proc~bbl_mixing_column_kernel&#45;&gt;proc~column_layer_n2_l</title>
+<path fill="none" stroke="#ff0000" d="M153.67,-65.99C164.53,-64.68 175.63,-63.34 186.27,-62.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="186.6,-65.55 196.11,-60.88 185.77,-58.6 186.6,-65.55"/>
+</g>
+<!-- rdb_vl_column_conc_l -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_node5" class="node">
+<title>rdb_vl_column_conc_l</title>
+<polygon fill="#777777" stroke="#777777" points="317.04,-24.27 189.27,-24.27 189.27,0 317.04,0 317.04,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="253.15" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_column_conc_l</text>
+</g>
+<!-- proc~bbl_mixing_column_kernel&#45;&gt;rdb_vl_column_conc_l -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_edge4" class="edge">
+<title>proc~bbl_mixing_column_kernel&#45;&gt;rdb_vl_column_conc_l</title>
+<path fill="none" stroke="#ff0000" d="M109.76,-62.68C132,-54.15 162.34,-42.69 189.27,-33.13 193.72,-31.55 198.37,-29.94 203.02,-28.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="204.05,-31.69 212.4,-25.16 201.81,-25.06 204.05,-31.69"/>
+</g>
+<!-- rdb_sm_exp -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_node7" class="node">
+<title>rdb_sm_exp</title>
+<polygon fill="#777777" stroke="#777777" points="447.06,-108.27 372.54,-108.27 372.54,-84 447.06,-84 447.06,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="409.8" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_exp</text>
+</g>
+<!-- proc~bbl_column_sweep_l&#45;&gt;rdb_sm_exp -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_edge5" class="edge">
+<title>proc~bbl_column_sweep_l&#45;&gt;rdb_sm_exp</title>
+<path fill="none" stroke="#7fff00" d="M313.5,-96.14C329.25,-96.14 346.05,-96.14 361.09,-96.14"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="360.69,-99.64 370.69,-96.14 360.69,-92.64 360.69,-99.64"/>
+</g>
+<!-- proc~eos_specvol_derivs -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_node6" class="node">
+<title>proc~eos_specvol_derivs</title>
+<g id="a_proc~~bbl_mixing_column_kernel~~CallsGraph_node6"><a xlink:href="../proc/eos_specvol_derivs.html" xlink:title="eos_specvol_derivs">
+<polygon fill="#d9534f" stroke="#d9534f" points="466.56,-66.27 353.04,-66.27 353.04,-42 466.56,-42 466.56,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="409.8" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">eos_specvol_derivs</text>
+</a>
+</g>
+</g>
+<!-- proc~column_layer_n2_l&#45;&gt;proc~eos_specvol_derivs -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_edge6" class="edge">
+<title>proc~column_layer_n2_l&#45;&gt;proc~eos_specvol_derivs</title>
+<path fill="none" stroke="#00ffff" d="M308.68,-54.13C319.26,-54.13 330.47,-54.13 341.41,-54.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="341.17,-57.64 351.17,-54.14 341.17,-50.64 341.17,-57.64"/>
+</g>
+<!-- rdb_svd_eos_specvol_derivs -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_node8" class="node">
+<title>rdb_svd_eos_specvol_derivs</title>
+<polygon fill="#777777" stroke="#777777" points="662.58,-66.27 502.56,-66.27 502.56,-42 662.58,-42 662.58,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="582.57" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_svd_eos_specvol_derivs</text>
+</g>
+<!-- proc~eos_specvol_derivs&#45;&gt;rdb_svd_eos_specvol_derivs -->
+<g id="proc~~bbl_mixing_column_kernel~~CallsGraph_edge7" class="edge">
+<title>proc~eos_specvol_derivs&#45;&gt;rdb_svd_eos_specvol_derivs</title>
+<path fill="none" stroke="#ff0000" d="M466.72,-54.13C474.54,-54.13 482.74,-54.13 491.01,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="490.78,-57.64 500.78,-54.14 490.78,-50.64 490.78,-57.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocbbl_mixing_column_kernelCallsGraph = svgPanZoom('#procbbl_mixing_column_kernelCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~bbl_mixing_column_kernel~~CalledByGraph Pages: 1 -->
+<svg id="procbbl_mixing_column_kernelCalledByGraph" width="641pt" height="74pt"
+ viewBox="0.00 0.00 641.00 74.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph" class="graph" transform="scale(0.635522 0.635522) rotate(0) translate(4 112.27)">
+<title>proc~~bbl_mixing_column_kernel~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-112.27 1004.62,-112.27 1004.62,4 -4,4"/>
+<!-- proc~bbl_mixing_column_kernel -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_node1" class="node">
+<title>proc~bbl_mixing_column_kernel</title>
+<polygon fill="none" stroke="black" points="1000.62,-87.27 847.35,-87.27 847.35,-63 1000.62,-63 1000.62,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="923.99" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50">bbl_mixing_column_kernel</text>
+</g>
+<!-- proc~bbl_mixing_compute_impl -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_node2" class="node">
+<title>proc~bbl_mixing_compute_impl</title>
+<g id="a_proc~~bbl_mixing_column_kernel~~CalledByGraph_node2"><a xlink:href="../proc/bbl_mixing_compute_impl.html" xlink:title="bbl_mixing_compute_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="811.35,-87.27 661.08,-87.27 661.08,-63 811.35,-63 811.35,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="736.21" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">bbl_mixing_compute_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~bbl_mixing_compute_impl&#45;&gt;proc~bbl_mixing_column_kernel -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_edge1" class="edge">
+<title>proc~bbl_mixing_compute_impl&#45;&gt;proc~bbl_mixing_column_kernel</title>
+<path fill="none" stroke="#ff0000" d="M811.7,-75.14C819.59,-75.14 827.67,-75.14 835.69,-75.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="835.45,-78.64 845.45,-75.14 835.45,-71.64 835.45,-78.64"/>
+</g>
+<!-- proc~bbl_mixing_compute -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_node3" class="node">
+<title>proc~bbl_mixing_compute</title>
+<g id="a_proc~~bbl_mixing_column_kernel~~CalledByGraph_node3"><a xlink:href="../proc/bbl_mixing_compute.html" xlink:title="bbl_mixing_compute">
+<polygon fill="#d9534f" stroke="#d9534f" points="625.08,-87.27 503.31,-87.27 503.31,-63 625.08,-63 625.08,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="564.19" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">bbl_mixing_compute</text>
+</a>
+</g>
+</g>
+<!-- proc~bbl_mixing_compute&#45;&gt;proc~bbl_mixing_compute_impl -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_edge2" class="edge">
+<title>proc~bbl_mixing_compute&#45;&gt;proc~bbl_mixing_compute_impl</title>
+<path fill="none" stroke="#ff0000" d="M625.14,-75.14C632.94,-75.14 641.04,-75.14 649.16,-75.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="649.11,-78.64 659.11,-75.14 649.1,-71.64 649.11,-78.64"/>
+</g>
+<!-- proc~vmix_build_coefficients -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_node4" class="node">
+<title>proc~vmix_build_coefficients</title>
+<g id="a_proc~~bbl_mixing_column_kernel~~CalledByGraph_node4"><a xlink:href="../proc/vmix_build_coefficients.html" xlink:title="vmix_build_coefficients">
+<polygon fill="#d9534f" stroke="#d9534f" points="467.31,-87.27 332.04,-87.27 332.04,-63 467.31,-63 467.31,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="399.67" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vmix_build_coefficients</text>
+</a>
+</g>
+</g>
+<!-- proc~vmix_build_coefficients&#45;&gt;proc~bbl_mixing_compute -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_edge3" class="edge">
+<title>proc~vmix_build_coefficients&#45;&gt;proc~bbl_mixing_compute</title>
+<path fill="none" stroke="#ff0000" d="M467.72,-75.14C475.53,-75.14 483.52,-75.14 491.4,-75.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="491.3,-78.64 501.3,-75.14 491.3,-71.64 491.3,-78.64"/>
+</g>
+<!-- proc~apply_deferred_thermo -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_node5" class="node">
+<title>proc~apply_deferred_thermo</title>
+<g id="a_proc~~bbl_mixing_column_kernel~~CalledByGraph_node5"><a xlink:href="../proc/apply_deferred_thermo.html" xlink:title="apply_deferred_thermo">
+<polygon fill="#d9534f" stroke="#d9534f" points="296.04,-108.27 160.02,-108.27 160.02,-84 296.04,-84 296.04,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="228.03" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_thermo</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_thermo&#45;&gt;proc~vmix_build_coefficients -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_edge4" class="edge">
+<title>proc~apply_deferred_thermo&#45;&gt;proc~vmix_build_coefficients</title>
+<path fill="none" stroke="#ff0000" d="M296.08,-87.84C304.01,-86.85 312.16,-85.84 320.23,-84.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="320.56,-88.33 330.06,-83.63 319.7,-81.38 320.56,-88.33"/>
+</g>
+<!-- proc~vmix_apply_in_stage -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_node6" class="node">
+<title>proc~vmix_apply_in_stage</title>
+<g id="a_proc~~bbl_mixing_column_kernel~~CalledByGraph_node6"><a xlink:href="../proc/vmix_apply_in_stage.html" xlink:title="vmix_apply_in_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="288.54,-66.27 167.52,-66.27 167.52,-42 288.54,-42 288.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="228.03" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vmix_apply_in_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~vmix_apply_in_stage&#45;&gt;proc~vmix_build_coefficients -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_edge5" class="edge">
+<title>proc~vmix_apply_in_stage&#45;&gt;proc~vmix_build_coefficients</title>
+<path fill="none" stroke="#ff0000" d="M288.84,-61.54C299,-62.8 309.68,-64.12 320.23,-65.42"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="319.74,-68.89 330.1,-66.65 320.6,-61.94 319.74,-68.89"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_node7" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~bbl_mixing_column_kernel~~CalledByGraph_node7"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="124.02,-108.27 0,-108.27 0,-84 124.02,-84 124.02,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="62.01" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_edge6" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo</title>
+<path fill="none" stroke="#ff0000" d="M124.08,-96.14C131.95,-96.14 140.08,-96.14 148.18,-96.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="148.05,-99.64 158.05,-96.14 148.05,-92.64 148.05,-99.64"/>
+</g>
+<!-- proc~run_stage -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_node8" class="node">
+<title>proc~run_stage</title>
+<g id="a_proc~~bbl_mixing_column_kernel~~CalledByGraph_node8"><a xlink:href="../proc/run_stage.html" xlink:title="run_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="94.02,-66.27 30,-66.27 30,-42 94.02,-42 94.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="62.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~vmix_apply_in_stage -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_edge7" class="edge">
+<title>proc~run_stage&#45;&gt;proc~vmix_apply_in_stage</title>
+<path fill="none" stroke="#00ffff" d="M94.25,-54.13C111.74,-54.13 134.31,-54.13 155.86,-54.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="155.84,-57.64 165.84,-54.14 155.84,-50.64 155.84,-57.64"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_node9" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~bbl_mixing_column_kernel~~CalledByGraph_node9"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="107.52,-24.27 16.5,-24.27 16.5,0 107.52,0 107.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="62.01" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~vmix_apply_in_stage -->
+<g id="proc~~bbl_mixing_column_kernel~~CalledByGraph_edge8" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~vmix_apply_in_stage</title>
+<path fill="none" stroke="#00ffff" d="M107.83,-23.61C126.07,-28.28 147.43,-33.75 166.99,-38.76"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="165.92,-42.1 176.48,-41.19 167.66,-35.32 165.92,-42.1"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocbbl_mixing_column_kernelCalledByGraph = svgPanZoom('#procbbl_mixing_column_kernelCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-blk~13"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>blk</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cell~10"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cell</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-i~511"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>i</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-j~459"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>j</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k~317"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lane~13"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lane</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-w~52"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>w</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure subroutine </span><span class="n">bbl_mixing_column_kernel</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">h</span><span class="p">,</span><span class="w"> </span><span class="n">c_t</span><span class="p">,</span><span class="w"> </span><span class="n">c_s</span><span class="p">,</span><span class="w"> </span><span class="n">wet</span><span class="p">,</span><span class="w"> </span><span class="n">k_bot</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                            </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">rho0</span><span class="p">,</span><span class="w"> </span><span class="n">ustar_h</span><span class="p">,</span><span class="w"> </span><span class="n">ke_loss</span><span class="p">,</span><span class="w"> </span><span class="n">f_abs</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                            </span><span class="n">effic</span><span class="p">,</span><span class="w"> </span><span class="n">max_decay</span><span class="p">,</span><span class="w"> </span><span class="n">use_omega</span><span class="p">,</span><span class="w"> </span><span class="n">omega2</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                            </span><span class="n">von_karman</span><span class="p">,</span><span class="w"> </span><span class="n">kd_max</span><span class="p">,</span><span class="w"> </span><span class="n">kd_int</span><span class="p">,</span><span class="w"> </span><span class="n">nwork</span><span class="p">,</span><span class="w"> </span><span class="n">nblk</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! `nwork` persistent workers walk the columns; a worker keeps its</span>
+<span class="w">      </span><span class="c">!! column (raw and floored h, stored and donor T/S, N^2) in its lane of</span>
+<span class="w">      </span><span class="c">!! `ws` and the sweep writes `kd_int` in place.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">h</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">c_t</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">),</span><span class="w"> </span><span class="n">c_s</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">         </span><span class="c">!! Temperature and salinity CONCENTRATION.  A filler's stored value</span>
+<span class="w">         </span><span class="c">!! is read through its donor (`rdb_vl_column_conc`): the N^2 of an</span>
+<span class="w">         </span><span class="c">!! interface next to a filler must not see the filler's stale water.</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wet</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">k_bot</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">eos_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">eos</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rho0</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ustar_h</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">ke_loss</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">f_abs</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">effic</span><span class="p">,</span><span class="w"> </span><span class="n">max_decay</span><span class="p">,</span><span class="w"> </span><span class="n">omega2</span><span class="p">,</span><span class="w"> </span><span class="n">von_karman</span><span class="p">,</span><span class="w"> </span><span class="n">kd_max</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">use_omega</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">kd_int</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nwork</span><span class="p">,</span><span class="w"> </span><span class="n">nblk</span>
+<span class="w">         </span><span class="c">!! Workers, and blocks of `ws`.</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ws</span><span class="p">(</span><span class="n">WS_LANES</span><span class="p">,</span><span class="w"> </span><span class="n">B_NSLOT</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nblk</span><span class="p">)</span>
+<span class="w">         </span><span class="c">!! Column workspace (a region of `rdb_column_pool :: col_pool`); worker `w` owns lane `mod(w-1, WS_LANES)+1` of block</span>
+<span class="w">         </span><span class="c">!! `(w-1)/WS_LANES+1`.</span>
+
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">,</span><span class="w"> </span><span class="n">cell</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span>
+
+<span class="w">      </span><span class="c">!$acc data present(ws)</span>
+<span class="w">      </span><span class="k">do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">w</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nwork</span><span class="p">)</span><span class="w"> </span><span class="n">local</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">,</span><span class="w"> </span><span class="n">cell</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">         </span><span class="n">lane</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">mod</span><span class="p">(</span><span class="n">w</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">WS_LANES</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="n">blk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">w</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="o">/</span><span class="n">WS_LANES</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="c">!$acc loop seq</span>
+<span class="w">         </span><span class="k">do </span><span class="n">cell</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="o">*</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nwork</span>
+<span class="w">            </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">mod</span><span class="p">(</span><span class="n">cell</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">j</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">cell</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="o">/</span><span class="n">nx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">wet</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ustar_h</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">               </span><span class="c">!$acc loop seq</span>
+<span class="w">               </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">                  </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_HR</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">h</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">                  </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_HL</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">h</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">                  </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_TR</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">c_t</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">                  </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_SR</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">c_s</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">               </span><span class="k">end do</span>
+<span class="k">               call </span><span class="n">rdb_vl_column_conc_l</span><span class="p">(</span><span class="n">B_LD</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_HR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">),</span><span class="w"> </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_TR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_T</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">))</span>
+<span class="w">               </span><span class="k">call </span><span class="n">rdb_vl_column_conc_l</span><span class="p">(</span><span class="n">B_LD</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_HR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">),</span><span class="w"> </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_SR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_S</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">))</span>
+<span class="w">               </span><span class="c">! The raw thickness: `column_layer_n2_l` floors it at H_VANISHED.</span>
+<span class="w">               </span><span class="k">call </span><span class="n">column_layer_n2_l</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">rho0</span><span class="p">,</span><span class="w"> </span><span class="n">B_LD</span><span class="p">,</span><span class="w"> </span><span class="n">B_LD</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_HR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_T</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">),</span><span class="w"> </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_S</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_N2</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">))</span>
+<span class="w">               </span><span class="c">! Writes every interface of the column: kd_int(i, j, 1:nz+1).</span>
+<span class="w">               </span><span class="k">call </span><span class="n">bbl_column_sweep_l</span><span class="p">(</span><span class="n">B_LD</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="o">*</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">k_bot</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">),</span><span class="w"> </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_HL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">ws</span><span class="p">(</span><span class="n">lane</span><span class="p">,</span><span class="w"> </span><span class="n">B_N2</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">blk</span><span class="p">),</span><span class="w"> </span><span class="n">ustar_h</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">),</span><span class="w"> </span><span class="n">f_abs</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">effic</span><span class="o">*</span><span class="n">ke_loss</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">),</span><span class="w"> </span><span class="n">max_decay</span><span class="p">,</span><span class="w"> </span><span class="n">use_omega</span><span class="p">,</span><span class="w"> </span><span class="n">omega2</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">von_karman</span><span class="p">,</span><span class="w"> </span><span class="n">kd_max</span><span class="p">,</span><span class="w"> </span><span class="n">kd_int</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span>
+<span class="w">            </span><span class="k">else</span>
+<span class="w">               </span><span class="c">!$acc loop seq</span>
+<span class="w">               </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">                  </span><span class="n">kd_int</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">               </span><span class="k">end do</span>
+<span class="k">            end if</span>
+<span class="k">         end do</span>
+<span class="k">      end do</span>
+<span class="w">      </span><span class="c">!$acc end data</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">bbl_mixing_column_kernel</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

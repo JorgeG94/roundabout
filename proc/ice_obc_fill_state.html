@@ -1,0 +1,1166 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ice_obc_fill_state &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ice_obc_fill_state
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">63 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_obc.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_obc.f90.html'>rdb_ice_obc.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_obc.html'>rdb_ice_obc</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ice_obc_fill_state</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ice_obc_fill_state.html#variable-nc~9">nc</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#subs-0"
+         aria-expanded="false" aria-controls="subs-0">
+         <h4 class="card-header bg-primary text-white">Subroutines</h4>
+      </a>
+      <div id="subs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ice_obc_fill_state.html#proc-fill_field">fill_field</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ice_obc_fill_state.html#src">ice_obc_fill_state</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine ice_obc_fill_state(obc, grid, bc, hm, c)  
+</h2>
+    
+
+    <p>Fill the ghosts of the category state and <code>aice0</code> beyond the open edges, after their seam exchange.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-obc~4"></span>
+              type(<a href='../type/ice_obc_t.html'>ice_obc_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>obc</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~248"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bc~30"></span>
+              type(<a href='../type/ocean_bc_state_t.html'>ocean_bc_state_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bc</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hm~25"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hm</strong>(c%nx,c%ny)</td>
+            <td>
+                <p>Open mask of the T cells, <code>ice_cgrid_metrics_t%hm</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c~106"></span>
+              type(<a href='../type/ice_cice_state_t.html'>ice_cice_state_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_obc_fill_state~~CallsGraph Pages: 1 -->
+<svg id="procice_obc_fill_stateCallsGraph" width="443pt" height="242pt"
+ viewBox="0.00 0.00 443.00 242.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_obc_fill_state~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 238.27)">
+<title>proc~~ice_obc_fill_state~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-238.27 438.58,-238.27 438.58,4 -4,4"/>
+<!-- proc~ice_obc_fill_state -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_node1" class="node">
+<title>proc~ice_obc_fill_state</title>
+<polygon fill="none" stroke="black" points="101.52,-108.27 0,-108.27 0,-84 101.52,-84 101.52,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="50.76" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_obc_fill_state</text>
+</g>
+<!-- none~fill_field -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_node2" class="node">
+<title>none~fill_field</title>
+<g id="a_proc~~ice_obc_fill_state~~CallsGraph_node2"><a xlink:href="../proc/ice_obc_fill_state.html#proc-fill_field" xlink:title="fill_field">
+<polygon fill="#d9534f" stroke="#d9534f" points="202.91,-129.27 148.91,-129.27 148.91,-105 202.91,-105 202.91,-129.27"/>
+<text xml:space="preserve" text-anchor="middle" x="175.91" y="-113.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fill_field</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_obc_fill_state&#45;&gt;none~fill_field -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_edge1" class="edge">
+<title>proc~ice_obc_fill_state&#45;&gt;none~fill_field</title>
+<path fill="none" stroke="#ff0000" d="M101.85,-104.68C113.71,-106.7 126.16,-108.82 137.35,-110.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="136.55,-114.14 147,-112.38 137.73,-107.24 136.55,-114.14"/>
+</g>
+<!-- proc~ice_obc_any -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_node3" class="node">
+<title>proc~ice_obc_any</title>
+<g id="a_proc~~ice_obc_fill_state~~CallsGraph_node3"><a xlink:href="../proc/ice_obc_any.html" xlink:title="ice_obc_any">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="214.29,-87.27 137.52,-87.27 137.52,-63 214.29,-63 214.29,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="175.91" y="-71.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_obc_any</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_obc_fill_state&#45;&gt;proc~ice_obc_any -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_edge2" class="edge">
+<title>proc~ice_obc_fill_state&#45;&gt;proc~ice_obc_any</title>
+<path fill="none" stroke="#ff0000" d="M101.85,-87.59C109.9,-86.22 118.23,-84.8 126.25,-83.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="126.57,-86.93 135.84,-81.8 125.39,-80.03 126.57,-86.93"/>
+</g>
+<!-- proc~band_column -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_node4" class="node">
+<title>proc~band_column</title>
+<g id="a_proc~~ice_obc_fill_state~~CallsGraph_node4"><a xlink:href="../proc/band_column.html" xlink:title="band_column">
+<polygon fill="#d9534f" stroke="#d9534f" points="333.81,-234.27 250.29,-234.27 250.29,-210 333.81,-210 333.81,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="292.05" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">band_column</text>
+</a>
+</g>
+</g>
+<!-- none~fill_field&#45;&gt;proc~band_column -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_edge3" class="edge">
+<title>none~fill_field&#45;&gt;proc~band_column</title>
+<path fill="none" stroke="#ff0000" d="M185.42,-129.56C197.99,-147.21 223,-179.77 250.29,-201.13 251.42,-202.02 252.59,-202.88 253.79,-203.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="251.8,-206.61 262.14,-208.92 255.5,-200.66 251.8,-206.61"/>
+</g>
+<!-- proc~band_copy_x -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_node5" class="node">
+<title>proc~band_copy_x</title>
+<g id="a_proc~~ice_obc_fill_state~~CallsGraph_node5"><a xlink:href="../proc/band_copy_x.html" xlink:title="band_copy_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="332.31,-192.27 251.79,-192.27 251.79,-168 332.31,-168 332.31,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="292.05" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">band_copy_x</text>
+</a>
+</g>
+</g>
+<!-- none~fill_field&#45;&gt;proc~band_copy_x -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_edge4" class="edge">
+<title>none~fill_field&#45;&gt;proc~band_copy_x</title>
+<path fill="none" stroke="#ff0000" d="M198.28,-129.7C212.85,-138.18 232.62,-149.53 250.29,-159.13 252.23,-160.19 254.23,-161.26 256.25,-162.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="254.56,-165.4 265.05,-166.95 257.81,-159.2 254.56,-165.4"/>
+</g>
+<!-- proc~band_copy_y -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_node6" class="node">
+<title>proc~band_copy_y</title>
+<g id="a_proc~~ice_obc_fill_state~~CallsGraph_node6"><a xlink:href="../proc/band_copy_y.html" xlink:title="band_copy_y">
+<polygon fill="#d9534f" stroke="#d9534f" points="332.31,-150.27 251.79,-150.27 251.79,-126 332.31,-126 332.31,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="292.05" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">band_copy_y</text>
+</a>
+</g>
+</g>
+<!-- none~fill_field&#45;&gt;proc~band_copy_y -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_edge5" class="edge">
+<title>none~fill_field&#45;&gt;proc~band_copy_y</title>
+<path fill="none" stroke="#ff0000" d="M203.38,-122.01C214.48,-124.05 227.78,-126.5 240.63,-128.86"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="239.77,-132.26 250.24,-130.63 241.04,-125.38 239.77,-132.26"/>
+</g>
+<!-- proc~band_line_x -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_node7" class="node">
+<title>proc~band_line_x</title>
+<g id="a_proc~~ice_obc_fill_state~~CallsGraph_node7"><a xlink:href="../proc/band_line_x.html" xlink:title="band_line_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="329.31,-108.27 254.79,-108.27 254.79,-84 329.31,-84 329.31,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="292.05" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">band_line_x</text>
+</a>
+</g>
+</g>
+<!-- none~fill_field&#45;&gt;proc~band_line_x -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_edge6" class="edge">
+<title>none~fill_field&#45;&gt;proc~band_line_x</title>
+<path fill="none" stroke="#ff0000" d="M203.38,-112.26C215.21,-110.09 229.54,-107.45 243.15,-104.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="243.65,-108.41 252.86,-103.16 242.39,-101.53 243.65,-108.41"/>
+</g>
+<!-- proc~band_line_y -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_node8" class="node">
+<title>proc~band_line_y</title>
+<g id="a_proc~~ice_obc_fill_state~~CallsGraph_node8"><a xlink:href="../proc/band_line_y.html" xlink:title="band_line_y">
+<polygon fill="#d9534f" stroke="#d9534f" points="329.31,-66.27 254.79,-66.27 254.79,-42 329.31,-42 329.31,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="292.05" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">band_line_y</text>
+</a>
+</g>
+</g>
+<!-- none~fill_field&#45;&gt;proc~band_line_y -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_edge7" class="edge">
+<title>none~fill_field&#45;&gt;proc~band_line_y</title>
+<path fill="none" stroke="#ff0000" d="M199.48,-104.53C204.37,-101.78 209.51,-98.87 214.29,-96.13 230.37,-86.93 234.05,-84.05 250.29,-75.13 252.23,-74.07 254.22,-72.99 256.24,-71.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="257.81,-75.04 265.03,-67.29 254.55,-68.85 257.81,-75.04"/>
+</g>
+<!-- proc~edge_open -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_node9" class="node">
+<title>proc~edge_open</title>
+<g id="a_proc~~ice_obc_fill_state~~CallsGraph_node9"><a xlink:href="../proc/edge_open.html" xlink:title="edge_open">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="327.44,-24.27 256.67,-24.27 256.67,0 327.44,0 327.44,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="292.05" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">edge_open</text>
+</a>
+</g>
+</g>
+<!-- none~fill_field&#45;&gt;proc~edge_open -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_edge8" class="edge">
+<title>none~fill_field&#45;&gt;proc~edge_open</title>
+<path fill="none" stroke="#ff0000" d="M203.13,-104.84C207.13,-102.3 211.01,-99.39 214.29,-96.13 237.18,-73.42 227,-55.44 250.29,-33.13 251.02,-32.44 251.78,-31.76 252.56,-31.09"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="254.25,-34.18 260.37,-25.54 250.19,-28.48 254.25,-34.18"/>
+</g>
+<!-- local -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_node10" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="429.2,-108.27 375.2,-108.27 375.2,-84 429.2,-84 429.2,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="402.2" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~band_line_x&#45;&gt;local -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_edge9" class="edge">
+<title>proc~band_line_x&#45;&gt;local</title>
+<path fill="none" stroke="#00ffff" d="M329.66,-96.13C340.55,-96.13 352.5,-96.13 363.46,-96.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="363.36,-99.64 373.36,-96.14 363.36,-92.64 363.36,-99.64"/>
+</g>
+<!-- proc~line_index -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_node11" class="node">
+<title>proc~line_index</title>
+<g id="a_proc~~ice_obc_fill_state~~CallsGraph_node11"><a xlink:href="../proc/line_index.html" xlink:title="line_index">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="434.58,-66.27 369.81,-66.27 369.81,-42 434.58,-42 434.58,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="402.2" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">line_index</text>
+</a>
+</g>
+</g>
+<!-- proc~band_line_x&#45;&gt;proc~line_index -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_edge10" class="edge">
+<title>proc~band_line_x&#45;&gt;proc~line_index</title>
+<path fill="none" stroke="#00ffff" d="M325.5,-83.53C336.06,-79.43 347.94,-74.82 359.1,-70.48"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="360.05,-73.87 368.1,-66.99 357.52,-67.34 360.05,-73.87"/>
+</g>
+<!-- proc~band_line_y&#45;&gt;local -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_edge11" class="edge">
+<title>proc~band_line_y&#45;&gt;local</title>
+<path fill="none" stroke="#0000ff" d="M325.5,-66.74C337.72,-71.48 351.71,-76.92 364.31,-81.81"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="362.94,-85.03 373.53,-85.39 365.48,-78.51 362.94,-85.03"/>
+</g>
+<!-- proc~band_line_y&#45;&gt;proc~line_index -->
+<g id="proc~~ice_obc_fill_state~~CallsGraph_edge12" class="edge">
+<title>proc~band_line_y&#45;&gt;proc~line_index</title>
+<path fill="none" stroke="#0000ff" d="M329.66,-54.13C338.71,-54.13 348.49,-54.13 357.82,-54.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="357.81,-57.64 367.81,-54.14 357.81,-50.64 357.81,-57.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_obc_fill_state~~CalledByGraph Pages: 1 -->
+<svg id="procice_obc_fill_stateCalledByGraph" width="641pt" height="128pt"
+ viewBox="0.00 0.00 641.00 128.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_obc_fill_state~~CalledByGraph" class="graph" transform="scale(0.712325 0.712325) rotate(0) translate(4 175.27)">
+<title>proc~~ice_obc_fill_state~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-175.27 895.87,-175.27 895.87,4 -4,4"/>
+<!-- proc~ice_obc_fill_state -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node1" class="node">
+<title>proc~ice_obc_fill_state</title>
+<polygon fill="none" stroke="black" points="891.87,-66.27 790.35,-66.27 790.35,-42 891.87,-42 891.87,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="841.11" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_obc_fill_state</text>
+</g>
+<!-- proc~ice_cice_post_enter -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node2" class="node">
+<title>proc~ice_cice_post_enter</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node2"><a xlink:href="../proc/ice_cice_post_enter.html" xlink:title="ice_cice_post_enter">
+<polygon fill="#d9534f" stroke="#d9534f" points="751.35,-108.27 635.58,-108.27 635.58,-84 751.35,-84 751.35,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="693.46" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_cice_post_enter</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_post_enter&#45;&gt;proc~ice_obc_fill_state -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge1" class="edge">
+<title>proc~ice_cice_post_enter&#45;&gt;proc~ice_obc_fill_state</title>
+<path fill="none" stroke="#ff0000" d="M738.16,-83.53C753.14,-79.21 770.09,-74.33 785.8,-69.8"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="786.35,-73.28 794.99,-67.15 784.41,-66.55 786.35,-73.28"/>
+</g>
+<!-- proc~ice_obc_input_apply -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node3" class="node">
+<title>proc~ice_obc_input_apply</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node3"><a xlink:href="../proc/ice_obc_input_apply.html" xlink:title="ice_obc_input_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="752.85,-66.27 634.08,-66.27 634.08,-42 752.85,-42 752.85,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="693.46" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_obc_input_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_obc_input_apply&#45;&gt;proc~ice_obc_fill_state -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge2" class="edge">
+<title>proc~ice_obc_input_apply&#45;&gt;proc~ice_obc_fill_state</title>
+<path fill="none" stroke="#ff0000" d="M753.28,-54.13C761.64,-54.13 770.26,-54.13 778.66,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="778.44,-57.64 788.44,-54.14 778.44,-50.64 778.44,-57.64"/>
+</g>
+<!-- proc~wrap_category_state -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node4" class="node">
+<title>proc~wrap_category_state</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node4"><a xlink:href="../proc/wrap_category_state.html" xlink:title="wrap_category_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="754.35,-24.27 632.58,-24.27 632.58,0 754.35,0 754.35,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="693.46" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wrap_category_state</text>
+</a>
+</g>
+</g>
+<!-- proc~wrap_category_state&#45;&gt;proc~ice_obc_fill_state -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge3" class="edge">
+<title>proc~wrap_category_state&#45;&gt;proc~ice_obc_fill_state</title>
+<path fill="none" stroke="#ff0000" d="M738.16,-24.74C753.14,-29.06 770.09,-33.94 785.8,-38.47"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="784.41,-41.72 794.99,-41.12 786.35,-34.99 784.41,-41.72"/>
+</g>
+<!-- proc~engine_enter_data -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node5" class="node">
+<title>proc~engine_enter_data</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node5"><a xlink:href="../proc/engine_enter_data.html" xlink:title="engine_enter_data">
+<polygon fill="#d9534f" stroke="#d9534f" points="596.58,-108.27 485.31,-108.27 485.31,-84 596.58,-84 596.58,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="540.94" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_enter_data</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_enter_data&#45;&gt;proc~ice_cice_post_enter -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge4" class="edge">
+<title>proc~engine_enter_data&#45;&gt;proc~ice_cice_post_enter</title>
+<path fill="none" stroke="#ff0000" d="M596.71,-96.14C605.52,-96.14 614.73,-96.14 623.81,-96.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="623.69,-99.64 633.69,-96.14 623.69,-92.64 623.69,-99.64"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node6" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node6"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="578.95,-66.27 502.93,-66.27 502.93,-42 578.95,-42 578.95,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="540.94" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ice_obc_input_apply -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge5" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ice_obc_input_apply</title>
+<path fill="none" stroke="#00ff00" d="M579.15,-54.13C592.26,-54.13 607.47,-54.13 622.4,-54.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="622.21,-57.64 632.21,-54.14 622.21,-50.64 622.21,-57.64"/>
+</g>
+<!-- proc~hook_halo_state -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node7" class="node">
+<title>proc~hook_halo_state</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node7"><a xlink:href="../proc/hook_halo_state.html" xlink:title="hook_halo_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="589.83,-24.27 492.06,-24.27 492.06,0 589.83,0 589.83,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="540.94" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">hook_halo_state</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_halo_state&#45;&gt;proc~wrap_category_state -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge6" class="edge">
+<title>proc~hook_halo_state&#45;&gt;proc~wrap_category_state</title>
+<path fill="none" stroke="#0000ff" d="M589.98,-12.13C599.84,-12.13 610.42,-12.13 620.9,-12.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="620.68,-15.64 630.68,-12.14 620.68,-8.64 620.68,-15.64"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node8" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node8"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="435.06,-24.27 324.54,-24.27 324.54,0 435.06,0 435.06,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.8" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge9" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#00ff00" d="M428.55,-24.74C448.46,-29.99 471.56,-36.09 491.55,-41.36"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="490.57,-44.72 501.13,-43.89 492.36,-37.96 490.57,-44.72"/>
+</g>
+<!-- proc~complete_ocean_create -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node9" class="node">
+<title>proc~complete_ocean_create</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node9"><a xlink:href="../proc/complete_ocean_create.html" xlink:title="complete_ocean_create">
+<polygon fill="#d9534f" stroke="#d9534f" points="449.31,-150.27 310.29,-150.27 310.29,-126 449.31,-126 449.31,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.8" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">complete_ocean_create</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~engine_enter_data -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge7" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~engine_enter_data</title>
+<path fill="none" stroke="#ff0000" d="M428.55,-125.53C445.23,-121.13 464.14,-116.14 481.59,-111.54"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="481.99,-115.05 490.77,-109.11 480.2,-108.28 481.99,-115.05"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node10" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node10"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="427.56,-66.27 332.04,-66.27 332.04,-42 427.56,-42 427.56,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.8" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge10" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#00ff00" d="M427.69,-54.13C447.62,-54.13 470.85,-54.13 491,-54.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="490.94,-57.64 500.94,-54.14 490.94,-50.64 490.94,-57.64"/>
+</g>
+<!-- proc~setup_engine -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node11" class="node">
+<title>proc~setup_engine</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node11"><a xlink:href="../proc/setup_engine.html" xlink:title="setup_engine">
+<polygon fill="#d9534f" stroke="#d9534f" points="421.18,-108.27 338.41,-108.27 338.41,-84 421.18,-84 421.18,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.8" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">setup_engine</text>
+</a>
+</g>
+</g>
+<!-- proc~setup_engine&#45;&gt;proc~engine_enter_data -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge8" class="edge">
+<title>proc~setup_engine&#45;&gt;proc~engine_enter_data</title>
+<path fill="none" stroke="#ff0000" d="M421.37,-96.14C437.23,-96.14 455.85,-96.14 473.56,-96.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="473.52,-99.64 483.52,-96.14 473.52,-92.64 473.52,-99.64"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node12" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node12"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="240.54,-66.27 136.02,-66.27 136.02,-42 240.54,-42 240.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="188.28" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~advance_one_step -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge11" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~advance_one_step</title>
+<path fill="none" stroke="#ff0000" d="M240.57,-42.77C262.9,-37.82 289.35,-31.96 313.1,-26.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="313.67,-30.15 322.68,-24.57 312.16,-23.32 313.67,-30.15"/>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~setup_engine -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge14" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~setup_engine</title>
+<path fill="none" stroke="#7f00ff" d="M240.57,-65.5C267.33,-71.43 300,-78.67 326.85,-84.62"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="325.98,-88.01 336.5,-86.76 327.49,-81.18 325.98,-88.01"/>
+</g>
+<!-- proc~rdb_ocean_create_finalize -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node13" class="node">
+<title>proc~rdb_ocean_create_finalize</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node13"><a xlink:href="../proc/rdb_ocean_create_finalize.html" xlink:title="rdb_ocean_create_finalize">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="263.41,-171.27 113.14,-171.27 113.14,-147 263.41,-147 263.41,-171.27"/>
+<text xml:space="preserve" text-anchor="middle" x="188.28" y="-155.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge12" class="edge">
+<title>proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#7fff00" d="M263.91,-150.87C275.25,-149.61 287,-148.31 298.46,-147.04"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="298.74,-150.53 308.29,-145.95 297.96,-143.57 298.74,-150.53"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node14" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node14"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="274.29,-129.27 102.27,-129.27 102.27,-105 274.29,-105 274.29,-129.27"/>
+<text xml:space="preserve" text-anchor="middle" x="188.28" y="-113.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge13" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#7fff00" d="M274.61,-126.59C282.54,-127.47 290.55,-128.36 298.42,-129.23"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="298.01,-132.7 308.33,-130.33 298.78,-125.75 298.01,-132.7"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_node15" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~ice_obc_fill_state~~CalledByGraph_node15"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="66.27,-66.27 0,-66.27 0,-42 66.27,-42 66.27,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="33.13" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~ice_obc_fill_state~~CalledByGraph_edge15" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#ff0000" d="M66.61,-54.13C83.35,-54.13 104.34,-54.13 124.11,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="124.05,-57.64 134.05,-54.14 124.05,-50.64 124.05,-57.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocice_obc_fill_stateCalledByGraph = svgPanZoom('#procice_obc_fill_stateCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nc~9"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+    <section>
+    <h2>Subroutines</h2>
+      <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-fill_field"></span> <h3> subroutine <a href='ice_obc_fill_state.html#proc-fill_field'>fill_field</a>(col, lw, le, ls, ln, nz, fld)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>One field: every open edge copies its edge cell, then a prescribed one lays its column, or its
+line of columns, over that. West and east before south and north, whose bands take the corners.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-col~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in),</td>
+              <td></td>            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>col</strong>(:,:)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lw"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in),</td>
+              <td></td>            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>lw</strong>(:,:)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-le~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in),</td>
+              <td></td>            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>le</strong>(:,:)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ls"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in),</td>
+              <td></td>            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>ls</strong>(:,:)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ln"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in),</td>
+              <td></td>            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>ln</strong>(:,:)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~429"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fld~36"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fld</strong>(c%nx,c%ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+    </section>    
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ice_obc_fill_state</span><span class="p">(</span><span class="n">obc</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Fill the ghosts of the category state and `aice0` beyond the open edges, after their seam exchange.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_obc_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">obc</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_bc_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">bc</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_cice_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">c</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">hm</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">)</span>
+<span class="w">         </span><span class="c">!! Open mask of the T cells, `ice_cgrid_metrics_t%hm`.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nc</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ice_obc_any</span><span class="p">(</span><span class="n">bc</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      </span><span class="n">nc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ncat</span>
+<span class="w">      </span><span class="k">call </span><span class="n">fill_field</span><span class="p">(</span><span class="n">obc</span><span class="p">%</span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_W</span><span class="p">)%</span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_E</span><span class="p">)%</span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_S</span><span class="p">)%</span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                      </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_N</span><span class="p">)%</span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">nc</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">aicen</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">fill_field</span><span class="p">(</span><span class="n">obc</span><span class="p">%</span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_W</span><span class="p">)%</span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_E</span><span class="p">)%</span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_S</span><span class="p">)%</span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                      </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_N</span><span class="p">)%</span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">nc</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">vicen</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">fill_field</span><span class="p">(</span><span class="n">obc</span><span class="p">%</span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_W</span><span class="p">)%</span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_E</span><span class="p">)%</span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_S</span><span class="p">)%</span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                      </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_N</span><span class="p">)%</span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">nc</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">vsnon</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">fill_field</span><span class="p">(</span><span class="n">obc</span><span class="p">%</span><span class="n">Tsfcn</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_W</span><span class="p">)%</span><span class="n">Tsfcn</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_E</span><span class="p">)%</span><span class="n">Tsfcn</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_S</span><span class="p">)%</span><span class="n">Tsfcn</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                      </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_N</span><span class="p">)%</span><span class="n">Tsfcn</span><span class="p">,</span><span class="w"> </span><span class="n">nc</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">Tsfcn</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">fill_field</span><span class="p">(</span><span class="n">obc</span><span class="p">%</span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_W</span><span class="p">)%</span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_E</span><span class="p">)%</span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_S</span><span class="p">)%</span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                      </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_N</span><span class="p">)%</span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="n">nc</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">qicen</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">fill_field</span><span class="p">(</span><span class="n">obc</span><span class="p">%</span><span class="n">sicen</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_W</span><span class="p">)%</span><span class="n">sicen</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_E</span><span class="p">)%</span><span class="n">sicen</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_S</span><span class="p">)%</span><span class="n">sicen</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                      </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_N</span><span class="p">)%</span><span class="n">sicen</span><span class="p">,</span><span class="w"> </span><span class="n">nc</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">sicen</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">fill_field</span><span class="p">(</span><span class="n">obc</span><span class="p">%</span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_W</span><span class="p">)%</span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_E</span><span class="p">)%</span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_S</span><span class="p">)%</span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                      </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_N</span><span class="p">)%</span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="n">nc</span><span class="o">*</span><span class="n">c</span><span class="p">%</span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">qsnon</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">fill_field</span><span class="p">(</span><span class="n">obc</span><span class="p">%</span><span class="n">aice0</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_W</span><span class="p">)%</span><span class="n">aice0</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_E</span><span class="p">)%</span><span class="n">aice0</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_S</span><span class="p">)%</span><span class="n">aice0</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                      </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_N</span><span class="p">)%</span><span class="n">aice0</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">aice0</span><span class="p">)</span>
+
+<span class="w">   </span><span class="k">contains</span>
+
+<span class="k">      subroutine </span><span class="n">fill_field</span><span class="p">(</span><span class="n">col</span><span class="p">,</span><span class="w"> </span><span class="n">lw</span><span class="p">,</span><span class="w"> </span><span class="n">le</span><span class="p">,</span><span class="w"> </span><span class="n">ls</span><span class="p">,</span><span class="w"> </span><span class="n">ln</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">         </span><span class="c">!! One field: every open edge copies its edge cell, then a prescribed one lays its column, or its</span>
+<span class="w">         </span><span class="c">!! line of columns, over that. West and east before south and north, whose bands take the corners.</span>
+<span class="w">         </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">allocatable</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">col</span><span class="p">(:,</span><span class="w"> </span><span class="p">:),</span><span class="w"> </span><span class="n">lw</span><span class="p">(:,</span><span class="w"> </span><span class="p">:),</span><span class="w"> </span><span class="n">le</span><span class="p">(:,</span><span class="w"> </span><span class="p">:),</span><span class="w"> </span><span class="n">ls</span><span class="p">(:,</span><span class="w"> </span><span class="p">:),</span><span class="w"> </span><span class="n">ln</span><span class="p">(:,</span><span class="w"> </span><span class="p">:)</span>
+<span class="w">         </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">         </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fld</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">         </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">i_off</span><span class="p">,</span><span class="w"> </span><span class="n">j_off</span>
+
+<span class="w">         </span><span class="n">i_off</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">i_offset_global</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span>
+<span class="w">         </span><span class="n">j_off</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">j_offset_global</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span>
+<span class="w">         </span><span class="k">is</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="n">ie</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_phys</span>
+<span class="w">         </span><span class="n">js</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="n">je</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_phys</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">edge_open</span><span class="p">(</span><span class="n">bc</span><span class="p">%</span><span class="n">west</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">%</span><span class="n">has_west</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">band_copy_x</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_W</span><span class="p">)%</span><span class="n">loaded</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">band_line_x</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_W</span><span class="p">)%</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">j_off</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">%</span><span class="n">periodic_y</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">lw</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">            </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">bc</span><span class="p">%</span><span class="n">west</span><span class="p">%</span><span class="n">ice_mode</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ICE_EDGE_PRESCRIBED</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_W</span><span class="p">)%</span><span class="k">file</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">band_column</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">EDGE_W</span><span class="p">,</span><span class="w"> </span><span class="n">col</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">edge_open</span><span class="p">(</span><span class="n">bc</span><span class="p">%</span><span class="n">east</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">%</span><span class="n">has_east</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">band_copy_x</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_E</span><span class="p">)%</span><span class="n">loaded</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">band_line_x</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_E</span><span class="p">)%</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">j_off</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">%</span><span class="n">periodic_y</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">le</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">            </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">bc</span><span class="p">%</span><span class="n">east</span><span class="p">%</span><span class="n">ice_mode</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ICE_EDGE_PRESCRIBED</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_E</span><span class="p">)%</span><span class="k">file</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">band_column</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">EDGE_E</span><span class="p">,</span><span class="w"> </span><span class="n">col</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">edge_open</span><span class="p">(</span><span class="n">bc</span><span class="p">%</span><span class="n">south</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">%</span><span class="n">has_south</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">band_copy_y</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_S</span><span class="p">)%</span><span class="n">loaded</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">band_line_y</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_S</span><span class="p">)%</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">i_off</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">%</span><span class="n">periodic_x</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">ls</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">            </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">bc</span><span class="p">%</span><span class="n">south</span><span class="p">%</span><span class="n">ice_mode</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ICE_EDGE_PRESCRIBED</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_S</span><span class="p">)%</span><span class="k">file</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">band_column</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">EDGE_S</span><span class="p">,</span><span class="w"> </span><span class="n">col</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">edge_open</span><span class="p">(</span><span class="n">bc</span><span class="p">%</span><span class="n">north</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">%</span><span class="n">has_north</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">band_copy_y</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_N</span><span class="p">)%</span><span class="n">loaded</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">band_line_y</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_N</span><span class="p">)%</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">i_off</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">%</span><span class="n">periodic_x</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">ln</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">            </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">bc</span><span class="p">%</span><span class="n">north</span><span class="p">%</span><span class="n">ice_mode</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ICE_EDGE_PRESCRIBED</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">obc</span><span class="p">%</span><span class="n">line</span><span class="p">(</span><span class="n">EDGE_N</span><span class="p">)%</span><span class="k">file</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">band_column</span><span class="p">(</span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">EDGE_N</span><span class="p">,</span><span class="w"> </span><span class="n">col</span><span class="p">,</span><span class="w"> </span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">fld</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end if</span>
+<span class="k">      end subroutine </span><span class="n">fill_field</span>
+
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">ice_obc_fill_state</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

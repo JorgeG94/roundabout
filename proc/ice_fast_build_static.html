@@ -1,0 +1,1783 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ice_fast_build_static &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ice_fast_build_static
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">25 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_fast.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_fast.f90.html'>rdb_ice_fast.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_fast.html'>rdb_ice_fast</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ice_fast_build_static</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ice_fast_build_static.html#variable-ie~114">ie</a>
+            <a class="list-group-item" href="../proc/ice_fast_build_static.html#variable-is~114">is</a>
+            <a class="list-group-item" href="../proc/ice_fast_build_static.html#variable-je~107">je</a>
+            <a class="list-group-item" href="../proc/ice_fast_build_static.html#variable-js~107">js</a>
+            <a class="list-group-item" href="../proc/ice_fast_build_static.html#variable-nloc~2">nloc</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ice_fast_build_static.html#src">ice_fast_build_static</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine ice_fast_build_static(fast, grid, bc, cm)  
+</h2>
+    
+
+    <p>Flag the cells the icebergs block and close their corners (<code>berg_method = "mask"</code>), or give the iceberg
+field its ghosts (<code>"force"</code>). Once, after <code>enter_data</code> (device kernels; collective: the ghost exchange
+and the global count). Under a map nothing is flagged until its first step.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fast~4"></span>
+              type(<a href='../type/ice_fast_t.html'>ice_fast_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fast</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~277"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bc~39"></span>
+              type(<a href='../type/ocean_bc_state_t.html'>ocean_bc_state_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bc</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cm~3"></span>
+              type(<a href='../type/ice_cgrid_metrics_t.html'>ice_cgrid_metrics_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cm</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_fast_build_static~~CallsGraph Pages: 1 -->
+<svg id="procice_fast_build_staticCallsGraph" width="641pt" height="366pt"
+ viewBox="0.00 0.00 641.00 366.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_fast_build_static~~CallsGraph" class="graph" transform="scale(0.423617 0.423617) rotate(0) translate(4 860.27)">
+<title>proc~~ice_fast_build_static~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-860.27 1509.16,-860.27 1509.16,4 -4,4"/>
+<!-- proc~ice_fast_build_static -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node1" class="node">
+<title>proc~ice_fast_build_static</title>
+<polygon fill="none" stroke="black" points="117.27,-769.27 0,-769.27 0,-745 117.27,-745 117.27,-769.27"/>
+<text xml:space="preserve" text-anchor="middle" x="58.63" y="-753.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_fast_build_static</text>
+</g>
+<!-- proc~fast_count_impl -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node2" class="node">
+<title>proc~fast_count_impl</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node2"><a xlink:href="../proc/fast_count_impl.html" xlink:title="fast_count_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="266.79,-853.27 172.02,-853.27 172.02,-829 266.79,-829 266.79,-853.27"/>
+<text xml:space="preserve" text-anchor="middle" x="219.4" y="-837.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fast_count_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_fast_build_static&#45;&gt;proc~fast_count_impl -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge1" class="edge">
+<title>proc~ice_fast_build_static&#45;&gt;proc~fast_count_impl</title>
+<path fill="none" stroke="#ff0000" d="M75.37,-769.75C93.33,-783.66 124.01,-805.93 153.27,-820.13 156.38,-821.64 159.62,-823.08 162.92,-824.44"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="161.6,-827.68 172.19,-827.99 164.1,-821.15 161.6,-827.68"/>
+</g>
+<!-- proc~fast_flag_bergs_impl -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node3" class="node">
+<title>proc~fast_flag_bergs_impl</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node3"><a xlink:href="../proc/fast_flag_bergs_impl.html" xlink:title="fast_flag_bergs_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="279.54,-811.27 159.27,-811.27 159.27,-787 279.54,-787 279.54,-811.27"/>
+<text xml:space="preserve" text-anchor="middle" x="219.4" y="-795.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fast_flag_bergs_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_fast_build_static&#45;&gt;proc~fast_flag_bergs_impl -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge2" class="edge">
+<title>proc~ice_fast_build_static&#45;&gt;proc~fast_flag_bergs_impl</title>
+<path fill="none" stroke="#ff0000" d="M107.27,-769.74C123.76,-774.1 142.43,-779.04 159.69,-783.6"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="158.78,-786.98 169.34,-786.16 160.57,-780.21 158.78,-786.98"/>
+</g>
+<!-- proc~halo_allreduce_sum_i8 -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node4" class="node">
+<title>proc~halo_allreduce_sum_i8</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node4"><a xlink:href="../proc/halo_allreduce_sum_i8.html" xlink:title="halo_allreduce_sum_i8">
+<polygon fill="#d9534f" stroke="#d9534f" points="285.54,-769.27 153.27,-769.27 153.27,-745 285.54,-745 285.54,-769.27"/>
+<text xml:space="preserve" text-anchor="middle" x="219.4" y="-753.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">halo_allreduce_sum_i8</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_fast_build_static&#45;&gt;proc~halo_allreduce_sum_i8 -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge3" class="edge">
+<title>proc~ice_fast_build_static&#45;&gt;proc~halo_allreduce_sum_i8</title>
+<path fill="none" stroke="#ff0000" d="M117.4,-757.13C125.24,-757.13 133.38,-757.13 141.48,-757.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="141.37,-760.64 151.37,-757.14 141.37,-753.64 141.37,-760.64"/>
+</g>
+<!-- proc~ice_fast_refresh -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node5" class="node">
+<title>proc~ice_fast_refresh</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node5"><a xlink:href="../proc/ice_fast_refresh.html" xlink:title="ice_fast_refresh">
+<polygon fill="#d9534f" stroke="#d9534f" points="266.41,-332.27 172.39,-332.27 172.39,-308 266.41,-308 266.41,-332.27"/>
+<text xml:space="preserve" text-anchor="middle" x="219.4" y="-316.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_fast_refresh</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_fast_build_static&#45;&gt;proc~ice_fast_refresh -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge4" class="edge">
+<title>proc~ice_fast_build_static&#45;&gt;proc~ice_fast_refresh</title>
+<path fill="none" stroke="#ff0000" d="M64.22,-744.53C86.22,-683.96 181.19,-422.56 210.05,-343.12"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="213.32,-344.39 213.44,-333.8 206.74,-342 213.32,-344.39"/>
+</g>
+<!-- proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node6" class="node">
+<title>proc~ocean_halo_exchange_centre_field</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node6"><a xlink:href="../proc/ocean_halo_exchange_centre_field.html" xlink:title="ocean_halo_exchange_centre_field">
+<polygon fill="#d9534f" stroke="#d9534f" points="519.06,-332.27 321.54,-332.27 321.54,-308 519.06,-308 519.06,-332.27"/>
+<text xml:space="preserve" text-anchor="middle" x="420.3" y="-316.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_exchange_centre_field</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_fast_build_static&#45;&gt;proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge5" class="edge">
+<title>proc~ice_fast_build_static&#45;&gt;proc~ocean_halo_exchange_centre_field</title>
+<path fill="none" stroke="#ff0000" d="M70.01,-744.53C120.27,-683.47 338.55,-418.25 401.96,-341.2"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="404.61,-343.49 408.26,-333.54 399.21,-339.04 404.61,-343.49"/>
+</g>
+<!-- reduce -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node14" class="node">
+<title>reduce</title>
+<polygon fill="#777777" stroke="#777777" points="447.3,-853.27 393.3,-853.27 393.3,-829 447.3,-829 447.3,-853.27"/>
+<text xml:space="preserve" text-anchor="middle" x="420.3" y="-837.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">reduce</text>
+</g>
+<!-- proc~fast_count_impl&#45;&gt;reduce -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge6" class="edge">
+<title>proc~fast_count_impl&#45;&gt;reduce</title>
+<path fill="none" stroke="#ff0000" d="M267.29,-841.13C302.17,-841.13 349.15,-841.13 381.61,-841.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="381.35,-844.64 391.35,-841.14 381.35,-837.64 381.35,-844.64"/>
+</g>
+<!-- allreduce -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node7" class="node">
+<title>allreduce</title>
+<polygon fill="#777777" stroke="#777777" points="450.81,-810.27 389.79,-810.27 389.79,-786 450.81,-786 450.81,-810.27"/>
+<text xml:space="preserve" text-anchor="middle" x="420.3" y="-794.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">allreduce</text>
+</g>
+<!-- proc~halo_allreduce_sum_i8&#45;&gt;allreduce -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge7" class="edge">
+<title>proc~halo_allreduce_sum_i8&#45;&gt;allreduce</title>
+<path fill="none" stroke="#00ff66" d="M281.43,-769.71C312.95,-776.21 350.54,-783.96 378.51,-789.73"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="377.5,-793.09 388,-791.68 378.91,-786.24 377.5,-793.09"/>
+</g>
+<!-- proc~comm_env_compute_comm -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node9" class="node">
+<title>proc~comm_env_compute_comm</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node9"><a xlink:href="../proc/comm_env_compute_comm.html" xlink:title="comm_env_compute_comm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1303.14,-772.27 1141.62,-772.27 1141.62,-748 1303.14,-748 1303.14,-772.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-756.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_env_compute_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_sum_i8&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge8" class="edge">
+<title>proc~halo_allreduce_sum_i8&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#00ff66" d="M285.84,-757.39C367.64,-757.69 511.96,-758.13 635.57,-758.13 635.57,-758.13 635.57,-758.13 827.97,-758.13 931.31,-758.13 1049.93,-758.83 1129.66,-759.41"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1129.6,-762.9 1139.62,-759.48 1129.65,-755.9 1129.6,-762.9"/>
+</g>
+<!-- proc~ice_fast_refresh&#45;&gt;proc~ocean_halo_exchange_centre_field -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge10" class="edge">
+<title>proc~ice_fast_refresh&#45;&gt;proc~ocean_halo_exchange_centre_field</title>
+<path fill="none" stroke="#0066ff" d="M266.79,-320.13C279.99,-320.13 294.97,-320.13 310.25,-320.13"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="309.9,-323.64 319.9,-320.14 309.9,-316.64 309.9,-323.64"/>
+</g>
+<!-- proc~fast_corner_impl -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node10" class="node">
+<title>proc~fast_corner_impl</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node10"><a xlink:href="../proc/fast_corner_impl.html" xlink:title="fast_corner_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="470.31,-248.27 370.29,-248.27 370.29,-224 470.31,-224 470.31,-248.27"/>
+<text xml:space="preserve" text-anchor="middle" x="420.3" y="-232.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fast_corner_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_fast_refresh&#45;&gt;proc~fast_corner_impl -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge9" class="edge">
+<title>proc~ice_fast_refresh&#45;&gt;proc~fast_corner_impl</title>
+<path fill="none" stroke="#0066ff" d="M250.18,-307.56C284.55,-293.04 341.24,-269.1 379.41,-252.98"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="380.4,-256.36 388.25,-249.25 377.68,-249.91 380.4,-256.36"/>
+</g>
+<!-- interface~ocean_halo_centre -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node8" class="node">
+<title>interface~ocean_halo_centre</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node8"><a xlink:href="../interface/ocean_halo_centre.html" xlink:title="ocean_halo_centre">
+<polygon fill="#a7506f" stroke="#a7506f" points="692.58,-436.27 580.56,-436.27 580.56,-412 692.58,-412 692.58,-436.27"/>
+<text xml:space="preserve" text-anchor="middle" x="636.57" y="-420.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_exchange_centre_field&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge11" class="edge">
+<title>proc~ocean_halo_exchange_centre_field&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#cc00ff" d="M447.15,-332.68C485.11,-351.11 556.12,-385.57 599.29,-406.53"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="597.75,-409.67 608.27,-410.88 600.8,-403.37 597.75,-409.67"/>
+</g>
+<!-- proc~ocean_fold_wrap_centre_flat -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node11" class="node">
+<title>proc~ocean_fold_wrap_centre_flat</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node11"><a xlink:href="../proc/ocean_fold_wrap_centre_flat.html" xlink:title="ocean_fold_wrap_centre_flat">
+<polygon fill="#d9534f" stroke="#d9534f" points="718.08,-332.27 555.06,-332.27 555.06,-308 718.08,-308 718.08,-332.27"/>
+<text xml:space="preserve" text-anchor="middle" x="636.57" y="-316.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_wrap_centre_flat</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_exchange_centre_field&#45;&gt;proc~ocean_fold_wrap_centre_flat -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge12" class="edge">
+<title>proc~ocean_halo_exchange_centre_field&#45;&gt;proc~ocean_fold_wrap_centre_flat</title>
+<path fill="none" stroke="#cc00ff" d="M519.34,-320.13C527.26,-320.13 535.25,-320.13 543.13,-320.13"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="543.07,-323.64 553.07,-320.14 543.07,-316.64 543.07,-323.64"/>
+</g>
+<!-- proc~oh_count_suppress_off -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node12" class="node">
+<title>proc~oh_count_suppress_off</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node12"><a xlink:href="../proc/oh_count_suppress_off.html" xlink:title="oh_count_suppress_off">
+<polygon fill="#d9534f" stroke="#d9534f" points="702.33,-290.27 570.81,-290.27 570.81,-266 702.33,-266 702.33,-290.27"/>
+<text xml:space="preserve" text-anchor="middle" x="636.57" y="-274.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_suppress_off</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_exchange_centre_field&#45;&gt;proc~oh_count_suppress_off -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge13" class="edge">
+<title>proc~ocean_halo_exchange_centre_field&#45;&gt;proc~oh_count_suppress_off</title>
+<path fill="none" stroke="#cc00ff" d="M485.59,-307.53C509.11,-302.92 535.92,-297.67 560.31,-292.89"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="560.7,-296.38 569.84,-291.02 559.36,-289.51 560.7,-296.38"/>
+</g>
+<!-- proc~oh_count_suppress_on -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node13" class="node">
+<title>proc~oh_count_suppress_on</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node13"><a xlink:href="../proc/oh_count_suppress_on.html" xlink:title="oh_count_suppress_on">
+<polygon fill="#d9534f" stroke="#d9534f" points="701.96,-248.27 571.19,-248.27 571.19,-224 701.96,-224 701.96,-248.27"/>
+<text xml:space="preserve" text-anchor="middle" x="636.57" y="-232.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_suppress_on</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_exchange_centre_field&#45;&gt;proc~oh_count_suppress_on -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge14" class="edge">
+<title>proc~ocean_halo_exchange_centre_field&#45;&gt;proc~oh_count_suppress_on</title>
+<path fill="none" stroke="#cc00ff" d="M444.42,-307.63C470.65,-293.83 515,-271.65 555.06,-257.13 560.27,-255.25 565.73,-253.45 571.25,-251.76"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="571.81,-255.25 580.42,-249.08 569.84,-248.53 571.81,-255.25"/>
+</g>
+<!-- proc~ocean_halo_centre_2d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node24" class="node">
+<title>proc~ocean_halo_centre_2d</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node24"><a xlink:href="../proc/ocean_halo_centre_2d.html" xlink:title="ocean_halo_centre_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="892.35,-436.27 761.58,-436.27 761.58,-412 892.35,-412 892.35,-436.27"/>
+<text xml:space="preserve" text-anchor="middle" x="826.97" y="-420.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_2d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge15" class="edge">
+<title>interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_2d</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M693.08,-424.13C710.87,-424.13 730.89,-424.13 749.88,-424.13"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="749.72,-427.64 759.72,-424.14 749.72,-420.64 749.72,-427.64"/>
+</g>
+<!-- proc~ocean_halo_centre_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node25" class="node">
+<title>proc~ocean_halo_centre_3d</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node25"><a xlink:href="../proc/ocean_halo_centre_3d.html" xlink:title="ocean_halo_centre_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1080.87,-520.27 950.1,-520.27 950.1,-496 1080.87,-496 1080.87,-520.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1015.49" y="-504.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge16" class="edge">
+<title>interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_3d</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M655.11,-436.66C677.06,-451.61 716.38,-475.96 754.08,-487.13 814.34,-504.99 885.67,-509.67 938.43,-510.2"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="938.2,-513.7 948.21,-510.25 938.23,-506.7 938.2,-513.7"/>
+</g>
+<!-- comm_world -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node15" class="node">
+<title>comm_world</title>
+<polygon fill="#777777" stroke="#777777" points="1467.29,-772.27 1387.52,-772.27 1387.52,-748 1467.29,-748 1467.29,-772.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1427.4" y="-756.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_world</text>
+</g>
+<!-- proc~comm_env_compute_comm&#45;&gt;comm_world -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge17" class="edge">
+<title>proc~comm_env_compute_comm&#45;&gt;comm_world</title>
+<path fill="none" stroke="#7fff00" d="M1303.62,-760.13C1327.95,-760.13 1353.99,-760.13 1375.8,-760.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1375.6,-763.64 1385.6,-760.14 1375.6,-756.64 1375.6,-763.64"/>
+</g>
+<!-- local -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node19" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="663.57,-206.27 609.57,-206.27 609.57,-182 663.57,-182 663.57,-206.27"/>
+<text xml:space="preserve" text-anchor="middle" x="636.57" y="-190.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~fast_corner_impl&#45;&gt;local -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge18" class="edge">
+<title>proc~fast_corner_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ff3f" d="M470.73,-226.45C509.48,-218.85 562.59,-208.44 597.94,-201.51"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="598.58,-204.95 607.72,-199.59 597.23,-198.08 598.58,-204.95"/>
+</g>
+<!-- interface~fold_north_centre -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node16" class="node">
+<title>interface~fold_north_centre</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node16"><a xlink:href="../interface/fold_north_centre.html" xlink:title="fold_north_centre">
+<polygon fill="#a7506f" stroke="#a7506f" points="879.23,-353.27 774.71,-353.27 774.71,-329 879.23,-329 879.23,-353.27"/>
+<text xml:space="preserve" text-anchor="middle" x="826.97" y="-337.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_north_centre</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_flat&#45;&gt;interface~fold_north_centre -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge19" class="edge">
+<title>proc~ocean_fold_wrap_centre_flat&#45;&gt;interface~fold_north_centre</title>
+<path fill="none" stroke="#00ffff" d="M718.56,-329.16C733.51,-330.83 748.92,-332.55 763.23,-334.14"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="762.61,-337.59 772.93,-335.22 763.38,-330.64 762.61,-337.59"/>
+</g>
+<!-- interface~ocean_fold_pack -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node17" class="node">
+<title>interface~ocean_fold_pack</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node17"><a xlink:href="../interface/ocean_fold_pack.html" xlink:title="ocean_fold_pack">
+<polygon fill="#a7506f" stroke="#a7506f" points="877.35,-311.27 776.58,-311.27 776.58,-287 877.35,-287 877.35,-311.27"/>
+<text xml:space="preserve" text-anchor="middle" x="826.97" y="-295.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_pack</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_flat&#45;&gt;interface~ocean_fold_pack -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge20" class="edge">
+<title>proc~ocean_fold_wrap_centre_flat&#45;&gt;interface~ocean_fold_pack</title>
+<path fill="none" stroke="#00ffff" d="M718.56,-311.11C734.22,-309.36 750.37,-307.56 765.24,-305.9"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="765.28,-309.42 774.83,-304.83 764.51,-302.46 765.28,-309.42"/>
+</g>
+<!-- interface~ocean_fold_unpack -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node18" class="node">
+<title>interface~ocean_fold_unpack</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node18"><a xlink:href="../interface/ocean_fold_unpack.html" xlink:title="ocean_fold_unpack">
+<polygon fill="#a7506f" stroke="#a7506f" points="884.1,-232.27 769.83,-232.27 769.83,-208 884.1,-208 884.1,-232.27"/>
+<text xml:space="preserve" text-anchor="middle" x="826.97" y="-216.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_unpack</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_flat&#45;&gt;interface~ocean_fold_unpack -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge21" class="edge">
+<title>proc~ocean_fold_wrap_centre_flat&#45;&gt;interface~ocean_fold_unpack</title>
+<path fill="none" stroke="#00ffff" d="M696.54,-307.52C703.95,-305.14 711.3,-302.36 718.08,-299.13 735.45,-290.88 775.51,-260.23 801.63,-239.62"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="803.71,-242.44 809.37,-233.49 799.36,-236.96 803.71,-242.44"/>
+</g>
+<!-- proc~ocean_fold_begin -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node20" class="node">
+<title>proc~ocean_fold_begin</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node20"><a xlink:href="../proc/ocean_fold_begin.html" xlink:title="ocean_fold_begin">
+<polygon fill="#d9534f" stroke="#d9534f" points="1275.02,-150.27 1169.75,-150.27 1169.75,-126 1275.02,-126 1275.02,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_begin</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_flat&#45;&gt;proc~ocean_fold_begin -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge22" class="edge">
+<title>proc~ocean_fold_wrap_centre_flat&#45;&gt;proc~ocean_fold_begin</title>
+<path fill="none" stroke="#00ffff" d="M706.02,-307.62C710.37,-305.25 714.45,-302.45 718.08,-299.13 752.96,-267.28 718.6,-230.31 754.08,-199.13 867.15,-99.78 1059.03,-111.72 1158.06,-126.31"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1157.47,-129.76 1167.88,-127.82 1158.53,-122.84 1157.47,-129.76"/>
+</g>
+<!-- proc~ocean_fold_end -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node21" class="node">
+<title>proc~ocean_fold_end</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node21"><a xlink:href="../proc/ocean_fold_end.html" xlink:title="ocean_fold_end">
+<polygon fill="#d9534f" stroke="#d9534f" points="874.73,-112.27 779.21,-112.27 779.21,-88 874.73,-88 874.73,-112.27"/>
+<text xml:space="preserve" text-anchor="middle" x="826.97" y="-96.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_end</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_flat&#45;&gt;proc~ocean_fold_end -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge23" class="edge">
+<title>proc~ocean_fold_wrap_centre_flat&#45;&gt;proc~ocean_fold_end</title>
+<path fill="none" stroke="#00ffff" d="M707.67,-307.5C711.47,-305.15 714.99,-302.38 718.08,-299.13 772.21,-242.23 702.62,-185.47 754.08,-126.13 758.16,-121.44 763.15,-117.59 768.59,-114.43"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="769.94,-117.66 777.39,-110.13 766.87,-111.37 769.94,-117.66"/>
+</g>
+<!-- proc~ocean_fold_exchange -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node22" class="node">
+<title>proc~ocean_fold_exchange</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node22"><a xlink:href="../proc/ocean_fold_exchange.html" xlink:title="ocean_fold_exchange">
+<polygon fill="#d9534f" stroke="#d9534f" points="890.48,-478.27 763.46,-478.27 763.46,-454 890.48,-454 890.48,-478.27"/>
+<text xml:space="preserve" text-anchor="middle" x="826.97" y="-462.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_exchange</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_flat&#45;&gt;proc~ocean_fold_exchange -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge24" class="edge">
+<title>proc~ocean_fold_wrap_centre_flat&#45;&gt;proc~ocean_fold_exchange</title>
+<path fill="none" stroke="#00ffff" d="M650.09,-332.56C666.14,-348.59 694.68,-377.47 718.08,-403.13 734.65,-421.3 733.42,-431.8 754.08,-445.13 756.09,-446.43 758.17,-447.65 760.32,-448.79"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="758.81,-451.95 769.35,-452.99 761.76,-445.6 758.81,-451.95"/>
+</g>
+<!-- proc~ocean_fold_is_distributed -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node23" class="node">
+<title>proc~ocean_fold_is_distributed</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node23"><a xlink:href="../proc/ocean_fold_is_distributed.html" xlink:title="ocean_fold_is_distributed">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="899.85,-70.27 754.08,-70.27 754.08,-46 899.85,-46 899.85,-70.27"/>
+<text xml:space="preserve" text-anchor="middle" x="826.97" y="-54.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_is_distributed</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_wrap_centre_flat&#45;&gt;proc~ocean_fold_is_distributed -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge25" class="edge">
+<title>proc~ocean_fold_wrap_centre_flat&#45;&gt;proc~ocean_fold_is_distributed</title>
+<path fill="none" stroke="#00ffff" d="M707.84,-307.66C711.6,-305.26 715.06,-302.45 718.08,-299.13 784.81,-225.9 688.42,-153.34 754.08,-79.13 754.54,-78.62 755.01,-78.11 755.49,-77.62"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="757.37,-80.59 762.98,-71.6 752.99,-75.14 757.37,-80.59"/>
+</g>
+<!-- proc~fold_north_centre_2d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node30" class="node">
+<title>proc~fold_north_centre_2d</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node30"><a xlink:href="../proc/fold_north_centre_2d.html" xlink:title="fold_north_centre_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1077.12,-394.27 953.85,-394.27 953.85,-370 1077.12,-370 1077.12,-394.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1015.49" y="-378.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_north_centre_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~fold_north_centre&#45;&gt;proc~fold_north_centre_2d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge26" class="edge">
+<title>interface~fold_north_centre&#45;&gt;proc~fold_north_centre_2d</title>
+<path fill="none" stroke="#ff8b00" stroke-dasharray="5,2" d="M879.43,-352.45C900.09,-356.99 924.2,-362.29 946.29,-367.15"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="945.29,-370.51 955.81,-369.24 946.79,-363.67 945.29,-370.51"/>
+</g>
+<!-- proc~fold_north_centre_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node31" class="node">
+<title>proc~fold_north_centre_3d</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node31"><a xlink:href="../proc/fold_north_centre_3d.html" xlink:title="fold_north_centre_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1077.12,-352.27 953.85,-352.27 953.85,-328 1077.12,-328 1077.12,-352.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1015.49" y="-336.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_north_centre_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~fold_north_centre&#45;&gt;proc~fold_north_centre_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge27" class="edge">
+<title>interface~fold_north_centre&#45;&gt;proc~fold_north_centre_3d</title>
+<path fill="none" stroke="#ff8b00" stroke-dasharray="5,2" d="M879.43,-340.86C898.81,-340.76 921.22,-340.64 942.15,-340.52"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="942.11,-344.02 952.09,-340.47 942.07,-337.02 942.11,-344.02"/>
+</g>
+<!-- proc~ocean_fold_pack_2d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node38" class="node">
+<title>proc~ocean_fold_pack_2d</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node38"><a xlink:href="../proc/ocean_fold_pack_2d.html" xlink:title="ocean_fold_pack_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1075.24,-272.27 955.73,-272.27 955.73,-248 1075.24,-248 1075.24,-272.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1015.49" y="-256.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_pack_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_pack&#45;&gt;proc~ocean_fold_pack_2d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge28" class="edge">
+<title>interface~ocean_fold_pack&#45;&gt;proc~ocean_fold_pack_2d</title>
+<path fill="none" stroke="#e7ff00" stroke-dasharray="5,2" d="M877.46,-288.79C897.96,-284.5 922.1,-279.45 944.37,-274.8"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="944.91,-278.26 953.98,-272.79 943.48,-271.41 944.91,-278.26"/>
+</g>
+<!-- proc~ocean_fold_pack_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node39" class="node">
+<title>proc~ocean_fold_pack_3d</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node39"><a xlink:href="../proc/ocean_fold_pack_3d.html" xlink:title="ocean_fold_pack_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1282.14,-310.27 1162.62,-310.27 1162.62,-286 1282.14,-286 1282.14,-310.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-294.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_pack_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_pack&#45;&gt;proc~ocean_fold_pack_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge29" class="edge">
+<title>interface~ocean_fold_pack&#45;&gt;proc~ocean_fold_pack_3d</title>
+<path fill="none" stroke="#e7ff00" stroke-dasharray="5,2" d="M877.79,-299.01C946.96,-298.83 1072.43,-298.51 1151.1,-298.31"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="1150.85,-301.81 1160.84,-298.29 1150.83,-294.81 1150.85,-301.81"/>
+</g>
+<!-- proc~ocean_fold_unpack_2d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node40" class="node">
+<title>proc~ocean_fold_unpack_2d</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node40"><a xlink:href="../proc/ocean_fold_unpack_2d.html" xlink:title="ocean_fold_unpack_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1082,-192.27 948.98,-192.27 948.98,-168 1082,-168 1082,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1015.49" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_unpack_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_unpack&#45;&gt;proc~ocean_fold_unpack_2d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge30" class="edge">
+<title>interface~ocean_fold_unpack&#45;&gt;proc~ocean_fold_unpack_2d</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M884.43,-208.03C903.34,-203.97 924.66,-199.4 944.48,-195.15"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="945.1,-198.59 954.14,-193.08 943.63,-191.75 945.1,-198.59"/>
+</g>
+<!-- proc~ocean_fold_unpack_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node41" class="node">
+<title>proc~ocean_fold_unpack_3d</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node41"><a xlink:href="../proc/ocean_fold_unpack_3d.html" xlink:title="ocean_fold_unpack_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1288.89,-233.27 1155.87,-233.27 1155.87,-209 1288.89,-209 1288.89,-233.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-217.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_unpack_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_unpack&#45;&gt;proc~ocean_fold_unpack_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge31" class="edge">
+<title>interface~ocean_fold_unpack&#45;&gt;proc~ocean_fold_unpack_3d</title>
+<path fill="none" stroke="#5cff00" stroke-dasharray="5,2" d="M884.33,-220.28C952.54,-220.45 1067.71,-220.74 1144.15,-220.94"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="1144.08,-224.44 1154.09,-220.96 1144.1,-217.44 1144.08,-224.44"/>
+</g>
+<!-- proc~grow_buffers -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node32" class="node">
+<title>proc~grow_buffers</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node32"><a xlink:href="../proc/grow_buffers.html" xlink:title="grow_buffers">
+<polygon fill="#d9534f" stroke="#d9534f" points="1467.29,-150.27 1387.52,-150.27 1387.52,-126 1467.29,-126 1467.29,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1427.4" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">grow_buffers</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_begin&#45;&gt;proc~grow_buffers -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge32" class="edge">
+<title>proc~ocean_fold_begin&#45;&gt;proc~grow_buffers</title>
+<path fill="none" stroke="#00ffb9" d="M1275.4,-138.13C1306.24,-138.13 1345.14,-138.13 1375.73,-138.13"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="1375.51,-141.64 1385.51,-138.14 1375.51,-134.64 1375.51,-141.64"/>
+</g>
+<!-- to_string -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node48" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="1456.04,-108.27 1398.77,-108.27 1398.77,-84 1456.04,-84 1456.04,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1427.4" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~ocean_fold_begin&#45;&gt;to_string -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge33" class="edge">
+<title>proc~ocean_fold_begin&#45;&gt;to_string</title>
+<path fill="none" stroke="#00ffb9" d="M1275.4,-127.37C1310.24,-120.17 1355.39,-110.83 1387.2,-104.24"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="1387.72,-107.71 1396.8,-102.26 1386.3,-100.86 1387.72,-107.71"/>
+</g>
+<!-- warning -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node50" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="1454.54,-66.27 1400.27,-66.27 1400.27,-42 1454.54,-42 1454.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1427.4" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~ocean_fold_begin&#45;&gt;warning -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge34" class="edge">
+<title>proc~ocean_fold_begin&#45;&gt;warning</title>
+<path fill="none" stroke="#00ffb9" d="M1275.22,-131.93C1288.4,-128.82 1302.09,-124.15 1313.64,-117.13 1334.66,-104.38 1328.87,-88.29 1349.64,-75.13 1361.38,-67.7 1375.73,-62.87 1388.84,-59.74"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="1389.4,-63.2 1398.47,-57.72 1387.96,-56.35 1389.4,-63.2"/>
+</g>
+<!-- proc~ocean_fold_exchange_post -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node36" class="node">
+<title>proc~ocean_fold_exchange_post</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node36"><a xlink:href="../proc/ocean_fold_exchange_post.html" xlink:title="ocean_fold_exchange_post">
+<polygon fill="#d9534f" stroke="#d9534f" points="1092.87,-730.27 938.1,-730.27 938.1,-706 1092.87,-706 1092.87,-730.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1015.49" y="-714.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_exchange_post</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_exchange&#45;&gt;proc~ocean_fold_exchange_post -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge35" class="edge">
+<title>proc~ocean_fold_exchange&#45;&gt;proc~ocean_fold_exchange_post</title>
+<path fill="none" stroke="#002eff" d="M837.21,-478.63C866.99,-518.85 960.58,-645.3 998.4,-696.4"/>
+<polygon fill="#002eff" stroke="#002eff" points="995.52,-698.39 1004.28,-704.35 1001.14,-694.23 995.52,-698.39"/>
+</g>
+<!-- proc~ocean_fold_exchange_wait -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node37" class="node">
+<title>proc~ocean_fold_exchange_wait</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node37"><a xlink:href="../proc/ocean_fold_exchange_wait.html" xlink:title="ocean_fold_exchange_wait">
+<polygon fill="#d9534f" stroke="#d9534f" points="1092.5,-478.27 938.48,-478.27 938.48,-454 1092.5,-454 1092.5,-478.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1015.49" y="-462.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_exchange_wait</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_exchange&#45;&gt;proc~ocean_fold_exchange_wait -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge36" class="edge">
+<title>proc~ocean_fold_exchange&#45;&gt;proc~ocean_fold_exchange_wait</title>
+<path fill="none" stroke="#002eff" d="M890.85,-466.13C902.51,-466.13 914.88,-466.13 927.12,-466.13"/>
+<polygon fill="#002eff" stroke="#002eff" points="926.78,-469.64 936.78,-466.14 926.78,-462.64 926.78,-469.64"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node43" class="node">
+<title>proc~ocean_halo_centre_2d_impl</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node43"><a xlink:href="../proc/ocean_halo_centre_2d_impl.html" xlink:title="ocean_halo_centre_2d_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="1095.12,-562.27 935.85,-562.27 935.85,-538 1095.12,-538 1095.12,-562.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1015.49" y="-546.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_2d_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d&#45;&gt;proc~ocean_halo_centre_2d_impl -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge37" class="edge">
+<title>proc~ocean_halo_centre_2d&#45;&gt;proc~ocean_halo_centre_2d_impl</title>
+<path fill="none" stroke="#e700ff" d="M887.52,-436.76C891.97,-439.09 896.15,-441.86 899.85,-445.13 930.25,-472.07 905.14,-502.55 935.85,-529.13 936.93,-530.07 938.05,-530.97 939.2,-531.82"/>
+<polygon fill="#e700ff" stroke="#e700ff" points="936.97,-534.55 947.31,-536.84 940.65,-528.6 936.97,-534.55"/>
+</g>
+<!-- proc~oh_count_centre_2d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node45" class="node">
+<title>proc~oh_count_centre_2d</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node45"><a xlink:href="../proc/oh_count_centre_2d.html" xlink:title="oh_count_centre_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1074.5,-436.27 956.48,-436.27 956.48,-412 1074.5,-412 1074.5,-436.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1015.49" y="-420.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_centre_2d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d&#45;&gt;proc~oh_count_centre_2d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge38" class="edge">
+<title>proc~ocean_halo_centre_2d&#45;&gt;proc~oh_count_centre_2d</title>
+<path fill="none" stroke="#e700ff" d="M892.68,-424.13C909.59,-424.13 927.9,-424.13 945.05,-424.13"/>
+<polygon fill="#e700ff" stroke="#e700ff" points="944.61,-427.64 954.61,-424.14 944.61,-420.64 944.61,-427.64"/>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge41" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#ff008b" d="M1081.08,-518.44C1086.31,-521.24 1091.12,-524.75 1095.12,-529.13 1158.96,-599.08 1066.16,-670.24 1131.12,-739.13 1131.6,-739.65 1132.1,-740.15 1132.6,-740.64"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1130.27,-743.26 1140.29,-746.7 1134.6,-737.76 1130.27,-743.26"/>
+</g>
+<!-- comm_irecv_real_sp_array_n -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node26" class="node">
+<title>comm_irecv_real_sp_array_n</title>
+<polygon fill="#777777" stroke="#777777" points="1304.64,-730.27 1140.12,-730.27 1140.12,-706 1304.64,-706 1304.64,-730.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-714.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_irecv_real_sp_array_n</text>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;comm_irecv_real_sp_array_n -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge39" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;comm_irecv_real_sp_array_n</title>
+<path fill="none" stroke="#ff008b" d="M1081.27,-518.81C1086.4,-521.55 1091.13,-524.94 1095.12,-529.13 1147.75,-584.46 1077.6,-642.67 1131.12,-697.13 1131.73,-697.76 1132.36,-698.37 1133,-698.96"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1130.73,-701.63 1140.83,-704.82 1134.93,-696.03 1130.73,-701.63"/>
+</g>
+<!-- comm_isend_real_sp_array_n -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node27" class="node">
+<title>comm_isend_real_sp_array_n</title>
+<polygon fill="#777777" stroke="#777777" points="1306.14,-688.27 1138.62,-688.27 1138.62,-664 1306.14,-664 1306.14,-688.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-672.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_isend_real_sp_array_n</text>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;comm_isend_real_sp_array_n -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge40" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;comm_isend_real_sp_array_n</title>
+<path fill="none" stroke="#ff008b" d="M1081.35,-519.3C1086.4,-521.94 1091.09,-525.17 1095.12,-529.13 1136.66,-569.96 1088.93,-614.99 1131.12,-655.13 1131.88,-655.86 1132.67,-656.57 1133.47,-657.25"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1131.28,-659.99 1141.48,-662.84 1135.29,-654.25 1131.28,-659.99"/>
+</g>
+<!-- proc~ew_rank_east -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node28" class="node">
+<title>proc~ew_rank_east</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node28"><a xlink:href="../proc/ew_rank_east.html" xlink:title="ew_rank_east">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1264.14,-604.27 1180.62,-604.27 1180.62,-580 1264.14,-580 1264.14,-604.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-588.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ew_rank_east</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ew_rank_east -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge42" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ew_rank_east</title>
+<path fill="none" stroke="#ff008b" d="M1078.12,-520.68C1084.08,-523.03 1089.86,-525.82 1095.12,-529.13 1115.93,-542.23 1110.1,-558.38 1131.12,-571.13 1142.5,-578.04 1155.96,-582.68 1168.96,-585.79"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1168.21,-589.21 1178.72,-587.84 1169.65,-582.36 1168.21,-589.21"/>
+</g>
+<!-- proc~ew_rank_west -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node29" class="node">
+<title>proc~ew_rank_west</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node29"><a xlink:href="../proc/ew_rank_west.html" xlink:title="ew_rank_west">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1264.89,-562.27 1179.87,-562.27 1179.87,-538 1264.89,-538 1264.89,-562.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-546.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ew_rank_west</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ew_rank_west -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge43" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ew_rank_west</title>
+<path fill="none" stroke="#ff008b" d="M1077.96,-520.74C1106.76,-526.64 1140.74,-533.6 1168.39,-539.27"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1167.44,-542.65 1177.94,-541.23 1168.85,-535.79 1167.44,-542.65"/>
+</g>
+<!-- proc~needs_flags -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node33" class="node">
+<title>proc~needs_flags</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node33"><a xlink:href="../proc/needs_flags.html" xlink:title="needs_flags">
+<polygon fill="#d9534f" stroke="#d9534f" points="1259.64,-436.27 1185.12,-436.27 1185.12,-412 1259.64,-412 1259.64,-436.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-420.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">needs_flags</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~needs_flags -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge44" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~needs_flags</title>
+<path fill="none" stroke="#ff008b" d="M1078.12,-495.59C1084.08,-493.24 1089.86,-490.45 1095.12,-487.13 1115.93,-474.04 1110.1,-457.89 1131.12,-445.13 1143.82,-437.43 1159.1,-432.55 1173.44,-429.46"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1174.01,-432.92 1183.19,-427.63 1172.72,-426.04 1174.01,-432.92"/>
+</g>
+<!-- proc~ns_rank_north -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node34" class="node">
+<title>proc~ns_rank_north</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node34"><a xlink:href="../proc/ns_rank_north.html" xlink:title="ns_rank_north">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1265.64,-520.27 1179.12,-520.27 1179.12,-496 1265.64,-496 1265.64,-520.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-504.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ns_rank_north</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ns_rank_north -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge45" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ns_rank_north</title>
+<path fill="none" stroke="#ff008b" d="M1081.32,-508.13C1109.09,-508.13 1141.16,-508.13 1167.59,-508.13"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1167.41,-511.64 1177.41,-508.14 1167.41,-504.64 1167.41,-511.64"/>
+</g>
+<!-- proc~ns_rank_south -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node35" class="node">
+<title>proc~ns_rank_south</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node35"><a xlink:href="../proc/ns_rank_south.html" xlink:title="ns_rank_south">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1266.02,-478.27 1178.75,-478.27 1178.75,-454 1266.02,-454 1266.02,-478.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-462.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ns_rank_south</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ns_rank_south -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge46" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ns_rank_south</title>
+<path fill="none" stroke="#ff008b" d="M1077.96,-495.53C1106.45,-489.69 1140,-482.82 1167.49,-477.18"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1167.9,-480.67 1176.99,-475.23 1166.49,-473.81 1167.9,-480.67"/>
+</g>
+<!-- proc~ocean_halo_buffers_ensure_nz -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node42" class="node">
+<title>proc~ocean_halo_buffers_ensure_nz</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node42"><a xlink:href="../proc/ocean_halo_buffers_ensure_nz.html" xlink:title="ocean_halo_buffers_ensure_nz">
+<polygon fill="#d9534f" stroke="#d9534f" points="1309.52,-108.27 1135.25,-108.27 1135.25,-84 1309.52,-84 1309.52,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_buffers_ensure_nz</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ocean_halo_buffers_ensure_nz -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge47" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ocean_halo_buffers_ensure_nz</title>
+<path fill="none" stroke="#ff008b" d="M1081.05,-498.34C1086.36,-495.44 1091.19,-491.77 1095.12,-487.13 1148.55,-424.13 1076.67,-179.26 1131.12,-117.13 1131.48,-116.73 1131.84,-116.33 1132.21,-115.93"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1134.28,-118.76 1139.64,-109.62 1129.75,-113.43 1134.28,-118.76"/>
+</g>
+<!-- proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node44" class="node">
+<title>proc~ocean_periodic_wrap_centre_3d</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node44"><a xlink:href="../proc/ocean_periodic_wrap_centre_3d.html" xlink:title="ocean_periodic_wrap_centre_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1313.64,-66.27 1131.12,-66.27 1131.12,-42 1313.64,-42 1313.64,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_periodic_wrap_centre_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge48" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~ocean_periodic_wrap_centre_3d</title>
+<path fill="none" stroke="#ff008b" d="M1081.09,-498.38C1086.4,-495.47 1091.21,-491.79 1095.12,-487.13 1154.22,-416.75 1070.89,-144.55 1131.12,-75.13 1131.48,-74.72 1131.84,-74.32 1132.21,-73.93"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1134.28,-76.75 1139.6,-67.59 1129.73,-71.44 1134.28,-76.75"/>
+</g>
+<!-- proc~oh_count_centre_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node46" class="node">
+<title>proc~oh_count_centre_3d</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node46"><a xlink:href="../proc/oh_count_centre_3d.html" xlink:title="oh_count_centre_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1281.39,-24.27 1163.37,-24.27 1163.37,0 1281.39,0 1281.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_centre_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~oh_count_centre_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge49" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~oh_count_centre_3d</title>
+<path fill="none" stroke="#ff008b" d="M1081.13,-498.41C1086.43,-495.5 1091.23,-491.8 1095.12,-487.13 1159.89,-409.37 1065.1,-109.84 1131.12,-33.13 1136.81,-26.52 1144.14,-21.77 1152.16,-18.38"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1153.26,-21.71 1161.59,-15.17 1151,-15.08 1153.26,-21.71"/>
+</g>
+<!-- proc~oh_count_msgs -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node47" class="node">
+<title>proc~oh_count_msgs</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node47"><a xlink:href="../proc/oh_count_msgs.html" xlink:title="oh_count_msgs">
+<polygon fill="#d9534f" stroke="#d9534f" points="1269.02,-394.27 1175.75,-394.27 1175.75,-370 1269.02,-370 1269.02,-394.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-378.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_msgs</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;proc~oh_count_msgs -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge50" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;proc~oh_count_msgs</title>
+<path fill="none" stroke="#ff008b" d="M1081.22,-496.22C1086.23,-493.74 1090.95,-490.74 1095.12,-487.13 1125.83,-460.55 1099.98,-429.22 1131.12,-403.13 1140.56,-395.23 1152.43,-390.17 1164.43,-386.97"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1164.94,-390.44 1173.94,-384.85 1163.42,-383.61 1164.94,-390.44"/>
+</g>
+<!-- waitall -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node49" class="node">
+<title>waitall</title>
+<polygon fill="#777777" stroke="#777777" points="1249.38,-352.27 1195.38,-352.27 1195.38,-328 1249.38,-328 1249.38,-352.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-336.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">waitall</text>
+</g>
+<!-- proc~ocean_halo_centre_3d&#45;&gt;waitall -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge51" class="edge">
+<title>proc~ocean_halo_centre_3d&#45;&gt;waitall</title>
+<path fill="none" stroke="#ff008b" d="M1081.35,-496.97C1086.4,-494.33 1091.09,-491.1 1095.12,-487.13 1136.66,-446.31 1088.93,-401.28 1131.12,-361.13 1145.08,-347.85 1165.73,-342.4 1183.76,-340.36"/>
+<polygon fill="#ff008b" stroke="#ff008b" points="1183.93,-343.86 1193.62,-339.59 1183.38,-336.88 1183.93,-343.86"/>
+</g>
+<!-- proc~decomp_rank_from_coords -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node52" class="node">
+<title>proc~decomp_rank_from_coords</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node52"><a xlink:href="../proc/decomp_rank_from_coords.html" xlink:title="decomp_rank_from_coords">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1505.16,-541.27 1349.64,-541.27 1349.64,-517 1505.16,-517 1505.16,-541.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1427.4" y="-525.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">decomp_rank_from_coords</text>
+</a>
+</g>
+</g>
+<!-- proc~ew_rank_east&#45;&gt;proc~decomp_rank_from_coords -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge52" class="edge">
+<title>proc~ew_rank_east&#45;&gt;proc~decomp_rank_from_coords</title>
+<path fill="none" stroke="#ff7a00" d="M1264.56,-583.72C1280.06,-580.25 1297.77,-575.91 1313.64,-571.13 1337.83,-563.85 1364.32,-554.08 1385.55,-545.79"/>
+<polygon fill="#ff7a00" stroke="#ff7a00" points="1386.71,-549.1 1394.72,-542.17 1384.14,-542.59 1386.71,-549.1"/>
+</g>
+<!-- proc~ew_rank_west&#45;&gt;proc~decomp_rank_from_coords -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge53" class="edge">
+<title>proc~ew_rank_west&#45;&gt;proc~decomp_rank_from_coords</title>
+<path fill="none" stroke="#ffb700" d="M1264.95,-545.83C1286.07,-543.65 1312.59,-540.91 1337.99,-538.28"/>
+<polygon fill="#ffb700" stroke="#ffb700" points="1338.08,-541.79 1347.67,-537.28 1337.36,-534.83 1338.08,-541.79"/>
+</g>
+<!-- proc~ns_rank_north&#45;&gt;proc~decomp_rank_from_coords -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge54" class="edge">
+<title>proc~ns_rank_north&#45;&gt;proc~decomp_rank_from_coords</title>
+<path fill="none" stroke="#14ff00" d="M1265.94,-512.54C1286.91,-514.71 1313.02,-517.41 1338.05,-520"/>
+<polygon fill="#14ff00" stroke="#14ff00" points="1337.64,-523.47 1347.94,-521.02 1338.36,-516.51 1337.64,-523.47"/>
+</g>
+<!-- proc~ns_rank_south&#45;&gt;proc~decomp_rank_from_coords -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge55" class="edge">
+<title>proc~ns_rank_south&#45;&gt;proc~decomp_rank_from_coords</title>
+<path fill="none" stroke="#00ff28" d="M1266.38,-474.96C1281.44,-478.36 1298.39,-482.54 1313.64,-487.13 1337.83,-494.42 1364.32,-504.19 1385.55,-512.48"/>
+<polygon fill="#00ff28" stroke="#00ff28" points="1384.14,-515.68 1394.72,-516.1 1386.71,-509.17 1384.14,-515.68"/>
+</g>
+<!-- proc~ocean_fold_exchange_post&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge58" class="edge">
+<title>proc~ocean_fold_exchange_post&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#00ff66" d="M1077.96,-730.74C1100.25,-735.3 1125.63,-740.51 1148.78,-745.25"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1147.97,-748.66 1158.47,-747.24 1149.37,-741.8 1147.97,-748.66"/>
+</g>
+<!-- proc~ocean_fold_exchange_post&#45;&gt;comm_irecv_real_sp_array_n -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge56" class="edge">
+<title>proc~ocean_fold_exchange_post&#45;&gt;comm_irecv_real_sp_array_n</title>
+<path fill="none" stroke="#00ff66" d="M1093.36,-718.13C1104.89,-718.13 1116.89,-718.13 1128.7,-718.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1128.45,-721.64 1138.45,-718.14 1128.45,-714.64 1128.45,-721.64"/>
+</g>
+<!-- proc~ocean_fold_exchange_post&#45;&gt;comm_isend_real_sp_array_n -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge57" class="edge">
+<title>proc~ocean_fold_exchange_post&#45;&gt;comm_isend_real_sp_array_n</title>
+<path fill="none" stroke="#00ff66" d="M1077.96,-705.53C1100.25,-700.97 1125.63,-695.76 1148.78,-691.02"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1149.37,-694.47 1158.47,-689.03 1147.97,-687.61 1149.37,-694.47"/>
+</g>
+<!-- proc~copy_dev -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node51" class="node">
+<title>proc~copy_dev</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node51"><a xlink:href="../proc/copy_dev.html" xlink:title="copy_dev">
+<polygon fill="#d9534f" stroke="#d9534f" points="1253.27,-856.27 1191.5,-856.27 1191.5,-832 1253.27,-832 1253.27,-856.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-840.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">copy_dev</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_exchange_post&#45;&gt;proc~copy_dev -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge59" class="edge">
+<title>proc~ocean_fold_exchange_post&#45;&gt;proc~copy_dev</title>
+<path fill="none" stroke="#00ff66" d="M1026.37,-730.71C1044.58,-752.97 1085.76,-799.23 1131.12,-823.13 1146.12,-831.04 1164.07,-836 1180,-839.09"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1179.23,-842.51 1189.68,-840.77 1180.43,-835.61 1179.23,-842.51"/>
+</g>
+<!-- proc~post_dev -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node58" class="node">
+<title>proc~post_dev</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node58"><a xlink:href="../proc/post_dev.html" xlink:title="post_dev">
+<polygon fill="#d9534f" stroke="#d9534f" points="1251.77,-814.27 1193,-814.27 1193,-790 1251.77,-790 1251.77,-814.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-798.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">post_dev</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_exchange_post&#45;&gt;proc~post_dev -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge60" class="edge">
+<title>proc~ocean_fold_exchange_post&#45;&gt;proc~post_dev</title>
+<path fill="none" stroke="#00ff66" d="M1035.57,-730.77C1057.71,-744.9 1095.7,-767.58 1131.12,-781.13 1147.2,-787.29 1165.61,-791.97 1181.59,-795.33"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1180.76,-798.73 1191.25,-797.25 1182.12,-791.87 1180.76,-798.73"/>
+</g>
+<!-- proc~ocean_fold_exchange_wait&#45;&gt;waitall -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge61" class="edge">
+<title>proc~ocean_fold_exchange_wait&#45;&gt;waitall</title>
+<path fill="none" stroke="#00ffa3" d="M1082.37,-453.64C1086.95,-451.27 1091.27,-448.46 1095.12,-445.13 1125.83,-418.55 1099.98,-387.22 1131.12,-361.13 1145.72,-348.91 1166.12,-343.5 1183.83,-341.21"/>
+<polygon fill="#00ffa3" stroke="#00ffa3" points="1184.15,-344.7 1193.77,-340.25 1183.48,-337.73 1184.15,-344.7"/>
+</g>
+<!-- proc~ocean_fold_pack_2d&#45;&gt;proc~ocean_fold_pack_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge62" class="edge">
+<title>proc~ocean_fold_pack_2d&#45;&gt;proc~ocean_fold_pack_3d</title>
+<path fill="none" stroke="#00ffe0" d="M1075.47,-271.08C1099.16,-275.47 1126.64,-280.56 1151.33,-285.14"/>
+<polygon fill="#00ffe0" stroke="#00ffe0" points="1150.49,-288.55 1160.96,-286.93 1151.77,-281.67 1150.49,-288.55"/>
+</g>
+<!-- proc~fold_stagger_family -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node53" class="node">
+<title>proc~fold_stagger_family</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node53"><a xlink:href="../proc/fold_stagger_family.html" xlink:title="fold_stagger_family">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1485.29,-318.27 1369.52,-318.27 1369.52,-294 1485.29,-294 1485.29,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1427.4" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_stagger_family</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_pack_3d&#45;&gt;proc~fold_stagger_family -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge63" class="edge">
+<title>proc~ocean_fold_pack_3d&#45;&gt;proc~fold_stagger_family</title>
+<path fill="none" stroke="#00e0ff" d="M1282.37,-300.46C1306.02,-301.39 1333.43,-302.47 1357.95,-303.44"/>
+<polygon fill="#00e0ff" stroke="#00e0ff" points="1357.71,-306.93 1367.84,-303.83 1357.99,-299.94 1357.71,-306.93"/>
+</g>
+<!-- proc~fold_stagger_nrows -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node54" class="node">
+<title>proc~fold_stagger_nrows</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node54"><a xlink:href="../proc/fold_stagger_nrows.html" xlink:title="fold_stagger_nrows">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1484.16,-276.27 1370.64,-276.27 1370.64,-252 1484.16,-252 1484.16,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1427.4" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_stagger_nrows</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_pack_3d&#45;&gt;proc~fold_stagger_nrows -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge64" class="edge">
+<title>proc~ocean_fold_pack_3d&#45;&gt;proc~fold_stagger_nrows</title>
+<path fill="none" stroke="#00e0ff" d="M1282.37,-288.26C1306.44,-284.23 1334.39,-279.54 1359.23,-275.38"/>
+<polygon fill="#00e0ff" stroke="#00e0ff" points="1359.62,-278.87 1368.91,-273.76 1358.47,-271.96 1359.62,-278.87"/>
+</g>
+<!-- proc~pack_dev -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node56" class="node">
+<title>proc~pack_dev</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node56"><a xlink:href="../proc/pack_dev.html" xlink:title="pack_dev">
+<polygon fill="#d9534f" stroke="#d9534f" points="1458.29,-402.27 1396.52,-402.27 1396.52,-378 1458.29,-378 1458.29,-402.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1427.4" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pack_dev</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_pack_3d&#45;&gt;proc~pack_dev -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge65" class="edge">
+<title>proc~ocean_fold_pack_3d&#45;&gt;proc~pack_dev</title>
+<path fill="none" stroke="#00e0ff" d="M1282.24,-305.39C1293.27,-308.49 1304.27,-312.89 1313.64,-319.13 1336.43,-334.32 1327.15,-353.52 1349.64,-369.13 1360.15,-376.43 1373.11,-381.2 1385.36,-384.31"/>
+<polygon fill="#00e0ff" stroke="#00e0ff" points="1384.33,-387.67 1394.85,-386.4 1385.84,-380.83 1384.33,-387.67"/>
+</g>
+<!-- proc~pack_host -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node57" class="node">
+<title>proc~pack_host</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node57"><a xlink:href="../proc/pack_host.html" xlink:title="pack_host">
+<polygon fill="#d9534f" stroke="#d9534f" points="1459.79,-360.27 1395.02,-360.27 1395.02,-336 1459.79,-336 1459.79,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1427.4" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pack_host</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_pack_3d&#45;&gt;proc~pack_host -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge66" class="edge">
+<title>proc~ocean_fold_pack_3d&#45;&gt;proc~pack_host</title>
+<path fill="none" stroke="#00e0ff" d="M1278.32,-310.7C1289.99,-313.43 1302.23,-316.34 1313.64,-319.13 1336.94,-324.84 1362.87,-331.49 1383.98,-336.98"/>
+<polygon fill="#00e0ff" stroke="#00e0ff" points="1382.83,-340.3 1393.39,-339.43 1384.6,-333.52 1382.83,-340.3"/>
+</g>
+<!-- proc~ocean_fold_unpack_2d&#45;&gt;proc~ocean_fold_unpack_3d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge67" class="edge">
+<title>proc~ocean_fold_unpack_2d&#45;&gt;proc~ocean_fold_unpack_3d</title>
+<path fill="none" stroke="#00a3ff" d="M1079.35,-192.71C1100.79,-197 1124.95,-201.84 1147.19,-206.29"/>
+<polygon fill="#00a3ff" stroke="#00a3ff" points="1146.3,-209.68 1156.79,-208.21 1147.68,-202.82 1146.3,-209.68"/>
+</g>
+<!-- proc~ocean_fold_unpack_3d&#45;&gt;proc~fold_stagger_family -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge68" class="edge">
+<title>proc~ocean_fold_unpack_3d&#45;&gt;proc~fold_stagger_family</title>
+<path fill="none" stroke="#0066ff" d="M1244.67,-233.61C1269.29,-247.63 1311.35,-270.37 1349.64,-285.13 1354.26,-286.92 1359.09,-288.61 1363.98,-290.21"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1362.7,-293.48 1373.29,-293.1 1364.78,-286.79 1362.7,-293.48"/>
+</g>
+<!-- proc~ocean_fold_unpack_3d&#45;&gt;proc~fold_stagger_nrows -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge69" class="edge">
+<title>proc~ocean_fold_unpack_3d&#45;&gt;proc~fold_stagger_nrows</title>
+<path fill="none" stroke="#0066ff" d="M1282.92,-233.75C1306.87,-238.82 1334.59,-244.69 1359.25,-249.91"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1358.35,-253.3 1368.86,-251.95 1359.8,-246.45 1358.35,-253.3"/>
+</g>
+<!-- proc~unpack_dev -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node59" class="node">
+<title>proc~unpack_dev</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node59"><a xlink:href="../proc/unpack_dev.html" xlink:title="unpack_dev">
+<polygon fill="#d9534f" stroke="#d9534f" points="1465.04,-234.27 1389.77,-234.27 1389.77,-210 1465.04,-210 1465.04,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1427.4" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unpack_dev</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_unpack_3d&#45;&gt;proc~unpack_dev -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge70" class="edge">
+<title>proc~ocean_fold_unpack_3d&#45;&gt;proc~unpack_dev</title>
+<path fill="none" stroke="#0066ff" d="M1289.29,-221.46C1318.24,-221.6 1351.61,-221.77 1378.18,-221.9"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1377.96,-225.4 1387.98,-221.95 1377.99,-218.4 1377.96,-225.4"/>
+</g>
+<!-- proc~unpack_host -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node60" class="node">
+<title>proc~unpack_host</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node60"><a xlink:href="../proc/unpack_host.html" xlink:title="unpack_host">
+<polygon fill="#d9534f" stroke="#d9534f" points="1466.54,-192.27 1388.27,-192.27 1388.27,-168 1466.54,-168 1466.54,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1427.4" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">unpack_host</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_fold_unpack_3d&#45;&gt;proc~unpack_host -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge71" class="edge">
+<title>proc~ocean_fold_unpack_3d&#45;&gt;proc~unpack_host</title>
+<path fill="none" stroke="#0066ff" d="M1285.67,-208.56C1314.97,-202.64 1349.42,-195.68 1376.9,-190.13"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1377.24,-193.63 1386.35,-188.22 1375.86,-186.77 1377.24,-193.63"/>
+</g>
+<!-- proc~ocean_halo_buffers_ensure_nz&#45;&gt;to_string -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge72" class="edge">
+<title>proc~ocean_halo_buffers_ensure_nz&#45;&gt;to_string</title>
+<path fill="none" stroke="#0028ff" d="M1309.77,-96.13C1336.85,-96.13 1365.4,-96.13 1387.47,-96.13"/>
+<polygon fill="#0028ff" stroke="#0028ff" points="1387.19,-99.64 1397.19,-96.14 1387.19,-92.64 1387.19,-99.64"/>
+</g>
+<!-- proc~ocean_halo_buffers_ensure_nz&#45;&gt;warning -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge73" class="edge">
+<title>proc~ocean_halo_buffers_ensure_nz&#45;&gt;warning</title>
+<path fill="none" stroke="#0028ff" d="M1284.29,-83.53C1318.32,-76.49 1359.63,-67.95 1388.92,-61.89"/>
+<polygon fill="#0028ff" stroke="#0028ff" points="1389.34,-65.38 1398.43,-59.92 1387.92,-58.52 1389.34,-65.38"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge76" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#1400ff" d="M1022.43,-562.58C1040.91,-600.78 1098.1,-715.21 1131.12,-739.13 1132.69,-740.27 1134.31,-741.35 1135.97,-742.36"/>
+<polygon fill="#1400ff" stroke="#1400ff" points="1134.09,-745.33 1144.57,-746.89 1137.35,-739.14 1134.09,-745.33"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;comm_irecv_real_sp_array_n -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge74" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;comm_irecv_real_sp_array_n</title>
+<path fill="none" stroke="#1400ff" d="M1022.49,-562.73C1036.9,-591.46 1076.3,-662.11 1131.12,-697.13 1133.13,-698.42 1135.22,-699.63 1137.35,-700.76"/>
+<polygon fill="#1400ff" stroke="#1400ff" points="1135.78,-703.89 1146.33,-704.91 1138.72,-697.54 1135.78,-703.89"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;comm_isend_real_sp_array_n -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge75" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;comm_isend_real_sp_array_n</title>
+<path fill="none" stroke="#1400ff" d="M1026.37,-562.71C1044.58,-584.97 1085.76,-631.23 1131.12,-655.13 1134.15,-656.73 1137.31,-658.21 1140.54,-659.58"/>
+<polygon fill="#1400ff" stroke="#1400ff" points="1139.08,-662.77 1149.67,-663.04 1141.56,-656.22 1139.08,-662.77"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ew_rank_east -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge77" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ew_rank_east</title>
+<path fill="none" stroke="#1400ff" d="M1077.96,-562.74C1107.07,-568.7 1141.47,-575.75 1169.28,-581.46"/>
+<polygon fill="#1400ff" stroke="#1400ff" points="1168.39,-584.84 1178.89,-583.42 1169.79,-577.99 1168.39,-584.84"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ew_rank_west -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge78" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ew_rank_west</title>
+<path fill="none" stroke="#1400ff" d="M1095.41,-550.13C1119.79,-550.13 1146.06,-550.13 1168.26,-550.13"/>
+<polygon fill="#1400ff" stroke="#1400ff" points="1167.96,-553.64 1177.96,-550.14 1167.96,-546.64 1167.96,-553.64"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~needs_flags -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge79" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~needs_flags</title>
+<path fill="none" stroke="#1400ff" d="M1082.37,-537.64C1086.95,-535.27 1091.27,-532.46 1095.12,-529.13 1125.83,-502.55 1099.98,-471.22 1131.12,-445.13 1143.01,-435.17 1158.75,-429.74 1173.75,-426.83"/>
+<polygon fill="#1400ff" stroke="#1400ff" points="1174.17,-430.31 1183.51,-425.3 1173.09,-423.39 1174.17,-430.31"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ns_rank_north -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge80" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ns_rank_north</title>
+<path fill="none" stroke="#1400ff" d="M1077.96,-537.53C1106.55,-531.67 1140.25,-524.77 1167.79,-519.12"/>
+<polygon fill="#1400ff" stroke="#1400ff" points="1168.22,-522.61 1177.31,-517.17 1166.81,-515.75 1168.22,-522.61"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ns_rank_south -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge81" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ns_rank_south</title>
+<path fill="none" stroke="#1400ff" d="M1078.12,-537.59C1084.08,-535.24 1089.86,-532.45 1095.12,-529.13 1115.93,-516.04 1110.1,-499.89 1131.12,-487.13 1142.08,-480.49 1154.96,-475.94 1167.5,-472.84"/>
+<polygon fill="#1400ff" stroke="#1400ff" points="1167.88,-476.34 1176.9,-470.78 1166.38,-469.5 1167.88,-476.34"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~oh_count_msgs -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge83" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~oh_count_msgs</title>
+<path fill="none" stroke="#1400ff" d="M1083.97,-537.53C1088.02,-535.18 1091.79,-532.4 1095.12,-529.13 1136.66,-488.31 1088.93,-443.28 1131.12,-403.13 1140.22,-394.47 1152.17,-389.14 1164.38,-385.92"/>
+<polygon fill="#1400ff" stroke="#1400ff" points="1165.07,-389.35 1174.12,-383.83 1163.6,-382.5 1165.07,-389.35"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;waitall -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge84" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;waitall</title>
+<path fill="none" stroke="#1400ff" d="M1084.58,-537.56C1088.44,-535.2 1092,-532.41 1095.12,-529.13 1147.75,-473.81 1077.6,-415.6 1131.12,-361.13 1144.78,-347.23 1165.73,-341.78 1184.01,-339.9"/>
+<polygon fill="#1400ff" stroke="#1400ff" points="1183.99,-343.41 1193.73,-339.24 1183.52,-336.43 1183.99,-343.41"/>
+</g>
+<!-- proc~ocean_periodic_wrap_centre_2d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_node55" class="node">
+<title>proc~ocean_periodic_wrap_centre_2d</title>
+<g id="a_proc~~ice_fast_build_static~~CallsGraph_node55"><a xlink:href="../proc/ocean_periodic_wrap_centre_2d.html" xlink:title="ocean_periodic_wrap_centre_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1313.64,-646.27 1131.12,-646.27 1131.12,-622 1313.64,-622 1313.64,-646.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1222.38" y="-630.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_periodic_wrap_centre_2d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ocean_periodic_wrap_centre_2d -->
+<g id="proc~~ice_fast_build_static~~CallsGraph_edge82" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ocean_periodic_wrap_centre_2d</title>
+<path fill="none" stroke="#1400ff" d="M1035.57,-562.77C1057.71,-576.9 1095.7,-599.58 1131.12,-613.13 1136.12,-615.05 1141.34,-616.82 1146.64,-618.45"/>
+<polygon fill="#1400ff" stroke="#1400ff" points="1145.56,-621.78 1156.14,-621.19 1147.5,-615.05 1145.56,-621.78"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocice_fast_build_staticCallsGraph = svgPanZoom('#procice_fast_build_staticCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_fast_build_static~~CalledByGraph Pages: 1 -->
+<svg id="procice_fast_build_staticCalledByGraph" width="641pt" height="82pt"
+ viewBox="0.00 0.00 641.00 82.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_fast_build_static~~CalledByGraph" class="graph" transform="scale(0.70469 0.70469) rotate(0) translate(4 112.27)">
+<title>proc~~ice_fast_build_static~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-112.27 905.62,-112.27 905.62,4 -4,4"/>
+<!-- proc~ice_fast_build_static -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_node1" class="node">
+<title>proc~ice_fast_build_static</title>
+<polygon fill="none" stroke="black" points="901.62,-45.27 784.35,-45.27 784.35,-21 901.62,-21 901.62,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="842.98" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_fast_build_static</text>
+</g>
+<!-- proc~ice_cice_post_enter -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_node2" class="node">
+<title>proc~ice_cice_post_enter</title>
+<g id="a_proc~~ice_fast_build_static~~CalledByGraph_node2"><a xlink:href="../proc/ice_cice_post_enter.html" xlink:title="ice_cice_post_enter">
+<polygon fill="#d9534f" stroke="#d9534f" points="748.35,-45.27 632.58,-45.27 632.58,-21 748.35,-21 748.35,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="690.46" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_cice_post_enter</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_cice_post_enter&#45;&gt;proc~ice_fast_build_static -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_edge1" class="edge">
+<title>proc~ice_cice_post_enter&#45;&gt;proc~ice_fast_build_static</title>
+<path fill="none" stroke="#ff0000" d="M748.8,-33.13C756.71,-33.13 764.89,-33.13 772.98,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="772.8,-36.64 782.8,-33.14 772.8,-29.64 772.8,-36.64"/>
+</g>
+<!-- proc~engine_enter_data -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_node3" class="node">
+<title>proc~engine_enter_data</title>
+<g id="a_proc~~ice_fast_build_static~~CalledByGraph_node3"><a xlink:href="../proc/engine_enter_data.html" xlink:title="engine_enter_data">
+<polygon fill="#d9534f" stroke="#d9534f" points="596.58,-45.27 485.31,-45.27 485.31,-21 596.58,-21 596.58,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="540.94" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_enter_data</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_enter_data&#45;&gt;proc~ice_cice_post_enter -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_edge2" class="edge">
+<title>proc~engine_enter_data&#45;&gt;proc~ice_cice_post_enter</title>
+<path fill="none" stroke="#ff0000" d="M596.88,-33.13C604.78,-33.13 613,-33.13 621.13,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="621,-36.64 631,-33.14 621,-29.64 621,-36.64"/>
+</g>
+<!-- proc~complete_ocean_create -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_node4" class="node">
+<title>proc~complete_ocean_create</title>
+<g id="a_proc~~ice_fast_build_static~~CalledByGraph_node4"><a xlink:href="../proc/complete_ocean_create.html" xlink:title="complete_ocean_create">
+<polygon fill="#d9534f" stroke="#d9534f" points="449.31,-66.27 310.29,-66.27 310.29,-42 449.31,-42 449.31,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.8" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">complete_ocean_create</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~engine_enter_data -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_edge3" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~engine_enter_data</title>
+<path fill="none" stroke="#ff0000" d="M449.68,-45.05C457.58,-44 465.62,-42.94 473.49,-41.9"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="473.9,-45.38 483.36,-40.6 472.99,-38.44 473.9,-45.38"/>
+</g>
+<!-- proc~setup_engine -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_node5" class="node">
+<title>proc~setup_engine</title>
+<g id="a_proc~~ice_fast_build_static~~CalledByGraph_node5"><a xlink:href="../proc/setup_engine.html" xlink:title="setup_engine">
+<polygon fill="#d9534f" stroke="#d9534f" points="421.18,-24.27 338.41,-24.27 338.41,0 421.18,0 421.18,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.8" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">setup_engine</text>
+</a>
+</g>
+</g>
+<!-- proc~setup_engine&#45;&gt;proc~engine_enter_data -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_edge4" class="edge">
+<title>proc~setup_engine&#45;&gt;proc~engine_enter_data</title>
+<path fill="none" stroke="#ff0000" d="M421.37,-17.49C437.31,-19.59 456.02,-22.06 473.81,-24.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="473.16,-27.85 483.53,-25.69 474.08,-20.91 473.16,-27.85"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_node6" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~ice_fast_build_static~~CalledByGraph_node6"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="240.54,-24.27 136.02,-24.27 136.02,0 240.54,0 240.54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="188.28" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~setup_engine -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_edge7" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~setup_engine</title>
+<path fill="none" stroke="#00ffff" d="M240.57,-12.13C267.21,-12.13 299.71,-12.13 326.49,-12.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="326.46,-15.64 336.46,-12.14 326.46,-8.64 326.46,-15.64"/>
+</g>
+<!-- proc~rdb_ocean_create_finalize -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_node7" class="node">
+<title>proc~rdb_ocean_create_finalize</title>
+<g id="a_proc~~ice_fast_build_static~~CalledByGraph_node7"><a xlink:href="../proc/rdb_ocean_create_finalize.html" xlink:title="rdb_ocean_create_finalize">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="263.41,-108.27 113.14,-108.27 113.14,-84 263.41,-84 263.41,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="188.28" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_edge5" class="edge">
+<title>proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#ff0000" d="M246.14,-83.53C266.47,-79.03 289.59,-73.9 310.77,-69.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="311.49,-72.64 320.5,-67.05 309.98,-65.8 311.49,-72.64"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_node8" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~ice_fast_build_static~~CalledByGraph_node8"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="274.29,-66.27 102.27,-66.27 102.27,-42 274.29,-42 274.29,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="188.28" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_edge6" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#ff0000" d="M274.61,-54.13C282.54,-54.13 290.55,-54.13 298.42,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="298.32,-57.64 308.32,-54.14 298.32,-50.64 298.32,-57.64"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_node9" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~ice_fast_build_static~~CalledByGraph_node9"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="66.27,-24.27 0,-24.27 0,0 66.27,0 66.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="33.13" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~ice_fast_build_static~~CalledByGraph_edge8" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#ff0000" d="M66.61,-12.13C83.35,-12.13 104.34,-12.13 124.11,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="124.05,-15.64 134.05,-12.14 124.05,-8.64 124.05,-15.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocice_fast_build_staticCalledByGraph = svgPanZoom('#procice_fast_build_staticCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ie~114"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ie</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is~114"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-je~107"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>je</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-js~107"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>js</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nloc~2"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nloc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ice_fast_build_static</span><span class="p">(</span><span class="n">fast</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">,</span><span class="w"> </span><span class="n">cm</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Flag the cells the icebergs block and close their corners (`berg_method = "mask"`), or give the iceberg</span>
+<span class="w">      </span><span class="c">!! field its ghosts (`"force"`). Once, after `enter_data` (device kernels; collective: the ghost exchange</span>
+<span class="w">      </span><span class="c">!! and the global count). Under a map nothing is flagged until its first step.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_fast_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fast</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_bc_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">bc</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_cgrid_metrics_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cm</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nloc</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">is_init</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      is</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="n">ie</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">nx_phys</span>
+<span class="w">      </span><span class="n">js</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="n">je</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">ny_phys</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fast</span><span class="p">%</span><span class="n">force</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">ocean_halo_exchange_centre_field</span><span class="p">(</span><span class="n">fast</span><span class="p">%</span><span class="n">berg_lambda</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fast</span><span class="p">%</span><span class="n">bergs</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">hold</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">fast_flag_bergs_impl</span><span class="p">(</span><span class="n">fast</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">berg_block</span><span class="p">,</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">berg_lambda</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">cm</span><span class="p">%</span><span class="n">tarea</span><span class="p">,</span><span class="w"> </span><span class="n">cm</span><span class="p">%</span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">fast_T</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      call </span><span class="n">ice_fast_refresh</span><span class="p">(</span><span class="n">fast</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="p">,</span><span class="w"> </span><span class="n">cm</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">fast</span><span class="p">%</span><span class="n">map</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">fast</span><span class="p">%</span><span class="n">force</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">fast_count_impl</span><span class="p">(</span><span class="n">fast</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">cm</span><span class="p">%</span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">berg_lambda</span><span class="p">,</span><span class="w"> </span><span class="n">nloc</span><span class="p">)</span>
+<span class="w">      </span><span class="k">else</span>
+<span class="k">         call </span><span class="n">fast_count_impl</span><span class="p">(</span><span class="n">fast</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">cm</span><span class="p">%</span><span class="n">hm</span><span class="p">,</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">fast_T</span><span class="p">,</span><span class="w"> </span><span class="n">nloc</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      call </span><span class="n">halo_allreduce_sum_i8</span><span class="p">(</span><span class="n">nloc</span><span class="p">,</span><span class="w"> </span><span class="n">fast</span><span class="p">%</span><span class="n">n_flagged</span><span class="p">)</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">ice_fast_build_static</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

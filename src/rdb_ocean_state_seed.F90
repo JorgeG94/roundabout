@@ -1,0 +1,1943 @@
+submodule(rdb_ocean_state) rdb_ocean_state_seed
+   !! Host-side initialization of bathymetry, cavity geometry, and
+   !! analytical ocean initial conditions.
+   use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_safe_math, only: safe_exp, safe_sin, safe_cos, safe_tanh, safe_cosh
+   implicit none
+
+   integer(int64), parameter :: MASK32 = 4294967295_int64
+      !! 2**32 - 1: keeps `eady_noise_unit`'s hash state in 32 bits.
+
+contains
+
+   module subroutine ocean_state_seed_from_cfg(state, grid, cfg, ierr, injected_b, injected_b_convention, &
+                                               periodic_x, periodic_y)
+      !! Seed bathymetry, cavity geometry, layers, tracers, and velocities.
+      !! Bathymetry follows `cfg%ocean%topo%topo_config` (`"flat"`: uniform `ocean_max_depth`;
+      !! `"spoon"`: MOM6 spoon shape), UNLESS `injected_b` is present, which overrides it.
+      !! Water-column thickness starts equal to depth (SSH zero); layers split the depth evenly.
+      !! Tracers use the configured initial T/S; velocities start at zero.
+      !! Caller must run `state%init(grid)` first. Run before `ocean_state_enter_data` so the GPU
+      !! mapping captures the seeded values. Position-dependent fills use `grid`'s global offsets,
+      !! so every rank seeds its window from the same global IC.
+      type(ocean_state_t), intent(inout) :: state
+      type(hgrid_t), intent(in) :: grid
+      type(config_t), intent(in) :: cfg
+      integer, intent(out), optional :: ierr
+         !! Non-zero on an initial-condition configuration/data failure
+         !! when present; absent behaves as today (`error stop`).
+      real(wp), intent(in), optional :: injected_b(:, :)
+         !! Optional physical-interior bathymetry, shape
+         !! `(grid%nx_phys, grid%ny_phys)`, in the caller's sign convention.
+         !! Requires `injected_b_convention` and overrides
+         !! `cfg%ocean%topo%topo_config`. It is normalized to
+         !! positive-down depth + wet-fraction validated
+         !! (`bathymetry_normalise_sign`), written into the interior of
+         !! `state%barotropic%b`, and ghost-filled by constant
+         !! extrapolation (`bathymetry_fill_ghosts_array`). All subsequent
+         !! initialization uses the injected bathymetry.
+      integer, intent(in), optional :: injected_b_convention
+         !! Required with `injected_b`; selects
+         !! `BATHY_CONVENTION_DEPTH_POSITIVE_DOWN` or
+         !! `BATHY_CONVENTION_HEIGHT_POSITIVE_UP`.
+      logical, intent(in), optional :: periodic_x
+         !! Grid topology the static geometry is wrapped with (see
+         !! `seed_wrap_static_2d`).  Absent ⇒ derived from the
+         !! `[ocean.bc]` west/east tags, exactly as `configure_ocean_bc`
+         !! derives `bc%periodic_x`.  The engine passes it when a staged
+         !! topology (`rdb_ocean_stage_topology`) overrides the tags.
+      logical, intent(in), optional :: periodic_y
+         !! As `periodic_x`, for south/north.
+
+      integer :: nz_ml, idx_S, idx_T, i, j, k, nx, ny, local_ierr
+      logical :: per_x, per_y, north_fold
+      logical :: geographic
+         !! Grid positions are in degrees (spherical/supergrid/tripolar):
+         !! the input to `topo_length_to_grid_units`.
+      real(wp), allocatable :: water(:, :)
+         !! Reference water-column thickness the IC seeds work on:
+         !! `b − z_draft` under an ice shelf, a byte copy of `b`
+         !! otherwise.  Host-only setup scratch, released on return.
+      real(wp), allocatable :: eta_trim(:, :)
+         !! Initial free-surface anomaly of the TRIMMED cavity IC
+         !! (`[ocean.cavity_dyn] trim_ic_for_p_surf`); 0 when off.
+      real(wp), allocatable :: h_col(:, :)
+         !! Initial water column `water + eta_trim` the layer split seeds
+         !! from; a byte copy of `water` when the trim is off.
+      logical :: trim_ic
+         !! `[ocean.cavity_dyn] trim_ic_for_p_surf` under an active cavity.
+
+      nz_ml = state%multilayer%nz_ml
+      idx_S = state%multilayer%idx_salinity
+      idx_T = state%multilayer%idx_temperature
+      nx = size(state%barotropic%b, 1)
+      ny = size(state%barotropic%b, 2)
+
+      ! Grid topology of the static geometry (the same rule
+      ! `ocean_bc_state_init` applies to the tags, read here because the
+      ! seed runs BEFORE `configure_ocean_bc`).
+      per_x = ocean_bc_type_from_string(cfg%ocean%bc%west) == OBC_PERIODIC .and. &
+              ocean_bc_type_from_string(cfg%ocean%bc%east) == OBC_PERIODIC
+      per_y = ocean_bc_type_from_string(cfg%ocean%bc%south) == OBC_PERIODIC .and. &
+              ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_PERIODIC
+      if (present(periodic_x)) per_x = periodic_x
+      if (present(periodic_y)) per_y = periodic_y
+      north_fold = ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD
+
+      ! Bathymetry.  `slope_scale` (the spoon/seamount length scale) is a
+      ! metres knob; `set_bathymetry_*` works in GRID coordinate units,
+      ! which are metres on Cartesian grids but DEGREES on spherical/
+      ! curvilinear ones.  Convert here so the length scale is consistent
+      ! with the grid coordinate (without it, a metres scale against a
+      ! degrees position collapses the seamount/spoon to a flat basin).
+      if (present(injected_b)) then
+         ! Injected geometry takes precedence over topo_config.
+         if (.not. present(injected_b_convention)) then
+            call fail("ocean_state_seed_from_cfg: injected_b requires "// &
+                      "injected_b_convention (no default — sign is the single most "// &
+                      "dangerous argument; see D6.2 in the Python API design notes)", &
+                      ierr, OCEAN_STATUS_ERR_BAD_SHAPE)
+            return
+         end if
+         if (size(injected_b, 1) /= grid%nx_phys .or. size(injected_b, 2) /= grid%ny_phys) then
+            call fail("ocean_state_seed_from_cfg: injected_b shape mismatch — got ("// &
+                      to_string(size(injected_b, 1))//","//to_string(size(injected_b, 2))// &
+                      "), expected the physical interior ("//to_string(grid%nx_phys)//","// &
+                      to_string(grid%ny_phys)//")", ierr, OCEAN_STATUS_ERR_BAD_SHAPE)
+            return
+         end if
+         block
+            real(wp) :: b_local(grid%nx_phys, grid%ny_phys)
+            integer :: ng
+            b_local = injected_b
+            call bathymetry_normalise_sign(b_local, injected_b_convention, ierr=local_ierr)
+            if (local_ierr /= OCEAN_STATUS_OK) then
+               if (present(ierr)) then
+                  ierr = local_ierr
+                  return
+               end if
+               error stop "ocean_state_seed_from_cfg: injected_b sign normalisation failed"
+            end if
+            ng = grid%nghost
+            state%barotropic%b(ng + 1:ng + grid%nx_phys, ng + 1:ng + grid%ny_phys) = b_local
+            call bathymetry_fill_ghosts_array(state%barotropic%b, grid)
+         end block
+      else
+         ! Keep these comparisons inline: nvfortran 26.9 mishandles the
+         ! hidden character length when this component is passed to the
+         ! helper here. Keep this list aligned with
+         ! `grid_config_is_geographic`.
+         geographic = cfg%ocean%grid%grid_config == "spherical" .or. &
+                      cfg%ocean%grid%grid_config == "supergrid" .or. &
+                      cfg%ocean%grid%grid_config == "tripolar"
+         select case (trim(cfg%ocean%topo%topo_config))
+         case ("spoon")
+            call set_bathymetry_spoon(state%barotropic%b, grid, &
+                                      cfg%ocean%topo%max_depth, cfg%ocean%topo%edge_depth, &
+                                      topo_length_to_grid_units(cfg%ocean%topo%slope_scale, &
+                                                                geographic, &
+                                                                cfg%ocean%grid%rad_earth))
+         case ("seamount")
+            call set_bathymetry_seamount(state%barotropic%b, grid, &
+                                         cfg%ocean%topo%max_depth, cfg%ocean%topo%edge_depth, &
+                                         topo_length_to_grid_units(cfg%ocean%topo%slope_scale, &
+                                                                   geographic, &
+                                                                   cfg%ocean%grid%rad_earth))
+         case ("neverworld2")
+            call set_bathymetry_neverworld2(state%barotropic%b, grid, &
+                                            cfg%ocean%topo%max_depth, &
+                                            cfg%ocean%topo%nl_continent_amp, &
+                                            cfg%ocean%topo%nl_roughness_amp, &
+                                            cfg%ocean%topo%nl_min_depth)
+         case ("benchmark")
+            call set_bathymetry_benchmark(state%barotropic%b, grid, cfg%ocean%topo%max_depth)
+         case ("island")
+            ! Flat basin at `max_depth` with a central LAND square (depth
+            ! forced below LAND_DEPTH_THRESHOLD).  Produces the interior
+            ! land block the static land-mask validation needs.  The square
+            ! spans the central `island_frac` fraction of the physical
+            ! domain in each direction (default via edge_depth/slope_scale
+            ! re-use; see set_bathymetry_island).
+            call set_bathymetry_island(state%barotropic%b, grid, &
+                                       cfg%ocean%topo%max_depth, &
+                                       cfg%ocean%topo%slope_scale)
+         case ("double_drake")
+            ! Ferreira et al. (2010) two-wall supercontinent with a
+            ! reentrant southern channel — the land-mask showcase.
+            call set_bathymetry_double_drake(state%barotropic%b, grid, &
+                                             cfg%ocean%topo%max_depth, &
+                                             cfg%ocean%topo%slope_scale)
+         case ("isomip_plus")
+            ! MISMIP+/ISOMIP+ analytic bedrock (Asay-Davis et al. 2016,
+            ! Eqs. 1-4 + Table 1).  `max_depth` IS the deep clip
+            ! (`-z_b,deep`, protocol 720 m) and `x_origin` places the
+            ! model's west edge on the paper's absolute x axis (protocol
+            ! 320 km).  The formula is written in METRES, so the setter
+            ! is handed metres-per-grid-unit rather than a converted
+            ! length: `topo_length_to_grid_units(1, ...)` is grid units
+            ! per metre, and this is its reciprocal (exactly 1 on a
+            ! Cartesian grid).
+            call set_bathymetry_isomip_plus(state%barotropic%b, grid, &
+                                            cfg%ocean%topo%max_depth, &
+                                            cfg%ocean%topo%x_origin, &
+                                            1.0_wp/topo_length_to_grid_units(1.0_wp, &
+                                                                             geographic, &
+                                                                             cfg%ocean%grid%rad_earth))
+         case ("file")
+            ! Real bathymetry from NetCDF.  File must be pre-projected onto
+            ! the model's Cartesian grid (matching nx_phys × ny_phys); the
+            ! loader fills ghost rows by constant extrapolation.  Sign
+            ! convention: `b` is bottom depth positive-down (consistent with
+            ! the spoon + flat branches).  GEBCO + ETOPO ship elevation
+            ! positive-up — the preprocessing script should flip the sign
+            ! before writing the NetCDF.
+            if (len_trim(cfg%bathymetry_file) == 0) then
+               call fail("ocean_state_seed_from_cfg: topo_config='file' requires "// &
+                         "bathymetry_file", ierr, OCEAN_STATUS_ERR_IC_SEED)
+               return
+            end if
+#ifndef RDB_NO_NETCDF
+            if (present(ierr)) then
+               call load_bathymetry_into_array(trim(cfg%bathymetry_file), &
+                                               state%barotropic%b, grid, ierr=local_ierr)
+               if (local_ierr /= OCEAN_STATUS_OK) then
+                  ierr = local_ierr
+                  return
+               end if
+            else
+               call load_bathymetry_into_array(trim(cfg%bathymetry_file), &
+                                               state%barotropic%b, grid)
+            end if
+#else
+            ! File-loaded bathymetry needs the NetCDF reader in `rdb_bathymetry`,
+            ! which isn't compiled in when RDB_ENABLE_NETCDF=OFF.  Fail fast
+            ! with a descriptive error so the user knows to rebuild with NetCDF
+            ! enabled rather than hitting a less-obvious runtime issue.
+            call fail("ocean_state_seed_from_cfg: topo_config='file' requires "// &
+                      "RDB_ENABLE_NETCDF=ON at build time (the NetCDF-backed "// &
+                      "rdb_bathymetry reader is needed to load the file).", ierr, OCEAN_STATUS_ERR_IO)
+            return
+#endif
+         case default  ! "flat"
+            state%barotropic%b = cfg%ocean%topo%max_depth
+         end select
+      end if
+
+      ! Make the bathymetry SEAM-CONSISTENT before anything reads it. The file loader and the
+      ! injected-array path fill ghosts by constant extrapolation, and a formula setter evaluates
+      ! outside the domain; on a periodic or folded edge neither is the seam value. Every field
+      ! seeded below and every setup-time reader before the first halo pass uses these ghosts, so a
+      ! stale seam ghost makes a spurious jet on the seam face. The engine re-wraps and
+      ! halo-exchanges `b` later; on the local axes that is a no-op.
+      call seed_wrap_static_2d(state%barotropic%b, grid, per_x, per_y, north_fold)
+
+      ! ---- Static ice-shelf cavity geometry (`[ocean.cavity_dyn]`) ----
+      ! ORDERING IS LOAD-BEARING: the draft must exist before the water column `b − z_draft` seeds
+      ! the layer split and the wet mask (grounding), and before any `configure_ocean_*` pass. The
+      ! formula setters fill the FULL array including ghosts; `rdb_ocean_engine` applies the
+      ! periodic/fold re-wrap and halo exchange to `z_draft` alongside `barotropic%b`.
+      !
+      ! `water` is the reference water-column thickness every seed below works on. With the knob
+      ! off it is a byte copy of `b`, so there is one code path and the default run is
+      ! bit-identical.
+      allocate (water(nx, ny))
+      if (state%metrics%use_cavity) then
+         call seed_cavity_draft(state, grid, cfg, ierr=local_ierr)
+         if (local_ierr /= OCEAN_STATUS_OK) then
+            if (present(ierr)) then
+               ierr = local_ierr
+               return
+            end if
+            error stop "ocean_state_seed_from_cfg: ice-shelf cavity geometry failed"
+         end if
+         ! Same seam rule as `b` just above, for the same reason: the
+         ! draft and its cover fraction are bathymetry-class geometry, and
+         ! the water column below reads their ghosts.
+         call seed_wrap_static_2d(state%metrics%z_draft, grid, per_x, per_y, north_fold)
+         call seed_wrap_static_2d(state%metrics%cover_frac, grid, per_x, per_y, north_fold)
+         call cavity_water_column_impl(water, state%barotropic%b, &
+                                       state%metrics%z_draft, nx, ny)
+      else
+         water = state%barotropic%b
+      end if
+
+      ! MOM6 TRIM_IC_FOR_P_SURF (`[ocean.cavity_dyn] trim_ic_for_p_surf`, default off). The ice LOAD
+      ! stays Boussinesq-isostatic `rho_ref*g*z_draft`; each loaded column's initial TOP moves to
+      ! where
+      ! the displaced water's weight equals it, so the barotropic split starts at rest (see
+      ! `cavity_trim_eta_linear_impl`). `water` (datum, grounding) is untouched: the trim is an
+      ! initial `bt_eta`. The density is the linear EOS over the analytic zinit profile, enforced by
+      ! `validate_config`, and taken from `cfg` (what `ocean_state_init` copied onto `state%eos`).
+      allocate (eta_trim(nx, ny), source=0.0_wp)
+      trim_ic = state%metrics%use_cavity .and. cfg%ocean%cavity_dyn%trim_ic_for_p_surf
+      if (trim_ic) then
+         block
+            real(wp) :: rho_surf, drho_dz
+            logical :: trim_ok
+            real(wp) :: ok_flag, ok_flag_glob, eta_lo, eta_hi
+            rho_surf = cfg%ocean%ic%rho_0 + &
+                       cfg%ocean%ic%beta_S*(cfg%ocean%zinit%lin_s_ref - cfg%ocean%ic%S_ref) - &
+                       cfg%ocean%ic%alpha_T*(cfg%ocean%zinit%lin_t_ref - cfg%ocean%ic%T_ref)
+            drho_dz = cfg%ocean%ic%beta_S*cfg%ocean%zinit%lin_ds_dz - &
+                      cfg%ocean%ic%alpha_T*cfg%ocean%zinit%lin_dt_dz
+            call cavity_trim_eta_linear_impl(eta_trim, trim_ok, state%metrics%z_draft, &
+                                             water, cfg%ocean%cavity_dyn%h_min_cavity, &
+                                             cfg%ocean%ic%rho_0, rho_surf, drho_dz, nx, ny)
+            ! Rank-uniform verdict: a tile-local `trim_ok` would refuse on one
+            ! rank while the others carry on into the next collective.
+            ok_flag = merge(0.0_wp, 1.0_wp, trim_ok)
+            call grid_allreduce_max(grid, ok_flag, ok_flag_glob)
+            call grid_allreduce_min(grid, minval(eta_trim), eta_lo)
+            call grid_allreduce_max(grid, maxval(eta_trim), eta_hi)
+            if (ok_flag_glob > 0.5_wp) then
+               call fail("ocean_state_seed_from_cfg: [ocean.cavity_dyn] "// &
+                         "trim_ic_for_p_surf found no admissible trim depth (the "// &
+                         "initial density must be positive and stably stratified, "// &
+                         "and the trimmed column must stay non-empty)", &
+                         ierr, OCEAN_STATUS_ERR_IC_SEED)
+               return
+            end if
+            if (comm_env_rank() == 0) then
+               call logger%info("ocean_cavity: trimmed the initial column under the ice "// &
+                                "to the load (MOM6 TRIM_IC_FOR_P_SURF): eta in ["// &
+                                to_string(eta_lo)//", "//to_string(eta_hi)//"] m")
+            end if
+         end block
+      end if
+      allocate (h_col(nx, ny))
+      if (trim_ic) then
+         h_col = water + eta_trim
+      else
+         h_col = water
+      end if
+
+      ! Water column thickness h = b − z_draft → the free-surface anomaly
+      ! `bt_eta = Σ h_layer − bt_H_ref` starts at zero (SSH = 0 without a
+      ! cavity; the loaded equilibrium under one) — or at `eta_trim` under
+      ! a trimmed cavity IC.
+      state%barotropic%h = h_col
+      state%barotropic%u_face_x = 0.0_wp
+      state%barotropic%v_face_y = 0.0_wp
+      state%barotropic%hu_face_x = 0.0_wp
+      state%barotropic%hv_face_y = 0.0_wp
+
+      ! Layer thickness = depth / nz_ml in flat-array `_impl` helpers (array-of-DT indirection
+      ! crashes NVHPC). With wet/dry ON the seed is floored to 2·H_VANISHED so an emerged column
+      ! seeds no negative layer and clears the strict remap drain gate; tracers seed from this
+      ! floored `h_layer`. `thickness_config = "uniform_z"` (exclusive with wet/dry) seeds flat
+      ! z-interfaces; default "sigma" is bit-identical. Z-coordinate runs seed `h_layer` from their
+      ! own `η = 0` target, not the sigma split: a sigma seed is off the running coordinate, so
+      ! step 1
+      ! would relamp or pressure-drive it, and a `target_source = "ic"` sponge would snapshot T/S on
+      ! the wrong layers. Cases: `VCOORD_Z_FIXED` under a cavity or with a `[ocean.zinit]` overlay,
+      ! `VCOORD_ZSTAR_FULL` with `zfixed_closed_faces`, and `VCOORD_ZSTAR` with any of the three.
+      if (trim(cfg%thickness_config) == "uniform_z") then
+         call seed_h_layer_uniform_z_impl(state%multilayer%h_layer, &
+                                          water, nz_ml, &
+                                          cfg%ocean%topo%max_depth, &
+                                          cfg%ocean%isopycnal%angstrom_h)
+      else if ((state%metrics%use_cavity .or. cfg%ocean%zinit%enable) .and. &
+               parse_ocean_vcoord_type(cfg%vcoord_type) == VCOORD_Z_FIXED .and. &
+               cfg%ocean%topo%max_depth > 0.0_wp) then
+         block
+            real(wp) :: h_min_seed
+            real(wp), allocatable :: z_top_seed(:, :)
+            ! Column-top depth: the ice draft under a cavity, else `z = 0`
+            ! (`metrics%z_draft` is only a `(1,1)` placeholder then).
+            if (state%metrics%use_cavity) then
+               z_top_seed = state%metrics%z_draft
+            else
+               allocate (z_top_seed(nx, ny), source=0.0_wp)
+            end if
+            ! `zstar_h_min` comes off the SLOT, not off `cfg`: there is
+            ! one source of truth for the filler thickness and it is the
+            ! one the running target builder will use.  `engine_setup`
+            ! copies both `zstar_*` knobs onto the slot immediately BEFORE
+            ! this seed (it has to — the seed's own tail calls
+            ! `vcoord%build_zref_full`, which reads them), so the value is
+            ! already the input's.  Fall back to `cfg` only for a
+            ! caller that seeds a state whose vcoord slot was never
+            ! initialised.
+            h_min_seed = cfg%zstar_h_min
+            if (state%vcoord%is_init) h_min_seed = state%vcoord%zstar_h_min
+            ! A stretched nominal profile (`[vcoord] z_fixed_profile`)
+            ! is installed on the slot by `engine_setup` before this seed,
+            ! for the same one-source-of-truth reason as `zstar_h_min`.
+            if (state%vcoord%is_init .and. state%vcoord%z_fixed_use_profile) then
+               call ocean_vcoord_z_fixed_target(state%multilayer%h_layer, water, eta_trim, &
+                                                z_top_seed, nx, ny, nz_ml, &
+                                                cfg%ocean%topo%max_depth/real(nz_ml, wp), &
+                                                .true., state%vcoord%z_fixed_zi, &
+                                                state%vcoord%z_fixed_dz, h_min_seed)
+            else
+               call ocean_vcoord_z_fixed_target_uniform(state%multilayer%h_layer, water, &
+                                                        eta_trim, z_top_seed, &
+                                                        nx, ny, nz_ml, &
+                                                        cfg%ocean%topo%max_depth/real(nz_ml, wp), &
+                                                        h_min_seed)
+            end if
+         end block
+      else if (cfg%zfixed_closed_faces .and. state%vcoord%is_init .and. &
+               state%vcoord%coord_type == VCOORD_ZSTAR_FULL .and. &
+               parse_ocean_vcoord_type(cfg%vcoord_type) == VCOORD_ZSTAR_FULL) then
+         call state%vcoord%build_zref_full(state%barotropic%b)
+         call ocean_vcoord_eta0_target(state%vcoord, state%multilayer%h_layer, &
+                                       water, nx, ny, nz_ml)
+      else if ((state%metrics%use_cavity .or. cfg%zfixed_closed_faces .or. &
+                cfg%ocean%zinit%enable) .and. &
+               state%vcoord%is_init .and. &
+               state%vcoord%coord_type == VCOORD_ZSTAR .and. &
+               parse_ocean_vcoord_type(cfg%vcoord_type) == VCOORD_ZSTAR .and. &
+               state%vcoord%z_fixed_h_ref > 0.0_wp) then
+         if (state%metrics%use_cavity) then
+            ! Not `ocean_vcoord_eta0_target`: `vcoord%z_top` is still zero here
+            ! (`configure_ocean_cavity` fills it after the seed), and a trimmed IC starts at
+            ! `eta_trim`, not at 0. This is the target the first regrid will compute.
+            call ocean_vcoord_zstar_target(state%multilayer%h_layer, water, eta_trim, &
+                                           state%metrics%z_draft, nx, ny, nz_ml, &
+                                           state%vcoord%z_fixed_h_ref/real(nz_ml, wp), &
+                                           state%vcoord%z_fixed_use_profile, &
+                                           state%vcoord%z_fixed_zi, state%vcoord%zstar_h_min)
+         else
+            call ocean_vcoord_eta0_target(state%vcoord, state%multilayer%h_layer, &
+                                          water, nx, ny, nz_ml)
+         end if
+      else
+         call seed_h_layer_uniform_impl(state%multilayer%h_layer, &
+                                        h_col, nz_ml, &
+                                        apply_wetdry_floor=cfg%ocean%wetdry%enable)
+      end if
+      ! Keep the barotropic water-column prognostic non-negative on the
+      ! same emerged band (it is inert in the multilayer dyn-core — SSH is
+      ! Σ h_layer − b — but is restart-registered as `bt_h`; floor it so a
+      ! checkpoint never carries a negative rest depth).  Match the layer
+      ! floor exactly: on an emerged column Σ h_layer = nz·2·H_VANISHED, so
+      ! floor bt_h to the SAME value (not 0) — otherwise a restart that
+      ! re-derives D from bt_h would disagree with Σ h_layer by nz·2·H_VANISHED
+      ! on every emerged column.  Knob-off ⇒ h = b (byte-identical).
+      if (cfg%ocean%wetdry%enable) then
+         state%barotropic%h = max(water, &
+                                  real(nz_ml, wp)*2.0_wp*H_VANISHED)
+      end if
+      state%multilayer%u_face_x_layer = 0.0_wp
+      state%multilayer%v_face_y_layer = 0.0_wp
+      state%multilayer%hu_face_x_layer = 0.0_wp
+      state%multilayer%hv_face_y_layer = 0.0_wp
+
+      ! Wet/dry mask: 1.0 where `b >= cutoff`, 0.0 elsewhere (land).
+      ! Default cutoff = LAND_DEPTH_THRESHOLD (byte-identical for all
+      ! non-wetdry configs).  When wetdry is enabled, pass `land_cutoff =
+      ! -land_margin` so intertidal columns (bed above rest MSL but below the
+      ! flood headroom) stay wet_mask=1 and the dynamic wd_wet_dyn gate
+      ! handles their wetting/drying instead of the static land mask.
+      if (cfg%ocean%wetdry%enable) then
+         call seed_wet_mask_impl(state%multilayer%wet_mask, water, &
+                                 land_cutoff=-cfg%ocean%wetdry%land_margin)
+      else if (state%metrics%use_cavity) then
+         ! GROUNDING.  A column with less than `h_min_cavity` of water
+         ! under the ice is LAND — routed through the SAME wet-mask seed
+         ! the bathymetry uses, so the static metric-zeroing land mask
+         ! (`configure_ocean_land_mask`) and the finite land-state hold
+         ! (`ocean_state_seed_land_cells`) follow for free.  Never a thin
+         ! film of water under grounded ice.  Note the cutoff is applied
+         ! to `b − z_draft`, so an ordinary land column (`b` below
+         ! LAND_DEPTH_THRESHOLD, draft already zeroed there) is land for
+         ! the same reason it always was.
+         call seed_wet_mask_impl(state%multilayer%wet_mask, water, &
+                                 land_cutoff=cfg%ocean%cavity_dyn%h_min_cavity)
+      else
+         call seed_wet_mask_impl(state%multilayer%wet_mask, water)
+      end if
+
+      ! Tracers carry per-layer h*Tr.  Multiply the (now spatially-
+      ! varying) h_layer by the configured uniform scalar.
+      if (idx_S > 0) then
+         block
+            real(wp) :: s_layer(nz_ml)
+            real(wp) :: dS_dlayer
+            logical :: stratify_s
+            ! Linear S(z) when both surface and bottom are set: exact mirror of the temperature
+            ! branch
+            ! (same `both /= 0` gate, k=1 the bed = `S_init_bottom`, k=nz_ml the surface,
+            ! single-layer
+            ! fall-through and seed helper, so ghosts and land fill the same way). Linear in LAYER
+            ! INDEX,
+            ! i.e. in layer-centre depth under the sigma seed. Stable polarity is the INVERSE of
+            ! temperature: dense/salty water belongs at the bed, so a stable haline column has
+            ! `S_init_bottom > S_init_surface`. Both zero (default) ⇒ uniform `initial_salinity`.
+            stratify_s = (cfg%S_init_surface /= 0.0_wp) .and. &
+                         (cfg%S_init_bottom /= 0.0_wp) .and. &
+                         (nz_ml > 1)
+            if (stratify_s) then
+               dS_dlayer = (cfg%S_init_surface - cfg%S_init_bottom)/ &
+                           real(nz_ml - 1, wp)
+               do k = 1, nz_ml
+                  s_layer(k) = cfg%S_init_bottom + dS_dlayer*real(k - 1, wp)
+               end do
+               call seed_tracer_stratified_impl( &
+                  state%multilayer%tracers(idx_S)%c, &
+                  s_layer, nz_ml)
+            else
+               call seed_tracer_uniform_impl( &
+                  state%multilayer%tracers(idx_S)%c, &
+                  cfg%initial_salinity, nz_ml)
+            end if
+         end block
+      end if
+      if (idx_T > 0) then
+         block
+            real(wp) :: t_layer(nz_ml)
+            real(wp) :: dT_dlayer
+            logical :: stratify
+            ! Linear T(z) when both surface + bottom are specified.
+            ! Convention: k=1 is the bed (T = T_init_bottom), k=nz_ml is
+            ! the surface (T = T_init_surface).  Single-layer case
+            ! falls through to T_init_surface (no profile to build).
+            stratify = (cfg%T_init_surface /= 0.0_wp) .and. &
+                       (cfg%T_init_bottom /= 0.0_wp) .and. &
+                       (nz_ml > 1)
+            if (stratify) then
+               dT_dlayer = (cfg%T_init_surface - cfg%T_init_bottom)/ &
+                           real(nz_ml - 1, wp)
+               do k = 1, nz_ml
+                  t_layer(k) = cfg%T_init_bottom + dT_dlayer*real(k - 1, wp)
+               end do
+            else
+               t_layer = cfg%initial_temperature
+            end if
+            call seed_tracer_stratified_impl( &
+               state%multilayer%tracers(idx_T)%c, &
+               t_layer, nz_ml)
+         end block
+      end if
+
+      ! Optional IC overlay applied after bathymetry + uniform h_layer
+      ! + analytical T/S are in place.
+      ! ierr threaded down ONLY when THIS routine's own ierr is present:
+      ! otherwise each seed_*_ic helper must keep reaching its own
+      ! `error stop` (specific text) rather than the generic wrapper
+      ! message below (P0.1 review F2).
+      if (present(ierr)) then
+         select case (trim(cfg%ocean%ic%ic_config))
+         case ("eady")
+            call seed_eady_ic(state, grid, cfg, ierr=local_ierr)
+         case ("geostrophic_adjustment")
+            call seed_geostrophic_adjustment_ic(state, grid, cfg, ierr=local_ierr)
+         case ("baroclinic_jet")
+            call seed_baroclinic_jet_ic(state, grid, cfg, ierr=local_ierr)
+         case ("balanced_vortex")
+            call seed_balanced_vortex_ic(state, grid, cfg, ierr=local_ierr)
+         case default
+            ! "" — keep the default analytical IC unchanged.
+            local_ierr = 0
+         end select
+         if (local_ierr /= 0) then
+            ierr = local_ierr
+            return
+         end if
+      else
+         select case (trim(cfg%ocean%ic%ic_config))
+         case ("eady")
+            call seed_eady_ic(state, grid, cfg)
+         case ("geostrophic_adjustment")
+            call seed_geostrophic_adjustment_ic(state, grid, cfg)
+         case ("baroclinic_jet")
+            call seed_baroclinic_jet_ic(state, grid, cfg)
+         case ("balanced_vortex")
+            call seed_balanced_vortex_ic(state, grid, cfg)
+         case default
+            ! "" — keep the default analytical IC unchanged.
+         end select
+      end if
+
+      ! Z-level T/S IC overlay (capability A2).  Runs after bathymetry +
+      ! uniform h_layer + wet_mask + analytical T/S are in place (it reads
+      ! the seeded column depths + wet_mask) and intentionally OVERWRITES
+      ! any analytical T/S.  Default off (`enable = .false.`) preserves
+      ! bit-identity.  NetCDF-only: the reader lives in rdb_ocean_z_init,
+      ! which only compiles with RDB_ENABLE_NETCDF=ON.
+      !
+      ! Under a cavity the overlay is handed `metrics%z_draft` so every
+      ! layer centre's depth is measured from `z = 0` rather than from the
+      ! ice base; see `seed_zinit_overlay`.
+      if (cfg%ocean%zinit%enable) then
+#ifndef RDB_NO_NETCDF
+         ! A trimmed cavity IC moves the column top to `z_draft - eta_trim`.
+         if (trim_ic) then
+            if (present(ierr)) then
+               call seed_zinit_overlay(state, grid, cfg, ierr=local_ierr, &
+                                       z_top=state%metrics%z_draft - eta_trim)
+               if (local_ierr /= 0) then
+                  ierr = local_ierr
+                  return
+               end if
+            else
+               call seed_zinit_overlay(state, grid, cfg, &
+                                       z_top=state%metrics%z_draft - eta_trim)
+            end if
+         else if (present(ierr)) then
+            call seed_zinit_overlay(state, grid, cfg, ierr=local_ierr)
+            if (local_ierr /= 0) then
+               ierr = local_ierr
+               return
+            end if
+         else
+            call seed_zinit_overlay(state, grid, cfg)
+         end if
+#else
+         call fail("ocean_state_seed_from_cfg: ocean_zinit requires "// &
+                   "RDB_ENABLE_NETCDF=ON at build time (the NetCDF-backed "// &
+                   "rdb_ocean_z_init reader is needed to load the z-level T/S file).", ierr, OCEAN_STATUS_ERR_IO)
+         return
+#endif
+      end if
+
+      ! The cold-start temperature perturbation (`perturb_temp_amp`) is not applied here:
+      ! `engine_setup` applies it after the staged initial state, which would otherwise
+      ! overwrite it (`ocean_state_seed_temp_perturbation`).
+
+      ! Pseudo-salt seed — MUST run after every write to salinity's initial
+      ! condition above (analytical IC, the eady/geostrophic/baroclinic-jet
+      ! overlays, and critically the z-file overlay, which OVERWRITES any
+      ! analytical S) and before ocean_state_enter_data (driver-ordered).
+      ! Seeding before the z-file overlay would leave D(t=0) /= 0 in exactly
+      ! the configuration (z-file IC) where the diagnostic matters most.
+      ! Self-gates on idx_pseudo_salt <= 0 (knob off).
+      call ocean_pseudo_salt_seed(state%multilayer)
+      ! Benchmark load tracers follow S the same way (self-gates: none registered => no-op).
+      call ocean_load_tracers_seed(state%multilayer)
+      ! WOMBAT-lite tracers: same rule (self-gates on `wombatlite%idx`).
+      call ocean_wombatlite_seed(state%multilayer, state%wombatlite, cfg%ocean%wombatlite)
+
+      ! Direct per-layer density init (MOM6 `COORD_CONFIG="gprime"` analogue). When
+      ! `ocean_layer_rho_init` is set, write `ms%rho_layer(:,:,k)` directly, bypassing the EOS.
+      ! Intended with `ocean_enable_thermodynamics = .false.` for static reduced-gravity
+      ! stratification. Without it `rho_layer` stays zero when thermo is off and FV-LITE's pressure
+      ! stack collapses (no PGF, no Sverdrup balance). Convention: `k=1` bed to `k=nz_ml` surface;
+      ! pass the heavier value first. The non-sentinel count must equal `nz_ml`, else abort.
+      !
+      ! `rho_lightest >= 0` selects the linear generator (MOM6 `COORD_CONFIG="linear"`): `nz_ml`
+      ! linearly spaced densities. Exclusive with `layer_rho_init`.
+      if (cfg%ocean%ic%rho_lightest >= 0.0_wp) then
+         if (count(cfg%ocean%ic%layer_rho_init >= 0.0_wp) > 0) then
+            call fail("ocean_ic: rho_lightest (linear density-range) and "// &
+                      "layer_rho_init (explicit list) are mutually exclusive — "// &
+                      "set only one.", ierr, OCEAN_STATUS_ERR_IC_SEED)
+            return
+         end if
+         if (present(ierr)) then
+            call apply_layer_rho_init(state%multilayer, &
+                                      ocean_linear_layer_density(cfg%ocean%ic%rho_lightest, &
+                                                                 cfg%ocean%ic%rho_range, nz_ml), &
+                                      nz_ml, ierr=local_ierr)
+            if (local_ierr /= 0) then
+               ierr = local_ierr
+               return
+            end if
+         else
+            call apply_layer_rho_init(state%multilayer, &
+                                      ocean_linear_layer_density(cfg%ocean%ic%rho_lightest, &
+                                                                 cfg%ocean%ic%rho_range, nz_ml), &
+                                      nz_ml)
+         end if
+      else
+         if (present(ierr)) then
+            call apply_layer_rho_init(state%multilayer, cfg%ocean%ic%layer_rho_init, nz_ml, &
+                                      ierr=local_ierr)
+            if (local_ierr /= 0) then
+               ierr = local_ierr
+               return
+            end if
+         else
+            call apply_layer_rho_init(state%multilayer, cfg%ocean%ic%layer_rho_init, nz_ml)
+         end if
+      end if
+
+      ! Populate the per-column z_ref table for VCOORD_ZSTAR_FULL.  Without
+      ! this, `compute_target_h(ZSTAR_FULL)` walks an all-zero table and
+      ! the first ALE remap collapses every layer to `zstar_h_min` — bug
+      ! caught by the double_gyre adiabatic NK=2 setup (2026-05-26).
+      ! Other vcoord types ignore z_ref so the call is safe regardless.
+      call state%vcoord%build_zref_full(state%barotropic%b)
+      if (present(ierr)) ierr = OCEAN_STATUS_OK
+   end subroutine ocean_state_seed_from_cfg
+
+   pure subroutine seed_wrap_static_2d(fld, grid, per_x, per_y, north_fold)
+      !! Fill the seam ghosts of a static, cell-centred 2-D geometry field (bathymetry, ice draft,
+      !! cover fraction) from its periodic / north-fold images, on the host, at seed time.
+      !! Only axes this rank holds WHOLE are wrapped here; on a decomposed axis the seam ghosts
+      !! come from the engine's init-time halo exchange. The fold runs only on the rank holding the
+      !! north edge and the whole fold row; on an east-west split it waits for `engine_setup`
+      !! (`rdb_ocean_fold_exchange`). Fields seeded from unfolded north ghosts are repaired later
+      !! (cold-start fold, `configure_ocean_land_mask`, z_ref table, PGF bathymetry, `bt_H_ref`).
+      !! Order: periodic first, so the fold reads the wrapped corner columns.
+      real(wp), intent(inout) :: fld(:, :)
+         !! Cell-centred field, shape `(nx_total, ny_total)`.
+      type(hgrid_t), intent(in) :: grid
+      logical, intent(in) :: per_x
+         !! West/east edges are periodic.
+      logical, intent(in) :: per_y
+         !! South/north edges are periodic.
+      logical, intent(in) :: north_fold
+         !! North edge is the tripolar fold.
+
+      logical :: wrap_x, wrap_y, fold
+
+      if (size(fld, 1) /= grid%nx_total .or. size(fld, 2) /= grid%ny_total) return
+      wrap_x = per_x .and. grid%nx_phys == grid%nx_global
+      wrap_y = per_y .and. grid%ny_phys == grid%ny_global
+      fold = north_fold .and. grid%nx_phys == grid%nx_global .and. &
+             grid%j_offset_global + grid%ny_phys == grid%ny_global
+      if (wrap_x .or. wrap_y) then
+         call ocean_periodic_wrap_centre_2d(fld, grid%nx_total, grid%ny_total, &
+                                            grid%nx_phys, grid%ny_phys, grid%nghost, &
+                                            wrap_x, wrap_y)
+      end if
+      if (fold) then
+         call fold_north_centre(fld, grid%nx_total, grid%ny_total, &
+                                grid%nx_phys, grid%ny_phys, grid%nghost)
+      end if
+   end subroutine seed_wrap_static_2d
+
+#ifndef RDB_NO_NETCDF
+   subroutine seed_zinit_overlay(state, grid, cfg, ierr, z_top)
+      !! Dispatch the `[ocean.zinit]` T/S overlay across its two axes: the profile source (`"file"`,
+      !! the pre-regridded NetCDF reader; `"linear"`, the analytic affine `lin_*` profile) and
+      !! whether
+      !! a cavity draft is present. Under an ice shelf the column top is `z_draft` metres down, so
+      !! `metrics%z_draft` must reach the seeders, or a `T(z)` profile lands too shallow (and tilts
+      !! the isopycnals under a sloping lid). With the cavity off the argument is not passed and the
+      !! arithmetic is bit-identical.
+      !!
+      !! NOT `pure`: the seeders it dispatches to read files and log.
+      type(ocean_state_t), intent(inout) :: state
+      type(hgrid_t), intent(in) :: grid
+      type(config_t), intent(in) :: cfg
+      integer, intent(out), optional :: ierr
+         !! Threaded straight through to the seeder; an ABSENT `ierr`
+         !! stays absent there, so each keeps its own `error stop` text.
+      real(wp), intent(in), optional :: z_top(:, :)
+         !! Column-top depth (m, positive down), FULL ghosted shape, in
+         !! place of `metrics%z_draft`: the TRIMMED cavity IC
+         !! (`[ocean.cavity_dyn] trim_ic_for_p_surf`) puts the top at
+         !! `z_draft - eta_trim`.  Absent => `metrics%z_draft`.
+
+      logical :: cav, conv
+
+      cav = state%metrics%use_cavity
+      ! File holding theta / SP into a CT / SA model: convert on read.
+      ! (validate_config refuses the opposite pairing.)
+      conv = trim(adjustl(cfg%ocean%eos%ts_convention)) == "cons_abs" .and. &
+             trim(adjustl(cfg%ocean%zinit%input_convention)) == "pot_prac"
+      if (present(z_top)) then
+         if (trim(adjustl(cfg%ocean%zinit%source)) == "linear") then
+            call seed_ts_linear_z(state%multilayer, cfg%ocean%zinit, ierr, z_top)
+         else
+            call seed_ts_from_zfile(state%multilayer, grid, cfg%ocean%zinit, ierr, z_top, &
+                                    to_cons_abs=conv)
+         end if
+         return
+      end if
+      if (trim(adjustl(cfg%ocean%zinit%source)) == "linear") then
+         if (cav) then
+            call seed_ts_linear_z(state%multilayer, cfg%ocean%zinit, ierr, &
+                                  state%metrics%z_draft)
+         else
+            call seed_ts_linear_z(state%multilayer, cfg%ocean%zinit, ierr)
+         end if
+      else
+         if (cav) then
+            call seed_ts_from_zfile(state%multilayer, grid, cfg%ocean%zinit, ierr, &
+                                    state%metrics%z_draft, to_cons_abs=conv)
+         else
+            call seed_ts_from_zfile(state%multilayer, grid, cfg%ocean%zinit, ierr, &
+                                    to_cons_abs=conv)
+         end if
+      end if
+   end subroutine seed_zinit_overlay
+#endif
+
+   module subroutine apply_layer_rho_init(ms, layer_rho_init, nz_ml, ierr)
+      !! Public only for the unit-test suite (no production module imports it);
+      !! ignore when developing production code in other modules.
+      !! Helper: write per-layer density from `layer_rho_init(:)` when the
+      !! caller has set at least one non-sentinel value.  Sentinel is
+      !! `< 0`; we expect exactly `nz_ml` non-sentinel entries listed
+      !! in `k=1..nz_ml` order (bed → surface).
+      type(multilayer_state_t), intent(inout) :: ms
+      real(wp), intent(in) :: layer_rho_init(:)
+      integer, intent(in) :: nz_ml
+      integer, intent(out), optional :: ierr
+         !! Non-zero when the non-sentinel count mismatches `nz_ml`, when
+         !! present; absent behaves as today (`error stop`).
+      integer :: i, j, k, n_set
+
+      n_set = count(layer_rho_init >= 0.0_wp)
+      if (n_set == 0) then
+         if (present(ierr)) ierr = OCEAN_STATUS_OK
+         return  ! sentinel everywhere — leave rho_layer alone
+      end if
+
+      if (n_set /= nz_ml) then
+         call fail("ocean_layer_rho_init: count of non-sentinel "// &
+                   "entries ("//to_string(n_set)//") does not match "// &
+                   "nz_layers ("//to_string(nz_ml)//").", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+
+      do k = 1, nz_ml
+         do j = 1, size(ms%rho_layer, 2)
+            do i = 1, size(ms%rho_layer, 1)
+               ms%rho_layer(i, j, k) = layer_rho_init(k)
+            end do
+         end do
+      end do
+
+      ! Root-only: this is a once-per-run init note, not per-rank state — on a
+      ! multi-rank run it would otherwise print nranks identical copies.
+      if (comm_env_rank() == 0) then
+         call logger%verbose("ocean_layer_rho_init: wrote per-layer ρ directly, "// &
+                             "bypassing EOS init.  ρ(k=1, bed) = "// &
+                             to_string(layer_rho_init(1))//" kg/m³, "// &
+                             "ρ(k="//to_string(nz_ml)//", surf) = "// &
+                             to_string(layer_rho_init(nz_ml))//" kg/m³.")
+      end if
+      if (present(ierr)) ierr = OCEAN_STATUS_OK
+   end subroutine apply_layer_rho_init
+
+   module subroutine seed_eady_ic(state, grid, cfg, ierr)
+      !! Eady-front overlay IC on the flat-bottom, uniform-layer-split state from
+      !! `ocean_state_seed_from_cfg`: `T = T_ref + dT_dz·z(k) + dT_dy·(y_phys(j) − y_mid) + ε`,
+      !! `u_face_x = dU/dz·(z(k) − z_mid)`, thermal wind `dU/dz = g·alpha_T/(rho_0·f)·dT_dy`.
+      !! `ε` is a uniform ±`eady_pert_amp`/2 hash of (`eady_pert_seed`, GLOBAL i, GLOBAL j, k) on
+      !! interior rows 2 .. ny_global-1 (wall rows stay clean), the same on every rank layout.
+      !! Requires `coriolis_f /= 0` and `topo_config = "flat"`. MPI: `y_mid` uses the GLOBAL
+      !! `grid%ny_global` and `grid%j_offset_global`; local extents would put the front mid-tile.
+      type(ocean_state_t), intent(inout) :: state
+      type(hgrid_t), intent(in) :: grid
+      type(config_t), intent(in) :: cfg
+      integer, intent(out), optional :: ierr
+         !! Non-zero on an Eady-IC configuration conflict when present;
+         !! absent behaves as today (`error stop`).
+
+      integer :: i, j, k, nx_total, ny_total, nz_ml, ng
+      integer :: j_phys, joff, i_glob
+      real(wp) :: H, dz, y_phys, y_mid, z_k, z_mid
+      real(wp) :: dUdz, T_local, eps
+      integer :: idx_T
+
+      if (trim(cfg%ocean%topo%topo_config) /= "flat") then
+         call fail("seed_eady_ic: requires topo_config='flat'", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+      if (abs(cfg%coriolis_f) < tiny(1.0_wp)) then
+         call fail("seed_eady_ic: requires coriolis_f /= 0", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+
+      nx_total = size(state%barotropic%b, 1)
+      ny_total = size(state%barotropic%b, 2)
+      nz_ml = state%multilayer%nz_ml
+      ng = grid%nghost
+      joff = grid%j_offset_global
+      idx_T = state%multilayer%idx_temperature
+
+      H = cfg%ocean%topo%max_depth
+      dz = H/real(nz_ml, wp)
+      y_mid = 0.5_wp*real(grid%ny_global, wp)*grid%dy
+      z_mid = -0.5_wp*H
+
+      ! Thermal-wind balance: ∂u_g/∂z = (g/(fρ₀))·∂ρ/∂y with linear EOS, so
+      !     dU/dz = -g·α/(f·ρ₀) · dT/dy
+      ! (cold-to-north dT/dy < 0 gives eastward shear with z, a westerly surface jet).
+      !
+      ! The matching geostrophic SSH tilt is NOT set here: setting it with refreshed `h_layer`
+      ! corrupts ghost rows and tracer mass in the continuity-PPM path, since the analytic balance
+      ! does not match the FV-lite PGF's discrete vertical integral. So the IC is hydrostatic-only
+      ! and inertia-gravity waves shed as the flow adjusts.
+      dUdz = -GRAVITY*cfg%ocean%ic%alpha_T/(cfg%ocean%ic%rho_0*cfg%coriolis_f) &
+             *cfg%ocean%ic%eady_dT_dy
+
+      ! Override T(i,j,k) with the Eady analytical profile + noise.
+      if (idx_T > 0) then
+         do k = 1, nz_ml
+            z_k = -H + (real(k, wp) - 0.5_wp)*dz
+            do j = 1, ny_total
+               ! GLOBAL physical row index of this local row.
+               j_phys = j - ng + joff
+               y_phys = (real(j_phys, wp) - 0.5_wp)*grid%dy
+               T_local = cfg%ocean%ic%eady_T_ref + cfg%ocean%ic%eady_dT_dz*z_k &
+                         + cfg%ocean%ic%eady_dT_dy*(y_phys - y_mid)
+               do i = 1, nx_total
+                  ! No noise on the global wall rows (1, ny_global) and beyond:
+                  ! it would project onto the gravest mode.
+                  eps = 0.0_wp
+                  if (j_phys > 1 .and. j_phys < grid%ny_global) then
+                     i_glob = modulo(i - ng + grid%i_offset_global - 1, grid%nx_global) + 1
+                     eps = cfg%ocean%ic%eady_pert_amp &
+                           *(eady_noise_unit(cfg%ocean%ic%eady_pert_seed, i_glob, j_phys, k) - 0.5_wp)
+                  end if
+                  state%multilayer%tracers(idx_T)%c(i, j, k) = T_local + eps
+               end do
+            end do
+         end do
+      end if
+
+      ! Thermal-wind-balanced u_face_x(z).  U depends on z only (no y, x).
+      do k = 1, nz_ml
+         z_k = -H + (real(k, wp) - 0.5_wp)*dz
+         state%multilayer%u_face_x_layer(:, :, k) = dUdz*(z_k - z_mid)
+         ! hu on x-faces: interpolate cell-centred h to the u-face (end faces
+         ! take the adjacent cell), mirroring the production convention in
+         ! face_depth_mean_u.  u_face/h_layer are staggered (nx+1 faces vs nx
+         ! cells), so the old whole-array `u_face * h_layer` was non-conformant
+         ! (silently OOB on non-checking compilers; LFortran flags it).
+         associate (uf => state%multilayer%u_face_x_layer, &
+                    hl => state%multilayer%h_layer, &
+                    huf => state%multilayer%hu_face_x_layer)
+            huf(1, :, k) = uf(1, :, k)*hl(1, :, k)
+            huf(2:nx_total, :, k) = uf(2:nx_total, :, k) &
+                                    *0.5_wp*(hl(1:nx_total - 1, :, k) + hl(2:nx_total, :, k))
+            huf(nx_total + 1, :, k) = uf(nx_total + 1, :, k)*hl(nx_total, :, k)
+         end associate
+      end do
+
+      if (present(ierr)) ierr = OCEAN_STATUS_OK
+   end subroutine seed_eady_ic
+
+   module subroutine ocean_state_seed_temp_perturbation(state, grid, cfg)
+      !! `T += perturb_temp_amp * (2u - 1)`, `u = eady_noise_unit(perturb_seed, i_glob, j_glob, k)`,
+      !! on wet cells with a live layer (`h_layer > H_VANISHED`). Pure function of the global
+      !! indices (x wrapped into 1..nx_global), so any tile layout gives the same field.
+      !! Plain host loops: runs before `enter_data`, which maps the result.
+      !!
+      !! `engine_setup` calls it after `ocean_state_seed_from_cfg` AND the staged initial state
+      !! (`engine_apply_staged_ic`), so it perturbs whichever temperature the run starts from.
+      !! No-op when `perturb_temp_amp <= 0`.
+      type(ocean_state_t), intent(inout) :: state
+      type(hgrid_t), intent(in) :: grid
+      type(config_t), intent(in) :: cfg
+
+      integer :: i, j, k, ng, i_glob, j_glob, idx_T
+
+      if (.not. (cfg%ocean%ic%perturb_temp_amp > 0.0_wp)) return
+      idx_T = state%multilayer%idx_temperature
+      if (idx_T <= 0) return
+      ng = grid%nghost
+      do k = 1, state%multilayer%nz_ml
+         do j = 1, size(state%multilayer%h_layer, 2)
+            j_glob = j - ng + grid%j_offset_global
+            do i = 1, size(state%multilayer%h_layer, 1)
+               if (state%multilayer%wet_mask(i, j) <= 0.5_wp) cycle
+               if (.not. (state%multilayer%h_layer(i, j, k) > H_VANISHED)) cycle
+               i_glob = modulo(i - ng + grid%i_offset_global - 1, grid%nx_global) + 1
+               state%multilayer%tracers(idx_T)%c(i, j, k) = &
+                  state%multilayer%tracers(idx_T)%c(i, j, k) + cfg%ocean%ic%perturb_temp_amp* &
+                  (2.0_wp*eady_noise_unit(cfg%ocean%ic%perturb_seed, i_glob, j_glob, k) - 1.0_wp)
+            end do
+         end do
+      end do
+   end subroutine ocean_state_seed_temp_perturbation
+
+   pure function eady_noise_unit(seed, i, j, k) result(u)
+      !! Uniform deviate in (0, 1) as a pure function of (seed, i, j, k): the
+      !! murmur3 32-bit finaliser chained over the four keys.  Every value
+      !! stays in [0, 2**32) inside int64 and the 32-bit products are formed
+      !! from 16-bit halves, so nothing overflows and the result is the same
+      !! on every processor (unlike `random_number`).
+      integer, intent(in) :: seed, i, j, k
+      real(wp) :: u
+      integer(int64) :: h
+
+      h = eady_fmix32(iand(int(seed, int64), MASK32))
+      h = eady_fmix32(ieor(h, iand(int(i, int64), MASK32)))
+      h = eady_fmix32(ieor(h, iand(int(j, int64), MASK32)))
+      h = eady_fmix32(ieor(h, iand(int(k, int64), MASK32)))
+      u = (real(h, wp) + 0.5_wp)/4294967296.0_wp
+   end function eady_noise_unit
+
+   pure function eady_fmix32(h_in) result(h)
+      !! murmur3 `fmix32` on a value in [0, 2**32).
+      integer(int64), intent(in) :: h_in
+      integer(int64) :: h
+
+      h = ieor(h_in, ishft(h_in, -16))
+      h = eady_mul32(h, 2246822507_int64)   ! 0x85ebca6b
+      h = ieor(h, ishft(h, -13))
+      h = eady_mul32(h, 3266489909_int64)   ! 0xc2b2ae35
+      h = ieor(h, ishft(h, -16))
+   end function eady_fmix32
+
+   pure function eady_mul32(a, b) result(p)
+      !! `a*b mod 2**32` for a, b in [0, 2**32), without int64 overflow:
+      !! a = a_hi*2**16 + a_lo, and each partial product is below 2**48.
+      integer(int64), intent(in) :: a, b
+      integer(int64) :: p
+
+      p = iand(iand(a, 65535_int64)*b + iand(iand(ishft(a, -16), 65535_int64)*b, 65535_int64)*65536_int64, &
+               MASK32)
+   end function eady_mul32
+
+   module subroutine seed_balanced_vortex_ic(state, grid, cfg, ierr)
+      !! Isolated balanced warm/cold-core vortex (`ic_config = "balanced_vortex"`) on a flat-bottom
+      !! beta-plane (Boussinesq, hydrostatic, linear EOS). Layer-centre depth
+      !! `d_k = (nz - k + 1/2) dz`: `T = T_bg(d_k) + dT·G(r)·E_k`, `G = exp(-r²/R²)`,
+      !! `E_k = exp(-d_k²/Hv²)`. The SSH `eta = (alpha_T dT / rho_0) S_all G(r)` cancels the
+      !! bottom pressure anomaly (no bed load). Faces: `u = -(1/f_u)·Δphi/dy`,
+      !! `v = (1/f_v)·Δphi/dx`, local `f = f0 + beta (y - y_ref)`. `vortex_balance = "gradient"`
+      !! scales the speed by the cyclostrophic factor (McWilliams & Flierl 1979), which has no real
+      !! root where `1 + 4 G_r/(f² r) < 0`; `"none"` seeds zero velocity. Barotropic velocity is the
+      !! thickness-weighted depth mean. Host-side, before `enter_data`.
+      type(ocean_state_t), intent(inout) :: state
+      type(hgrid_t), intent(in) :: grid
+      type(config_t), intent(in) :: cfg
+      integer, intent(out), optional :: ierr
+
+      real(wp), parameter :: CENTRE_EPS_DX = 1.0e-6_wp
+         !! Radius (in cells) inside which a face counts as ON the vortex centre
+         !! and the gradient-wind factor is left at 1 (G_r/r is 0/0 there; the
+         !! geostrophic gradient itself vanishes at the centre).
+      integer :: i, j, k, nx, ny, nz, ng, ioff, joff, idx_T, idx_S
+      real(wp) :: H, dz, dx, dy, x0, y0, R, Hv, dT, f0, beta, y_ref
+      real(wp) :: alpha, rho0, amp, s_all, f_loc, xx, yy, rr, gx, gy, g_r, s4, c, hf
+      real(wp), allocatable :: gcell(:, :), gcorn(:, :), e_k(:), a_k(:), d_k(:)
+      real(wp), allocatable :: u_bt_num(:, :), v_bt_num(:, :), d_u(:, :), d_v(:, :)
+      real(wp), allocatable :: eta(:, :)
+      logical :: gradient, rest, no_root
+      real(wp) :: gk
+
+      gradient = (trim(cfg%ocean%ic%vortex_balance) == "gradient")
+      rest = (trim(cfg%ocean%ic%vortex_balance) == "none")
+      if (trim(cfg%ocean%topo%topo_config) /= "flat") then
+         call fail("seed_balanced_vortex_ic: requires topo_config='flat'", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+      if (trim(cfg%ocean%eos%eos) /= "linear") then
+         call fail("seed_balanced_vortex_ic: requires a linear EOS", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+      idx_T = state%multilayer%idx_temperature
+      idx_S = state%multilayer%idx_salinity
+      if (idx_T <= 0) then
+         call fail("seed_balanced_vortex_ic: requires a temperature tracer", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+
+      nx = grid%nx_total
+      ny = grid%ny_total
+      nz = state%multilayer%nz_ml
+      ng = grid%nghost
+      ioff = grid%i_offset_global
+      joff = grid%j_offset_global
+      dx = grid%dx
+      dy = grid%dy
+      H = cfg%ocean%topo%max_depth
+      dz = H/real(nz, wp)
+      R = cfg%ocean%ic%vortex_radius
+      Hv = cfg%ocean%ic%vortex_hv
+      dT = cfg%ocean%ic%vortex_dT
+      alpha = cfg%ocean%ic%alpha_T
+      rho0 = cfg%ocean%ic%rho_0
+      f0 = cfg%coriolis_f
+      beta = cfg%ocean%topo%coriolis_beta
+      y_ref = cfg%ocean%topo%coriolis_y_ref
+      x0 = cfg%ocean%ic%vortex_x0
+      y0 = cfg%ocean%ic%vortex_y0
+      if (x0 < 0.0_wp) x0 = 0.5_wp*real(grid%nx_global, wp)*dx
+      if (y0 < 0.0_wp) y0 = 0.5_wp*real(grid%ny_global, wp)*dy
+
+      allocate (d_k(nz), e_k(nz), a_k(nz))
+      do k = 1, nz
+         d_k(k) = (real(nz - k, wp) + 0.5_wp)*dz
+         e_k(k) = safe_exp(-(d_k(k)/Hv)**2)
+      end do
+      ! Static stability of the discrete centre-column profile (the anomaly is
+      ! separable in r, so the centre column is the worst case): T must not
+      ! decrease toward the surface, T_{k+1} - T_k = dT_dz dz + dT (E_{k+1} - E_k) >= 0.
+      block
+         real(wp) :: dtdz_need
+         dtdz_need = 0.0_wp
+         do k = 1, nz - 1
+            dtdz_need = max(dtdz_need, -dT*(e_k(k + 1) - e_k(k))/dz)
+         end do
+         if (cfg%ocean%ic%vortex_dT_dz < dtdz_need) then
+            call fail("seed_balanced_vortex_ic: statically UNSTABLE initial profile "// &
+                      "(N^2 < 0 in the vortex core): need vortex_dT_dz >= "// &
+                      to_string(dtdz_need)//" K/m on this layer grid for dT = "// &
+                      to_string(dT)//", Hv = "//to_string(Hv)//"; got "// &
+                      to_string(cfg%ocean%ic%vortex_dT_dz), ierr, OCEAN_STATUS_ERR_IC_SEED)
+            return
+         end if
+      end block
+      s_all = sum(e_k)*dz
+      ! S_k = sum_{m>k} E_m dz + E_k dz/2;  a_k = (g alpha dT / rho0)(S_all - S_k)
+      do k = 1, nz
+         gk = 0.5_wp*e_k(k)*dz
+         if (k < nz) gk = gk + sum(e_k(k + 1:nz))*dz
+         a_k(k) = GRAVITY*alpha*dT/rho0*(s_all - gk)
+      end do
+
+      ! Gaussian at cell centres 0..nx+1 x 0..ny+1 (one ring beyond the array,
+      ! so every corner/face stencil is analytic) and at the SW corners.
+      allocate (gcell(0:nx + 1, 0:ny + 1), gcorn(nx + 1, ny + 1), eta(nx, ny))
+      do j = 0, ny + 1
+         yy = (real(j - ng + joff, wp) - 0.5_wp)*dy
+         do i = 0, nx + 1
+            xx = (real(i - ng + ioff, wp) - 0.5_wp)*dx
+            gcell(i, j) = safe_exp(-((xx - x0)**2 + (yy - y0)**2)/R**2)
+         end do
+      end do
+      do j = 1, ny + 1
+         do i = 1, nx + 1
+            gcorn(i, j) = 0.25_wp*(gcell(i - 1, j - 1) + gcell(i, j - 1) &
+                                   + gcell(i - 1, j) + gcell(i, j))
+         end do
+      end do
+
+      ! ---- SSH (zero bottom-pressure anomaly) and layer thickness ----
+      do j = 1, ny
+         do i = 1, nx
+            eta(i, j) = alpha*dT/rho0*s_all*gcell(i, j)
+            state%barotropic%h(i, j) = state%barotropic%b(i, j) + eta(i, j)
+         end do
+      end do
+      call seed_h_layer_uniform_impl(state%multilayer%h_layer, state%barotropic%h, nz)
+
+      ! ---- temperature (and uniform salinity) against the new h_layer ----
+      do k = 1, nz
+         do j = 1, ny
+            do i = 1, nx
+               state%multilayer%tracers(idx_T)%c(i, j, k) = &
+                  (cfg%ocean%ic%vortex_T_surf - cfg%ocean%ic%vortex_dT_dz*d_k(k) &
+                   + dT*gcell(i, j)*e_k(k))
+            end do
+         end do
+      end do
+      if (idx_S > 0) then
+         call seed_tracer_uniform_impl( &
+            state%multilayer%tracers(idx_S)%c, &
+            cfg%initial_salinity, nz)
+      end if
+
+      ! ---- face velocities ----
+      state%multilayer%u_face_x_layer = 0.0_wp
+      state%multilayer%v_face_y_layer = 0.0_wp
+      state%multilayer%hu_face_x_layer = 0.0_wp
+      state%multilayer%hv_face_y_layer = 0.0_wp
+      allocate (u_bt_num(nx + 1, ny), v_bt_num(nx, ny + 1), d_u(nx + 1, ny), d_v(nx, ny + 1))
+      u_bt_num = 0.0_wp
+      v_bt_num = 0.0_wp
+      d_u = 0.0_wp
+      d_v = 0.0_wp
+      no_root = .false.
+      do k = 1, nz
+         ! u-faces (west face of T(i,j))
+         do j = 1, ny
+            yy = (real(j - ng + joff, wp) - 0.5_wp)*dy
+            f_loc = f0 + beta*(yy - y_ref)
+            do i = 1, nx + 1
+               xx = real(i - 1 - ng + ioff, wp)*dx
+               gy = a_k(k)*(gcorn(i, j + 1) - gcorn(i, j))/dy
+               gx = a_k(k)*(gcell(i, j) - gcell(i - 1, j))/dx
+               c = 1.0_wp
+               if (rest) c = 0.0_wp
+               if (gradient) then
+                  rr = sqrt((xx - x0)**2 + (yy - y0)**2)
+                  if (rr > CENTRE_EPS_DX*dx) then
+                     g_r = ((xx - x0)*gx + (yy - y0)*gy)/rr
+                     s4 = 4.0_wp*g_r/(f_loc*f_loc*rr)
+                     if (1.0_wp + s4 < 0.0_wp) then
+                        no_root = .true.
+                     else
+                        c = 2.0_wp/(1.0_wp + sqrt(1.0_wp + s4))
+                     end if
+                  end if
+               end if
+               state%multilayer%u_face_x_layer(i, j, k) = -c*gy/f_loc
+            end do
+         end do
+         ! v-faces (south face of T(i,j))
+         do j = 1, ny + 1
+            yy = real(j - 1 - ng + joff, wp)*dy
+            f_loc = f0 + beta*(yy - y_ref)
+            do i = 1, nx
+               xx = (real(i - ng + ioff, wp) - 0.5_wp)*dx
+               gx = a_k(k)*(gcorn(i + 1, j) - gcorn(i, j))/dx
+               gy = a_k(k)*(gcell(i, j) - gcell(i, j - 1))/dy
+               c = 1.0_wp
+               if (rest) c = 0.0_wp
+               if (gradient) then
+                  rr = sqrt((xx - x0)**2 + (yy - y0)**2)
+                  if (rr > CENTRE_EPS_DX*dx) then
+                     g_r = ((xx - x0)*gx + (yy - y0)*gy)/rr
+                     s4 = 4.0_wp*g_r/(f_loc*f_loc*rr)
+                     if (1.0_wp + s4 < 0.0_wp) then
+                        no_root = .true.
+                     else
+                        c = 2.0_wp/(1.0_wp + sqrt(1.0_wp + s4))
+                     end if
+                  end if
+               end if
+               state%multilayer%v_face_y_layer(i, j, k) = c*gx/f_loc
+            end do
+         end do
+         ! mass fluxes u*h, h interpolated to the face (end faces: adjacent cell)
+         do j = 1, ny
+            do i = 1, nx + 1
+               if (i == 1) then
+                  hf = state%multilayer%h_layer(1, j, k)
+               else if (i == nx + 1) then
+                  hf = state%multilayer%h_layer(nx, j, k)
+               else
+                  hf = 0.5_wp*(state%multilayer%h_layer(i - 1, j, k) + state%multilayer%h_layer(i, j, k))
+               end if
+               state%multilayer%hu_face_x_layer(i, j, k) = state%multilayer%u_face_x_layer(i, j, k)*hf
+               u_bt_num(i, j) = u_bt_num(i, j) + state%multilayer%hu_face_x_layer(i, j, k)
+               d_u(i, j) = d_u(i, j) + hf
+            end do
+         end do
+         do j = 1, ny + 1
+            do i = 1, nx
+               if (j == 1) then
+                  hf = state%multilayer%h_layer(i, 1, k)
+               else if (j == ny + 1) then
+                  hf = state%multilayer%h_layer(i, ny, k)
+               else
+                  hf = 0.5_wp*(state%multilayer%h_layer(i, j - 1, k) + state%multilayer%h_layer(i, j, k))
+               end if
+               state%multilayer%hv_face_y_layer(i, j, k) = state%multilayer%v_face_y_layer(i, j, k)*hf
+               v_bt_num(i, j) = v_bt_num(i, j) + state%multilayer%hv_face_y_layer(i, j, k)
+               d_v(i, j) = d_v(i, j) + hf
+            end do
+         end do
+      end do
+      if (no_root) then
+         call fail("seed_balanced_vortex_ic: vortex_balance='gradient' has no real "// &
+                   "root (1 + 4 G_r/(f^2 r) < 0): the anticyclone is too intense for "// &
+                   "gradient-wind balance; reduce |vortex_dT| or increase vortex_radius", &
+                   ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+
+      ! ---- barotropic (depth-mean) face fields ----
+      state%barotropic%hu_face_x = u_bt_num
+      state%barotropic%hv_face_y = v_bt_num
+      state%barotropic%u_face_x = u_bt_num/max(d_u, tiny(1.0_wp))
+      state%barotropic%v_face_y = v_bt_num/max(d_v, tiny(1.0_wp))
+
+      if (comm_env_rank() == 0) then
+         call logger%info("seed_balanced_vortex_ic: "//trim(cfg%ocean%ic%vortex_balance)// &
+                          " vortex, R="//to_string(R)//" m, Hv="//to_string(Hv)// &
+                          " m, dT="//to_string(dT)//" degC, peak eta="// &
+                          to_string(alpha*dT/rho0*s_all)//" m")
+      end if
+      if (present(ierr)) ierr = OCEAN_STATUS_OK
+   end subroutine seed_balanced_vortex_ic
+
+   module subroutine seed_baroclinic_jet_ic(state, grid, cfg, ierr)
+      !! Two-layer reduced-gravity baroclinic-instability IC: a geostrophically balanced tanh jet in
+      !! the surface layer of a spherical re-entrant channel, plus a front-localised sech² meander
+      !! (the `bc_inst` spec, SIM_DETAILS.md §5). Layers flipped to bottom-up: jet k=2 (surface),
+      !! rest k=1 (bed). `h_layer(:,:,1) = H_bed + ξ`, `h_layer(:,:,2) = H_surf + (η − ξ)`.
+      !! `u_face_x_layer(:,:,2)` is geostrophic with `f = 2Ω·sin(φ)` at the u-face latitude (not
+      !! `coriolis_f`), base tanh only; `g'`, `g_FS` are the gprime PGF's own parameters.
+      !! Requires `nz_layers == 2`, `[ocean.pgf] form="gprime"`, a spherical grid. Host-compute,
+      !! RNG-free, before `enter_data`; ghost rows are filled analytically.
+      type(ocean_state_t), intent(inout) :: state
+      type(hgrid_t), intent(in) :: grid
+      type(config_t), intent(in) :: cfg
+      integer, intent(out), optional :: ierr
+         !! Non-zero on a baroclinic-jet IC configuration conflict when present; absent => `error
+         !! stop`.
+         !! MPI: `i_offset_global`/`j_offset_global` and `nx_global`/`ny_global` come off `grid`.
+         !! All
+         !! four are load-bearing: the jet-centre latitude, the perturbation wavenumber and the
+         !! index-to-coordinate maps must describe the WHOLE domain, else each rank repeats the jet.
+
+      integer :: i, j, k, nx_total, ny_total, nz_ml, ng
+      integer :: idx_S, idx_T
+      integer :: ioff, joff, nxg, nyg
+      real(wp) :: gprime, g_fs, H_total, H_surf, H_bed
+      real(wp) :: jet_L, dxi, a_pert, kx, phi0, cos_phi0, Lx
+      real(wp) :: rad_earth, omega, lon_west, lat_south, dlon, dlat
+      real(wp) :: phi, y_arg, tanh_y, sech2, f_u, u_jet
+      real(wp) :: lam_deg, xm, xi_full, eta_local
+
+      nz_ml = state%multilayer%nz_ml
+      if (nz_ml /= 2) then
+         call fail("seed_baroclinic_jet_ic: requires nz_layers == 2 "// &
+                   "(two-layer reduced gravity); got "//to_string(nz_ml), ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+      if (trim(cfg%ocean%pgf%form) /= "gprime") then
+         call fail("seed_baroclinic_jet_ic: requires [ocean.pgf] "// &
+                   "form='gprime'; got '"//trim(cfg%ocean%pgf%form)//"'", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+      if (trim(cfg%ocean%grid%grid_config) /= "spherical") then
+         call fail("seed_baroclinic_jet_ic: requires [ocean.grid] "// &
+                   "grid_config='spherical'; got '"// &
+                   trim(cfg%ocean%grid%grid_config)//"'", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+      if (cfg%ocean%grid%omega <= 0.0_wp) then
+         call fail("seed_baroclinic_jet_ic: requires [ocean.grid] "// &
+                   "omega > 0 (planetary Coriolis f = 2*Omega*sin(phi))", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+
+      nx_total = grid%nx_total
+      ny_total = grid%ny_total
+      ng = grid%nghost
+
+      ! Reduced-gravity parameters — read from the gprime PGF's own config
+      ! (single source of truth for g' and the free-surface gravity g_FS).
+      gprime = cfg%ocean%pgf%gprime_gint
+      g_fs = cfg%ocean%pgf%gprime_gfs
+
+      ! Rest layer split: upper (surface, k=2) H_surf; lower (bed, k=1) H_bed.
+      H_total = cfg%ocean%topo%max_depth
+      H_surf = cfg%ocean%ic%upper_layer_rest
+      H_bed = H_total - H_surf
+      if (H_surf <= 0.0_wp .or. H_bed <= 0.0_wp) then
+         call fail("seed_baroclinic_jet_ic: upper_layer_rest ("// &
+                   to_string(H_surf)//" m) must lie in (0, max_depth="// &
+                   to_string(H_total)//" m)", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+
+      ioff = grid%i_offset_global
+      joff = grid%j_offset_global
+      nxg = grid%nx_global
+      nyg = grid%ny_global
+
+      jet_L = cfg%ocean%ic%jet_half_width
+      dxi = cfg%ocean%ic%interface_amp
+      a_pert = cfg%ocean%ic%pert_amp_frac*dxi
+
+      ! Spherical geometry.  dx/dy are dlon/dlat in DEGREES for spherical.
+      rad_earth = cfg%ocean%grid%rad_earth
+      omega = cfg%ocean%grid%omega
+      lon_west = cfg%ocean%grid%lon_west
+      lat_south = cfg%ocean%grid%lat_south
+      dlon = grid%dx
+      dlat = grid%dy
+      ! Jet-centre latitude = domain centre; φ = (lat_south + ny/2·dlat).
+      phi0 = (lat_south + 0.5_wp*real(nyg, wp)*dlat)*DEG2RAD
+      cos_phi0 = safe_cos(phi0)
+
+      ! Zonal perturbation wavenumber.  L_x = R·cosφ₀·(lon span, rad);
+      ! integer pert_nx ⇒ k_x·L_x = 2π·pert_nx makes the x-continuation
+      ! periodic (ghost columns match the physical wrap).
+      Lx = rad_earth*cos_phi0*(real(nxg, wp)*dlon*DEG2RAD)
+      kx = TWO_PI*real(cfg%ocean%ic%pert_nx, wp)/Lx
+
+      ! ---- h_layer (cell centres), full array incl. ghosts ----
+      do j = 1, ny_total
+         phi = (lat_south + (real(j - ng + joff, wp) - 0.5_wp)*dlat)*DEG2RAD
+         y_arg = rad_earth*(phi - phi0)/jet_L
+         tanh_y = safe_tanh(y_arg)
+         sech2 = 1.0_wp/safe_cosh(y_arg)**2
+         do i = 1, nx_total
+            lam_deg = lon_west + (real(i - ng + ioff, wp) - 0.5_wp)*dlon
+            xm = rad_earth*cos_phi0*((lam_deg - lon_west)*DEG2RAD)
+            xi_full = dxi*tanh_y + a_pert*sech2*safe_cos(kx*xm)
+            eta_local = -(gprime/g_fs)*xi_full
+            state%multilayer%h_layer(i, j, 1) = H_bed + xi_full            ! lower (bed)
+            state%multilayer%h_layer(i, j, 2) = H_surf + (eta_local - xi_full)  ! upper (surface)
+         end do
+      end do
+
+      ! ---- balanced zonal jet on the upper-layer u-faces (row-only) ----
+      ! u depends on the T-row latitude only (base tanh; NOT the pert).  The
+      ! u-face shares its T-row's latitude, so f = 2Ω·sin(φ_row).  Lower
+      ! layer + all v-faces stay at rest.
+      state%multilayer%u_face_x_layer = 0.0_wp
+      state%multilayer%v_face_y_layer = 0.0_wp
+      do j = 1, ny_total
+         phi = (lat_south + (real(j - ng + joff, wp) - 0.5_wp)*dlat)*DEG2RAD
+         y_arg = rad_earth*(phi - phi0)/jet_L
+         sech2 = 1.0_wp/safe_cosh(y_arg)**2
+         f_u = 2.0_wp*omega*safe_sin(phi)
+         u_jet = (gprime/f_u)*(dxi/jet_L)*sech2
+         do i = 1, nx_total + 1
+            state%multilayer%u_face_x_layer(i, j, 2) = u_jet
+         end do
+      end do
+
+      ! ---- hu on x-faces: u · face-interpolated h (mirror seed_eady_ic) ----
+      ! u_face/h_layer are staggered (nx+1 faces vs nx cells); end faces take
+      ! the adjacent cell.  Lower layer u=0 ⇒ hu=0.  hv stays zero (v=0).
+      state%multilayer%hv_face_y_layer = 0.0_wp
+      do k = 1, nz_ml
+         associate (uf => state%multilayer%u_face_x_layer, &
+                    hl => state%multilayer%h_layer, &
+                    huf => state%multilayer%hu_face_x_layer)
+            huf(1, :, k) = uf(1, :, k)*hl(1, :, k)
+            huf(2:nx_total, :, k) = uf(2:nx_total, :, k) &
+                                    *0.5_wp*(hl(1:nx_total - 1, :, k) + hl(2:nx_total, :, k))
+            huf(nx_total + 1, :, k) = uf(nx_total + 1, :, k)*hl(nx_total, :, k)
+         end associate
+      end do
+
+      ! ---- re-seed S/T uniform against the new h_layer ----
+      ! The default seed set c = const; refresh it for the new h_layer so c
+      ! stays at the configured scalars.
+      idx_S = state%multilayer%idx_salinity
+      idx_T = state%multilayer%idx_temperature
+      if (idx_S > 0) then
+         call seed_tracer_uniform_impl( &
+            state%multilayer%tracers(idx_S)%c, &
+            cfg%initial_salinity, nz_ml)
+      end if
+      if (idx_T > 0) then
+         call seed_tracer_uniform_impl( &
+            state%multilayer%tracers(idx_T)%c, &
+            cfg%initial_temperature, nz_ml)
+      end if
+
+      if (comm_env_rank() == 0) then
+         call logger%info("seed_baroclinic_jet_ic: 2-layer reduced-gravity jet — "// &
+                          "L="//to_string(jet_L)//" m, dxi="//to_string(dxi)// &
+                          " m, g'="//to_string(gprime)//" m/s^2, H_surf="// &
+                          to_string(H_surf)//" m, H_bed="//to_string(H_bed)// &
+                          " m, n_x="//to_string(cfg%ocean%ic%pert_nx))
+      end if
+      if (present(ierr)) ierr = OCEAN_STATUS_OK
+   end subroutine seed_baroclinic_jet_ic
+
+   module subroutine seed_geostrophic_adjustment_ic(state, grid, cfg, ierr)
+      !! Rossby's geostrophic-adjustment problem: a Gaussian SSH bump on a flat-bottom, single-layer
+      !! state at rest, `η = A·exp(-r²/L²)`, `h = b + η`, `u = v = 0`. `L/Rd` (`Rd = √(gH)/f`) sets
+      !! the split between radiated inertia-gravity waves and a retained balanced ring. The centre
+      !! `η` oscillates at period `2π/f`; another period means wrong Coriolis coupling, and growing
+      !! amplitude means a PGF sign or continuity error. Requires `topo_config = "flat"`; nz=1
+      !! isolates the barotropic adjustment. MPI: the bump centre uses GLOBAL `nx_global`,
+      !! `ny_global` and `i/j_offset_global`; local extents would drop a bump in each tile.
+      type(ocean_state_t), intent(inout) :: state
+      type(hgrid_t), intent(in) :: grid
+      type(config_t), intent(in) :: cfg
+      integer, intent(out), optional :: ierr
+         !! Non-zero on a geostrophic-adjustment IC configuration conflict
+         !! when present; absent behaves as today (`error stop`).
+
+      integer :: i, j, nx_total, ny_total, nz_ml, ng
+      integer :: i_phys, j_phys, ioff, joff
+      real(wp) :: x_phys, y_phys, x_c, y_c, r2, eta_local, inv_L2
+
+      if (trim(cfg%ocean%topo%topo_config) /= "flat") then
+         call fail("seed_geostrophic_adjustment_ic: requires topo_config='flat'", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+      if (cfg%ocean%ic%ga_length_scale <= 0.0_wp) then
+         call fail("seed_geostrophic_adjustment_ic: ga_length_scale must be > 0", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+
+      nx_total = size(state%barotropic%b, 1)
+      ny_total = size(state%barotropic%b, 2)
+      nz_ml = state%multilayer%nz_ml
+      ng = grid%nghost
+      ioff = grid%i_offset_global
+      joff = grid%j_offset_global
+
+      ! Default centre = GLOBAL basin midpoint (negative cfg values).
+      x_c = cfg%ocean%ic%ga_x_center
+      y_c = cfg%ocean%ic%ga_y_center
+      if (x_c < 0.0_wp) x_c = 0.5_wp*real(grid%nx_global, wp)*grid%dx
+      if (y_c < 0.0_wp) y_c = 0.5_wp*real(grid%ny_global, wp)*grid%dy
+
+      inv_L2 = 1.0_wp/(cfg%ocean%ic%ga_length_scale*cfg%ocean%ic%ga_length_scale)
+
+      ! Override h_total = b + η(x, y) and redistribute the per-layer
+      ! thickness evenly.  Velocities + face fluxes left at zero from
+      ! the default seed.  Velocities are unchanged at zero, so hu/hv
+      ! stay at zero too.
+      do j = 1, ny_total
+         ! GLOBAL physical indices of this local cell.
+         j_phys = j - ng + joff
+         y_phys = (real(j_phys, wp) - 0.5_wp)*grid%dy
+         do i = 1, nx_total
+            i_phys = i - ng + ioff
+            x_phys = (real(i_phys, wp) - 0.5_wp)*grid%dx
+            r2 = (x_phys - x_c)**2 + (y_phys - y_c)**2
+            eta_local = cfg%ocean%ic%ga_eta_amp*safe_exp(-r2*inv_L2)
+            state%barotropic%h(i, j) = state%barotropic%b(i, j) + eta_local
+         end do
+      end do
+
+      call seed_h_layer_uniform_impl(state%multilayer%h_layer, &
+                                     state%barotropic%h, nz_ml)
+      ! Re-seed S, T so c stays at the configured uniform
+      ! values regardless of the η bump.
+      if (state%multilayer%idx_salinity > 0) then
+         call seed_tracer_uniform_impl( &
+            state%multilayer%tracers(state%multilayer%idx_salinity)%c, &
+            cfg%initial_salinity, nz_ml)
+      end if
+      if (state%multilayer%idx_temperature > 0) then
+         call seed_tracer_uniform_impl( &
+            state%multilayer%tracers(state%multilayer%idx_temperature)%c, &
+            cfg%initial_temperature, nz_ml)
+      end if
+      if (present(ierr)) ierr = OCEAN_STATUS_OK
+   end subroutine seed_geostrophic_adjustment_ic
+
+   pure subroutine seed_tracer_uniform_impl(c, tracer_const, nz_ml)
+      !! Seed the concentration `c = const` for a uniform-IC tracer (salinity).
+      ! assumed-shape-ok: init routine called once at startup; size(c,1/2)
+      ! used to derive loop bounds (flat-impl over registry-dereferenced allocatables).
+      real(wp), intent(inout) :: c(:, :, :)
+      real(wp), intent(in)    :: tracer_const
+      integer, intent(in)    :: nz_ml
+      integer :: i, j, k, nx, ny
+      nx = size(c, 1)
+      ny = size(c, 2)
+      ! Plain host loop ON PURPOSE: this runs BEFORE enter_data, so a
+      ! do concurrent here makes -stdpar=gpu implicitly round-trip the
+      ! (unmapped) arrays through the device per loop — measured 36.9 s
+      ! of ic_seed at 5.3M cells.  Setup-only code seeds on the host;
+      ! enter_data then maps the seeded values once.
+      do k = 1, nz_ml
+         do j = 1, ny
+            do i = 1, nx
+               c(i, j, k) = tracer_const
+            end do
+         end do
+      end do
+   end subroutine seed_tracer_uniform_impl
+
+   pure subroutine seed_tracer_stratified_impl(c, t_layer, nz_ml)
+      !! Seed `c(i,j,k) = t_layer(k)` for the
+      !! per-layer stratified-IC tracer (temperature).  `t_layer(:)` is
+      !! a small 1D array pre-computed on host.
+      ! assumed-shape-ok: init routine called once at startup; size(c,1/2)
+      ! used to derive loop bounds (flat-impl over registry-dereferenced allocatables).
+      real(wp), intent(inout) :: c(:, :, :)
+      real(wp), intent(in)    :: t_layer(:)
+      integer, intent(in)    :: nz_ml
+      integer :: i, j, k, nx, ny
+      nx = size(c, 1)
+      ny = size(c, 2)
+      ! Plain host loop ON PURPOSE: this runs BEFORE enter_data, so a
+      ! do concurrent here makes -stdpar=gpu implicitly round-trip the
+      ! (unmapped) arrays through the device per loop — measured 36.9 s
+      ! of ic_seed at 5.3M cells.  Setup-only code seeds on the host;
+      ! enter_data then maps the seeded values once.
+      do k = 1, nz_ml
+         do j = 1, ny
+            do i = 1, nx
+               c(i, j, k) = t_layer(k)
+            end do
+         end do
+      end do
+   end subroutine seed_tracer_stratified_impl
+
+   pure subroutine seed_wet_mask_impl(wet_mask, b, land_cutoff)
+      !! 1.0 where `b >= cutoff` (ocean), 0.0 elsewhere (land).
+      !! Default (absent `land_cutoff`): `cutoff = LAND_DEPTH_THRESHOLD`
+      !! (byte-identical to the pre-v2 path).  When `land_cutoff` is
+      !! present, a column is land iff `b < land_cutoff`; the wetdry-aware
+      !! seed passes `land_cutoff = -land_margin` so intertidal columns
+      !! (bed above rest MSL but below the flood headroom) stay wet_mask=1
+      !! and the dynamic wd_wet_dyn gate handles their wetting/drying.
+      ! assumed-shape-ok: init routine called once at startup; size(b,1/2) used
+      ! to derive loop bounds.
+      real(wp), intent(inout) :: wet_mask(:, :)
+      real(wp), intent(in)    :: b(:, :)  ! assumed-shape-ok: init routine; size(b,1/2) derives loop bounds
+      real(wp), intent(in), optional :: land_cutoff
+         !! When present, a column is land iff `b < land_cutoff` (used by
+         !! the wetdry-aware seed: land_cutoff = -land_margin lets intertidal
+         !! columns near/above rest MSL stay wet_mask=1). Absent ⇒ the default
+         !! `b >= LAND_DEPTH_THRESHOLD` ocean test (byte-identical).
+      integer :: i, j, nx, ny
+      real(wp) :: cutoff
+      nx = size(b, 1)
+      ny = size(b, 2)
+      cutoff = LAND_DEPTH_THRESHOLD
+      if (present(land_cutoff)) cutoff = land_cutoff
+      ! Plain host loop ON PURPOSE: this runs BEFORE enter_data, so a
+      ! do concurrent here makes -stdpar=gpu implicitly round-trip the
+      ! (unmapped) arrays through the device per loop — measured 36.9 s
+      ! of ic_seed at 5.3M cells.  Setup-only code seeds on the host;
+      ! enter_data then maps the seeded values once.
+      do j = 1, ny
+         do i = 1, nx
+            if (b(i, j) >= cutoff) then
+               wet_mask(i, j) = 1.0_wp
+            else
+               wet_mask(i, j) = 0.0_wp
+            end if
+         end do
+      end do
+   end subroutine seed_wet_mask_impl
+
+   module subroutine ocean_state_seed_land_cells(state, grid)
+      !! Hold land T-cells (`wet_mask==0`) at FINITE reference values so the masked dyn-core never
+      !! evaluates `0*NaN` (Spec §13.3, `land_mask_final_resolution.md` R-land-state): `h_layer`
+      !! floored to `H_VANISHED` (never 0), tracer `c = 0`, layer and barotropic face velocities
+      !! zeroed at land faces. The `(h, c) = (H_VANISHED, 0)` pair is the LAND-STATE CONTRACT (see
+      !! `seed_land_tracer_hold_impl`). Runs at SETUP after `metrics_apply_land_mask`, BEFORE
+      !! `ocean_state_enter_data`; plain host loops; no-op for an all-wet domain.
+      type(ocean_state_t), intent(inout) :: state
+      type(hgrid_t), intent(in) :: grid
+
+      integer :: nz_ml, t
+
+      associate (ms => state%multilayer)
+         nz_ml = size(ms%h_layer, 3)
+
+         ! Tracer content on land is ZERO — the state every vanished-gated
+         ! operator (ALE remap first) holds a land column at, and therefore
+         ! the state the budget latch must see.  Order-independent of the
+         ! thickness floor below: neither reads the other.  See
+         ! `seed_land_tracer_hold_impl`'s land-state contract.
+         if (allocated(ms%tracers)) then
+            do t = 1, size(ms%tracers)
+               call seed_land_tracer_hold_impl(ms%tracers(t)%c, &
+                                               ms%wet_mask, nz_ml)
+            end do
+         end if
+
+         ! h_layer floor on land.
+         call seed_land_h_floor_impl(ms%h_layer, ms%wet_mask, nz_ml)
+
+         ! Zero layer face velocities at land faces.
+         call seed_land_face_vel_impl(ms%u_face_x_layer, state%metrics%wet_u, nz_ml)
+         call seed_land_face_vel_impl(ms%v_face_y_layer, state%metrics%wet_v, nz_ml)
+      end associate
+
+      ! Zero the layer mass-transports + barotropic face velocities at land
+      ! faces (the transports ride masked metrics anyway, but resetting them
+      ! keeps the held land state internally consistent).
+      call seed_land_face_vel_impl(state%multilayer%hu_face_x_layer, &
+                                   state%metrics%wet_u, nz_ml)
+      call seed_land_face_vel_impl(state%multilayer%hv_face_y_layer, &
+                                   state%metrics%wet_v, nz_ml)
+      call seed_land_face_vel_2d_impl(state%barotropic%u_face_x, state%metrics%wet_u)
+      call seed_land_face_vel_2d_impl(state%barotropic%v_face_y, state%metrics%wet_v)
+      call seed_land_face_vel_2d_impl(state%barotropic%hu_face_x, state%metrics%wet_u)
+      call seed_land_face_vel_2d_impl(state%barotropic%hv_face_y, state%metrics%wet_v)
+
+      ! `grid` is part of the setup contract (shapes come from the state
+      ! allocations); not re-read here.
+      associate (unused => grid%nx_total)
+      end associate
+   end subroutine ocean_state_seed_land_cells
+
+   pure subroutine seed_land_tracer_hold_impl(c, wet_mask, nz)
+      !! Hold the tracer concentration `c` at ZERO on land T-cells
+      !! (`wet_mask == 0`) so the masked dyn-core never evaluates `0*NaN`.
+      !! Wet cells untouched (bit-identical when `wet_mask ≡ 1`).
+      !!
+      !! Land-state contract: `h = H_VANISHED`, `c = 0`.  A land column
+      !! contributes `h*c = 0` to every budget and every console total, at
+      !! the latch and at every later step.  No operator rewrites a
+      !! retained `c` on a layer it does not fill, so the value is held, not
+      !! re-derived each step.
+      integer, intent(in) :: nz
+      real(wp), intent(inout) :: c(:, :, :)
+      real(wp), intent(in) :: wet_mask(:, :)
+      integer :: i, j, k, nx, ny
+      nx = size(c, 1)
+      ny = size(c, 2)
+      do k = 1, nz
+         do j = 1, ny
+            do i = 1, nx
+               if (wet_mask(i, j) == 0.0_wp) c(i, j, k) = 0.0_wp
+            end do
+         end do
+      end do
+   end subroutine seed_land_tracer_hold_impl
+
+   pure subroutine seed_land_h_floor_impl(h_layer, wet_mask, nz)
+      !! Floor land-cell layer thickness to `H_VANISHED` (never 0 ⇒ no
+      !! 1/0 in any per-layer divide).  Wet cells untouched.
+      integer, intent(in) :: nz
+      real(wp), intent(inout) :: h_layer(:, :, :)
+      real(wp), intent(in) :: wet_mask(:, :)
+      integer :: i, j, k, nx, ny
+      nx = size(h_layer, 1)
+      ny = size(h_layer, 2)
+      do k = 1, nz
+         do j = 1, ny
+            do i = 1, nx
+               ! this IS the land-state contract's definition
+               ! site (wet_mask==0 => h_layer=H_VANISHED), not a liveness read.
+               if (wet_mask(i, j) == 0.0_wp) h_layer(i, j, k) = H_VANISHED
+            end do
+         end do
+      end do
+   end subroutine seed_land_h_floor_impl
+
+   pure subroutine seed_land_face_vel_impl(fld, wet_face, nz)
+      !! Zero a per-layer face field (`(nf1,nf2,nz)`) at land faces
+      !! (`wet_face==0`).  `wet_face` is the matching `wet_u`/`wet_v`.
+      integer, intent(in) :: nz
+      real(wp), intent(inout) :: fld(:, :, :)
+      real(wp), intent(in) :: wet_face(:, :)
+      integer :: i, j, k, nf1, nf2
+      nf1 = size(fld, 1)
+      nf2 = size(fld, 2)
+      do k = 1, nz
+         do j = 1, nf2
+            do i = 1, nf1
+               fld(i, j, k) = fld(i, j, k)*wet_face(i, j)
+            end do
+         end do
+      end do
+   end subroutine seed_land_face_vel_impl
+
+   pure subroutine seed_land_face_vel_2d_impl(fld, wet_face)
+      !! 2D (barotropic) variant of `seed_land_face_vel_impl`.
+      real(wp), intent(inout) :: fld(:, :)
+      real(wp), intent(in) :: wet_face(:, :)
+      integer :: i, j, nf1, nf2
+      nf1 = size(fld, 1)
+      nf2 = size(fld, 2)
+      do j = 1, nf2
+         do i = 1, nf1
+            fld(i, j) = fld(i, j)*wet_face(i, j)
+         end do
+      end do
+   end subroutine seed_land_face_vel_2d_impl
+
+   module subroutine seed_cavity_draft(state, grid, cfg, ierr)
+      !! Fill `metrics%z_draft` (and its `cover_frac` companion) from `[ocean.cavity_dyn]`, then
+      !! cross-validate the geometry against the seeded bathymetry. Runs right after the bathymetry
+      !! and BEFORE the layer split and wet-mask seed, which read `b − z_draft`. Non-`pure` on
+      !! purpose: it logs grounded and over-land counts and fails loud via the error ring.
+      !! UNITS: input is metres, the setters take GRID units (DEGREES on spherical), so box corners
+      !! go through `topo_length_to_grid_units` and the slope the inverse way. Trap: a metres length
+      !! against degree positions flattened a seamount (see `[ocean.topo] slope_scale`).
+      type(ocean_state_t), intent(inout) :: state
+      type(hgrid_t), intent(in) :: grid
+      type(config_t), intent(in) :: cfg
+      integer, intent(out) :: ierr
+
+      integer :: draft_code, source_code, nx, ny, ng
+      integer :: n_over_land, n_grounded, n_interior, n_over_land_all
+      integer :: sign_code, local_ierr
+      real(wp) :: per_metre, x0_g, x1_g, y0_g, y1_g, slope_g, amp
+      logical :: geographic
+         !! Grid positions are in degrees: the input to
+         !! `topo_length_to_grid_units`.
+      real(wp) :: grounded_frac
+      integer(int64) :: n_grounded_loc, n_interior_loc, n_grounded_glob, n_interior_glob
+      integer(int64) :: n_over_land_loc, n_over_land_glob
+      real(wp) :: draft_max, draft_bad, draft_bad_glob
+         !! Global max of the owned-cell draft (layout-independent log).
+
+      ierr = OCEAN_STATUS_OK
+      nx = size(state%metrics%z_draft, 1)
+      ny = size(state%metrics%z_draft, 2)
+      ng = grid%nghost
+      if (nx /= size(state%barotropic%b, 1) .or. ny /= size(state%barotropic%b, 2)) then
+         call fail("[ocean.cavity_dyn]: z_draft is at its placeholder size — "// &
+                   "metrics%use_cavity must be latched BEFORE metrics%init (it is "// &
+                   "latched in ocean_state_init_from_config)", &
+                   ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+
+      draft_code = parse_cavity_draft_config(cfg%ocean%cavity_dyn%draft_config)
+      source_code = parse_cavity_draft_source(cfg%ocean%cavity_dyn%draft_source)
+      ! Repeat the config validation here for direct callers that bypass
+      ! `validate_config`.
+      if (draft_code /= CAVITY_DRAFT_NONE .and. draft_code /= CAVITY_DRAFT_FLAT &
+          .and. draft_code /= CAVITY_DRAFT_LINEAR .and. draft_code /= CAVITY_DRAFT_FILE) then
+         call fail("[ocean.cavity_dyn] draft_config='"// &
+                   trim(cfg%ocean%cavity_dyn%draft_config)//"' is not available "// &
+                   "(none|flat|linear|file)", ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+      if (source_code /= CAVITY_SOURCE_DRAFT .and. source_code /= CAVITY_SOURCE_THICKNESS) then
+         call fail("[ocean.cavity_dyn] draft_source='"// &
+                   trim(cfg%ocean%cavity_dyn%draft_source)//"' is not available "// &
+                   "(draft|thickness; 'in_situ' isostasy is deferred)", &
+                   ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+
+      ! GRID units per metre (1 on Cartesian; degrees-per-metre otherwise).
+      ! The "no limit" sentinels pass through UNCONVERTED so they stay
+      ! sentinels on every grid.
+      ! Keep these comparisons inline; see the compiler constraint in
+      ! `ocean_state_seed_from_cfg`.
+      geographic = cfg%ocean%grid%grid_config == "spherical" .or. &
+                   cfg%ocean%grid%grid_config == "supergrid" .or. &
+                   cfg%ocean%grid%grid_config == "tripolar"
+      per_metre = topo_length_to_grid_units(1.0_wp, geographic, cfg%ocean%grid%rad_earth)
+      x0_g = cavity_bound_to_grid(cfg%ocean%cavity_dyn%draft_x0, per_metre)
+      x1_g = cavity_bound_to_grid(cfg%ocean%cavity_dyn%draft_x1, per_metre)
+      y0_g = cavity_bound_to_grid(cfg%ocean%cavity_dyn%draft_y0, per_metre)
+      y1_g = cavity_bound_to_grid(cfg%ocean%cavity_dyn%draft_y1, per_metre)
+      ! `draft_slope` is d(draft [m]) / d(x [m]); the setter wants
+      ! d(draft [m]) / d(x [grid units]) = slope / (grid units per metre).
+      slope_g = cfg%ocean%cavity_dyn%draft_slope/per_metre
+
+      ! `draft_source = "thickness"`: the formula amplitude is an ice
+      ! THICKNESS, converted by the Boussinesq-isostatic (flotation)
+      ! relation `z_draft = rho_ice*h_ice/rho_0`.  Scaling the amplitude
+      ! (and the slope with it) is exact because both setters are LINEAR
+      ! in the amplitude — and it keeps one draft field, so everything
+      ! downstream stays source-agnostic.
+      amp = cfg%ocean%cavity_dyn%draft_depth
+      if (source_code == CAVITY_SOURCE_THICKNESS) then
+         amp = amp*cfg%ocean%cavity_dyn%rho_ice/state%eos%rho0
+         slope_g = slope_g*cfg%ocean%cavity_dyn%rho_ice/state%eos%rho0
+      end if
+
+      select case (draft_code)
+      case (CAVITY_DRAFT_FLAT)
+         call set_draft_flat(state%metrics%z_draft, grid, amp, x0_g, x1_g, y0_g, y1_g)
+      case (CAVITY_DRAFT_LINEAR)
+         call set_draft_linear(state%metrics%z_draft, grid, amp, slope_g, &
+                               x0_g, x1_g, y0_g, y1_g)
+      case (CAVITY_DRAFT_FILE)
+#ifndef RDB_NO_NETCDF
+         ! Static 2-D NetCDF draft.  The reader is windowed: each tile reads its own cells, and
+         ! the ghost cells of a tile seam are filled by the engine's halo exchange of `z_draft`.
+         sign_code = parse_cavity_draft_sign(cfg%ocean%cavity_dyn%draft_sign)
+         if (sign_code == CAVITY_SIGN_INVALID) then
+            call fail("[ocean.cavity_dyn] draft_sign='"// &
+                      trim(adjustl(cfg%ocean%cavity_dyn%draft_sign))// &
+                      "' is not recognised (depth|positive_down|elevation|"// &
+                      "positive_up)", ierr, OCEAN_STATUS_ERR_IC_SEED)
+            return
+         end if
+         ! Interior first (the reader writes the physical window only)...
+         state%metrics%z_draft = 0.0_wp
+         call ocean_data_input_load_static_2d( &
+            trim(cfg%ocean%cavity_dyn%draft_file), &
+            trim(cfg%ocean%cavity_dyn%draft_var), grid, nx, ny, &
+            ng + 1, ng + 1, state%metrics%z_draft, ierr=local_ierr)
+         if (local_ierr /= OCEAN_STATUS_OK) then
+            ierr = local_ierr
+            return
+         end if
+         ! ...sign-normalise onto DEPTH positive down...
+         call cavity_draft_apply_sign(state%metrics%z_draft, nx, ny, sign_code)
+         ! ...then fill the ghost band by constant extrapolation, the
+         ! SAME routine and the same order the file bathymetry uses
+         ! (`load_bathymetry_into_array` -> `fill_bathymetry_ghosts_array`).
+         ! The periodic/fold re-wrap and the halo exchange that
+         ! `metrics%z_draft` gets in `rdb_ocean_engine` run later and are
+         ! shared with the formula path, so a file draft and a formula
+         ! draft see an identical boundary treatment.
+         call bathymetry_fill_ghosts_array(state%metrics%z_draft, grid)
+#else
+         call fail("[ocean.cavity_dyn] draft_config='file' requires "// &
+                   "RDB_ENABLE_NETCDF=ON at build time (the static-2-D reader "// &
+                   "lives in the NetCDF-gated rdb_ocean_data_input).", &
+                   ierr, OCEAN_STATUS_ERR_IO)
+         return
+#endif
+      case default  ! CAVITY_DRAFT_NONE
+         state%metrics%z_draft = 0.0_wp
+      end select
+
+      ! Guard the field itself before anything derives geometry from it.
+      ! Written as `.not. (z >= 0)` inside the helper so a NaN FAILS
+      ! rather than sliding through a `z < 0` test that is false for NaN.
+      ! Rank-uniform verdict (global max of the local "bad" flag).
+      draft_bad = merge(0.0_wp, 1.0_wp, cavity_draft_is_finite_nonneg(state%metrics%z_draft, nx, ny))
+      call grid_allreduce_max(grid, draft_bad, draft_bad_glob)
+      if (draft_bad_glob > 0.5_wp) then
+         call fail("[ocean.cavity_dyn]: z_draft must be finite and >= 0 "// &
+                   "everywhere (it is a DEPTH below z = 0, positive down)", &
+                   ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+
+      ! NO ICE OVER LAND: zero the draft wherever the bathymetry already
+      ! says land, so land columns keep the datum they always had
+      ! (`bt_H_ref = b`) and the counted-once invariant stays exact on
+      ! every column.
+      ! The PRINTED count is the OWNED cells' (global, layout-independent);
+      ! the helper below still zeroes the ghost ring too.
+      n_over_land = count(state%barotropic%b(ng + 1:ng + grid%nx_phys, ng + 1:ng + grid%ny_phys) &
+                          < LAND_DEPTH_THRESHOLD .and. &
+                          state%metrics%z_draft(ng + 1:ng + grid%nx_phys, ng + 1:ng + grid%ny_phys) &
+                          /= 0.0_wp)
+      call cavity_apply_land_exclusion(state%metrics%z_draft, state%barotropic%b, &
+                                       nx, ny, n_over_land_all)
+
+      call cavity_count_grounded(state%barotropic%b, state%metrics%z_draft, &
+                                 cfg%ocean%cavity_dyn%h_min_cavity, ng, &
+                                 grid%nx_phys, grid%ny_phys, nx, ny, &
+                                 n_grounded, n_interior)
+      ! The verdict is taken on the GLOBAL counts.  A per-tile fraction is
+      ! wrong both ways (an all-grounded tile reads 1.0 and refuses a run
+      ! the serial model accepts) and, worse, desynchronises the ranks: one
+      ! refuses while the others carry on into the next collective.  The
+      ! counts are exact integers (owned cells only, no ghosts), so the
+      ! global fraction is the 1-rank fraction and every rank takes the
+      ! same branch.
+      n_grounded_loc = int(n_grounded, int64)
+      n_interior_loc = int(n_interior, int64)
+      call grid_allreduce_sum_i8(grid, n_grounded_loc, n_grounded_glob)
+      call grid_allreduce_sum_i8(grid, n_interior_loc, n_interior_glob)
+      n_over_land_loc = int(n_over_land, int64)
+      call grid_allreduce_sum_i8(grid, n_over_land_loc, n_over_land_glob)
+      n_over_land = int(n_over_land_glob)
+      call grid_allreduce_max(grid, maxval(state%metrics%z_draft(ng + 1:ng + grid%nx_phys, &
+                                                                 ng + 1:ng + grid%ny_phys)), &
+                              draft_max)
+      n_grounded = int(n_grounded_glob)
+      n_interior = int(n_interior_glob)
+      grounded_frac = real(n_grounded, wp)/real(max(n_interior, 1), wp)
+      if (grounded_frac > cfg%ocean%cavity_dyn%grounded_max_frac) then
+         call fail("[ocean.cavity_dyn]: the prescribed draft grounds "// &
+                   to_string(n_grounded)//" of "//to_string(n_interior)// &
+                   " interior columns ("//to_string(grounded_frac)//"), above "// &
+                   "grounded_max_frac = "// &
+                   to_string(cfg%ocean%cavity_dyn%grounded_max_frac)// &
+                   ".  Either the draft is too deep for this bathymetry or the "// &
+                   "shelf box is in the wrong place (check the UNITS of "// &
+                   "draft_x0/x1 — they are metres, converted to grid units).", &
+                   ierr, OCEAN_STATUS_ERR_IC_SEED)
+         return
+      end if
+
+      call cavity_fill_cover_frac(state%metrics%cover_frac, state%metrics%z_draft, nx, ny)
+
+      if (comm_env_rank() == 0) then
+         call logger%info("Ice-shelf cavity: ON  draft_config='"// &
+                          trim(cfg%ocean%cavity_dyn%draft_config)//"' source='"// &
+                          trim(cfg%ocean%cavity_dyn%draft_source)//"' max draft = "// &
+                          to_string(draft_max)//" m, "// &
+                          "h_min_cavity = "// &
+                          to_string(cfg%ocean%cavity_dyn%h_min_cavity)//" m")
+         call logger%info("                  datum bt_H_ref = b - z_draft afloat, "// &
+                          "0 where grounded; "// &
+                          to_string(n_grounded)//" of "//to_string(n_interior)// &
+                          " interior columns grounded (-> LAND via the wet mask)")
+         if (n_over_land > 0) then
+            call logger%warning("[ocean.cavity_dyn]: draft zeroed on "// &
+                                to_string(n_over_land)//" column(s) whose bed is "// &
+                                "already land (b < LAND_DEPTH_THRESHOLD) — no ice "// &
+                                "over land.  Check the shelf box if that is a surprise.")
+         end if
+      end if
+   end subroutine seed_cavity_draft
+
+   pure function cavity_bound_to_grid(bound_m, per_metre) result(bound_grid)
+      !! Convert ONE shelf-box bound from metres to grid coordinate units,
+      !! leaving the `CAVITY_BOUND_INF` "no limit" sentinel alone.  Without
+      !! the guard the sentinel would be scaled by the degrees-per-metre
+      !! factor on a spherical grid and come out as a finite (if absurd)
+      !! bound — harmless numerically, but it would stop meaning what it
+      !! says, and the next reader would have to re-derive that.
+      real(wp), intent(in) :: bound_m
+      real(wp), intent(in) :: per_metre
+         !! Grid units per metre (1 on Cartesian).
+      real(wp) :: bound_grid
+      if (abs(bound_m) >= CAVITY_BOUND_INF) then
+         bound_grid = bound_m
+      else
+         bound_grid = bound_m*per_metre
+      end if
+   end function cavity_bound_to_grid
+
+end submodule rdb_ocean_state_seed

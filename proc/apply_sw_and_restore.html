@@ -1,0 +1,1590 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>apply_sw_and_restore &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>apply_sw_and_restore
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">28 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_dyn.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_dyn.f90.html'>rdb_ocean_dyn.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_dyn.html'>rdb_ocean_dyn</a></li>
+            <li class="breadcrumb-item active" aria-current="page">apply_sw_and_restore</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/apply_sw_and_restore.html#variable-export_flux">export_flux</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/apply_sw_and_restore.html#src">apply_sw_and_restore</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, therm_active, wl)  
+</h2>
+    
+
+    <p>The two cell-centred surface kernels that bypass the assembler&rsquo;s <code>Q_heat</code> /
+<code>Q_salt</code>, with their ice-shelf-cover dispatch: shortwave penetration and
+restoring each need their own cover factor.  Everything else is already
+masked inside <code>ocean_surface_flux_assemble</code>.</p>
+<p>Own routine, not inline in <code>run_stage_split</code>: a state array (<code>metrics%cover_frac</code>)
+passed from a <code>do concurrent</code> host to an external subroutine triggers the
+nvfortran pessimisation (CLAUDE.md).  Cavity off gives the original two calls.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~466"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-metrics~109"></span>
+              type(<a href='../type/ocean_metrics_t.html'>ocean_metrics_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>metrics</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sf~50"></span>
+              type(<a href='../type/ocean_surface_flux_t.html'>ocean_surface_flux_t</a>),
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sf</strong></td>
+            <td>
+                <p>Forwarded; absent ⇒ both kernels no-op (their own contract).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~200"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-therm_dt~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>therm_dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-therm_active~2"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>therm_active</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wl~26"></span>
+              type(<a href='../type/ocean_wombatlite_t.html'>ocean_wombatlite_t</a>),
+            </td>
+<td>intent(inout),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wl</strong></td>
+            <td>
+                <p>WOMBAT-lite slot: with <code>virtual_flux</code> the restoring apply exports the salt flux it deposits into
+<code>wl%vf_restore</code> (the virtual <code>no3</code> / <code>dic</code> / <code>alk</code> fluxes of the source call that follows in the same
+thermo step, on both thermo paths). Absent or off =&gt; the original call.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~apply_sw_and_restore~~CallsGraph Pages: 1 -->
+<svg id="procapply_sw_and_restoreCallsGraph" width="641pt" height="396pt"
+ viewBox="0.00 0.00 641.00 396.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~apply_sw_and_restore~~CallsGraph" class="graph" transform="scale(0.566069 0.566069) rotate(0) translate(4 696.27)">
+<title>proc~~apply_sw_and_restore~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-696.27 1128.37,-696.27 1128.37,4 -4,4"/>
+<!-- proc~apply_sw_and_restore -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node1" class="node">
+<title>proc~apply_sw_and_restore</title>
+<polygon fill="none" stroke="black" points="127.02,-524.27 0,-524.27 0,-500 127.02,-500 127.02,-524.27"/>
+<text xml:space="preserve" text-anchor="middle" x="63.51" y="-508.53" font-family="Helvetica,sans-Serif" font-size="10.50">apply_sw_and_restore</text>
+</g>
+<!-- proc~ocean_sss_restore_apply -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node2" class="node">
+<title>proc~ocean_sss_restore_apply</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node2"><a xlink:href="../proc/ocean_sss_restore_apply.html" xlink:title="ocean_sss_restore_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="305.04,-336.27 163.02,-336.27 163.02,-312 305.04,-312 305.04,-336.27"/>
+<text xml:space="preserve" text-anchor="middle" x="234.03" y="-320.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_sss_restore_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_sw_and_restore&#45;&gt;proc~ocean_sss_restore_apply -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge1" class="edge">
+<title>proc~apply_sw_and_restore&#45;&gt;proc~ocean_sss_restore_apply</title>
+<path fill="none" stroke="#ff0000" d="M75.83,-499.51C104.25,-467.8 178.86,-384.57 214.09,-345.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="216.68,-347.62 220.75,-337.83 211.47,-342.94 216.68,-347.62"/>
+</g>
+<!-- proc~ocean_surface_flux_apply_sw_penetration -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node3" class="node">
+<title>proc~ocean_surface_flux_apply_sw_penetration</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node3"><a xlink:href="../proc/ocean_surface_flux_apply_sw_penetration.html" xlink:title="ocean_surface_flux_apply_sw_penetration">
+<polygon fill="#d9534f" stroke="#d9534f" points="576.06,-524.27 341.04,-524.27 341.04,-500 576.06,-500 576.06,-524.27"/>
+<text xml:space="preserve" text-anchor="middle" x="458.55" y="-508.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_surface_flux_apply_sw_penetration</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_sw_and_restore&#45;&gt;proc~ocean_surface_flux_apply_sw_penetration -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge2" class="edge">
+<title>proc~apply_sw_and_restore&#45;&gt;proc~ocean_surface_flux_apply_sw_penetration</title>
+<path fill="none" stroke="#ff0000" d="M127.22,-512.13C181.53,-512.13 261.78,-512.13 329.59,-512.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="329.28,-515.64 339.28,-512.14 329.28,-508.64 329.28,-515.64"/>
+</g>
+<!-- proc~ocean_surface_restore_apply_tracers -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node4" class="node">
+<title>proc~ocean_surface_restore_apply_tracers</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node4"><a xlink:href="../proc/ocean_surface_restore_apply_tracers.html" xlink:title="ocean_surface_restore_apply_tracers">
+<polygon fill="#d9534f" stroke="#d9534f" points="562.94,-566.27 354.17,-566.27 354.17,-542 562.94,-542 562.94,-566.27"/>
+<text xml:space="preserve" text-anchor="middle" x="458.55" y="-550.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_surface_restore_apply_tracers</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_sw_and_restore&#45;&gt;proc~ocean_surface_restore_apply_tracers -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge3" class="edge">
+<title>proc~apply_sw_and_restore&#45;&gt;proc~ocean_surface_restore_apply_tracers</title>
+<path fill="none" stroke="#ff0000" d="M127.52,-521.53C139.3,-523.16 151.53,-524.77 163.02,-526.13 222.07,-533.13 287.94,-539.53 342.39,-544.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="342.05,-547.92 352.32,-545.32 342.68,-540.95 342.05,-547.92"/>
+</g>
+<!-- info -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node5" class="node">
+<title>info</title>
+<polygon fill="#777777" stroke="#777777" points="485.55,-480.27 431.55,-480.27 431.55,-456 485.55,-456 485.55,-480.27"/>
+<text xml:space="preserve" text-anchor="middle" x="458.55" y="-464.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">info</text>
+</g>
+<!-- proc~ocean_sss_restore_apply&#45;&gt;info -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge4" class="edge">
+<title>proc~ocean_sss_restore_apply&#45;&gt;info</title>
+<path fill="none" stroke="#ff0000" d="M241.86,-336.72C256.41,-362.19 293.06,-419.73 341.04,-447.13 365.01,-460.82 395.9,-465.93 419.85,-467.69"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="419.64,-471.18 429.81,-468.24 420.02,-464.19 419.64,-471.18"/>
+</g>
+<!-- proc~deposit_dispatch -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node12" class="node">
+<title>proc~deposit_dispatch</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node12"><a xlink:href="../proc/deposit_dispatch.html" xlink:title="deposit_dispatch">
+<polygon fill="#d9534f" stroke="#d9534f" points="508.94,-438.27 408.17,-438.27 408.17,-414 508.94,-414 508.94,-438.27"/>
+<text xml:space="preserve" text-anchor="middle" x="458.55" y="-422.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">deposit_dispatch</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_sss_restore_apply&#45;&gt;proc~deposit_dispatch -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge5" class="edge">
+<title>proc~ocean_sss_restore_apply&#45;&gt;proc~deposit_dispatch</title>
+<path fill="none" stroke="#ff0000" d="M247.12,-336.56C265.57,-354.73 302.68,-388.22 341.04,-405.13 358.33,-412.76 378.22,-417.62 396.62,-420.71"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="395.94,-424.15 406.35,-422.19 396.99,-417.23 395.94,-424.15"/>
+</g>
+<!-- proc~efp_to_real -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node13" class="node">
+<title>proc~efp_to_real</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node13"><a xlink:href="../proc/efp_to_real.html" xlink:title="efp_to_real">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="493.56,-274.27 423.54,-274.27 423.54,-250 493.56,-250 493.56,-274.27"/>
+<text xml:space="preserve" text-anchor="middle" x="458.55" y="-258.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_to_real</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_sss_restore_apply&#45;&gt;proc~efp_to_real -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge6" class="edge">
+<title>proc~ocean_sss_restore_apply&#45;&gt;proc~efp_to_real</title>
+<path fill="none" stroke="#ff0000" d="M262.88,-311.68C283.98,-302.66 313.87,-290.76 341.04,-283.13 364.1,-276.66 390.32,-271.73 412.03,-268.28"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="412.41,-271.76 421.76,-266.79 411.35,-264.84 412.41,-271.76"/>
+</g>
+<!-- proc~export_dispatch -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node14" class="node">
+<title>proc~export_dispatch</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node14"><a xlink:href="../proc/export_dispatch.html" xlink:title="export_dispatch">
+<polygon fill="#d9534f" stroke="#d9534f" points="506.31,-396.27 410.79,-396.27 410.79,-372 506.31,-372 506.31,-396.27"/>
+<text xml:space="preserve" text-anchor="middle" x="458.55" y="-380.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">export_dispatch</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_sss_restore_apply&#45;&gt;proc~export_dispatch -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge7" class="edge">
+<title>proc~ocean_sss_restore_apply&#45;&gt;proc~export_dispatch</title>
+<path fill="none" stroke="#ff0000" d="M271.58,-336.76C291.9,-343.55 317.72,-351.81 341.04,-358.13 359.93,-363.26 380.74,-368.14 399.48,-372.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="398.55,-375.64 409.06,-374.34 400.03,-368.8 398.55,-375.64"/>
+</g>
+<!-- proc~halo_allreduce_efp_list -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node15" class="node">
+<title>proc~halo_allreduce_efp_list</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node15"><a xlink:href="../proc/halo_allreduce_efp_list.html" xlink:title="halo_allreduce_efp_list">
+<polygon fill="#d9534f" stroke="#d9534f" points="524.69,-192.27 392.42,-192.27 392.42,-168 524.69,-168 524.69,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="458.55" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">halo_allreduce_efp_list</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_sss_restore_apply&#45;&gt;proc~halo_allreduce_efp_list -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge8" class="edge">
+<title>proc~ocean_sss_restore_apply&#45;&gt;proc~halo_allreduce_efp_list</title>
+<path fill="none" stroke="#ff0000" d="M249.16,-311.71C268.91,-294.66 306.28,-263.58 341.04,-241.13 366.49,-224.7 396.86,-208.92 420.21,-197.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="421.55,-200.76 429.03,-193.27 418.51,-194.46 421.55,-200.76"/>
+</g>
+<!-- proc~sss_flux_maxabs -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node16" class="node">
+<title>proc~sss_flux_maxabs</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node16"><a xlink:href="../proc/sss_flux_maxabs.html" xlink:title="sss_flux_maxabs">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="766.83,-356.27 667.56,-356.27 667.56,-332 766.83,-332 766.83,-356.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-340.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sss_flux_maxabs</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_sss_restore_apply&#45;&gt;proc~sss_flux_maxabs -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge9" class="edge">
+<title>proc~ocean_sss_restore_apply&#45;&gt;proc~sss_flux_maxabs</title>
+<path fill="none" stroke="#ff0000" d="M305.51,-327.06C400.16,-331 566.73,-337.92 655.88,-341.63"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="655.49,-345.11 665.63,-342.03 655.79,-338.12 655.49,-345.11"/>
+</g>
+<!-- proc~sss_net_factors -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node17" class="node">
+<title>proc~sss_net_factors</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node17"><a xlink:href="../proc/sss_net_factors.html" xlink:title="sss_net_factors">
+<polygon fill="#d9534f" stroke="#d9534f" points="504.44,-150.27 412.67,-150.27 412.67,-126 504.44,-126 504.44,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="458.55" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sss_net_factors</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_sss_restore_apply&#45;&gt;proc~sss_net_factors -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge10" class="edge">
+<title>proc~ocean_sss_restore_apply&#45;&gt;proc~sss_net_factors</title>
+<path fill="none" stroke="#ff0000" d="M239.07,-311.72C249.94,-280.39 283,-197.91 341.04,-159.13 358.55,-147.44 380.71,-141.74 400.99,-139.11"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="401.25,-142.6 410.83,-138.08 400.52,-135.64 401.25,-142.6"/>
+</g>
+<!-- proc~sums_all -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node18" class="node">
+<title>proc~sums_all</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node18"><a xlink:href="../proc/sums_all.html" xlink:title="sums_all">
+<polygon fill="#d9534f" stroke="#d9534f" points="487.19,-316.27 429.92,-316.27 429.92,-292 487.19,-292 487.19,-316.27"/>
+<text xml:space="preserve" text-anchor="middle" x="458.55" y="-300.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sums_all</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_sss_restore_apply&#45;&gt;proc~sums_all -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge11" class="edge">
+<title>proc~ocean_sss_restore_apply&#45;&gt;proc~sums_all</title>
+<path fill="none" stroke="#ff0000" d="M305.44,-317.81C342.69,-314.46 387.05,-310.47 418.22,-307.67"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="418.33,-311.17 427.97,-306.79 417.7,-304.2 418.33,-311.17"/>
+</g>
+<!-- to_string -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node19" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="487.19,-108.27 429.92,-108.27 429.92,-84 487.19,-84 487.19,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="458.55" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~ocean_sss_restore_apply&#45;&gt;to_string -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge12" class="edge">
+<title>proc~ocean_sss_restore_apply&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff0000" d="M237.42,-311.64C245.09,-275.08 272.76,-167.75 341.04,-117.13 363.18,-100.73 394.08,-95.74 418.5,-94.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="418.45,-98.22 428.38,-94.53 418.32,-91.22 418.45,-98.22"/>
+</g>
+<!-- proc~apply_sw_penetration_cover_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node8" class="node">
+<title>proc~apply_sw_penetration_cover_impl</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node8"><a xlink:href="../proc/apply_sw_penetration_cover_impl.html" xlink:title="apply_sw_penetration_cover_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="812.58,-692.27 621.81,-692.27 621.81,-668 812.58,-668 812.58,-692.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-676.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_sw_penetration_cover_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_flux_apply_sw_penetration&#45;&gt;proc~apply_sw_penetration_cover_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge13" class="edge">
+<title>proc~ocean_surface_flux_apply_sw_penetration&#45;&gt;proc~apply_sw_penetration_cover_impl</title>
+<path fill="none" stroke="#00ff00" d="M564.43,-524.62C568.57,-527.07 572.48,-529.89 576.06,-533.13 619.25,-572.21 569.28,-619.62 612.06,-659.13 612.83,-659.85 613.62,-660.54 614.42,-661.21"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="612.15,-663.89 622.35,-666.75 616.16,-658.15 612.15,-663.89"/>
+</g>
+<!-- proc~apply_sw_penetration_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node9" class="node">
+<title>proc~apply_sw_penetration_impl</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node9"><a xlink:href="../proc/apply_sw_penetration_impl.html" xlink:title="apply_sw_penetration_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="794.96,-650.27 639.44,-650.27 639.44,-626 794.96,-626 794.96,-650.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-634.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_sw_penetration_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_flux_apply_sw_penetration&#45;&gt;proc~apply_sw_penetration_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge14" class="edge">
+<title>proc~ocean_surface_flux_apply_sw_penetration&#45;&gt;proc~apply_sw_penetration_impl</title>
+<path fill="none" stroke="#00ff00" d="M563.12,-524.76C567.69,-527.16 572.04,-529.94 576.06,-533.13 607.84,-558.43 580.54,-591.52 612.06,-617.13 617.1,-621.23 622.73,-624.6 628.69,-627.36"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="626.98,-630.45 637.57,-630.9 629.57,-623.95 626.98,-630.45"/>
+</g>
+<!-- proc~apply_sw_penetration_nb_cover_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node10" class="node">
+<title>proc~apply_sw_penetration_nb_cover_impl</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node10"><a xlink:href="../proc/apply_sw_penetration_nb_cover_impl.html" xlink:title="apply_sw_penetration_nb_cover_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="821.96,-524.27 612.44,-524.27 612.44,-500 821.96,-500 821.96,-524.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-508.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_sw_penetration_nb_cover_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_flux_apply_sw_penetration&#45;&gt;proc~apply_sw_penetration_nb_cover_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge15" class="edge">
+<title>proc~ocean_surface_flux_apply_sw_penetration&#45;&gt;proc~apply_sw_penetration_nb_cover_impl</title>
+<path fill="none" stroke="#00ff00" d="M576.23,-512.13C584.33,-512.13 592.49,-512.13 600.59,-512.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="600.46,-515.64 610.46,-512.14 600.46,-508.64 600.46,-515.64"/>
+</g>
+<!-- proc~apply_sw_penetration_nb_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node11" class="node">
+<title>proc~apply_sw_penetration_nb_impl</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node11"><a xlink:href="../proc/apply_sw_penetration_nb_impl.html" xlink:title="apply_sw_penetration_nb_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="804.33,-482.27 630.06,-482.27 630.06,-458 804.33,-458 804.33,-482.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-466.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_sw_penetration_nb_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_flux_apply_sw_penetration&#45;&gt;proc~apply_sw_penetration_nb_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge16" class="edge">
+<title>proc~ocean_surface_flux_apply_sw_penetration&#45;&gt;proc~apply_sw_penetration_nb_impl</title>
+<path fill="none" stroke="#00ff00" d="M536.55,-499.53C565.36,-494.82 598.29,-489.43 628.02,-484.56"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="628.45,-488.04 637.75,-482.97 627.32,-481.13 628.45,-488.04"/>
+</g>
+<!-- proc~apply_surface_restore_2d_cover_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node6" class="node">
+<title>proc~apply_surface_restore_2d_cover_impl</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node6"><a xlink:href="../proc/apply_surface_restore_2d_cover_impl.html" xlink:title="apply_surface_restore_2d_cover_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="822.33,-608.27 612.06,-608.27 612.06,-584 822.33,-584 822.33,-608.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-592.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_surface_restore_2d_cover_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_restore_apply_tracers&#45;&gt;proc~apply_surface_restore_2d_cover_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge17" class="edge">
+<title>proc~ocean_surface_restore_apply_tracers&#45;&gt;proc~apply_surface_restore_2d_cover_impl</title>
+<path fill="none" stroke="#0000ff" d="M536.55,-566.74C565.36,-571.45 598.29,-576.84 628.02,-581.71"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="627.32,-585.14 637.75,-583.3 628.45,-578.23 627.32,-585.14"/>
+</g>
+<!-- proc~apply_surface_restore_2d_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node7" class="node">
+<title>proc~apply_surface_restore_2d_impl</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node7"><a xlink:href="../proc/apply_surface_restore_2d_impl.html" xlink:title="apply_surface_restore_2d_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="804.71,-566.27 629.69,-566.27 629.69,-542 804.71,-542 804.71,-566.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-550.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_surface_restore_2d_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_surface_restore_apply_tracers&#45;&gt;proc~apply_surface_restore_2d_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge18" class="edge">
+<title>proc~ocean_surface_restore_apply_tracers&#45;&gt;proc~apply_surface_restore_2d_impl</title>
+<path fill="none" stroke="#0000ff" d="M563.2,-554.13C581.31,-554.13 600.11,-554.13 618.07,-554.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="617.92,-557.64 627.92,-554.14 617.92,-550.64 617.92,-557.64"/>
+</g>
+<!-- local -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node22" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="963.09,-524.27 909.09,-524.27 909.09,-500 963.09,-500 963.09,-524.27"/>
+<text xml:space="preserve" text-anchor="middle" x="936.09" y="-508.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~apply_surface_restore_2d_cover_impl&#45;&gt;local -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge19" class="edge">
+<title>proc~apply_surface_restore_2d_cover_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff6600" d="M804.58,-583.51C810.77,-581.17 816.76,-578.4 822.33,-575.13 843.54,-562.69 837.56,-546.29 858.33,-533.13 870.07,-525.7 884.42,-520.87 897.53,-517.74"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="898.09,-521.2 907.16,-515.72 896.65,-514.35 898.09,-521.2"/>
+</g>
+<!-- rdb_conc_accepted_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node34" class="node">
+<title>rdb_conc_accepted_source</title>
+<polygon fill="#777777" stroke="#777777" points="1013.85,-608.27 858.33,-608.27 858.33,-584 1013.85,-584 1013.85,-608.27"/>
+<text xml:space="preserve" text-anchor="middle" x="936.09" y="-592.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_conc_accepted_source</text>
+</g>
+<!-- proc~apply_surface_restore_2d_cover_impl&#45;&gt;rdb_conc_accepted_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge20" class="edge">
+<title>proc~apply_surface_restore_2d_cover_impl&#45;&gt;rdb_conc_accepted_source</title>
+<path fill="none" stroke="#ff6600" d="M822.51,-596.13C830.53,-596.13 838.58,-596.13 846.49,-596.13"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="846.43,-599.64 856.43,-596.14 846.43,-592.64 846.43,-599.64"/>
+</g>
+<!-- rdb_conc_add_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node35" class="node">
+<title>rdb_conc_add_source</title>
+<polygon fill="#777777" stroke="#777777" points="999.23,-566.27 872.96,-566.27 872.96,-542 999.23,-542 999.23,-566.27"/>
+<text xml:space="preserve" text-anchor="middle" x="936.09" y="-550.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_conc_add_source</text>
+</g>
+<!-- proc~apply_surface_restore_2d_cover_impl&#45;&gt;rdb_conc_add_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge21" class="edge">
+<title>proc~apply_surface_restore_2d_cover_impl&#45;&gt;rdb_conc_add_source</title>
+<path fill="none" stroke="#ff6600" d="M783.27,-583.53C807.94,-578.76 836.2,-573.28 861.6,-568.37"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="862.03,-571.85 871.18,-566.51 860.7,-564.98 862.03,-571.85"/>
+</g>
+<!-- rdb_vl_first_live -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node36" class="node">
+<title>rdb_vl_first_live</title>
+<polygon fill="#777777" stroke="#777777" points="982.73,-440.27 889.46,-440.27 889.46,-416 982.73,-416 982.73,-440.27"/>
+<text xml:space="preserve" text-anchor="middle" x="936.09" y="-424.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_first_live</text>
+</g>
+<!-- proc~apply_surface_restore_2d_cover_impl&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge22" class="edge">
+<title>proc~apply_surface_restore_2d_cover_impl&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#ff6600" d="M810.8,-583.62C814.93,-581.2 818.81,-578.39 822.33,-575.13 865.11,-535.62 816.92,-490.09 858.33,-449.13 864.01,-443.52 871.03,-439.37 878.5,-436.31"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="879.49,-439.68 887.84,-433.16 877.25,-433.04 879.49,-439.68"/>
+</g>
+<!-- proc~apply_surface_restore_2d_impl&#45;&gt;local -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge23" class="edge">
+<title>proc~apply_surface_restore_2d_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ffcc00" d="M783.27,-541.53C820.56,-534.31 866.04,-525.51 897.44,-519.43"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="898.11,-522.86 907.26,-517.52 896.77,-515.99 898.11,-522.86"/>
+</g>
+<!-- proc~apply_surface_restore_2d_impl&#45;&gt;rdb_conc_accepted_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge24" class="edge">
+<title>proc~apply_surface_restore_2d_impl&#45;&gt;rdb_conc_accepted_source</title>
+<path fill="none" stroke="#ffcc00" d="M783.27,-566.74C807.08,-571.35 834.22,-576.6 858.91,-581.38"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="858.09,-584.79 868.57,-583.25 859.42,-577.92 858.09,-584.79"/>
+</g>
+<!-- proc~apply_surface_restore_2d_impl&#45;&gt;rdb_conc_add_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge25" class="edge">
+<title>proc~apply_surface_restore_2d_impl&#45;&gt;rdb_conc_add_source</title>
+<path fill="none" stroke="#ffcc00" d="M805.16,-554.13C823.72,-554.13 843.15,-554.13 861.15,-554.13"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="860.95,-557.64 870.95,-554.14 860.95,-550.64 860.95,-557.64"/>
+</g>
+<!-- proc~apply_surface_restore_2d_impl&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge26" class="edge">
+<title>proc~apply_surface_restore_2d_impl&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#ffcc00" d="M805.06,-543.66C811.25,-540.84 817.11,-537.38 822.33,-533.13 853.85,-507.52 827.7,-475.81 858.33,-449.13 864.14,-444.08 871.06,-440.22 878.33,-437.29"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="879.37,-440.64 887.72,-434.11 877.12,-434.01 879.37,-440.64"/>
+</g>
+<!-- proc~apply_sw_penetration_cover_impl&#45;&gt;local -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge27" class="edge">
+<title>proc~apply_sw_penetration_cover_impl&#45;&gt;local</title>
+<path fill="none" stroke="#cbff00" d="M810.8,-667.62C814.93,-665.2 818.81,-662.39 822.33,-659.13 865.11,-619.62 816.92,-574.09 858.33,-533.13 868.69,-522.89 883.54,-517.52 897.43,-514.75"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="897.91,-518.22 907.25,-513.22 896.83,-511.3 897.91,-518.22"/>
+</g>
+<!-- proc~sw_transmission -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node32" class="node">
+<title>proc~sw_transmission</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node32"><a xlink:href="../proc/sw_transmission.html" xlink:title="sw_transmission">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="984.98,-650.27 887.21,-650.27 887.21,-626 984.98,-626 984.98,-650.27"/>
+<text xml:space="preserve" text-anchor="middle" x="936.09" y="-634.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sw_transmission</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_sw_penetration_cover_impl&#45;&gt;proc~sw_transmission -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge28" class="edge">
+<title>proc~apply_sw_penetration_cover_impl&#45;&gt;proc~sw_transmission</title>
+<path fill="none" stroke="#cbff00" d="M783.27,-667.53C812.68,-661.84 847.19,-655.16 875.87,-649.6"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="876.32,-653.08 885.47,-647.74 874.99,-646.21 876.32,-653.08"/>
+</g>
+<!-- proc~apply_sw_penetration_cover_impl&#45;&gt;rdb_conc_accepted_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge29" class="edge">
+<title>proc~apply_sw_penetration_cover_impl&#45;&gt;rdb_conc_accepted_source</title>
+<path fill="none" stroke="#cbff00" d="M804.58,-667.51C810.77,-665.17 816.76,-662.4 822.33,-659.13 843.54,-646.69 837.56,-630.29 858.33,-617.13 860.46,-615.78 862.68,-614.52 864.97,-613.33"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="866.28,-616.58 873.94,-609.26 863.39,-610.21 866.28,-616.58"/>
+</g>
+<!-- proc~apply_sw_penetration_cover_impl&#45;&gt;rdb_conc_add_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge30" class="edge">
+<title>proc~apply_sw_penetration_cover_impl&#45;&gt;rdb_conc_add_source</title>
+<path fill="none" stroke="#cbff00" d="M809.33,-667.58C813.95,-665.19 818.32,-662.39 822.33,-659.13 853.85,-633.52 827.7,-601.81 858.33,-575.13 859.8,-573.86 861.34,-572.65 862.94,-571.53"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="864.49,-574.67 871.34,-566.59 860.95,-568.64 864.49,-574.67"/>
+</g>
+<!-- proc~apply_sw_penetration_cover_impl&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge31" class="edge">
+<title>proc~apply_sw_penetration_cover_impl&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#cbff00" d="M811.7,-667.78C815.54,-665.3 819.12,-662.44 822.33,-659.13 888.3,-591.2 794.71,-519.27 858.33,-449.13 863.76,-443.15 870.71,-438.81 878.2,-435.67"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="879.28,-438.99 887.63,-432.46 877.03,-432.37 879.28,-438.99"/>
+</g>
+<!-- proc~apply_sw_penetration_impl&#45;&gt;local -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge32" class="edge">
+<title>proc~apply_sw_penetration_impl&#45;&gt;local</title>
+<path fill="none" stroke="#65ff00" d="M795.42,-631.46C805.16,-628.15 814.46,-623.53 822.33,-617.13 853.85,-591.52 827.7,-559.81 858.33,-533.13 869.24,-523.64 884.06,-518.39 897.77,-515.52"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="898.16,-519 907.43,-513.87 896.98,-512.1 898.16,-519"/>
+</g>
+<!-- proc~apply_sw_penetration_impl&#45;&gt;proc~sw_transmission -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge33" class="edge">
+<title>proc~apply_sw_penetration_impl&#45;&gt;proc~sw_transmission</title>
+<path fill="none" stroke="#65ff00" d="M795.27,-638.13C821.66,-638.13 850.75,-638.13 875.54,-638.13"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="875.45,-641.64 885.45,-638.14 875.45,-634.64 875.45,-641.64"/>
+</g>
+<!-- proc~apply_sw_penetration_impl&#45;&gt;rdb_conc_accepted_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge34" class="edge">
+<title>proc~apply_sw_penetration_impl&#45;&gt;rdb_conc_accepted_source</title>
+<path fill="none" stroke="#65ff00" d="M783.27,-625.53C807.08,-620.92 834.22,-615.67 858.91,-610.89"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="859.42,-614.35 868.57,-609.02 858.09,-607.48 859.42,-614.35"/>
+</g>
+<!-- proc~apply_sw_penetration_impl&#45;&gt;rdb_conc_add_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge35" class="edge">
+<title>proc~apply_sw_penetration_impl&#45;&gt;rdb_conc_add_source</title>
+<path fill="none" stroke="#65ff00" d="M795.43,-628.63C804.85,-625.74 814.06,-621.99 822.33,-617.13 843.54,-604.69 837.56,-588.29 858.33,-575.13 860.46,-573.78 862.68,-572.52 864.97,-571.33"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="866.28,-574.58 873.94,-567.26 863.39,-568.21 866.28,-574.58"/>
+</g>
+<!-- proc~apply_sw_penetration_impl&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge36" class="edge">
+<title>proc~apply_sw_penetration_impl&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#65ff00" d="M795.32,-633.28C805.38,-629.75 814.79,-624.59 822.33,-617.13 876.65,-563.47 805.87,-504.62 858.33,-449.13 863.88,-443.27 870.9,-438.98 878.42,-435.87"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="879.51,-439.19 887.86,-432.68 877.27,-432.56 879.51,-439.19"/>
+</g>
+<!-- proc~apply_sw_penetration_nb_cover_impl&#45;&gt;local -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge37" class="edge">
+<title>proc~apply_sw_penetration_nb_cover_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ff00" d="M822.2,-512.13C849.22,-512.13 876.62,-512.13 897.65,-512.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="897.43,-515.64 907.43,-512.14 897.43,-508.64 897.43,-515.64"/>
+</g>
+<!-- proc~sw_transmission_nb -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node33" class="node">
+<title>proc~sw_transmission_nb</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node33"><a xlink:href="../proc/sw_transmission_nb.html" xlink:title="sw_transmission_nb">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="994.35,-482.27 877.83,-482.27 877.83,-458 994.35,-458 994.35,-482.27"/>
+<text xml:space="preserve" text-anchor="middle" x="936.09" y="-466.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sw_transmission_nb</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_sw_penetration_nb_cover_impl&#45;&gt;proc~sw_transmission_nb -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge38" class="edge">
+<title>proc~apply_sw_penetration_nb_cover_impl&#45;&gt;proc~sw_transmission_nb</title>
+<path fill="none" stroke="#00ff00" d="M783.27,-499.53C809.47,-494.46 839.72,-488.6 866.29,-483.46"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="866.79,-486.93 875.94,-481.59 865.46,-480.05 866.79,-486.93"/>
+</g>
+<!-- proc~apply_sw_penetration_nb_cover_impl&#45;&gt;rdb_conc_accepted_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge39" class="edge">
+<title>proc~apply_sw_penetration_nb_cover_impl&#45;&gt;rdb_conc_accepted_source</title>
+<path fill="none" stroke="#00ff00" d="M804.58,-524.76C810.77,-527.1 816.76,-529.87 822.33,-533.13 843.54,-545.58 837.56,-561.98 858.33,-575.13 860.46,-576.49 862.68,-577.75 864.97,-578.94"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="863.39,-582.06 873.94,-583.01 866.28,-575.69 863.39,-582.06"/>
+</g>
+<!-- proc~apply_sw_penetration_nb_cover_impl&#45;&gt;rdb_conc_add_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge40" class="edge">
+<title>proc~apply_sw_penetration_nb_cover_impl&#45;&gt;rdb_conc_add_source</title>
+<path fill="none" stroke="#00ff00" d="M783.27,-524.74C807.94,-529.51 836.2,-534.99 861.6,-539.9"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="860.7,-543.29 871.18,-541.76 862.03,-536.42 860.7,-543.29"/>
+</g>
+<!-- proc~apply_sw_penetration_nb_cover_impl&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge41" class="edge">
+<title>proc~apply_sw_penetration_nb_cover_impl&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#00ff00" d="M804.58,-499.51C810.77,-497.17 816.76,-494.4 822.33,-491.13 843.54,-478.69 837.56,-462.29 858.33,-449.13 864.38,-445.3 871.13,-442.16 878.04,-439.59"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="879.13,-442.92 887.53,-436.47 876.94,-436.27 879.13,-442.92"/>
+</g>
+<!-- proc~apply_sw_penetration_nb_impl&#45;&gt;local -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge42" class="edge">
+<title>proc~apply_sw_penetration_nb_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ff66" d="M783.27,-482.74C820.56,-489.96 866.04,-498.76 897.44,-504.84"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="896.77,-508.28 907.26,-506.75 898.11,-501.41 896.77,-508.28"/>
+</g>
+<!-- proc~apply_sw_penetration_nb_impl&#45;&gt;proc~sw_transmission_nb -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge43" class="edge">
+<title>proc~apply_sw_penetration_nb_impl&#45;&gt;proc~sw_transmission_nb</title>
+<path fill="none" stroke="#00ff66" d="M804.54,-470.13C824.98,-470.13 846.52,-470.13 866.07,-470.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="865.82,-473.64 875.82,-470.14 865.82,-466.64 865.82,-473.64"/>
+</g>
+<!-- proc~apply_sw_penetration_nb_impl&#45;&gt;rdb_conc_accepted_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge44" class="edge">
+<title>proc~apply_sw_penetration_nb_impl&#45;&gt;rdb_conc_accepted_source</title>
+<path fill="none" stroke="#00ff66" d="M804.81,-480.5C811.09,-483.33 817.03,-486.83 822.33,-491.13 853.85,-516.75 827.7,-548.46 858.33,-575.13 859.27,-575.95 860.23,-576.74 861.23,-577.49"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="859.16,-580.33 869.49,-582.69 862.89,-574.4 859.16,-580.33"/>
+</g>
+<!-- proc~apply_sw_penetration_nb_impl&#45;&gt;rdb_conc_add_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge45" class="edge">
+<title>proc~apply_sw_penetration_nb_impl&#45;&gt;rdb_conc_add_source</title>
+<path fill="none" stroke="#00ff66" d="M804.58,-482.76C810.77,-485.1 816.76,-487.87 822.33,-491.13 843.54,-503.58 837.56,-519.98 858.33,-533.13 860.46,-534.49 862.68,-535.75 864.97,-536.94"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="863.39,-540.06 873.94,-541.01 866.28,-533.69 863.39,-540.06"/>
+</g>
+<!-- proc~apply_sw_penetration_nb_impl&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge46" class="edge">
+<title>proc~apply_sw_penetration_nb_impl&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#00ff66" d="M783.27,-457.53C813.34,-451.71 848.74,-444.86 877.79,-439.23"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="878.36,-442.69 887.51,-437.35 877.03,-435.81 878.36,-442.69"/>
+</g>
+<!-- proc~sss_deposit_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node29" class="node">
+<title>proc~sss_deposit_impl</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node29"><a xlink:href="../proc/sss_deposit_impl.html" xlink:title="sss_deposit_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="767.21,-440.27 667.19,-440.27 667.19,-416 767.21,-416 767.21,-440.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-424.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sss_deposit_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~deposit_dispatch&#45;&gt;proc~sss_deposit_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge47" class="edge">
+<title>proc~deposit_dispatch&#45;&gt;proc~sss_deposit_impl</title>
+<path fill="none" stroke="#00ffcb" d="M509.34,-426.52C551.18,-426.85 611.11,-427.32 655.71,-427.66"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="655.44,-431.16 665.47,-427.74 655.5,-424.16 655.44,-431.16"/>
+</g>
+<!-- proc~efp_regularize -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node26" class="node">
+<title>proc~efp_regularize</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node26"><a xlink:href="../proc/efp_regularize.html" xlink:title="efp_regularize">
+<polygon fill="#d9534f" stroke="#d9534f" points="979.73,-253.27 892.46,-253.27 892.46,-229 979.73,-229 979.73,-253.27"/>
+<text xml:space="preserve" text-anchor="middle" x="936.09" y="-237.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_regularize</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_to_real&#45;&gt;proc~efp_regularize -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge48" class="edge">
+<title>proc~efp_to_real&#45;&gt;proc~efp_regularize</title>
+<path fill="none" stroke="#00cbff" d="M493.75,-260.62C575.38,-257.02 782.16,-247.89 880.94,-243.53"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="880.8,-247.04 890.64,-243.1 880.5,-240.04 880.8,-247.04"/>
+</g>
+<!-- proc~sss_export_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node30" class="node">
+<title>proc~sss_export_impl</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node30"><a xlink:href="../proc/sss_export_impl.html" xlink:title="sss_export_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="764.58,-398.27 669.81,-398.27 669.81,-374 764.58,-374 764.58,-398.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-382.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sss_export_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~export_dispatch&#45;&gt;proc~sss_export_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge49" class="edge">
+<title>proc~export_dispatch&#45;&gt;proc~sss_export_impl</title>
+<path fill="none" stroke="#0066ff" d="M506.62,-384.5C549.31,-384.83 612.38,-385.33 658.17,-385.68"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="657.88,-389.18 667.91,-385.76 657.93,-382.18 657.88,-389.18"/>
+</g>
+<!-- allreduce -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node20" class="node">
+<title>allreduce</title>
+<polygon fill="#777777" stroke="#777777" points="747.71,-192.27 686.69,-192.27 686.69,-168 747.71,-168 747.71,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">allreduce</text>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;allreduce -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge50" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;allreduce</title>
+<path fill="none" stroke="#0000ff" d="M524.98,-180.13C572.29,-180.13 634.75,-180.13 675.19,-180.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="674.98,-183.64 684.98,-180.14 674.98,-176.64 674.98,-183.64"/>
+</g>
+<!-- error -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node21" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="744.2,-150.27 690.2,-150.27 690.2,-126 744.2,-126 744.2,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;error -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge51" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;error</title>
+<path fill="none" stroke="#0000ff" d="M524.98,-169.43C573.64,-161.46 638.33,-150.88 678.6,-144.29"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="678.98,-147.77 688.28,-142.7 677.85,-140.86 678.98,-147.77"/>
+</g>
+<!-- proc~comm_env_compute_comm -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node23" class="node">
+<title>proc~comm_env_compute_comm</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node23"><a xlink:href="../proc/comm_env_compute_comm.html" xlink:title="comm_env_compute_comm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="797.96,-108.27 636.44,-108.27 636.44,-84 797.96,-84 797.96,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_env_compute_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge52" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#0000ff" d="M525.16,-176.28C542.54,-173.17 560.72,-167.92 576.06,-159.13 597.39,-146.91 590.85,-129.58 612.06,-117.13 616.34,-114.63 620.86,-112.41 625.54,-110.46"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="626.4,-113.87 634.56,-107.12 623.97,-107.31 626.4,-113.87"/>
+</g>
+<!-- proc~efp_bin1_within_transport_bound -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node24" class="node">
+<title>proc~efp_bin1_within_transport_bound</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node24"><a xlink:href="../proc/efp_bin1_within_transport_bound.html" xlink:title="efp_bin1_within_transport_bound">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="810.71,-66.27 623.69,-66.27 623.69,-42 810.71,-42 810.71,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_bin1_within_transport_bound</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;proc~efp_bin1_within_transport_bound -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge53" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;proc~efp_bin1_within_transport_bound</title>
+<path fill="none" stroke="#0000ff" d="M525.03,-179.58C543.1,-176.6 561.67,-170.59 576.06,-159.13 607.84,-133.84 580.54,-100.75 612.06,-75.13 613.19,-74.22 614.34,-73.34 615.53,-72.5"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="617.05,-75.67 623.77,-67.47 613.41,-69.69 617.05,-75.67"/>
+</g>
+<!-- proc~efp_from_transport -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node25" class="node">
+<title>proc~efp_from_transport</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node25"><a xlink:href="../proc/efp_from_transport.html" xlink:title="efp_from_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="773.58,-234.27 660.81,-234.27 660.81,-210 773.58,-210 773.58,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_from_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;proc~efp_from_transport -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge54" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;proc~efp_from_transport</title>
+<path fill="none" stroke="#0000ff" d="M524.98,-190.84C563.09,-197.08 611.05,-204.93 649.4,-211.2"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="648.53,-214.61 658.96,-212.77 649.66,-207.7 648.53,-214.61"/>
+</g>
+<!-- proc~efp_to_transport -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node27" class="node">
+<title>proc~efp_to_transport</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node27"><a xlink:href="../proc/efp_to_transport.html" xlink:title="efp_to_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="766.46,-24.27 667.94,-24.27 667.94,0 766.46,0 766.46,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_to_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_efp_list&#45;&gt;proc~efp_to_transport -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge55" class="edge">
+<title>proc~halo_allreduce_efp_list&#45;&gt;proc~efp_to_transport</title>
+<path fill="none" stroke="#0000ff" d="M525.08,-180.85C543.46,-177.96 562.19,-171.68 576.06,-159.13 619.25,-120.06 569.28,-72.65 612.06,-33.13 624.11,-22 640.37,-16.07 656.44,-13.07"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="656.62,-16.58 666,-11.65 655.59,-9.66 656.62,-16.58"/>
+</g>
+<!-- proc~sss_cell_flux -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node28" class="node">
+<title>proc~sss_cell_flux</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node28"><a xlink:href="../proc/sss_cell_flux.html" xlink:title="sss_cell_flux">
+<polygon fill="#d9534f" stroke="#d9534f" points="974.1,-396.27 898.08,-396.27 898.08,-372 974.1,-372 974.1,-396.27"/>
+<text xml:space="preserve" text-anchor="middle" x="936.09" y="-380.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sss_cell_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~sss_flux_maxabs&#45;&gt;proc~sss_cell_flux -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge56" class="edge">
+<title>proc~sss_flux_maxabs&#45;&gt;proc~sss_cell_flux</title>
+<path fill="none" stroke="#6500ff" d="M767.14,-353.16C802.88,-359.75 851.11,-368.65 886.71,-375.21"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="885.84,-378.61 896.31,-376.98 887.11,-371.73 885.84,-378.61"/>
+</g>
+<!-- proc~sss_flux_maxabs&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge57" class="edge">
+<title>proc~sss_flux_maxabs&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#6500ff" d="M767.12,-347.5C785.36,-350.38 805.67,-355.63 822.33,-365.13 843.1,-376.99 838.12,-392.34 858.33,-405.13 864.57,-409.09 871.52,-412.39 878.62,-415.14"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="877.04,-418.29 887.63,-418.29 879.35,-411.69 877.04,-418.29"/>
+</g>
+<!-- proc~sss_flux_sums -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node31" class="node">
+<title>proc~sss_flux_sums</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node31"><a xlink:href="../proc/sss_flux_sums.html" xlink:title="sss_flux_sums">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="759.71,-314.27 674.69,-314.27 674.69,-290 759.71,-290 759.71,-314.27"/>
+<text xml:space="preserve" text-anchor="middle" x="717.2" y="-298.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sss_flux_sums</text>
+</a>
+</g>
+</g>
+<!-- proc~sums_all&#45;&gt;proc~sss_flux_sums -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge58" class="edge">
+<title>proc~sums_all&#45;&gt;proc~sss_flux_sums</title>
+<path fill="none" stroke="#ff00cb" d="M487.5,-303.92C529.5,-303.59 609.64,-302.97 663.01,-302.55"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="662.81,-306.05 672.78,-302.47 662.76,-299.05 662.81,-306.05"/>
+</g>
+<!-- comm_world -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node37" class="node">
+<title>comm_world</title>
+<polygon fill="#777777" stroke="#777777" points="975.98,-108.27 896.21,-108.27 896.21,-84 975.98,-84 975.98,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="936.09" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_world</text>
+</g>
+<!-- proc~comm_env_compute_comm&#45;&gt;comm_world -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge59" class="edge">
+<title>proc~comm_env_compute_comm&#45;&gt;comm_world</title>
+<path fill="none" stroke="#f0ff00" d="M798.34,-96.13C827.23,-96.13 858.99,-96.13 884.63,-96.13"/>
+<polygon fill="#f0ff00" stroke="#f0ff00" points="884.43,-99.64 894.43,-96.14 884.43,-92.64 884.43,-99.64"/>
+</g>
+<!-- proc~efp_from_transport&#45;&gt;proc~efp_regularize -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge60" class="edge">
+<title>proc~efp_from_transport&#45;&gt;proc~efp_regularize</title>
+<path fill="none" stroke="#3cff00" d="M774.05,-227.03C806.95,-229.91 848.37,-233.54 880.96,-236.39"/>
+<polygon fill="#3cff00" stroke="#3cff00" points="880.32,-239.85 890.58,-237.24 880.93,-232.88 880.32,-239.85"/>
+</g>
+<!-- proc~efp_carry -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node38" class="node">
+<title>proc~efp_carry</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node38"><a xlink:href="../proc/efp_carry.html" xlink:title="efp_carry">
+<polygon fill="#d9534f" stroke="#d9534f" points="1118,-294.27 1056.23,-294.27 1056.23,-270 1118,-270 1118,-294.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1087.11" y="-278.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_carry</text>
+</a>
+</g>
+</g>
+<!-- proc~efp_regularize&#45;&gt;proc~efp_carry -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge61" class="edge">
+<title>proc~efp_regularize&#45;&gt;proc~efp_carry</title>
+<path fill="none" stroke="#00ff1e" d="M980.13,-252.89C991.13,-255.89 1002.93,-259.13 1013.85,-262.13 1023.88,-264.9 1034.69,-267.88 1044.82,-270.68"/>
+<polygon fill="#00ff1e" stroke="#00ff1e" points="1043.85,-274.05 1054.42,-273.34 1045.72,-267.3 1043.85,-274.05"/>
+</g>
+<!-- proc~sr_from_sp -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node40" class="node">
+<title>proc~sr_from_sp</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node40"><a xlink:href="../proc/sr_from_sp.html" xlink:title="sr_from_sp">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1121.37,-396.27 1052.85,-396.27 1052.85,-372 1121.37,-372 1121.37,-396.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1087.11" y="-380.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">sr_from_sp</text>
+</a>
+</g>
+</g>
+<!-- proc~sss_cell_flux&#45;&gt;proc~sr_from_sp -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge62" class="edge">
+<title>proc~sss_cell_flux&#45;&gt;proc~sr_from_sp</title>
+<path fill="none" stroke="#00ffd1" d="M974.31,-384.13C994.53,-384.13 1019.69,-384.13 1041.02,-384.13"/>
+<polygon fill="#00ffd1" stroke="#00ffd1" points="1040.9,-387.64 1050.9,-384.14 1040.9,-380.64 1040.9,-387.64"/>
+</g>
+<!-- proc~sss_deposit_impl&#45;&gt;local -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge63" class="edge">
+<title>proc~sss_deposit_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00d1ff" d="M767.5,-431.33C785.69,-434.19 805.87,-439.48 822.33,-449.13 843.54,-461.58 837.56,-477.98 858.33,-491.13 870.07,-498.57 884.42,-503.4 897.53,-506.53"/>
+<polygon fill="#00d1ff" stroke="#00d1ff" points="896.65,-509.92 907.16,-508.55 898.09,-503.07 896.65,-509.92"/>
+</g>
+<!-- proc~sss_deposit_impl&#45;&gt;proc~sss_cell_flux -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge64" class="edge">
+<title>proc~sss_deposit_impl&#45;&gt;proc~sss_cell_flux</title>
+<path fill="none" stroke="#00d1ff" d="M767.46,-418.22C784.81,-414.73 804.44,-410.76 822.33,-407.13 843.36,-402.87 866.6,-398.13 886.48,-394.07"/>
+<polygon fill="#00d1ff" stroke="#00d1ff" points="887.18,-397.5 896.28,-392.07 885.78,-390.64 887.18,-397.5"/>
+</g>
+<!-- proc~sss_deposit_impl&#45;&gt;rdb_conc_accepted_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge65" class="edge">
+<title>proc~sss_deposit_impl&#45;&gt;rdb_conc_accepted_source</title>
+<path fill="none" stroke="#00d1ff" d="M767.7,-427.52C786.88,-429.77 807.7,-435.62 822.33,-449.13 865.11,-488.65 816.92,-534.18 858.33,-575.13 858.96,-575.75 859.6,-576.36 860.26,-576.94"/>
+<polygon fill="#00d1ff" stroke="#00d1ff" points="858.17,-579.75 868.34,-582.72 862.24,-574.05 858.17,-579.75"/>
+</g>
+<!-- proc~sss_deposit_impl&#45;&gt;rdb_conc_add_source -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge66" class="edge">
+<title>proc~sss_deposit_impl&#45;&gt;rdb_conc_add_source</title>
+<path fill="none" stroke="#00d1ff" d="M767.66,-428.58C786.5,-431.03 807.09,-436.75 822.33,-449.13 853.85,-474.75 827.7,-506.46 858.33,-533.13 859.8,-534.41 861.34,-535.62 862.94,-536.74"/>
+<polygon fill="#00d1ff" stroke="#00d1ff" points="860.95,-539.63 871.34,-541.68 864.49,-533.6 860.95,-539.63"/>
+</g>
+<!-- proc~sss_deposit_impl&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge67" class="edge">
+<title>proc~sss_deposit_impl&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#00d1ff" d="M767.68,-428.13C800.48,-428.13 843.62,-428.13 877.89,-428.13"/>
+<polygon fill="#00d1ff" stroke="#00d1ff" points="877.63,-431.64 887.63,-428.14 877.63,-424.64 877.63,-431.64"/>
+</g>
+<!-- proc~sss_export_impl&#45;&gt;local -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge68" class="edge">
+<title>proc~sss_export_impl&#45;&gt;local</title>
+<path fill="none" stroke="#0078ff" d="M765.02,-386.26C784.56,-388.51 806.37,-394.17 822.33,-407.13 853.85,-432.75 827.7,-464.46 858.33,-491.13 869.24,-500.63 884.06,-505.88 897.77,-508.75"/>
+<polygon fill="#0078ff" stroke="#0078ff" points="896.98,-512.17 907.43,-510.4 898.16,-505.27 896.98,-512.17"/>
+</g>
+<!-- proc~sss_export_impl&#45;&gt;proc~sss_cell_flux -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge69" class="edge">
+<title>proc~sss_export_impl&#45;&gt;proc~sss_cell_flux</title>
+<path fill="none" stroke="#0078ff" d="M764.99,-385.7C800.84,-385.37 850.14,-384.92 886.44,-384.58"/>
+<polygon fill="#0078ff" stroke="#0078ff" points="886.26,-388.09 896.22,-384.49 886.19,-381.09 886.26,-388.09"/>
+</g>
+<!-- proc~sss_export_impl&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge70" class="edge">
+<title>proc~sss_export_impl&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#0078ff" d="M764.99,-395.2C798.14,-401.62 842.8,-410.26 878.04,-417.09"/>
+<polygon fill="#0078ff" stroke="#0078ff" points="877.15,-420.48 887.64,-418.95 878.48,-413.61 877.15,-420.48"/>
+</g>
+<!-- proc~sss_flux_sums&#45;&gt;proc~sss_cell_flux -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge73" class="edge">
+<title>proc~sss_flux_sums&#45;&gt;proc~sss_cell_flux</title>
+<path fill="none" stroke="#001dff" d="M760.02,-307.66C779.35,-310.94 802.39,-315.91 822.33,-323.13 852.5,-334.06 884.45,-352.03 906.61,-365.64"/>
+<polygon fill="#001dff" stroke="#001dff" points="904.73,-368.59 915.07,-370.93 908.45,-362.66 904.73,-368.59"/>
+</g>
+<!-- proc~sss_flux_sums&#45;&gt;rdb_vl_first_live -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge74" class="edge">
+<title>proc~sss_flux_sums&#45;&gt;rdb_vl_first_live</title>
+<path fill="none" stroke="#001dff" d="M760.03,-301.82C780.74,-303.68 804.95,-309.14 822.33,-323.13 853.33,-348.1 828.51,-378.77 858.33,-405.13 864.14,-410.27 871.06,-414.27 878.34,-417.37"/>
+<polygon fill="#001dff" stroke="#001dff" points="877.14,-420.65 887.73,-420.78 879.53,-414.08 877.14,-420.65"/>
+</g>
+<!-- proc~sss_flux_sums&#45;&gt;proc~efp_carry -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge71" class="edge">
+<title>proc~sss_flux_sums&#45;&gt;proc~efp_carry</title>
+<path fill="none" stroke="#001dff" d="M760.1,-306.45C817.66,-311.47 924.24,-317.47 1013.85,-304.13 1024.12,-302.61 1034.95,-299.92 1045.02,-296.93"/>
+<polygon fill="#001dff" stroke="#001dff" points="1046.05,-300.28 1054.54,-293.94 1043.95,-293.6 1046.05,-300.28"/>
+</g>
+<!-- proc~efp_decompose_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node39" class="node">
+<title>proc~efp_decompose_impl</title>
+<g id="a_proc~~apply_sw_and_restore~~CallsGraph_node39"><a xlink:href="../proc/efp_decompose_impl.html" xlink:title="efp_decompose_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="998.48,-295.27 873.71,-295.27 873.71,-271 998.48,-271 998.48,-295.27"/>
+<text xml:space="preserve" text-anchor="middle" x="936.09" y="-279.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">efp_decompose_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~sss_flux_sums&#45;&gt;proc~efp_decompose_impl -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge72" class="edge">
+<title>proc~sss_flux_sums&#45;&gt;proc~efp_decompose_impl</title>
+<path fill="none" stroke="#001dff" d="M760.01,-298.47C788.88,-295.94 828.03,-292.51 861.99,-289.54"/>
+<polygon fill="#001dff" stroke="#001dff" points="862.12,-293.04 871.77,-288.68 861.51,-286.07 862.12,-293.04"/>
+</g>
+<!-- rdb_sm_exp -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_node41" class="node">
+<title>rdb_sm_exp</title>
+<polygon fill="#777777" stroke="#777777" points="1124.37,-566.27 1049.85,-566.27 1049.85,-542 1124.37,-542 1124.37,-566.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1087.11" y="-550.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_exp</text>
+</g>
+<!-- proc~sw_transmission&#45;&gt;rdb_sm_exp -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge75" class="edge">
+<title>proc~sw_transmission&#45;&gt;rdb_sm_exp</title>
+<path fill="none" stroke="#3c00ff" d="M985.46,-628.47C995.17,-625.55 1005.08,-621.83 1013.85,-617.13 1034.26,-606.2 1053.83,-588.54 1067.44,-574.7"/>
+<polygon fill="#3c00ff" stroke="#3c00ff" points="1069.69,-577.41 1074.06,-567.76 1064.62,-572.58 1069.69,-577.41"/>
+</g>
+<!-- proc~sw_transmission_nb&#45;&gt;rdb_sm_exp -->
+<g id="proc~~apply_sw_and_restore~~CallsGraph_edge76" class="edge">
+<title>proc~sw_transmission_nb&#45;&gt;rdb_sm_exp</title>
+<path fill="none" stroke="#9500ff" d="M994.38,-482.7C1001.12,-485.08 1007.76,-487.87 1013.85,-491.13 1034.26,-502.07 1053.83,-519.73 1067.44,-533.57"/>
+<polygon fill="#9500ff" stroke="#9500ff" points="1064.62,-535.69 1074.06,-540.51 1069.69,-530.86 1064.62,-535.69"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocapply_sw_and_restoreCallsGraph = svgPanZoom('#procapply_sw_and_restoreCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~apply_sw_and_restore~~CalledByGraph Pages: 1 -->
+<svg id="procapply_sw_and_restoreCalledByGraph" width="641pt" height="86pt"
+ viewBox="0.00 0.00 641.00 86.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~apply_sw_and_restore~~CalledByGraph" class="graph" transform="scale(0.740082 0.740082) rotate(0) translate(4 112.27)">
+<title>proc~~apply_sw_and_restore~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-112.27 862.12,-112.27 862.12,4 -4,4"/>
+<!-- proc~apply_sw_and_restore -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_node1" class="node">
+<title>proc~apply_sw_and_restore</title>
+<polygon fill="none" stroke="black" points="858.12,-66.27 731.1,-66.27 731.1,-42 858.12,-42 858.12,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="794.61" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50">apply_sw_and_restore</text>
+</g>
+<!-- proc~apply_deferred_thermo -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_node2" class="node">
+<title>proc~apply_deferred_thermo</title>
+<g id="a_proc~~apply_sw_and_restore~~CalledByGraph_node2"><a xlink:href="../proc/apply_deferred_thermo.html" xlink:title="apply_deferred_thermo">
+<polygon fill="#d9534f" stroke="#d9534f" points="695.1,-66.27 559.08,-66.27 559.08,-42 695.1,-42 695.1,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="627.09" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_thermo</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_thermo&#45;&gt;proc~apply_sw_and_restore -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_edge1" class="edge">
+<title>proc~apply_deferred_thermo&#45;&gt;proc~apply_sw_and_restore</title>
+<path fill="none" stroke="#ff0000" d="M695.41,-54.13C703.23,-54.13 711.24,-54.13 719.14,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="719.11,-57.64 729.11,-54.14 719.11,-50.64 719.11,-57.64"/>
+</g>
+<!-- proc~run_stage -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_node3" class="node">
+<title>proc~run_stage</title>
+<g id="a_proc~~apply_sw_and_restore~~CalledByGraph_node3"><a xlink:href="../proc/run_stage.html" xlink:title="run_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="659.1,-108.27 595.08,-108.27 595.08,-84 659.1,-84 659.1,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="627.09" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~apply_sw_and_restore -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_edge2" class="edge">
+<title>proc~run_stage&#45;&gt;proc~apply_sw_and_restore</title>
+<path fill="none" stroke="#ff0000" d="M659.22,-88.24C680.02,-82.96 708.07,-75.84 733.16,-69.47"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="733.77,-72.93 742.61,-67.08 732.05,-66.14 733.77,-72.93"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_node4" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~apply_sw_and_restore~~CalledByGraph_node4"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="672.6,-24.27 581.58,-24.27 581.58,0 672.6,0 672.6,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="627.09" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~apply_sw_and_restore -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_edge3" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~apply_sw_and_restore</title>
+<path fill="none" stroke="#ff0000" d="M672.88,-23.5C691.3,-28.17 712.91,-33.66 732.72,-38.69"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="731.81,-42.06 742.36,-41.13 733.53,-35.28 731.81,-42.06"/>
+</g>
+<!-- proc~ocean_dyn_step -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_node5" class="node">
+<title>proc~ocean_dyn_step</title>
+<g id="a_proc~~apply_sw_and_restore~~CalledByGraph_node5"><a xlink:href="../proc/ocean_dyn_step.html" xlink:title="ocean_dyn_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="509.58,-108.27 412.56,-108.27 412.56,-84 509.58,-84 509.58,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="461.07" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step&#45;&gt;proc~run_stage -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_edge5" class="edge">
+<title>proc~ocean_dyn_step&#45;&gt;proc~run_stage</title>
+<path fill="none" stroke="#00ff00" d="M509.95,-96.13C533.3,-96.13 561.15,-96.13 583.72,-96.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="583.47,-99.64 593.47,-96.14 583.47,-92.64 583.47,-99.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_node6" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~apply_sw_and_restore~~CalledByGraph_node6"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="523.08,-66.27 399.06,-66.27 399.06,-42 523.08,-42 523.08,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="461.07" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_edge4" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo</title>
+<path fill="none" stroke="#ff0000" d="M523.14,-54.13C531.01,-54.13 539.14,-54.13 547.24,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="547.11,-57.64 557.11,-54.14 547.11,-50.64 547.11,-57.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_edge6" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#0000ff" d="M511.28,-41.53C529.82,-36.79 551.03,-31.35 570.14,-26.46"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="570.82,-29.9 579.64,-24.03 569.09,-23.12 570.82,-29.9"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_node7" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~apply_sw_and_restore~~CalledByGraph_node7"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="363.06,-87.27 287.04,-87.27 287.04,-63 363.06,-63 363.06,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="325.05" y="-71.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_edge7" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step</title>
+<path fill="none" stroke="#ff0000" d="M363.38,-80.98C375.12,-82.82 388.39,-84.9 401.24,-86.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="400.47,-90.34 410.89,-88.43 401.56,-83.42 400.47,-90.34"/>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_edge8" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#00ffff" d="M363.38,-69.29C370.94,-68.1 379.14,-66.82 387.45,-65.51"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="387.97,-68.98 397.3,-63.97 386.88,-62.06 387.97,-68.98"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_node8" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~apply_sw_and_restore~~CalledByGraph_node8"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="251.04,-108.27 140.52,-108.27 140.52,-84 251.04,-84 251.04,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.78" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_edge9" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M251.49,-87.11C259.46,-85.79 267.62,-84.45 275.45,-83.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="275.85,-86.64 285.15,-81.55 274.71,-79.73 275.85,-86.64"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_node9" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~apply_sw_and_restore~~CalledByGraph_node9"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="243.54,-66.27 148.02,-66.27 148.02,-42 243.54,-42 243.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.78" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_edge10" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M243.81,-61.89C254.21,-63.61 265.25,-65.43 275.7,-67.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="274.82,-70.56 285.26,-68.73 275.96,-63.65 274.82,-70.56"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_node10" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~apply_sw_and_restore~~CalledByGraph_node10"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="104.52,-108.27 0,-108.27 0,-84 104.52,-84 104.52,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="52.26" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~advance_one_step -->
+<g id="proc~~apply_sw_and_restore~~CalledByGraph_edge11" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~advance_one_step</title>
+<path fill="none" stroke="#ff0000" d="M104.75,-96.13C112.59,-96.13 120.78,-96.13 128.88,-96.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="128.71,-99.64 138.71,-96.14 128.71,-92.64 128.71,-99.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocapply_sw_and_restoreCalledByGraph = svgPanZoom('#procapply_sw_and_restoreCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-export_flux"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>export_flux</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">apply_sw_and_restore</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">therm_dt</span><span class="p">,</span><span class="w"> </span><span class="n">therm_active</span><span class="p">,</span><span class="w"> </span><span class="n">wl</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! The two cell-centred surface kernels that bypass the assembler's `Q_heat` /</span>
+<span class="w">      </span><span class="c">!! `Q_salt`, with their ice-shelf-cover dispatch: shortwave penetration and</span>
+<span class="w">      </span><span class="c">!! restoring each need their own cover factor.  Everything else is already</span>
+<span class="w">      </span><span class="c">!! masked inside `ocean_surface_flux_assemble`.</span>
+<span class="w">      </span><span class="c">!!</span>
+<span class="w">      </span><span class="c">!! Own routine, not inline in `run_stage_split`: a state array (`metrics%cover_frac`)</span>
+<span class="w">      </span><span class="c">!! passed from a `do concurrent` host to an external subroutine triggers the</span>
+<span class="w">      </span><span class="c">!! nvfortran pessimisation (CLAUDE.md).  Cavity off gives the original two calls.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_metrics_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">metrics</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_surface_flux_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">sf</span>
+<span class="w">         </span><span class="c">!! Forwarded; absent ⇒ both kernels no-op (their own contract).</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">therm_dt</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">therm_active</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_wombatlite_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wl</span>
+<span class="w">         </span><span class="c">!! WOMBAT-lite slot: with `virtual_flux` the restoring apply exports the salt flux it deposits into</span>
+<span class="w">         </span><span class="c">!! `wl%vf_restore` (the virtual `no3` / `dic` / `alk` fluxes of the source call that follows in the same</span>
+<span class="w">         </span><span class="c">!! thermo step, on both thermo paths). Absent or off =&gt; the original call.</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">export_flux</span>
+
+<span class="w">      </span><span class="n">export_flux</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">      </span><span class="c">! `vf_restore` is also allocated with `runoff_loads` alone (an input of the flux kernel), but only</span>
+<span class="w">      </span><span class="c">! `virtual_flux` reads it: export only then.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">wl</span><span class="p">))</span><span class="w"> </span><span class="n">export_flux</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">wl</span><span class="p">%</span><span class="n">virtual_flux</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="nb">allocated</span><span class="p">(</span><span class="n">wl</span><span class="p">%</span><span class="n">vf_restore</span><span class="p">)</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">metrics</span><span class="p">%</span><span class="n">use_cavity</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">ocean_surface_flux_apply_sw_penetration</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">therm_dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                      </span><span class="n">active</span><span class="o">=</span><span class="n">therm_active</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                      </span><span class="n">cover_frac</span><span class="o">=</span><span class="n">metrics</span><span class="p">%</span><span class="n">cover_frac</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">ocean_surface_restore_apply_tracers</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">therm_dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">active</span><span class="o">=</span><span class="n">therm_active</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">cover_frac</span><span class="o">=</span><span class="n">metrics</span><span class="p">%</span><span class="n">cover_frac</span><span class="p">)</span>
+<span class="w">      </span><span class="k">else</span>
+<span class="k">         call </span><span class="n">ocean_surface_flux_apply_sw_penetration</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">therm_dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                      </span><span class="n">active</span><span class="o">=</span><span class="n">therm_active</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">ocean_surface_restore_apply_tracers</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">therm_dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">active</span><span class="o">=</span><span class="n">therm_active</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span><span class="c">! File-based SSS restoring (salt-flux form): host gate, default off.</span>
+<span class="w">      </span><span class="c">! Kept out of the `do concurrent` hosts - this wrapper has none.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">sf</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">sf</span><span class="p">%</span><span class="n">has_restore_S_file</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">export_flux</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">ocean_sss_restore_apply</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">therm_dt</span><span class="p">,</span><span class="w"> </span><span class="n">active</span><span class="o">=</span><span class="n">therm_active</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                            </span><span class="n">f_export</span><span class="o">=</span><span class="n">wl</span><span class="p">%</span><span class="n">vf_restore</span><span class="p">)</span>
+<span class="w">            </span><span class="k">else</span>
+<span class="k">               call </span><span class="n">ocean_sss_restore_apply</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">therm_dt</span><span class="p">,</span><span class="w"> </span><span class="n">active</span><span class="o">=</span><span class="n">therm_active</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end if</span>
+<span class="k">      end if</span>
+<span class="k">   end subroutine </span><span class="n">apply_sw_and_restore</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

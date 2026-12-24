@@ -1,0 +1,2287 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>drain_tracer_window &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>drain_tracer_window
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">4 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_restart_schedule.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_restart_schedule.f90.html'>rdb_restart_schedule.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_restart_schedule.html'>rdb_restart_schedule</a></li>
+            <li class="breadcrumb-item active" aria-current="page">drain_tracer_window</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/drain_tracer_window.html#src">drain_tracer_window</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine drain_tracer_window(engine)  
+</h2>
+    
+
+    <p>Apply the tracer transport accumulated in a partial <code>dt_tracer_advect_ratio</code> window.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-engine~28"></span>
+              type(<a href='../type/ocean_engine_t.html'>ocean_engine_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>engine</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~drain_tracer_window~~CallsGraph Pages: 1 -->
+<svg id="procdrain_tracer_windowCallsGraph" width="641pt" height="980pt"
+ viewBox="0.00 0.00 641.00 980.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~drain_tracer_window~~CallsGraph" class="graph" transform="scale(0.44978 0.44978) rotate(0) translate(4 2173.76)">
+<title>proc~~drain_tracer_window~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-2173.76 1421.14,-2173.76 1421.14,4 -4,4"/>
+<!-- proc~drain_tracer_window -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node1" class="node">
+<title>proc~drain_tracer_window</title>
+<polygon fill="none" stroke="black" points="121.77,-673.27 0,-673.27 0,-649 121.77,-649 121.77,-673.27"/>
+<text xml:space="preserve" text-anchor="middle" x="60.88" y="-657.53" font-family="Helvetica,sans-Serif" font-size="10.50">drain_tracer_window</text>
+</g>
+<!-- proc~ocean_dyn_flush_tracer_window -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node2" class="node">
+<title>proc~ocean_dyn_flush_tracer_window</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node2"><a xlink:href="../proc/ocean_dyn_flush_tracer_window.html" xlink:title="ocean_dyn_flush_tracer_window">
+<polygon fill="#d9534f" stroke="#d9534f" points="340.29,-673.27 157.77,-673.27 157.77,-649 340.29,-649 340.29,-673.27"/>
+<text xml:space="preserve" text-anchor="middle" x="249.03" y="-657.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_flush_tracer_window</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_tracer_window&#45;&gt;proc~ocean_dyn_flush_tracer_window -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge1" class="edge">
+<title>proc~drain_tracer_window&#45;&gt;proc~ocean_dyn_flush_tracer_window</title>
+<path fill="none" stroke="#ff0000" d="M122.06,-661.13C129.88,-661.13 138.05,-661.13 146.31,-661.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="146.09,-664.64 156.09,-661.14 146.09,-657.64 146.09,-664.64"/>
+</g>
+<!-- proc~continuity_tracer_drain -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node3" class="node">
+<title>proc~continuity_tracer_drain</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node3"><a xlink:href="../proc/continuity_tracer_drain.html" xlink:title="continuity_tracer_drain">
+<polygon fill="#d9534f" stroke="#d9534f" points="510.81,-1301.27 376.29,-1301.27 376.29,-1277 510.81,-1277 510.81,-1301.27"/>
+<text xml:space="preserve" text-anchor="middle" x="443.55" y="-1285.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">continuity_tracer_drain</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_flush_tracer_window&#45;&gt;proc~continuity_tracer_drain -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge2" class="edge">
+<title>proc~ocean_dyn_flush_tracer_window&#45;&gt;proc~continuity_tracer_drain</title>
+<path fill="none" stroke="#ff0000" d="M253.88,-673.68C277.58,-751 403.86,-1162.94 435.41,-1265.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="431.97,-1266.58 438.25,-1275.11 438.67,-1264.53 431.97,-1266.58"/>
+</g>
+<!-- proc~drain_post_weight -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node4" class="node">
+<title>proc~drain_post_weight</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node4"><a xlink:href="../proc/drain_post_weight.html" xlink:title="drain_post_weight">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="497.31,-652.27 389.79,-652.27 389.79,-628 497.31,-628 497.31,-652.27"/>
+<text xml:space="preserve" text-anchor="middle" x="443.55" y="-636.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_post_weight</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_flush_tracer_window&#45;&gt;proc~drain_post_weight -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge3" class="edge">
+<title>proc~ocean_dyn_flush_tracer_window&#45;&gt;proc~drain_post_weight</title>
+<path fill="none" stroke="#ff0000" d="M340.65,-651.25C353.29,-649.87 366.06,-648.48 378.08,-647.17"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="378.29,-650.67 387.85,-646.1 377.53,-643.71 378.29,-650.67"/>
+</g>
+<!-- proc~drain_avail_limit -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node5" class="node">
+<title>proc~drain_avail_limit</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node5"><a xlink:href="../proc/drain_avail_limit.html" xlink:title="drain_avail_limit">
+<polygon fill="#d9534f" stroke="#d9534f" points="911.48,-1961.27 812.96,-1961.27 812.96,-1937 911.48,-1937 911.48,-1961.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1945.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_avail_limit</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_avail_limit -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge4" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_avail_limit</title>
+<path fill="none" stroke="#ff0000" d="M444.33,-1301.64C443.1,-1386.8 440.64,-1880.68 546.81,-1972.13 617.39,-2032.94 664.41,-1981.24 756.33,-1966.13 770.98,-1963.73 786.79,-1961.15 801.57,-1958.75"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="801.84,-1962.26 811.15,-1957.2 800.72,-1955.35 801.84,-1962.26"/>
+</g>
+<!-- proc~drain_avail_scale_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node6" class="node">
+<title>proc~drain_avail_scale_x</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node6"><a xlink:href="../proc/drain_avail_scale_x.html" xlink:title="drain_avail_scale_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="919.35,-1910.27 805.08,-1910.27 805.08,-1886 919.35,-1886 919.35,-1910.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1894.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_avail_scale_x</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_avail_scale_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge5" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_avail_scale_x</title>
+<path fill="none" stroke="#ff0000" d="M444.41,-1301.68C443.77,-1385.01 444.7,-1857.71 546.81,-1945.13 605.39,-1995.29 645.08,-1962.01 720.33,-1945.13 737.6,-1941.26 739.77,-1934.37 756.33,-1928.13 770.24,-1922.9 785.49,-1918.05 799.93,-1913.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="800.67,-1917.28 809.33,-1911.18 798.76,-1910.55 800.67,-1917.28"/>
+</g>
+<!-- proc~drain_avail_scale_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node7" class="node">
+<title>proc~drain_avail_scale_y</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node7"><a xlink:href="../proc/drain_avail_scale_y.html" xlink:title="drain_avail_scale_y">
+<polygon fill="#d9534f" stroke="#d9534f" points="919.35,-1850.27 805.08,-1850.27 805.08,-1826 919.35,-1826 919.35,-1850.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1834.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_avail_scale_y</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_avail_scale_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge6" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_avail_scale_y</title>
+<path fill="none" stroke="#ff0000" d="M445.05,-1301.47C448.23,-1373.41 468.1,-1738.08 546.81,-1809.13 614.11,-1869.89 725.69,-1864.24 796.24,-1852.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="796.45,-1856.15 805.71,-1850.99 795.26,-1849.26 796.45,-1856.15"/>
+</g>
+<!-- proc~drain_carry_transport -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node8" class="node">
+<title>proc~drain_carry_transport</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node8"><a xlink:href="../proc/drain_carry_transport.html" xlink:title="drain_carry_transport">
+<polygon fill="#d9534f" stroke="#d9534f" points="696.71,-2096.27 570.44,-2096.27 570.44,-2072 696.71,-2072 696.71,-2096.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-2080.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_carry_transport</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_carry_transport -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge7" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_carry_transport</title>
+<path fill="none" stroke="#ff0000" d="M444.36,-1301.51C443.19,-1391.46 440.48,-1944.56 546.81,-2063.14 550.52,-2067.27 554.89,-2070.65 559.67,-2073.42"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="558.06,-2076.53 568.59,-2077.62 561.04,-2070.19 558.06,-2076.53"/>
+</g>
+<!-- proc~drain_cfl_max -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node9" class="node">
+<title>proc~drain_cfl_max</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node9"><a xlink:href="../proc/drain_cfl_max.html" xlink:title="drain_cfl_max">
+<polygon fill="#d9534f" stroke="#d9534f" points="676.46,-2054.27 590.69,-2054.27 590.69,-2030 676.46,-2030 676.46,-2054.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-2038.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_cfl_max</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_cfl_max -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge8" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_cfl_max</title>
+<path fill="none" stroke="#ff0000" d="M444.54,-1301.53C444.69,-1388.15 449.72,-1902.74 546.81,-2016.13 555.18,-2025.92 567.11,-2032.09 579.41,-2035.97"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="578.21,-2039.27 588.77,-2038.43 579.99,-2032.5 578.21,-2039.27"/>
+</g>
+<!-- proc~drain_copy_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node10" class="node">
+<title>proc~drain_copy_3d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node10"><a xlink:href="../proc/drain_copy_3d.html" xlink:title="drain_copy_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="677.96,-1936.27 589.19,-1936.27 589.19,-1912 677.96,-1912 677.96,-1936.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1920.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_copy_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_copy_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge9" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_copy_3d</title>
+<path fill="none" stroke="#ff0000" d="M444.82,-1301.63C446.81,-1380.7 461.47,-1811.13 546.81,-1903.13 554.95,-1911.91 566.09,-1917.28 577.66,-1920.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="576.79,-1923.91 587.32,-1922.67 578.32,-1917.08 576.79,-1923.91"/>
+</g>
+<!-- proc~drain_fill_conc -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node11" class="node">
+<title>proc~drain_fill_conc</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node11"><a xlink:href="../proc/drain_fill_conc.html" xlink:title="drain_fill_conc">
+<polygon fill="#d9534f" stroke="#d9534f" points="677.58,-1894.27 589.56,-1894.27 589.56,-1870 677.58,-1870 677.58,-1894.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1878.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_fill_conc</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_fill_conc -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge10" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_fill_conc</title>
+<path fill="none" stroke="#ff0000" d="M445.07,-1301.34C448.45,-1375.92 469.82,-1769.66 546.81,-1856.13 555.05,-1865.39 566.46,-1871.4 578.27,-1875.29"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="577.12,-1878.61 587.69,-1877.9 578.99,-1871.86 577.12,-1878.61"/>
+</g>
+<!-- proc~drain_flux_x_h3_batch -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node12" class="node">
+<title>proc~drain_flux_x_h3_batch</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node12"><a xlink:href="../proc/drain_flux_x_h3_batch.html" xlink:title="drain_flux_x_h3_batch">
+<polygon fill="#d9534f" stroke="#d9534f" points="926.85,-1236.27 797.58,-1236.27 797.58,-1212 926.85,-1212 926.85,-1236.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1220.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_flux_x_h3_batch</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_flux_x_h3_batch -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge11" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_flux_x_h3_batch</title>
+<path fill="none" stroke="#ff0000" d="M449.97,-1276.76C462.48,-1250.01 496.19,-1187.24 546.81,-1163.13 616.44,-1129.97 649.88,-1131.76 720.33,-1163.13 742.18,-1172.87 735.55,-1191.3 756.33,-1203.13 765.55,-1208.39 775.88,-1212.34 786.37,-1215.32"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="785.29,-1218.65 795.84,-1217.7 787,-1211.87 785.29,-1218.65"/>
+</g>
+<!-- proc~drain_flux_y_h3_batch -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node13" class="node">
+<title>proc~drain_flux_y_h3_batch</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node13"><a xlink:href="../proc/drain_flux_y_h3_batch.html" xlink:title="drain_flux_y_h3_batch">
+<polygon fill="#d9534f" stroke="#d9534f" points="926.85,-1194.27 797.58,-1194.27 797.58,-1170 926.85,-1170 926.85,-1194.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1178.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_flux_y_h3_batch</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_flux_y_h3_batch -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge12" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_flux_y_h3_batch</title>
+<path fill="none" stroke="#ff0000" d="M448.21,-1276.94C458.13,-1246.28 488.83,-1166.23 546.81,-1135.13 614.77,-1098.68 646.95,-1111.41 720.33,-1135.13 739.11,-1141.21 738.24,-1153.24 756.33,-1161.13 765.7,-1165.23 775.9,-1168.53 786.13,-1171.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="785.19,-1174.57 795.73,-1173.49 786.82,-1167.76 785.19,-1174.57"/>
+</g>
+<!-- proc~drain_fp_bind -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node14" class="node">
+<title>proc~drain_fp_bind</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node14"><a xlink:href="../proc/drain_fp_bind.html" xlink:title="drain_fp_bind">
+<polygon fill="#d9534f" stroke="#d9534f" points="675.33,-1776.27 591.81,-1776.27 591.81,-1752 675.33,-1752 675.33,-1776.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1760.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_fp_bind</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_fp_bind -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge13" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_fp_bind</title>
+<path fill="none" stroke="#ff0000" d="M445.6,-1301.45C451.45,-1367.28 482.15,-1677.26 546.81,-1743.13 555.69,-1752.18 567.78,-1757.57 580.08,-1760.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="579.37,-1764.16 589.87,-1762.74 580.77,-1757.3 579.37,-1764.16"/>
+</g>
+<!-- proc~drain_fp_real -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node15" class="node">
+<title>proc~drain_fp_real</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node15"><a xlink:href="../proc/drain_fp_real.html" xlink:title="drain_fp_real">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="673.83,-1734.27 593.31,-1734.27 593.31,-1710 673.83,-1710 673.83,-1734.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1718.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_fp_real</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_fp_real -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge14" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_fp_real</title>
+<path fill="none" stroke="#ff0000" d="M445.91,-1301.52C452.98,-1363.81 487.57,-1642.08 546.81,-1701.13 556.21,-1710.51 569.07,-1715.94 581.97,-1719.03"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="581.27,-1722.46 591.75,-1720.9 582.58,-1715.58 581.27,-1722.46"/>
+</g>
+<!-- proc~drain_fp_unbind -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node16" class="node">
+<title>proc~drain_fp_unbind</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node16"><a xlink:href="../proc/drain_fp_unbind.html" xlink:title="drain_fp_unbind">
+<polygon fill="#d9534f" stroke="#d9534f" points="682.08,-1692.27 585.06,-1692.27 585.06,-1668 682.08,-1668 682.08,-1692.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1676.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_fp_unbind</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_fp_unbind -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge15" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_fp_unbind</title>
+<path fill="none" stroke="#ff0000" d="M444.07,-1301.56C442.77,-1352.81 444.84,-1549.98 546.81,-1654.13 554.32,-1661.81 564.02,-1667.23 574.17,-1671.07"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="572.82,-1674.31 583.41,-1674.05 574.97,-1667.64 572.82,-1674.31"/>
+</g>
+<!-- proc~drain_limit_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node17" class="node">
+<title>proc~drain_limit_x</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node17"><a xlink:href="../proc/drain_limit_x.html" xlink:title="drain_limit_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="901.73,-1800.27 822.71,-1800.27 822.71,-1776 901.73,-1776 901.73,-1800.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1784.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_limit_x</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_limit_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge16" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_limit_x</title>
+<path fill="none" stroke="#ff0000" d="M445.08,-1301.46C448.41,-1371.72 468.73,-1720.89 546.81,-1785.13 585.83,-1817.24 732.86,-1804.48 811.26,-1794.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="811.31,-1798.47 820.81,-1793.76 810.45,-1791.53 811.31,-1798.47"/>
+</g>
+<!-- proc~drain_limit_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node18" class="node">
+<title>proc~drain_limit_y</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node18"><a xlink:href="../proc/drain_limit_y.html" xlink:title="drain_limit_y">
+<polygon fill="#d9534f" stroke="#d9534f" points="901.73,-1742.27 822.71,-1742.27 822.71,-1718 901.73,-1718 901.73,-1742.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1726.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_limit_y</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_limit_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge17" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_limit_y</title>
+<path fill="none" stroke="#ff0000" d="M444.31,-1301.55C444.09,-1350.17 450.12,-1529.34 546.81,-1619.13 604.8,-1672.99 654.42,-1615.32 720.33,-1659.13 743.13,-1674.29 733.31,-1694.31 756.33,-1709.13 772.42,-1719.49 792.54,-1724.92 810.85,-1727.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="810.4,-1731.17 820.76,-1728.95 811.28,-1724.22 810.4,-1731.17"/>
+</g>
+<!-- proc~drain_parabola_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node19" class="node">
+<title>proc~drain_parabola_x</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node19"><a xlink:href="../proc/drain_parabola_x.html" xlink:title="drain_parabola_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="914.1,-2089.27 810.33,-2089.27 810.33,-2065 914.1,-2065 914.1,-2089.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-2073.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_parabola_x</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_parabola_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge18" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_parabola_x</title>
+<path fill="none" stroke="#ff0000" d="M445.14,-1301.65C449.89,-1400.2 483.52,-2049.28 546.81,-2105.14 604.63,-2156.16 643.58,-2112.69 720.33,-2105.14 721.4,-2105.03 761.92,-2096.97 799.23,-2089.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="799.54,-2093.03 808.66,-2087.64 798.17,-2086.17 799.54,-2093.03"/>
+</g>
+<!-- proc~drain_parabola_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node20" class="node">
+<title>proc~drain_parabola_y</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node20"><a xlink:href="../proc/drain_parabola_y.html" xlink:title="drain_parabola_y">
+<polygon fill="#d9534f" stroke="#d9534f" points="914.1,-2131.27 810.33,-2131.27 810.33,-2107 914.1,-2107 914.1,-2131.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-2115.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_parabola_y</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_parabola_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge19" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_parabola_y</title>
+<path fill="none" stroke="#ff0000" d="M445.09,-1301.72C449.54,-1402.31 481.57,-2073.34 546.81,-2131.14 623.5,-2199.07 756.58,-2161.02 822.26,-2135.82"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="823.15,-2139.23 831.17,-2132.3 820.58,-2132.71 823.15,-2139.23"/>
+</g>
+<!-- proc~drain_reconstruct_hprev -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node21" class="node">
+<title>proc~drain_reconstruct_hprev</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node21"><a xlink:href="../proc/drain_reconstruct_hprev.html" xlink:title="drain_reconstruct_hprev">
+<polygon fill="#d9534f" stroke="#d9534f" points="932.1,-1700.27 792.33,-1700.27 792.33,-1676 932.1,-1676 932.1,-1700.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1684.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_reconstruct_hprev</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_reconstruct_hprev -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge20" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_reconstruct_hprev</title>
+<path fill="none" stroke="#ff0000" d="M444.9,-1301.71C446.88,-1347.09 459.97,-1503.92 546.81,-1583.13 605.51,-1636.68 647.33,-1594.78 720.33,-1626.13 737.78,-1633.63 739.34,-1640.67 756.33,-1649.13 773.54,-1657.71 793.11,-1665.48 810.66,-1671.79"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="809.26,-1675.01 819.85,-1675.02 811.58,-1668.41 809.26,-1675.01"/>
+</g>
+<!-- proc~drain_refresh_batch -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node22" class="node">
+<title>proc~drain_refresh_batch</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node22"><a xlink:href="../proc/drain_refresh_batch.html" xlink:title="drain_refresh_batch">
+<polygon fill="#d9534f" stroke="#d9534f" points="691.83,-792.27 575.31,-792.27 575.31,-768 691.83,-768 691.83,-792.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-776.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_refresh_batch</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_refresh_batch -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge21" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_refresh_batch</title>
+<path fill="none" stroke="#ff0000" d="M445.39,-1276.83C450.33,-1208.12 477.76,-872.54 546.81,-801.13 551.84,-795.93 557.94,-791.93 564.54,-788.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="565.72,-792.16 573.82,-785.33 563.23,-785.62 565.72,-792.16"/>
+</g>
+<!-- proc~drain_refresh_tracers -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node23" class="node">
+<title>proc~drain_refresh_tracers</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node23"><a xlink:href="../proc/drain_refresh_tracers.html" xlink:title="drain_refresh_tracers">
+<polygon fill="#d9534f" stroke="#d9534f" points="695.58,-834.27 571.56,-834.27 571.56,-810 695.58,-810 695.58,-834.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-818.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_refresh_tracers</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_refresh_tracers -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge22" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_refresh_tracers</title>
+<path fill="none" stroke="#ff0000" d="M445.76,-1276.81C452.31,-1212.25 485.6,-913.56 546.81,-848.13 551,-843.66 555.92,-839.95 561.26,-836.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="562.45,-840.19 569.89,-832.65 559.37,-833.9 562.45,-840.19"/>
+</g>
+<!-- proc~drain_subtract_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node24" class="node">
+<title>proc~drain_subtract_3d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node24"><a xlink:href="../proc/drain_subtract_3d.html" xlink:title="drain_subtract_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="686.96,-1364.27 580.19,-1364.27 580.19,-1340 686.96,-1340 686.96,-1364.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1348.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_subtract_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_subtract_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge23" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_subtract_3d</title>
+<path fill="none" stroke="#ff0000" d="M471.91,-1301.68C492.27,-1310.69 520.9,-1322.69 546.81,-1331.13 553.96,-1333.46 561.52,-1335.67 569.06,-1337.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="568.04,-1341.07 578.6,-1340.21 569.81,-1334.3 568.04,-1341.07"/>
+</g>
+<!-- proc~drain_swept_flux_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node25" class="node">
+<title>proc~drain_swept_flux_x</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node25"><a xlink:href="../proc/drain_swept_flux_x.html" xlink:title="drain_swept_flux_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="689.21,-1406.27 577.94,-1406.27 577.94,-1382 689.21,-1382 689.21,-1406.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1390.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_swept_flux_x</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_swept_flux_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge24" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_swept_flux_x</title>
+<path fill="none" stroke="#ff0000" d="M456.16,-1301.75C473.9,-1320.24 509.62,-1354.53 546.81,-1373.13 553.11,-1376.29 559.91,-1378.98 566.82,-1381.29"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="565.7,-1384.6 576.29,-1384.15 567.73,-1377.9 565.7,-1384.6"/>
+</g>
+<!-- proc~drain_swept_flux_x_h3 -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node26" class="node">
+<title>proc~drain_swept_flux_x_h3</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node26"><a xlink:href="../proc/drain_swept_flux_x_h3.html" xlink:title="drain_swept_flux_x_h3">
+<polygon fill="#d9534f" stroke="#d9534f" points="927.23,-1152.27 797.21,-1152.27 797.21,-1128 927.23,-1128 927.23,-1152.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1136.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_swept_flux_x_h3</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_swept_flux_x_h3 -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge25" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_swept_flux_x_h3</title>
+<path fill="none" stroke="#ff0000" d="M446.48,-1276.53C455.23,-1221.17 493.12,-1000.64 546.81,-961.13 608.93,-915.43 660.04,-913.04 720.33,-961.13 776.63,-1006.05 704.73,-1068.88 756.33,-1119.13 764.51,-1127.1 774.82,-1132.46 785.75,-1135.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="784.81,-1139.36 795.38,-1138.55 786.62,-1132.6 784.81,-1139.36"/>
+</g>
+<!-- proc~drain_swept_flux_x_weno -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node27" class="node">
+<title>proc~drain_swept_flux_x_weno</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node27"><a xlink:href="../proc/drain_swept_flux_x_weno.html" xlink:title="drain_swept_flux_x_weno">
+<polygon fill="#d9534f" stroke="#d9534f" points="706.08,-994.27 561.06,-994.27 561.06,-970 706.08,-970 706.08,-994.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-978.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_swept_flux_x_weno</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_swept_flux_x_weno -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge26" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_swept_flux_x_weno</title>
+<path fill="none" stroke="#ff0000" d="M445.03,-1276.58C447.44,-1231.98 461.83,-1079.76 546.81,-1003.13 548.26,-1001.83 549.77,-1000.6 551.35,-999.45"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="552.91,-1002.59 559.62,-994.4 549.26,-996.62 552.91,-1002.59"/>
+</g>
+<!-- proc~drain_swept_flux_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node28" class="node">
+<title>proc~drain_swept_flux_y</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node28"><a xlink:href="../proc/drain_swept_flux_y.html" xlink:title="drain_swept_flux_y">
+<polygon fill="#d9534f" stroke="#d9534f" points="689.21,-1322.27 577.94,-1322.27 577.94,-1298 689.21,-1298 689.21,-1322.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1306.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_swept_flux_y</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_swept_flux_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge27" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_swept_flux_y</title>
+<path fill="none" stroke="#ff0000" d="M511.1,-1296.57C529.04,-1298.57 548.44,-1300.74 566.36,-1302.74"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="565.76,-1306.19 576.09,-1303.83 566.54,-1299.24 565.76,-1306.19"/>
+</g>
+<!-- proc~drain_swept_flux_y_h3 -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node29" class="node">
+<title>proc~drain_swept_flux_y_h3</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node29"><a xlink:href="../proc/drain_swept_flux_y_h3.html" xlink:title="drain_swept_flux_y_h3">
+<polygon fill="#d9534f" stroke="#d9534f" points="927.23,-1110.27 797.21,-1110.27 797.21,-1086 927.23,-1086 927.23,-1110.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1094.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_swept_flux_y_h3</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_swept_flux_y_h3 -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge28" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_swept_flux_y_h3</title>
+<path fill="none" stroke="#ff0000" d="M445.67,-1276.58C451.6,-1213.49 481.47,-932.12 546.81,-881.13 607.61,-833.69 661.08,-831.77 720.33,-881.13 788.38,-937.82 694.2,-1014.01 756.33,-1077.13 764.47,-1085.41 774.9,-1090.9 786,-1094.46"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="784.77,-1097.76 795.33,-1096.93 786.56,-1090.99 784.77,-1097.76"/>
+</g>
+<!-- proc~drain_swept_flux_y_weno -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node30" class="node">
+<title>proc~drain_swept_flux_y_weno</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node30"><a xlink:href="../proc/drain_swept_flux_y_weno.html" xlink:title="drain_swept_flux_y_weno">
+<polygon fill="#d9534f" stroke="#d9534f" points="706.08,-914.27 561.06,-914.27 561.06,-890 706.08,-890 706.08,-914.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-898.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_swept_flux_y_weno</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_swept_flux_y_weno -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge29" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_swept_flux_y_weno</title>
+<path fill="none" stroke="#ff0000" d="M444.11,-1276.84C443.01,-1226.14 445.72,-1031.09 546.81,-928.13 549.62,-925.27 552.73,-922.72 556.06,-920.45"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="557.71,-923.55 564.62,-915.52 554.21,-917.48 557.71,-923.55"/>
+</g>
+<!-- proc~drain_update_h_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node31" class="node">
+<title>proc~drain_update_h_x</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node31"><a xlink:href="../proc/drain_update_h_x.html" xlink:title="drain_update_h_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="686.21,-1078.27 580.94,-1078.27 580.94,-1054 686.21,-1054 686.21,-1078.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1062.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_update_h_x</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_update_h_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge30" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_update_h_x</title>
+<path fill="none" stroke="#ff0000" d="M447.36,-1276.86C455.9,-1242.34 484.86,-1143.6 546.81,-1092.13 553.63,-1086.47 561.65,-1082.04 570.02,-1078.58"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="571.1,-1081.91 579.3,-1075.2 568.71,-1075.33 571.1,-1081.91"/>
+</g>
+<!-- proc~drain_update_h_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node32" class="node">
+<title>proc~drain_update_h_y</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node32"><a xlink:href="../proc/drain_update_h_y.html" xlink:title="drain_update_h_y">
+<polygon fill="#d9534f" stroke="#d9534f" points="686.21,-1036.27 580.94,-1036.27 580.94,-1012 686.21,-1012 686.21,-1036.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1020.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_update_h_y</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_update_h_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge31" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_update_h_y</title>
+<path fill="none" stroke="#ff0000" d="M445.87,-1276.74C450.83,-1236.59 472.08,-1108.98 546.81,-1045.13 553.53,-1039.39 561.57,-1035.17 570,-1032.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="570.85,-1035.48 579.37,-1029.18 568.78,-1028.79 570.85,-1035.48"/>
+</g>
+<!-- proc~drain_update_tracer_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node33" class="node">
+<title>proc~drain_update_tracer_x</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node33"><a xlink:href="../proc/drain_update_tracer_x.html" xlink:title="drain_update_tracer_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="698.96,-1280.27 568.19,-1280.27 568.19,-1256 698.96,-1256 698.96,-1280.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1264.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_update_tracer_x</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_update_tracer_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge32" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_update_tracer_x</title>
+<path fill="none" stroke="#ff0000" d="M511.1,-1281.7C525.75,-1280.07 541.37,-1278.32 556.37,-1276.65"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="556.63,-1280.14 566.18,-1275.55 555.86,-1273.18 556.63,-1280.14"/>
+</g>
+<!-- proc~drain_update_tracer_x_budget -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node34" class="node">
+<title>proc~drain_update_tracer_x_budget</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node34"><a xlink:href="../proc/drain_update_tracer_x_budget.html" xlink:title="drain_update_tracer_x_budget">
+<polygon fill="#d9534f" stroke="#d9534f" points="720.33,-1238.27 546.81,-1238.27 546.81,-1214 720.33,-1214 720.33,-1238.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1222.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_update_tracer_x_budget</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_update_tracer_x_budget -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge33" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_update_tracer_x_budget</title>
+<path fill="none" stroke="#ff0000" d="M471.91,-1276.59C492.27,-1267.58 520.9,-1255.58 546.81,-1247.13 552.64,-1245.24 558.74,-1243.42 564.89,-1241.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="565.74,-1245.1 574.49,-1239.12 563.92,-1238.34 565.74,-1245.1"/>
+</g>
+<!-- proc~drain_update_tracer_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node35" class="node">
+<title>proc~drain_update_tracer_y</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node35"><a xlink:href="../proc/drain_update_tracer_y.html" xlink:title="drain_update_tracer_y">
+<polygon fill="#d9534f" stroke="#d9534f" points="698.96,-1574.27 568.19,-1574.27 568.19,-1550 698.96,-1550 698.96,-1574.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1558.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_update_tracer_y</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_update_tracer_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge34" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_update_tracer_y</title>
+<path fill="none" stroke="#ff0000" d="M445.7,-1301.63C450.17,-1342.74 470.19,-1474.91 546.81,-1541.13 550.17,-1544.04 553.87,-1546.56 557.79,-1548.74"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="556,-1551.76 566.54,-1552.84 558.97,-1545.43 556,-1551.76"/>
+</g>
+<!-- proc~drain_update_tracer_y_budget -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node36" class="node">
+<title>proc~drain_update_tracer_y_budget</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node36"><a xlink:href="../proc/drain_update_tracer_y_budget.html" xlink:title="drain_update_tracer_y_budget">
+<polygon fill="#d9534f" stroke="#d9534f" points="720.33,-1532.27 546.81,-1532.27 546.81,-1508 720.33,-1508 720.33,-1532.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1516.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_update_tracer_y_budget</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_update_tracer_y_budget -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge35" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_update_tracer_y_budget</title>
+<path fill="none" stroke="#ff0000" d="M446.8,-1301.6C454.05,-1338.1 480.38,-1445.53 546.81,-1499.13 547.95,-1500.06 549.13,-1500.94 550.33,-1501.78"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="548.4,-1504.7 558.79,-1506.76 551.95,-1498.67 548.4,-1504.7"/>
+</g>
+<!-- proc~drain_update_x_batch -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node37" class="node">
+<title>proc~drain_update_x_batch</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node37"><a xlink:href="../proc/drain_update_x_batch.html" xlink:title="drain_update_x_batch">
+<polygon fill="#d9534f" stroke="#d9534f" points="697.83,-1490.27 569.31,-1490.27 569.31,-1466 697.83,-1466 697.83,-1490.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1474.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_update_x_batch</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_update_x_batch -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge36" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_update_x_batch</title>
+<path fill="none" stroke="#ff0000" d="M448.38,-1301.56C458.73,-1332.93 490.34,-1415.78 546.81,-1457.13 550.46,-1459.81 554.41,-1462.15 558.54,-1464.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="557.16,-1467.4 567.73,-1468.09 559.89,-1460.96 557.16,-1467.4"/>
+</g>
+<!-- proc~drain_update_y_batch -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node38" class="node">
+<title>proc~drain_update_y_batch</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node38"><a xlink:href="../proc/drain_update_y_batch.html" xlink:title="drain_update_y_batch">
+<polygon fill="#d9534f" stroke="#d9534f" points="697.83,-1448.27 569.31,-1448.27 569.31,-1424 697.83,-1424 697.83,-1448.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1432.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_update_y_batch</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_update_y_batch -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge37" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_update_y_batch</title>
+<path fill="none" stroke="#ff0000" d="M450.87,-1301.4C464.64,-1326.83 499.92,-1385.44 546.81,-1415.13 550.39,-1417.4 554.19,-1419.42 558.13,-1421.23"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="556.83,-1424.47 567.41,-1424.94 559.43,-1417.98 556.83,-1424.47"/>
+</g>
+<!-- proc~drain_wrap_centre -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node39" class="node">
+<title>proc~drain_wrap_centre</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node39"><a xlink:href="../proc/drain_wrap_centre.html" xlink:title="drain_wrap_centre">
+<polygon fill="#d9534f" stroke="#d9534f" points="917.1,-752.27 807.33,-752.27 807.33,-728 917.1,-728 917.1,-752.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-736.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_wrap_centre</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_wrap_centre -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge38" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_wrap_centre</title>
+<path fill="none" stroke="#ff0000" d="M444.98,-1276.53C447.74,-1203 465.63,-830.37 546.81,-759.13 617.67,-696.95 735.68,-709.91 805.2,-725"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="804.34,-728.39 814.87,-727.19 805.89,-721.56 804.34,-728.39"/>
+</g>
+<!-- proc~drain_wrap_face_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node40" class="node">
+<title>proc~drain_wrap_face_x</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node40"><a xlink:href="../proc/drain_wrap_face_x.html" xlink:title="drain_wrap_face_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="688.83,-558.27 578.31,-558.27 578.31,-534 688.83,-534 688.83,-558.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-542.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_wrap_face_x</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_wrap_face_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge39" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_wrap_face_x</title>
+<path fill="none" stroke="#ff0000" d="M445.15,-1276.56C449.28,-1194.02 475.46,-729.28 546.81,-610.13 558.49,-590.64 578.59,-575.16 596.4,-564.31"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="597.77,-567.56 604.68,-559.52 594.27,-561.5 597.77,-567.56"/>
+</g>
+<!-- proc~drain_wrap_face_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node41" class="node">
+<title>proc~drain_wrap_face_y</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node41"><a xlink:href="../proc/drain_wrap_face_y.html" xlink:title="drain_wrap_face_y">
+<polygon fill="#d9534f" stroke="#d9534f" points="688.83,-394.27 578.31,-394.27 578.31,-370 688.83,-370 688.83,-394.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-378.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_wrap_face_y</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~drain_wrap_face_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge40" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~drain_wrap_face_y</title>
+<path fill="none" stroke="#ff0000" d="M445.52,-1276.73C452.39,-1189.97 495.04,-673.08 546.81,-525.13 563.16,-478.41 595.93,-430.3 615.89,-403.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="618.45,-405.93 621.7,-395.85 612.87,-401.7 618.45,-405.93"/>
+</g>
+<!-- proc~field_pool_acquire -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node42" class="node">
+<title>proc~field_pool_acquire</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node42"><a xlink:href="../proc/field_pool_acquire.html" xlink:title="field_pool_acquire">
+<polygon fill="#d9534f" stroke="#d9534f" points="687.71,-258.27 579.44,-258.27 579.44,-234 687.71,-234 687.71,-258.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-242.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">field_pool_acquire</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~field_pool_acquire -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge41" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~field_pool_acquire</title>
+<path fill="none" stroke="#ff0000" d="M445.89,-1276.53C457.63,-1166.47 542.39,-372.36 546.81,-361.13 561.49,-323.86 591.58,-288.03 611.92,-266.54"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="614.2,-269.21 618.65,-259.6 609.17,-264.34 614.2,-269.21"/>
+</g>
+<!-- proc~field_pool_release -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node43" class="node">
+<title>proc~field_pool_release</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node43"><a xlink:href="../proc/field_pool_release.html" xlink:title="field_pool_release">
+<polygon fill="#d9534f" stroke="#d9534f" points="687.33,-207.27 579.81,-207.27 579.81,-183 687.33,-183 687.33,-207.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-191.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">field_pool_release</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~field_pool_release -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge42" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~field_pool_release</title>
+<path fill="none" stroke="#ff0000" d="M445.96,-1276.75C453.28,-1212.38 487.46,-909.45 510.81,-661.13 515.36,-612.74 517.07,-263.59 546.81,-225.13 552.64,-217.6 560.48,-211.95 569.08,-207.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="570.17,-211.06 578.03,-203.96 567.46,-204.6 570.17,-211.06"/>
+</g>
+<!-- proc~halo_allreduce_max -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node44" class="node">
+<title>proc~halo_allreduce_max</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node44"><a xlink:href="../proc/halo_allreduce_max.html" xlink:title="halo_allreduce_max">
+<polygon fill="#d9534f" stroke="#d9534f" points="692.58,-146.27 574.56,-146.27 574.56,-122 692.58,-122 692.58,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">halo_allreduce_max</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~halo_allreduce_max -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge43" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~halo_allreduce_max</title>
+<path fill="none" stroke="#ff0000" d="M446,-1276.75C453.52,-1212.4 488.53,-909.55 510.81,-661.13 515.66,-607.09 515.99,-218.79 546.81,-174.13 553.46,-164.5 563.05,-157.13 573.42,-151.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="574.69,-154.79 582.18,-147.3 571.65,-148.48 574.69,-154.79"/>
+</g>
+<!-- proc~ocean_halo_is_decomposed_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node46" class="node">
+<title>proc~ocean_halo_is_decomposed_x</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node46"><a xlink:href="../proc/ocean_halo_is_decomposed_x.html" xlink:title="ocean_halo_is_decomposed_x">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1417.14,-561.27 1245.12,-561.27 1245.12,-537 1417.14,-537 1417.14,-561.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1331.13" y="-545.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_is_decomposed_x</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~ocean_halo_is_decomposed_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge44" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~ocean_halo_is_decomposed_x</title>
+<path fill="none" stroke="#ff0000" d="M445.05,-1276.66C448.37,-1200.44 469.42,-797.94 546.81,-708.13 685.48,-547.22 794.61,-604.33 1004.1,-569.13 1080.47,-556.31 1168.13,-551.47 1233.3,-549.76"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1233.37,-553.26 1243.28,-549.52 1233.2,-546.26 1233.37,-553.26"/>
+</g>
+<!-- proc~ocean_halo_is_decomposed_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node47" class="node">
+<title>proc~ocean_halo_is_decomposed_y</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node47"><a xlink:href="../proc/ocean_halo_is_decomposed_y.html" xlink:title="ocean_halo_is_decomposed_y">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1417.14,-293.27 1245.12,-293.27 1245.12,-269 1417.14,-269 1417.14,-293.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1331.13" y="-277.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_is_decomposed_y</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~ocean_halo_is_decomposed_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge45" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~ocean_halo_is_decomposed_y</title>
+<path fill="none" stroke="#ff0000" d="M446.04,-1276.76C453.75,-1212.42 489.55,-909.64 510.81,-661.13 516.01,-600.34 506.61,-159.04 546.81,-113.14 643.78,-2.41 1084.29,-33.16 1209.12,-111.14 1266.48,-146.96 1304.54,-220.94 1320.94,-258.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1317.61,-259.5 1324.74,-267.34 1324.06,-256.77 1317.61,-259.5"/>
+</g>
+<!-- proc~tracer_window_release -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node48" class="node">
+<title>proc~tracer_window_release</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node48"><a xlink:href="../proc/tracer_window_release.html" xlink:title="tracer_window_release">
+<polygon fill="#d9534f" stroke="#d9534f" points="700.08,-1196.27 567.06,-1196.27 567.06,-1172 700.08,-1172 700.08,-1196.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-1180.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tracer_window_release</text>
+</a>
+</g>
+</g>
+<!-- proc~continuity_tracer_drain&#45;&gt;proc~tracer_window_release -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge46" class="edge">
+<title>proc~continuity_tracer_drain&#45;&gt;proc~tracer_window_release</title>
+<path fill="none" stroke="#ff0000" d="M456.16,-1276.52C473.9,-1258.03 509.62,-1223.74 546.81,-1205.13 550.1,-1203.49 553.53,-1201.97 557.04,-1200.56"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="558.12,-1203.89 566.33,-1197.19 555.74,-1197.31 558.12,-1203.89"/>
+</g>
+<!-- proc~ocean_budget_stage_weight -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node45" class="node">
+<title>proc~ocean_budget_stage_weight</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node45"><a xlink:href="../proc/ocean_budget_stage_weight.html" xlink:title="ocean_budget_stage_weight">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="714.71,-24.27 552.44,-24.27 552.44,0 714.71,0 714.71,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="633.57" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_budget_stage_weight</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_post_weight&#45;&gt;proc~ocean_budget_stage_weight -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge47" class="edge">
+<title>proc~drain_post_weight&#45;&gt;proc~ocean_budget_stage_weight</title>
+<path fill="none" stroke="#00ffff" d="M444.93,-627.69C447.58,-549.85 465.51,-130.4 546.81,-38.13 549.28,-35.33 552.04,-32.83 555.01,-30.59"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="556.61,-33.72 563.22,-25.44 552.89,-27.79 556.61,-33.72"/>
+</g>
+<!-- local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node57" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="1133.61,-1565.27 1079.61,-1565.27 1079.61,-1541 1133.61,-1541 1133.61,-1565.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-1549.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~drain_avail_limit&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge48" class="edge">
+<title>proc~drain_avail_limit&#45;&gt;local</title>
+<path fill="none" stroke="#ff0000" d="M911.97,-1944.72C931.46,-1940.72 952.86,-1933.2 968.1,-1919.13 1071.71,-1823.57 1097.71,-1642.22 1103.84,-1577.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1107.32,-1577.5 1104.68,-1567.24 1100.34,-1576.9 1107.32,-1577.5"/>
+</g>
+<!-- proc~drain_avail_scale_x&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge49" class="edge">
+<title>proc~drain_avail_scale_x&#45;&gt;local</title>
+<path fill="none" stroke="#ff2200" d="M919.77,-1886.13C936.89,-1880.28 954.69,-1871.68 968.1,-1859.13 1054.29,-1778.48 1090.2,-1633.74 1101.42,-1576.94"/>
+<polygon fill="#ff2200" stroke="#ff2200" points="1104.85,-1577.59 1103.27,-1567.11 1097.98,-1576.29 1104.85,-1577.59"/>
+</g>
+<!-- proc~drain_avail_scale_y&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge50" class="edge">
+<title>proc~drain_avail_scale_y&#45;&gt;local</title>
+<path fill="none" stroke="#ff4500" d="M919.66,-1831.24C936.58,-1827 954.3,-1820.16 968.1,-1809.13 1046.41,-1746.61 1085.98,-1627 1099.78,-1576.53"/>
+<polygon fill="#ff4500" stroke="#ff4500" points="1103.13,-1577.55 1102.3,-1566.99 1096.37,-1575.77 1103.13,-1577.55"/>
+</g>
+<!-- reduce -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node73" class="node">
+<title>reduce</title>
+<polygon fill="#777777" stroke="#777777" points="889.22,-2047.27 835.22,-2047.27 835.22,-2023 889.22,-2023 889.22,-2047.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-2031.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">reduce</text>
+</g>
+<!-- proc~drain_carry_transport&#45;&gt;reduce -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge51" class="edge">
+<title>proc~drain_carry_transport&#45;&gt;reduce</title>
+<path fill="none" stroke="#ff6800" d="M687.84,-2071.54C709.11,-2066.6 733.85,-2060.97 756.33,-2056.14 778.64,-2051.34 803.7,-2046.31 823.73,-2042.37"/>
+<polygon fill="#ff6800" stroke="#ff6800" points="824.25,-2045.84 833.39,-2040.48 822.91,-2038.97 824.25,-2045.84"/>
+</g>
+<!-- proc~drain_cfl_max&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge52" class="edge">
+<title>proc~drain_cfl_max&#45;&gt;local</title>
+<path fill="none" stroke="#ff8b00" d="M676.78,-2032.2C700.19,-2026.74 729.84,-2019.93 756.33,-2014.13 850.24,-1993.58 896.37,-2034.14 968.1,-1970.13 1088.29,-1862.89 1103.75,-1648.57 1105.49,-1577.01"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="1108.99,-1577.29 1105.65,-1567.24 1101.99,-1577.18 1108.99,-1577.29"/>
+</g>
+<!-- proc~drain_cfl_max&#45;&gt;reduce -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge53" class="edge">
+<title>proc~drain_cfl_max&#45;&gt;reduce</title>
+<path fill="none" stroke="#ff8b00" d="M676.93,-2040.83C719.06,-2039.53 783.07,-2037.55 823.49,-2036.3"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="823.57,-2039.8 833.46,-2035.99 823.36,-2032.8 823.57,-2039.8"/>
+</g>
+<!-- proc~drain_flux_x_h3_batch&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge54" class="edge">
+<title>proc~drain_flux_x_h3_batch&#45;&gt;local</title>
+<path fill="none" stroke="#fff300" d="M927.14,-1230.42C941.81,-1234.32 956.49,-1240.48 968.1,-1250.13 1058.5,-1325.34 1092.08,-1472.53 1102.04,-1529.67"/>
+<polygon fill="#fff300" stroke="#fff300" points="1098.54,-1529.94 1103.62,-1539.24 1105.45,-1528.8 1098.54,-1529.94"/>
+</g>
+<!-- proc~ppm_h3_face_flux -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node68" class="node">
+<title>proc~ppm_h3_face_flux</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node68"><a xlink:href="../proc/ppm_h3_face_flux.html" xlink:title="ppm_h3_face_flux">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1160.37,-1274.27 1052.85,-1274.27 1052.85,-1250 1160.37,-1250 1160.37,-1274.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-1258.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_h3_face_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_flux_x_h3_batch&#45;&gt;proc~ppm_h3_face_flux -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge55" class="edge">
+<title>proc~drain_flux_x_h3_batch&#45;&gt;proc~ppm_h3_face_flux</title>
+<path fill="none" stroke="#fff300" d="M927.22,-1234.17C962.53,-1239.7 1006.25,-1246.56 1041.56,-1252.09"/>
+<polygon fill="#fff300" stroke="#fff300" points="1040.8,-1255.52 1051.22,-1253.61 1041.88,-1248.6 1040.8,-1255.52"/>
+</g>
+<!-- proc~ppm_mirror_h -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node70" class="node">
+<title>proc~ppm_mirror_h</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node70"><a xlink:href="../proc/ppm_mirror_h.html" xlink:title="ppm_mirror_h">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1149.5,-1232.27 1063.73,-1232.27 1063.73,-1208 1149.5,-1208 1149.5,-1232.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-1216.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_mirror_h</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_flux_x_h3_batch&#45;&gt;proc~ppm_mirror_h -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge56" class="edge">
+<title>proc~drain_flux_x_h3_batch&#45;&gt;proc~ppm_mirror_h</title>
+<path fill="none" stroke="#fff300" d="M927.22,-1223.08C966.07,-1222.44 1015.11,-1221.63 1051.93,-1221.02"/>
+<polygon fill="#fff300" stroke="#fff300" points="1051.97,-1224.52 1061.91,-1220.86 1051.86,-1217.52 1051.97,-1224.52"/>
+</g>
+<!-- proc~drain_flux_y_h3_batch&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge57" class="edge">
+<title>proc~drain_flux_y_h3_batch&#45;&gt;local</title>
+<path fill="none" stroke="#e7ff00" d="M927.35,-1184.68C942.01,-1187.9 956.64,-1193.54 968.1,-1203.13 974.86,-1208.79 1068.03,-1453.88 1097.05,-1530.5"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="1093.64,-1531.38 1100.45,-1539.49 1100.19,-1528.9 1093.64,-1531.38"/>
+</g>
+<!-- proc~drain_flux_y_h3_batch&#45;&gt;proc~ppm_h3_face_flux -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge58" class="edge">
+<title>proc~drain_flux_y_h3_batch&#45;&gt;proc~ppm_h3_face_flux</title>
+<path fill="none" stroke="#e7ff00" d="M927.26,-1188.49C941.3,-1191.62 955.67,-1196.26 968.1,-1203.13 988.46,-1214.39 983.78,-1229.81 1004.1,-1241.13 1015.47,-1247.47 1028.52,-1251.9 1041.38,-1255"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="1040.61,-1258.41 1051.12,-1257.07 1042.07,-1251.56 1040.61,-1258.41"/>
+</g>
+<!-- proc~drain_flux_y_h3_batch&#45;&gt;proc~ppm_mirror_h -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge59" class="edge">
+<title>proc~drain_flux_y_h3_batch&#45;&gt;proc~ppm_mirror_h</title>
+<path fill="none" stroke="#e7ff00" d="M927.22,-1192.17C966.24,-1198.29 1015.53,-1206.01 1052.41,-1211.79"/>
+<polygon fill="#e7ff00" stroke="#e7ff00" points="1051.51,-1215.2 1061.93,-1213.29 1052.59,-1208.28 1051.51,-1215.2"/>
+</g>
+<!-- proc~drain_limit_x&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge60" class="edge">
+<title>proc~drain_limit_x&#45;&gt;local</title>
+<path fill="none" stroke="#5cff00" d="M902.17,-1780.55C923.25,-1775.01 948.83,-1765.83 968.1,-1751.13 1031.54,-1702.76 1076.75,-1616.64 1095.7,-1575.81"/>
+<polygon fill="#5cff00" stroke="#5cff00" points="1098.88,-1577.28 1099.82,-1566.72 1092.5,-1574.39 1098.88,-1577.28"/>
+</g>
+<!-- proc~drain_limit_y&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge61" class="edge">
+<title>proc~drain_limit_y&#45;&gt;local</title>
+<path fill="none" stroke="#39ff00" d="M902.2,-1728.32C922.92,-1725.92 948.15,-1720.64 968.1,-1709.13 1025.64,-1675.96 1071.49,-1609.9 1092.74,-1575.36"/>
+<polygon fill="#39ff00" stroke="#39ff00" points="1095.6,-1577.39 1097.75,-1567.02 1089.6,-1573.79 1095.6,-1577.39"/>
+</g>
+<!-- proc~drain_parabola_x&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge62" class="edge">
+<title>proc~drain_parabola_x&#45;&gt;local</title>
+<path fill="none" stroke="#17ff00" d="M914.49,-2077.75C933.44,-2075.42 953.78,-2069.5 968.1,-2056.14 1040.73,-1988.37 1089.88,-1667.18 1102.44,-1576.83"/>
+<polygon fill="#17ff00" stroke="#17ff00" points="1105.91,-1577.33 1103.79,-1566.95 1098.97,-1576.38 1105.91,-1577.33"/>
+</g>
+<!-- proc~ppm_cell_limiter -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node67" class="node">
+<title>proc~ppm_cell_limiter</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node67"><a xlink:href="../proc/ppm_cell_limiter.html" xlink:title="ppm_cell_limiter">
+<polygon fill="#d9534f" stroke="#d9534f" points="1156.25,-2089.27 1056.98,-2089.27 1056.98,-2065 1156.25,-2065 1156.25,-2089.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-2073.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_cell_limiter</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_parabola_x&#45;&gt;proc~ppm_cell_limiter -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge63" class="edge">
+<title>proc~drain_parabola_x&#45;&gt;proc~ppm_cell_limiter</title>
+<path fill="none" stroke="#17ff00" d="M914.32,-2077.14C952.59,-2077.14 1005.04,-2077.14 1045.35,-2077.14"/>
+<polygon fill="#17ff00" stroke="#17ff00" points="1045.13,-2080.64 1055.13,-2077.14 1045.13,-2073.64 1045.13,-2080.64"/>
+</g>
+<!-- proc~ppm_limited_slope -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node69" class="node">
+<title>proc~ppm_limited_slope</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node69"><a xlink:href="../proc/ppm_limited_slope.html" xlink:title="ppm_limited_slope">
+<polygon fill="#d9534f" stroke="#d9534f" points="1162.25,-2131.27 1050.98,-2131.27 1050.98,-2107 1162.25,-2107 1162.25,-2131.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-2115.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_limited_slope</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_parabola_x&#45;&gt;proc~ppm_limited_slope -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge64" class="edge">
+<title>proc~drain_parabola_x&#45;&gt;proc~ppm_limited_slope</title>
+<path fill="none" stroke="#17ff00" d="M914.32,-2085.99C950.81,-2092.31 1000.21,-2100.87 1039.67,-2107.71"/>
+<polygon fill="#17ff00" stroke="#17ff00" points="1038.84,-2111.12 1049.29,-2109.38 1040.03,-2104.22 1038.84,-2111.12"/>
+</g>
+<!-- proc~drain_parabola_x&#45;&gt;proc~ppm_mirror_h -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge65" class="edge">
+<title>proc~drain_parabola_x&#45;&gt;proc~ppm_mirror_h</title>
+<path fill="none" stroke="#17ff00" d="M914.49,-2079.49C934.15,-2077.54 954.99,-2071.43 968.1,-2056.14 1027.09,-1987.32 945.33,-1310.14 1004.1,-1241.13 1015.88,-1227.3 1034.16,-1221.11 1051.98,-1218.69"/>
+<polygon fill="#17ff00" stroke="#17ff00" points="1052.12,-1222.19 1061.74,-1217.76 1051.45,-1215.23 1052.12,-1222.19"/>
+</g>
+<!-- proc~drain_parabola_y&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge66" class="edge">
+<title>proc~drain_parabola_y&#45;&gt;local</title>
+<path fill="none" stroke="#00ff0b" d="M914.36,-2119.93C933.41,-2117.64 953.84,-2111.71 968.1,-2098.14 1046.24,-2023.78 1091.97,-1671.41 1102.99,-1576.65"/>
+<polygon fill="#00ff0b" stroke="#00ff0b" points="1106.44,-1577.33 1104.1,-1566.99 1099.48,-1576.53 1106.44,-1577.33"/>
+</g>
+<!-- proc~drain_parabola_y&#45;&gt;proc~ppm_cell_limiter -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge67" class="edge">
+<title>proc~drain_parabola_y&#45;&gt;proc~ppm_cell_limiter</title>
+<path fill="none" stroke="#00ff0b" d="M914.32,-2110.28C952.59,-2103.65 1005.04,-2094.56 1045.35,-2087.58"/>
+<polygon fill="#00ff0b" stroke="#00ff0b" points="1045.89,-2091.03 1055.15,-2085.88 1044.7,-2084.14 1045.89,-2091.03"/>
+</g>
+<!-- proc~drain_parabola_y&#45;&gt;proc~ppm_limited_slope -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge68" class="edge">
+<title>proc~drain_parabola_y&#45;&gt;proc~ppm_limited_slope</title>
+<path fill="none" stroke="#00ff0b" d="M914.32,-2119.14C950.73,-2119.14 1000,-2119.14 1039.41,-2119.14"/>
+<polygon fill="#00ff0b" stroke="#00ff0b" points="1039.26,-2122.64 1049.26,-2119.14 1039.26,-2115.64 1039.26,-2122.64"/>
+</g>
+<!-- proc~drain_parabola_y&#45;&gt;proc~ppm_mirror_h -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge69" class="edge">
+<title>proc~drain_parabola_y&#45;&gt;proc~ppm_mirror_h</title>
+<path fill="none" stroke="#00ff0b" d="M914.51,-2121.5C934.17,-2119.55 955,-2113.45 968.1,-2098.14 1030.05,-2025.71 942.38,-1313.76 1004.1,-1241.13 1015.87,-1227.29 1034.14,-1221.1 1051.96,-1218.68"/>
+<polygon fill="#00ff0b" stroke="#00ff0b" points="1052.1,-1222.18 1061.73,-1217.75 1051.44,-1215.21 1052.1,-1222.18"/>
+</g>
+<!-- proc~drain_reconstruct_hprev&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge70" class="edge">
+<title>proc~drain_reconstruct_hprev&#45;&gt;local</title>
+<path fill="none" stroke="#00ff2e" d="M932.14,-1675.53C944.45,-1672.03 956.9,-1667.64 968.1,-1662.13 1014.82,-1639.19 1060.43,-1598.32 1085.6,-1573.67"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="1087.93,-1576.29 1092.54,-1566.75 1082.99,-1571.33 1087.93,-1576.29"/>
+</g>
+<!-- proc~drain_refresh_batch&#45;&gt;proc~drain_wrap_centre -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge72" class="edge">
+<title>proc~drain_refresh_batch&#45;&gt;proc~drain_wrap_centre</title>
+<path fill="none" stroke="#00ff51" d="M692.06,-769.99C723.61,-764.42 762.87,-757.49 795.62,-751.71"/>
+<polygon fill="#00ff51" stroke="#00ff51" points="796.18,-755.17 805.42,-749.98 794.96,-748.27 796.18,-755.17"/>
+</g>
+<!-- proc~drain_do_halo -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node59" class="node">
+<title>proc~drain_do_halo</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node59"><a xlink:href="../proc/drain_do_halo.html" xlink:title="drain_do_halo">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1149.87,-602.27 1063.35,-602.27 1063.35,-578 1149.87,-578 1149.87,-602.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-586.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_do_halo</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_refresh_batch&#45;&gt;proc~drain_do_halo -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge71" class="edge">
+<title>proc~drain_refresh_batch&#45;&gt;proc~drain_do_halo</title>
+<path fill="none" stroke="#00ff51" d="M646.82,-767.64C667.48,-747.33 711.39,-707.3 756.33,-686.13 843.64,-645.01 880.51,-678.65 968.1,-638.13 986.25,-629.74 985.87,-619.36 1004.1,-611.13 1019.02,-604.41 1036.14,-599.81 1052.03,-596.68"/>
+<polygon fill="#00ff51" stroke="#00ff51" points="1052.61,-600.13 1061.84,-594.91 1051.38,-593.24 1052.61,-600.13"/>
+</g>
+<!-- proc~ocean_halo_exchange_centre_batch -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node61" class="node">
+<title>proc~ocean_halo_exchange_centre_batch</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node61"><a xlink:href="../proc/ocean_halo_exchange_centre_batch.html" xlink:title="ocean_halo_exchange_centre_batch">
+<polygon fill="#d9534f" stroke="#d9534f" points="964.35,-812.27 760.08,-812.27 760.08,-788 964.35,-788 964.35,-812.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-796.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_exchange_centre_batch</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_refresh_batch&#45;&gt;proc~ocean_halo_exchange_centre_batch -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge73" class="edge">
+<title>proc~drain_refresh_batch&#45;&gt;proc~ocean_halo_exchange_centre_batch</title>
+<path fill="none" stroke="#00ff51" d="M692.06,-785.21C709.27,-786.73 728.77,-788.45 748.26,-790.17"/>
+<polygon fill="#00ff51" stroke="#00ff51" points="747.94,-793.65 758.21,-791.05 748.55,-786.68 747.94,-793.65"/>
+</g>
+<!-- proc~drain_refresh_tracers&#45;&gt;proc~drain_wrap_centre -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge75" class="edge">
+<title>proc~drain_refresh_tracers&#45;&gt;proc~drain_wrap_centre</title>
+<path fill="none" stroke="#00ff73" d="M695.76,-809.62C704.15,-807.19 712.55,-804.37 720.33,-801.13 737.64,-793.93 739.46,-787.33 756.33,-779.13 773.84,-770.63 793.71,-762.81 811.41,-756.43"/>
+<polygon fill="#00ff73" stroke="#00ff73" points="812.42,-759.79 820.69,-753.17 810.09,-753.19 812.42,-759.79"/>
+</g>
+<!-- proc~drain_refresh_tracers&#45;&gt;proc~drain_do_halo -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge74" class="edge">
+<title>proc~drain_refresh_tracers&#45;&gt;proc~drain_do_halo</title>
+<path fill="none" stroke="#00ff73" d="M696.02,-814.46C704.84,-811.35 713.29,-807.05 720.33,-801.13 750.81,-775.54 725.35,-744.12 756.33,-719.13 831.09,-658.84 890.65,-732.92 968.1,-676.13 994.73,-656.61 977.5,-630.71 1004.1,-611.13 1017.82,-601.04 1035.27,-595.54 1051.82,-592.61"/>
+<polygon fill="#00ff73" stroke="#00ff73" points="1052.19,-596.1 1061.58,-591.19 1051.18,-589.17 1052.19,-596.1"/>
+</g>
+<!-- proc~ocean_halo_exchange_centre_tracers -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node62" class="node">
+<title>proc~ocean_halo_exchange_centre_tracers</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node62"><a xlink:href="../proc/ocean_halo_exchange_centre_tracers.html" xlink:title="ocean_halo_exchange_centre_tracers">
+<polygon fill="#d9534f" stroke="#d9534f" points="968.1,-854.27 756.33,-854.27 756.33,-830 968.1,-830 968.1,-854.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-838.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_exchange_centre_tracers</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_refresh_tracers&#45;&gt;proc~ocean_halo_exchange_centre_tracers -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge76" class="edge">
+<title>proc~drain_refresh_tracers&#45;&gt;proc~ocean_halo_exchange_centre_tracers</title>
+<path fill="none" stroke="#00ff73" d="M695.9,-827.55C711.17,-828.89 728.05,-830.38 745.02,-831.88"/>
+<polygon fill="#00ff73" stroke="#00ff73" points="744.39,-835.34 754.65,-832.73 745,-828.37 744.39,-835.34"/>
+</g>
+<!-- proc~drain_swept_flux_x&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge77" class="edge">
+<title>proc~drain_swept_flux_x&#45;&gt;local</title>
+<path fill="none" stroke="#00ffb9" d="M689.46,-1400.97C700.37,-1404.08 711.25,-1408.6 720.33,-1415.13 744.65,-1432.64 731.47,-1455.4 756.33,-1472.13 835.65,-1525.54 875.22,-1487.38 968.1,-1510.13 1002.58,-1518.59 1041.1,-1530.88 1068.58,-1540.17"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="1067.24,-1543.41 1077.84,-1543.32 1069.5,-1536.78 1067.24,-1543.41"/>
+</g>
+<!-- proc~drain_swept_flux_x_h3&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge78" class="edge">
+<title>proc~drain_swept_flux_x_h3&#45;&gt;local</title>
+<path fill="none" stroke="#00ffdc" d="M927.68,-1141.93C942.42,-1145.15 957,-1150.98 968.1,-1161.13 1009.82,-1199.29 986.14,-1229.53 1004.1,-1283.13 1035.12,-1375.72 1077.77,-1483.89 1096.34,-1530.21"/>
+<polygon fill="#00ffdc" stroke="#00ffdc" points="1092.98,-1531.22 1099.96,-1539.2 1099.47,-1528.61 1092.98,-1531.22"/>
+</g>
+<!-- proc~drain_swept_flux_x_h3&#45;&gt;proc~ppm_h3_face_flux -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge79" class="edge">
+<title>proc~drain_swept_flux_x_h3&#45;&gt;proc~ppm_h3_face_flux</title>
+<path fill="none" stroke="#00ffdc" d="M927.57,-1143.2C942.06,-1146.42 956.55,-1151.93 968.1,-1161.13 998.59,-1185.43 973.68,-1216.74 1004.1,-1241.13 1014.74,-1249.67 1027.97,-1254.99 1041.34,-1258.25"/>
+<polygon fill="#00ffdc" stroke="#00ffdc" points="1040.56,-1261.66 1051.05,-1260.23 1041.95,-1254.81 1040.56,-1261.66"/>
+</g>
+<!-- proc~drain_swept_flux_x_h3&#45;&gt;proc~ppm_mirror_h -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge80" class="edge">
+<title>proc~drain_swept_flux_x_h3&#45;&gt;proc~ppm_mirror_h</title>
+<path fill="none" stroke="#00ffdc" d="M927.54,-1146.55C941.49,-1149.68 955.75,-1154.31 968.1,-1161.13 988.46,-1172.39 983.78,-1187.81 1004.1,-1199.13 1018.79,-1207.32 1036.28,-1212.32 1052.57,-1215.38"/>
+<polygon fill="#00ffdc" stroke="#00ffdc" points="1051.67,-1218.78 1062.11,-1216.96 1052.81,-1211.88 1051.67,-1218.78"/>
+</g>
+<!-- proc~drain_swept_flux_x_weno&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge81" class="edge">
+<title>proc~drain_swept_flux_x_weno&#45;&gt;local</title>
+<path fill="none" stroke="#00ffff" d="M706.37,-992.22C711.58,-995.1 716.34,-998.68 720.33,-1003.13 802.57,-1094.96 672.28,-1187.97 756.33,-1278.13 821.82,-1348.39 889.83,-1265.49 968.1,-1321.13 1042.87,-1374.29 1083.74,-1481.99 1098.8,-1529.6"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1095.45,-1530.6 1101.71,-1539.14 1102.14,-1528.55 1095.45,-1530.6"/>
+</g>
+<!-- proc~weno_face_conc_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node71" class="node">
+<title>proc~weno_face_conc_x</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node71"><a xlink:href="../proc/weno_face_conc_x.html" xlink:title="weno_face_conc_x">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="917.48,-1068.27 806.96,-1068.27 806.96,-1044 917.48,-1044 917.48,-1068.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1052.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">weno_face_conc_x</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_swept_flux_x_weno&#45;&gt;proc~weno_face_conc_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge82" class="edge">
+<title>proc~drain_swept_flux_x_weno&#45;&gt;proc~weno_face_conc_x</title>
+<path fill="none" stroke="#00ffff" d="M700.41,-994.73C707.32,-997.08 714.09,-999.86 720.33,-1003.13 739.28,-1013.08 737.17,-1025.59 756.33,-1035.13 768.41,-1041.15 782.08,-1045.44 795.46,-1048.51"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="794.62,-1051.91 805.12,-1050.5 796.03,-1045.05 794.62,-1051.91"/>
+</g>
+<!-- proc~drain_swept_flux_y&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge83" class="edge">
+<title>proc~drain_swept_flux_y&#45;&gt;local</title>
+<path fill="none" stroke="#00dcff" d="M689.35,-1315.06C700.64,-1318.27 711.71,-1323.3 720.33,-1331.13 756.23,-1363.74 719.43,-1402.67 756.33,-1434.13 829.09,-1496.18 878.44,-1438.9 968.1,-1472.13 1009.57,-1487.5 1052.78,-1515.2 1079.44,-1533.87"/>
+<polygon fill="#00dcff" stroke="#00dcff" points="1077.4,-1536.71 1087.58,-1539.66 1081.46,-1531.01 1077.4,-1536.71"/>
+</g>
+<!-- proc~drain_swept_flux_y_h3&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge84" class="edge">
+<title>proc~drain_swept_flux_y_h3&#45;&gt;local</title>
+<path fill="none" stroke="#00b9ff" d="M927.65,-1099.27C942.57,-1102.48 957.23,-1108.47 968.1,-1119.13 1021.35,-1171.41 982.91,-1211.58 1004.1,-1283.13 1031.82,-1376.76 1076.2,-1484.39 1095.78,-1530.38"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="1092.45,-1531.5 1099.6,-1539.31 1098.89,-1528.74 1092.45,-1531.5"/>
+</g>
+<!-- proc~drain_swept_flux_y_h3&#45;&gt;proc~ppm_h3_face_flux -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge85" class="edge">
+<title>proc~drain_swept_flux_y_h3&#45;&gt;proc~ppm_h3_face_flux</title>
+<path fill="none" stroke="#00b9ff" d="M927.68,-1099.93C942.42,-1103.15 957,-1108.98 968.1,-1119.13 1009.82,-1157.29 962.5,-1202.85 1004.1,-1241.13 1014.39,-1250.61 1027.79,-1256.26 1041.46,-1259.55"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="1040.46,-1262.92 1050.95,-1261.41 1041.81,-1256.05 1040.46,-1262.92"/>
+</g>
+<!-- proc~drain_swept_flux_y_h3&#45;&gt;proc~ppm_mirror_h -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge86" class="edge">
+<title>proc~drain_swept_flux_y_h3&#45;&gt;proc~ppm_mirror_h</title>
+<path fill="none" stroke="#00b9ff" d="M927.57,-1101.2C942.06,-1104.42 956.55,-1109.93 968.1,-1119.13 998.59,-1143.43 973.68,-1174.74 1004.1,-1199.13 1017.69,-1210.03 1035.51,-1215.69 1052.43,-1218.52"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="1051.48,-1221.92 1061.86,-1219.79 1052.42,-1214.98 1051.48,-1221.92"/>
+</g>
+<!-- proc~drain_swept_flux_y_weno&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge87" class="edge">
+<title>proc~drain_swept_flux_y_weno&#45;&gt;local</title>
+<path fill="none" stroke="#0096ff" d="M664.17,-914.61C683.45,-924.36 707.36,-939.84 720.33,-961.13 786.52,-1069.79 667.65,-1153.9 756.33,-1245.13 822.72,-1313.44 891.18,-1221.95 968.1,-1278.13 1054.88,-1341.52 1090.21,-1475.28 1101.35,-1529.53"/>
+<polygon fill="#0096ff" stroke="#0096ff" points="1097.88,-1530.06 1103.23,-1539.2 1104.75,-1528.72 1097.88,-1530.06"/>
+</g>
+<!-- proc~weno_face_conc_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node72" class="node">
+<title>proc~weno_face_conc_y</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node72"><a xlink:href="../proc/weno_face_conc_y.html" xlink:title="weno_face_conc_y">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="917.48,-1026.27 806.96,-1026.27 806.96,-1002 917.48,-1002 917.48,-1026.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1010.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">weno_face_conc_y</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_swept_flux_y_weno&#45;&gt;proc~weno_face_conc_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge88" class="edge">
+<title>proc~drain_swept_flux_y_weno&#45;&gt;proc~weno_face_conc_y</title>
+<path fill="none" stroke="#0096ff" d="M683.88,-914.75C696.02,-918.49 708.83,-922.98 720.33,-928.13 762.49,-947.02 807.42,-976.22 834.91,-995.26"/>
+<polygon fill="#0096ff" stroke="#0096ff" points="832.77,-998.04 842.97,-1000.91 836.79,-992.3 832.77,-998.04"/>
+</g>
+<!-- proc~drain_update_tracer_x&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge89" class="edge">
+<title>proc~drain_update_tracer_x&#45;&gt;local</title>
+<path fill="none" stroke="#002eff" d="M699.11,-1276.26C706.9,-1279.36 714.24,-1283.53 720.33,-1289.13 757.27,-1323.09 718.34,-1363.36 756.33,-1396.13 828.73,-1458.6 881.81,-1392.93 968.1,-1434.13 1018.01,-1457.97 1064.01,-1504.91 1088.08,-1532.17"/>
+<polygon fill="#002eff" stroke="#002eff" points="1085.19,-1534.19 1094.38,-1539.46 1090.48,-1529.61 1085.19,-1534.19"/>
+</g>
+<!-- proc~drain_update_tracer_x_budget&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge90" class="edge">
+<title>proc~drain_update_tracer_x_budget&#45;&gt;local</title>
+<path fill="none" stroke="#000bff" d="M708.84,-1238.74C712.99,-1241.1 716.87,-1243.88 720.33,-1247.13 759.64,-1284.13 715.47,-1327.86 756.33,-1363.13 828.43,-1425.39 884.64,-1350.21 968.1,-1396.13 1026.79,-1428.43 1072.43,-1495.96 1093.26,-1530.99"/>
+<polygon fill="#000bff" stroke="#000bff" points="1090.11,-1532.54 1098.15,-1539.43 1096.16,-1529.03 1090.11,-1532.54"/>
+</g>
+<!-- proc~drain_update_tracer_y&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge91" class="edge">
+<title>proc~drain_update_tracer_y&#45;&gt;local</title>
+<path fill="none" stroke="#1700ff" d="M690.26,-1574.65C700.65,-1578.18 711.12,-1582.62 720.33,-1588.13 739.74,-1599.77 735.42,-1615.48 756.33,-1624.13 843.29,-1660.15 876.64,-1646.35 968.1,-1624.13 1009.31,-1614.12 1051.97,-1589.47 1078.64,-1572.03"/>
+<polygon fill="#1700ff" stroke="#1700ff" points="1080.41,-1575.06 1086.78,-1566.59 1076.52,-1569.24 1080.41,-1575.06"/>
+</g>
+<!-- proc~drain_update_tracer_y_budget&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge92" class="edge">
+<title>proc~drain_update_tracer_y_budget&#45;&gt;local</title>
+<path fill="none" stroke="#3900ff" d="M703.66,-1532.71C709.51,-1535.06 715.16,-1537.84 720.33,-1541.13 741.92,-1554.92 733.25,-1575.04 756.33,-1586.13 860.64,-1636.27 1002.52,-1593.8 1068.74,-1568.58"/>
+<polygon fill="#3900ff" stroke="#3900ff" points="1070,-1571.84 1078.04,-1564.94 1067.45,-1565.32 1070,-1571.84"/>
+</g>
+<!-- proc~drain_update_x_batch&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge93" class="edge">
+<title>proc~drain_update_x_batch&#45;&gt;local</title>
+<path fill="none" stroke="#5c00ff" d="M698.08,-1488.3C705.94,-1491.08 713.57,-1494.62 720.33,-1499.13 742.81,-1514.14 732.31,-1535.76 756.33,-1548.13 858.76,-1600.91 1001.56,-1578.1 1068.37,-1562.83"/>
+<polygon fill="#5c00ff" stroke="#5c00ff" points="1068.78,-1566.33 1077.7,-1560.62 1067.17,-1559.52 1068.78,-1566.33"/>
+</g>
+<!-- proc~drain_update_y_batch&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge94" class="edge">
+<title>proc~drain_update_y_batch&#45;&gt;local</title>
+<path fill="none" stroke="#7f00ff" d="M698.24,-1446.06C706.07,-1448.88 713.66,-1452.5 720.33,-1457.13 743.72,-1473.38 732.03,-1495.29 756.33,-1510.13 807.97,-1541.68 988.81,-1550.15 1067.99,-1552.37"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="1067.75,-1555.87 1077.84,-1552.63 1067.94,-1548.87 1067.75,-1555.87"/>
+</g>
+<!-- interface~ocean_fold_north_centre -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node51" class="node">
+<title>interface~ocean_fold_north_centre</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node51"><a xlink:href="../interface/ocean_fold_north_centre.html" xlink:title="ocean_fold_north_centre">
+<polygon fill="#a7506f" stroke="#a7506f" points="1178,-686.27 1035.23,-686.27 1035.23,-662 1178,-662 1178,-686.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-670.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_north_centre</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_wrap_centre&#45;&gt;interface~ocean_fold_north_centre -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge95" class="edge">
+<title>proc~drain_wrap_centre&#45;&gt;interface~ocean_fold_north_centre</title>
+<path fill="none" stroke="#a200ff" d="M917.34,-729.37C933.89,-725.37 951.97,-720.28 968.1,-714.13 985,-707.69 987.07,-701.25 1004.1,-695.13 1010.49,-692.84 1017.2,-690.76 1024,-688.89"/>
+<polygon fill="#a200ff" stroke="#a200ff" points="1024.46,-692.39 1033.26,-686.5 1022.71,-685.62 1024.46,-692.39"/>
+</g>
+<!-- interface~ocean_halo_centre -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node54" class="node">
+<title>interface~ocean_halo_centre</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node54"><a xlink:href="../interface/ocean_halo_centre.html" xlink:title="ocean_halo_centre">
+<polygon fill="#a7506f" stroke="#a7506f" points="1162.62,-644.27 1050.6,-644.27 1050.6,-620 1162.62,-620 1162.62,-644.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-628.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_wrap_centre&#45;&gt;interface~ocean_halo_centre -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge96" class="edge">
+<title>proc~drain_wrap_centre&#45;&gt;interface~ocean_halo_centre</title>
+<path fill="none" stroke="#a200ff" d="M917.45,-735.09C934.91,-731.37 953.51,-725.01 968.1,-714.13 993.34,-695.33 978.49,-671.45 1004.1,-653.13 1014.46,-645.73 1026.85,-640.81 1039.35,-637.57"/>
+<polygon fill="#a200ff" stroke="#a200ff" points="1039.84,-641.05 1048.85,-635.47 1038.33,-634.21 1039.84,-641.05"/>
+</g>
+<!-- proc~drain_wrap_centre&#45;&gt;proc~drain_do_halo -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge97" class="edge">
+<title>proc~drain_wrap_centre&#45;&gt;proc~drain_do_halo</title>
+<path fill="none" stroke="#a200ff" d="M917.41,-736.96C935.38,-733.43 954.3,-726.7 968.1,-714.13 1003.95,-681.48 967.62,-643.08 1004.1,-611.13 1017.26,-599.61 1035.06,-593.81 1052.08,-591.05"/>
+<polygon fill="#a200ff" stroke="#a200ff" points="1052.12,-594.57 1061.6,-589.83 1051.24,-587.63 1052.12,-594.57"/>
+</g>
+<!-- proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node63" class="node">
+<title>proc~ocean_periodic_wrap_centre_3d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node63"><a xlink:href="../proc/ocean_periodic_wrap_centre_3d.html" xlink:title="ocean_periodic_wrap_centre_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1197.87,-728.27 1015.35,-728.27 1015.35,-704 1197.87,-704 1197.87,-728.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-712.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_periodic_wrap_centre_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_wrap_centre&#45;&gt;proc~ocean_periodic_wrap_centre_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge98" class="edge">
+<title>proc~drain_wrap_centre&#45;&gt;proc~ocean_periodic_wrap_centre_3d</title>
+<path fill="none" stroke="#a200ff" d="M917.31,-734.78C942.8,-732.26 974.07,-729.16 1003.75,-726.22"/>
+<polygon fill="#a200ff" stroke="#a200ff" points="1003.92,-729.72 1013.52,-725.25 1003.23,-722.76 1003.92,-729.72"/>
+</g>
+<!-- interface~ocean_fold_north_u_face -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node52" class="node">
+<title>interface~ocean_fold_north_u_face</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node52"><a xlink:href="../interface/ocean_fold_north_u_face.html" xlink:title="ocean_fold_north_u_face">
+<polygon fill="#a7506f" stroke="#a7506f" points="934.35,-478.27 790.08,-478.27 790.08,-454 934.35,-454 934.35,-478.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-462.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_north_u_face</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_wrap_face_x&#45;&gt;interface~ocean_fold_north_u_face -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge99" class="edge">
+<title>proc~drain_wrap_face_x&#45;&gt;interface~ocean_fold_north_u_face</title>
+<path fill="none" stroke="#c500ff" d="M670.23,-533.55C709.34,-519.74 772.22,-497.55 815.06,-482.43"/>
+<polygon fill="#c500ff" stroke="#c500ff" points="816.07,-485.78 824.33,-479.15 813.74,-479.18 816.07,-485.78"/>
+</g>
+<!-- interface~ocean_halo_face_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node55" class="node">
+<title>interface~ocean_halo_face_x</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node55"><a xlink:href="../interface/ocean_halo_face_x.html" xlink:title="ocean_halo_face_x">
+<polygon fill="#a7506f" stroke="#a7506f" points="918.6,-436.27 805.83,-436.27 805.83,-412 918.6,-412 918.6,-436.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-420.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_face_x</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_wrap_face_x&#45;&gt;interface~ocean_halo_face_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge100" class="edge">
+<title>proc~drain_wrap_face_x&#45;&gt;interface~ocean_halo_face_x</title>
+<path fill="none" stroke="#c500ff" d="M645.6,-533.59C665.44,-511.88 709.48,-467.48 756.33,-445.13 768.06,-439.54 781.22,-435.43 794.15,-432.42"/>
+<polygon fill="#c500ff" stroke="#c500ff" points="794.86,-435.85 803.92,-430.36 793.42,-429 794.86,-435.85"/>
+</g>
+<!-- proc~drain_wrap_face_x&#45;&gt;proc~drain_do_halo -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge101" class="edge">
+<title>proc~drain_wrap_face_x&#45;&gt;proc~drain_do_halo</title>
+<path fill="none" stroke="#c500ff" d="M689.25,-556.82C710.16,-560.58 734.28,-564.52 756.33,-567.13 860.44,-579.51 982.85,-585.65 1051.62,-588.34"/>
+<polygon fill="#c500ff" stroke="#c500ff" points="1051.36,-591.83 1061.49,-588.71 1051.63,-584.84 1051.36,-591.83"/>
+</g>
+<!-- proc~ocean_periodic_wrap_face_x_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node64" class="node">
+<title>proc~ocean_periodic_wrap_face_x_3d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node64"><a xlink:href="../proc/ocean_periodic_wrap_face_x_3d.html" xlink:title="ocean_periodic_wrap_face_x_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="953.85,-558.27 770.58,-558.27 770.58,-534 953.85,-534 953.85,-558.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-542.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_periodic_wrap_face_x_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_wrap_face_x&#45;&gt;proc~ocean_periodic_wrap_face_x_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge102" class="edge">
+<title>proc~drain_wrap_face_x&#45;&gt;proc~ocean_periodic_wrap_face_x_3d</title>
+<path fill="none" stroke="#c500ff" d="M689.15,-546.13C710.18,-546.13 734.94,-546.13 759.03,-546.13"/>
+<polygon fill="#c500ff" stroke="#c500ff" points="758.89,-549.64 768.89,-546.14 758.89,-542.64 758.89,-549.64"/>
+</g>
+<!-- interface~ocean_fold_north_v_face -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node53" class="node">
+<title>interface~ocean_fold_north_v_face</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node53"><a xlink:href="../interface/ocean_fold_north_v_face.html" xlink:title="ocean_fold_north_v_face">
+<polygon fill="#a7506f" stroke="#a7506f" points="933.98,-310.27 790.46,-310.27 790.46,-286 933.98,-286 933.98,-310.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-294.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_fold_north_v_face</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_wrap_face_y&#45;&gt;interface~ocean_fold_north_v_face -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge103" class="edge">
+<title>proc~drain_wrap_face_y&#45;&gt;interface~ocean_fold_north_v_face</title>
+<path fill="none" stroke="#e700ff" d="M654.47,-369.61C677.95,-355.37 718.6,-332.38 756.33,-319.13 763.6,-316.59 771.26,-314.31 779,-312.29"/>
+<polygon fill="#e700ff" stroke="#e700ff" points="779.62,-315.74 788.49,-309.96 777.95,-308.94 779.62,-315.74"/>
+</g>
+<!-- interface~ocean_halo_face_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node56" class="node">
+<title>interface~ocean_halo_face_y</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node56"><a xlink:href="../interface/ocean_halo_face_y.html" xlink:title="ocean_halo_face_y">
+<polygon fill="#a7506f" stroke="#a7506f" points="918.6,-394.27 805.83,-394.27 805.83,-370 918.6,-370 918.6,-394.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-378.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_face_y</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_wrap_face_y&#45;&gt;interface~ocean_halo_face_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge104" class="edge">
+<title>proc~drain_wrap_face_y&#45;&gt;interface~ocean_halo_face_y</title>
+<path fill="none" stroke="#e700ff" d="M689.15,-382.13C720.8,-382.13 760.91,-382.13 794.44,-382.13"/>
+<polygon fill="#e700ff" stroke="#e700ff" points="794.02,-385.64 804.02,-382.14 794.02,-378.64 794.02,-385.64"/>
+</g>
+<!-- proc~drain_wrap_face_y&#45;&gt;proc~drain_do_halo -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge105" class="edge">
+<title>proc~drain_wrap_face_y&#45;&gt;proc~drain_do_halo</title>
+<path fill="none" stroke="#e700ff" d="M644.82,-394.57C664.11,-417.04 708.2,-464.21 756.33,-487.13 842.66,-528.26 877.02,-496 968.1,-525.13 1006.01,-537.26 1046.96,-557.64 1074.21,-572.36"/>
+<polygon fill="#e700ff" stroke="#e700ff" points="1072.18,-575.23 1082.63,-576.96 1075.54,-569.09 1072.18,-575.23"/>
+</g>
+<!-- proc~ocean_periodic_wrap_face_y_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node65" class="node">
+<title>proc~ocean_periodic_wrap_face_y_3d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node65"><a xlink:href="../proc/ocean_periodic_wrap_face_y_3d.html" xlink:title="ocean_periodic_wrap_face_y_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="953.85,-352.27 770.58,-352.27 770.58,-328 953.85,-328 953.85,-352.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-336.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_periodic_wrap_face_y_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~drain_wrap_face_y&#45;&gt;proc~ocean_periodic_wrap_face_y_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge106" class="edge">
+<title>proc~drain_wrap_face_y&#45;&gt;proc~ocean_periodic_wrap_face_y_3d</title>
+<path fill="none" stroke="#e700ff" d="M689.15,-372.02C717.03,-366.85 751.47,-360.47 782.19,-354.78"/>
+<polygon fill="#e700ff" stroke="#e700ff" points="782.64,-358.26 791.84,-352.99 781.37,-351.37 782.64,-358.26"/>
+</g>
+<!-- error -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node50" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="889.22,-188.27 835.22,-188.27 835.22,-164 889.22,-164 889.22,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~field_pool_acquire&#45;&gt;error -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge107" class="edge">
+<title>proc~field_pool_acquire&#45;&gt;error</title>
+<path fill="none" stroke="#ff00f3" d="M671.39,-233.56C686.59,-228.3 704.35,-222.04 720.33,-216.13 736.43,-210.19 739.97,-207.32 756.33,-202.13 778.46,-195.12 803.69,-188.82 823.86,-184.17"/>
+<polygon fill="#ff00f3" stroke="#ff00f3" points="824.64,-187.58 833.62,-181.97 823.09,-180.76 824.64,-187.58"/>
+</g>
+<!-- proc~poison_from_environment~2 -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node66" class="node">
+<title>proc~poison_from_environment~2</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node66"><a xlink:href="../proc/poison_from_environment~2.html" xlink:title="poison_from_environment">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="936.98,-268.27 787.46,-268.27 787.46,-244 936.98,-244 936.98,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">poison_from_environment</text>
+</a>
+</g>
+</g>
+<!-- proc~field_pool_acquire&#45;&gt;proc~poison_from_environment~2 -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge108" class="edge">
+<title>proc~field_pool_acquire&#45;&gt;proc~poison_from_environment~2</title>
+<path fill="none" stroke="#ff00f3" d="M687.99,-248.49C714.22,-249.65 746.45,-251.07 775.97,-252.37"/>
+<polygon fill="#ff00f3" stroke="#ff00f3" points="775.48,-255.86 785.62,-252.8 775.79,-248.86 775.48,-255.86"/>
+</g>
+<!-- warning -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node74" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="1133.75,-186.27 1079.48,-186.27 1079.48,-162 1133.75,-162 1133.75,-186.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-170.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~field_pool_acquire&#45;&gt;warning -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge109" class="edge">
+<title>proc~field_pool_acquire&#45;&gt;warning</title>
+<path fill="none" stroke="#ff00f3" d="M688.05,-238.61C753.97,-229.26 869.38,-212.64 968.1,-197.13 1001.89,-191.83 1040.28,-185.37 1067.89,-180.65"/>
+<polygon fill="#ff00f3" stroke="#ff00f3" points="1068.26,-184.14 1077.53,-179 1067.08,-177.24 1068.26,-184.14"/>
+</g>
+<!-- proc~field_pool_release&#45;&gt;error -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge110" class="edge">
+<title>proc~field_pool_release&#45;&gt;error</title>
+<path fill="none" stroke="#ff00d0" d="M687.71,-190.68C729.38,-187.19 786.36,-182.41 823.47,-179.3"/>
+<polygon fill="#ff00d0" stroke="#ff00d0" points="823.59,-182.8 833.26,-178.48 823.01,-175.83 823.59,-182.8"/>
+</g>
+<!-- allreduce -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node49" class="node">
+<title>allreduce</title>
+<polygon fill="#777777" stroke="#777777" points="892.73,-104.27 831.71,-104.27 831.71,-80 892.73,-80 892.73,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-88.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">allreduce</text>
+</g>
+<!-- proc~halo_allreduce_max&#45;&gt;allreduce -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge111" class="edge">
+<title>proc~halo_allreduce_max&#45;&gt;allreduce</title>
+<path fill="none" stroke="#ff00ad" d="M692.94,-123.32C732.94,-115.91 785,-106.26 820.55,-99.67"/>
+<polygon fill="#ff00ad" stroke="#ff00ad" points="820.8,-103.18 829.99,-97.92 819.52,-96.3 820.8,-103.18"/>
+</g>
+<!-- proc~comm_env_compute_comm -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node58" class="node">
+<title>proc~comm_env_compute_comm</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node58"><a xlink:href="../proc/comm_env_compute_comm.html" xlink:title="comm_env_compute_comm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="942.98,-146.27 781.46,-146.27 781.46,-122 942.98,-122 942.98,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_env_compute_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_max&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge112" class="edge">
+<title>proc~halo_allreduce_max&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#ff00ad" d="M692.94,-134.13C716.36,-134.13 743.91,-134.13 769.87,-134.13"/>
+<polygon fill="#ff00ad" stroke="#ff00ad" points="769.75,-137.64 779.75,-134.14 769.75,-130.64 769.75,-137.64"/>
+</g>
+<!-- proc~drain_hold_budget -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node60" class="node">
+<title>proc~drain_hold_budget</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node60"><a xlink:href="../proc/drain_hold_budget.html" xlink:title="drain_hold_budget">
+<polygon fill="#d9534f" stroke="#d9534f" points="917.48,-1354.27 806.96,-1354.27 806.96,-1330 917.48,-1330 917.48,-1354.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.22" y="-1338.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">drain_hold_budget</text>
+</a>
+</g>
+</g>
+<!-- proc~tracer_window_release&#45;&gt;proc~drain_hold_budget -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge113" class="edge">
+<title>proc~tracer_window_release&#45;&gt;proc~drain_hold_budget</title>
+<path fill="none" stroke="#ff0022" d="M700.46,-1192.73C707.75,-1195.78 714.6,-1199.81 720.33,-1205.13 758.32,-1240.44 718.39,-1280.78 756.33,-1316.13 767.16,-1326.22 781.27,-1332.56 795.62,-1336.51"/>
+<polygon fill="#ff0022" stroke="#ff0022" points="794.58,-1339.86 805.11,-1338.73 796.18,-1333.04 794.58,-1339.86"/>
+</g>
+<!-- proc~fold_centre_2d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node77" class="node">
+<title>proc~fold_centre_2d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node77"><a xlink:href="../proc/fold_centre_2d.html" xlink:title="fold_centre_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1375.89,-729.27 1286.37,-729.27 1286.37,-705 1375.89,-705 1375.89,-729.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1331.13" y="-713.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_centre_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_north_centre&#45;&gt;proc~fold_centre_2d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge114" class="edge">
+<title>interface~ocean_fold_north_centre&#45;&gt;proc~fold_centre_2d</title>
+<path fill="none" stroke="#ff7500" stroke-dasharray="5,2" d="M1172.87,-686.75C1205.31,-693.01 1244.07,-700.51 1275,-706.48"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="1274.05,-709.86 1284.53,-708.32 1275.38,-702.99 1274.05,-709.86"/>
+</g>
+<!-- proc~fold_centre_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node78" class="node">
+<title>proc~fold_centre_3d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node78"><a xlink:href="../proc/fold_centre_3d.html" xlink:title="fold_centre_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1375.89,-687.27 1286.37,-687.27 1286.37,-663 1375.89,-663 1375.89,-687.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1331.13" y="-671.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_centre_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_north_centre&#45;&gt;proc~fold_centre_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge115" class="edge">
+<title>interface~ocean_fold_north_centre&#45;&gt;proc~fold_centre_3d</title>
+<path fill="none" stroke="#ff7500" stroke-dasharray="5,2" d="M1178.32,-674.45C1209.55,-674.59 1245.73,-674.76 1274.92,-674.89"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="1274.63,-678.39 1284.64,-674.93 1274.66,-671.39 1274.63,-678.39"/>
+</g>
+<!-- proc~fold_u_2d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node79" class="node">
+<title>proc~fold_u_2d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node79"><a xlink:href="../proc/fold_u_2d.html" xlink:title="fold_u_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1137.87,-522.27 1075.35,-522.27 1075.35,-498 1137.87,-498 1137.87,-522.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-506.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_u_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_north_u_face&#45;&gt;proc~fold_u_2d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge116" class="edge">
+<title>interface~ocean_fold_north_u_face&#45;&gt;proc~fold_u_2d</title>
+<path fill="none" stroke="#ffb000" stroke-dasharray="5,2" d="M932.68,-478.74C975.09,-486.44 1027.91,-496.03 1063.94,-502.57"/>
+<polygon fill="#ffb000" stroke="#ffb000" points="1063.06,-505.97 1073.53,-504.31 1064.31,-499.08 1063.06,-505.97"/>
+</g>
+<!-- proc~fold_u_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node80" class="node">
+<title>proc~fold_u_3d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node80"><a xlink:href="../proc/fold_u_3d.html" xlink:title="fold_u_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1137.87,-480.27 1075.35,-480.27 1075.35,-456 1137.87,-456 1137.87,-480.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-464.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_u_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_north_u_face&#45;&gt;proc~fold_u_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge117" class="edge">
+<title>interface~ocean_fold_north_u_face&#45;&gt;proc~fold_u_3d</title>
+<path fill="none" stroke="#ffb000" stroke-dasharray="5,2" d="M934.63,-466.72C976.54,-467.07 1028.05,-467.5 1063.52,-467.79"/>
+<polygon fill="#ffb000" stroke="#ffb000" points="1063.35,-471.29 1073.38,-467.87 1063.41,-464.29 1063.35,-471.29"/>
+</g>
+<!-- proc~fold_v_2d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node81" class="node">
+<title>proc~fold_v_2d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node81"><a xlink:href="../proc/fold_v_2d.html" xlink:title="fold_v_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1137.5,-270.27 1075.73,-270.27 1075.73,-246 1137.5,-246 1137.5,-270.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-254.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_v_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_north_v_face&#45;&gt;proc~fold_v_2d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge118" class="edge">
+<title>interface~ocean_fold_north_v_face&#45;&gt;proc~fold_v_2d</title>
+<path fill="none" stroke="#ffeb00" stroke-dasharray="5,2" d="M934.3,-286.4C976.66,-279.41 1028.92,-270.79 1064.51,-264.92"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="1064.65,-268.44 1073.95,-263.36 1063.51,-261.54 1064.65,-268.44"/>
+</g>
+<!-- proc~fold_v_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node82" class="node">
+<title>proc~fold_v_3d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node82"><a xlink:href="../proc/fold_v_3d.html" xlink:title="fold_v_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1137.5,-228.27 1075.73,-228.27 1075.73,-204 1137.5,-204 1137.5,-228.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-212.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fold_v_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_fold_north_v_face&#45;&gt;proc~fold_v_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge119" class="edge">
+<title>interface~ocean_fold_north_v_face&#45;&gt;proc~fold_v_3d</title>
+<path fill="none" stroke="#ffeb00" stroke-dasharray="5,2" d="M934.28,-290.34C946.05,-287.27 957.77,-283.02 968.1,-277.13 988.88,-265.3 983.36,-249.04 1004.1,-237.13 1022.28,-226.7 1044.93,-221.41 1064.22,-218.75"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="1064.4,-222.25 1073.93,-217.61 1063.59,-215.3 1064.4,-222.25"/>
+</g>
+<!-- proc~ocean_halo_centre_2d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node83" class="node">
+<title>proc~ocean_halo_centre_2d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node83"><a xlink:href="../proc/ocean_halo_centre_2d.html" xlink:title="ocean_halo_centre_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1396.52,-645.27 1265.75,-645.27 1265.75,-621 1396.52,-621 1396.52,-645.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1331.13" y="-629.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_2d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge120" class="edge">
+<title>interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_2d</title>
+<path fill="none" stroke="#d7ff00" stroke-dasharray="5,2" d="M1162.9,-632.38C1190.41,-632.51 1224.08,-632.66 1253.99,-632.79"/>
+<polygon fill="#d7ff00" stroke="#d7ff00" points="1253.72,-636.29 1263.73,-632.84 1253.75,-629.29 1253.72,-636.29"/>
+</g>
+<!-- proc~ocean_halo_centre_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node84" class="node">
+<title>proc~ocean_halo_centre_3d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node84"><a xlink:href="../proc/ocean_halo_centre_3d.html" xlink:title="ocean_halo_centre_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1396.52,-603.27 1265.75,-603.27 1265.75,-579 1396.52,-579 1396.52,-603.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1331.13" y="-587.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge121" class="edge">
+<title>interface~ocean_halo_centre&#45;&gt;proc~ocean_halo_centre_3d</title>
+<path fill="none" stroke="#d7ff00" stroke-dasharray="5,2" d="M1162.9,-621.95C1190.41,-616.88 1224.08,-610.67 1253.99,-605.16"/>
+<polygon fill="#d7ff00" stroke="#d7ff00" points="1254.56,-608.62 1263.76,-603.36 1253.29,-601.73 1254.56,-608.62"/>
+</g>
+<!-- proc~ocean_halo_face_x_2d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node90" class="node">
+<title>proc~ocean_halo_face_x_2d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node90"><a xlink:href="../proc/ocean_halo_face_x_2d.html" xlink:title="ocean_halo_face_x_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1172.37,-438.27 1040.85,-438.27 1040.85,-414 1172.37,-414 1172.37,-438.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-422.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_face_x_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_halo_face_x&#45;&gt;proc~ocean_halo_face_x_2d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge122" class="edge">
+<title>interface~ocean_halo_face_x&#45;&gt;proc~ocean_halo_face_x_2d</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M918.83,-424.59C951.49,-424.86 993.25,-425.21 1029,-425.5"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="1028.84,-429 1038.86,-425.58 1028.89,-422 1028.84,-429"/>
+</g>
+<!-- proc~ocean_halo_face_x_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node91" class="node">
+<title>proc~ocean_halo_face_x_3d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node91"><a xlink:href="../proc/ocean_halo_face_x_3d.html" xlink:title="ocean_halo_face_x_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1172.37,-396.27 1040.85,-396.27 1040.85,-372 1172.37,-372 1172.37,-396.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-380.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_face_x_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_halo_face_x&#45;&gt;proc~ocean_halo_face_x_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge123" class="edge">
+<title>interface~ocean_halo_face_x&#45;&gt;proc~ocean_halo_face_x_3d</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M918.83,-414.96C951.63,-409.54 993.61,-402.62 1029.47,-396.7"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="1029.59,-400.23 1038.88,-395.15 1028.45,-393.32 1029.59,-400.23"/>
+</g>
+<!-- proc~ocean_halo_face_y_2d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node92" class="node">
+<title>proc~ocean_halo_face_y_2d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node92"><a xlink:href="../proc/ocean_halo_face_y_2d.html" xlink:title="ocean_halo_face_y_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1172.37,-354.27 1040.85,-354.27 1040.85,-330 1172.37,-330 1172.37,-354.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-338.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_face_y_2d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_halo_face_y&#45;&gt;proc~ocean_halo_face_y_2d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge124" class="edge">
+<title>interface~ocean_halo_face_y&#45;&gt;proc~ocean_halo_face_y_2d</title>
+<path fill="none" stroke="#62ff00" stroke-dasharray="5,2" d="M918.83,-372.96C951.63,-367.54 993.61,-360.62 1029.47,-354.7"/>
+<polygon fill="#62ff00" stroke="#62ff00" points="1029.59,-358.23 1038.88,-353.15 1028.45,-351.32 1029.59,-358.23"/>
+</g>
+<!-- proc~ocean_halo_face_y_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node93" class="node">
+<title>proc~ocean_halo_face_y_3d</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node93"><a xlink:href="../proc/ocean_halo_face_y_3d.html" xlink:title="ocean_halo_face_y_3d">
+<polygon fill="#d9534f" stroke="#d9534f" points="1172.37,-312.27 1040.85,-312.27 1040.85,-288 1172.37,-288 1172.37,-312.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-296.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_face_y_3d</text>
+</a>
+</g>
+</g>
+<!-- interface~ocean_halo_face_y&#45;&gt;proc~ocean_halo_face_y_3d -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge125" class="edge">
+<title>interface~ocean_halo_face_y&#45;&gt;proc~ocean_halo_face_y_3d</title>
+<path fill="none" stroke="#62ff00" stroke-dasharray="5,2" d="M918.92,-377.73C935.53,-374.68 953.25,-369.59 968.1,-361.13 988.88,-349.3 983.36,-333.04 1004.1,-321.13 1011.98,-316.61 1020.7,-313.06 1029.62,-310.27"/>
+<polygon fill="#62ff00" stroke="#62ff00" points="1030.4,-313.68 1039.1,-307.63 1028.53,-306.94 1030.4,-313.68"/>
+</g>
+<!-- comm_world -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node75" class="node">
+<title>comm_world</title>
+<polygon fill="#777777" stroke="#777777" points="1146.5,-144.27 1066.73,-144.27 1066.73,-120 1146.5,-120 1146.5,-144.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-128.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_world</text>
+</g>
+<!-- proc~comm_env_compute_comm&#45;&gt;comm_world -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge126" class="edge">
+<title>proc~comm_env_compute_comm&#45;&gt;comm_world</title>
+<path fill="none" stroke="#00ff13" d="M943.26,-133.47C980.1,-133.17 1022.7,-132.82 1055.02,-132.55"/>
+<polygon fill="#00ff13" stroke="#00ff13" points="1054.95,-136.05 1064.92,-132.47 1054.89,-129.05 1054.95,-136.05"/>
+</g>
+<!-- proc~drain_do_halo&#45;&gt;proc~ocean_halo_is_decomposed_x -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge127" class="edge">
+<title>proc~drain_do_halo&#45;&gt;proc~ocean_halo_is_decomposed_x</title>
+<path fill="none" stroke="#00ff4e" d="M1150.25,-582.28C1178.6,-577.06 1216.69,-570.04 1250.52,-563.8"/>
+<polygon fill="#00ff4e" stroke="#00ff4e" points="1251.12,-567.25 1260.32,-562 1249.86,-560.37 1251.12,-567.25"/>
+</g>
+<!-- proc~drain_do_halo&#45;&gt;proc~ocean_halo_is_decomposed_y -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge128" class="edge">
+<title>proc~drain_do_halo&#45;&gt;proc~ocean_halo_is_decomposed_y</title>
+<path fill="none" stroke="#00ff4e" d="M1139.3,-577.66C1161.18,-567.75 1189.72,-552.06 1209.12,-531.13 1273.35,-461.84 1310.15,-352.16 1323.88,-304.52"/>
+<polygon fill="#00ff4e" stroke="#00ff4e" points="1327.22,-305.58 1326.54,-295.01 1320.48,-303.7 1327.22,-305.58"/>
+</g>
+<!-- proc~drain_hold_budget&#45;&gt;local -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge129" class="edge">
+<title>proc~drain_hold_budget&#45;&gt;local</title>
+<path fill="none" stroke="#00ff89" d="M917.88,-1348.33C935,-1352.13 953.26,-1358.26 968.1,-1368.13 1031.17,-1410.11 1076.16,-1491.18 1095.32,-1530.56"/>
+<polygon fill="#00ff89" stroke="#00ff89" points="1092.14,-1532.02 1099.58,-1539.56 1098.46,-1529.02 1092.14,-1532.02"/>
+</g>
+<!-- proc~ocean_halo_centre_group_begin -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node85" class="node">
+<title>proc~ocean_halo_centre_group_begin</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node85"><a xlink:href="../proc/ocean_halo_centre_group_begin.html" xlink:title="ocean_halo_centre_group_begin">
+<polygon fill="#d9534f" stroke="#d9534f" points="1198.25,-770.27 1014.98,-770.27 1014.98,-746 1198.25,-746 1198.25,-770.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-754.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_group_begin</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_exchange_centre_batch&#45;&gt;proc~ocean_halo_centre_group_begin -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge130" class="edge">
+<title>proc~ocean_halo_exchange_centre_batch&#45;&gt;proc~ocean_halo_centre_group_begin</title>
+<path fill="none" stroke="#00ffc4" d="M935.94,-787.53C962.91,-782.86 993.7,-777.53 1021.59,-772.69"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="1022.19,-776.14 1031.44,-770.99 1020.99,-769.24 1022.19,-776.14"/>
+</g>
+<!-- proc~ocean_halo_centre_group_end -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node86" class="node">
+<title>proc~ocean_halo_centre_group_end</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node86"><a xlink:href="../proc/ocean_halo_centre_group_end.html" xlink:title="ocean_halo_centre_group_end">
+<polygon fill="#d9534f" stroke="#d9534f" points="1193.37,-938.27 1019.85,-938.27 1019.85,-914 1193.37,-914 1193.37,-938.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-922.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_group_end</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_exchange_centre_batch&#45;&gt;proc~ocean_halo_centre_group_end -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge131" class="edge">
+<title>proc~ocean_halo_exchange_centre_batch&#45;&gt;proc~ocean_halo_centre_group_end</title>
+<path fill="none" stroke="#00ffc4" d="M955,-812.64C959.65,-815.05 964.06,-817.86 968.1,-821.13 999.64,-846.73 972.64,-879.44 1004.1,-905.13 1006.03,-906.71 1008.04,-908.17 1010.12,-909.53"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="1007.93,-912.32 1018.37,-914.14 1011.35,-906.21 1007.93,-912.32"/>
+</g>
+<!-- proc~ocean_halo_centre_group_exchange -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node87" class="node">
+<title>proc~ocean_halo_centre_group_exchange</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node87"><a xlink:href="../proc/ocean_halo_centre_group_exchange.html" xlink:title="ocean_halo_centre_group_exchange">
+<polygon fill="#d9534f" stroke="#d9534f" points="1209.12,-896.27 1004.1,-896.27 1004.1,-872 1209.12,-872 1209.12,-896.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-880.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_group_exchange</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_exchange_centre_batch&#45;&gt;proc~ocean_halo_centre_group_exchange -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge132" class="edge">
+<title>proc~ocean_halo_exchange_centre_batch&#45;&gt;proc~ocean_halo_centre_group_exchange</title>
+<path fill="none" stroke="#00ffc4" d="M950.22,-812.72C956.46,-815.07 962.49,-817.85 968.1,-821.13 989.31,-833.56 982.93,-850.64 1004.1,-863.13 1006.45,-864.52 1008.89,-865.82 1011.38,-867.04"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="1009.96,-870.23 1020.53,-870.96 1012.72,-863.8 1009.96,-870.23"/>
+</g>
+<!-- proc~ocean_halo_centre_group_pack -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node88" class="node">
+<title>proc~ocean_halo_centre_group_pack</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node88"><a xlink:href="../proc/ocean_halo_centre_group_pack.html" xlink:title="ocean_halo_centre_group_pack">
+<polygon fill="#d9534f" stroke="#d9534f" points="1196,-854.27 1017.23,-854.27 1017.23,-830 1196,-830 1196,-854.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-838.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_group_pack</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_exchange_centre_batch&#45;&gt;proc~ocean_halo_centre_group_pack -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge133" class="edge">
+<title>proc~ocean_halo_exchange_centre_batch&#45;&gt;proc~ocean_halo_centre_group_pack</title>
+<path fill="none" stroke="#00ffc4" d="M935.94,-812.74C962.91,-817.41 993.7,-822.74 1021.59,-827.58"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="1020.99,-831.03 1031.44,-829.28 1022.19,-824.13 1020.99,-831.03"/>
+</g>
+<!-- proc~ocean_halo_centre_group_unpack -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node89" class="node">
+<title>proc~ocean_halo_centre_group_unpack</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node89"><a xlink:href="../proc/ocean_halo_centre_group_unpack.html" xlink:title="ocean_halo_centre_group_unpack">
+<polygon fill="#d9534f" stroke="#d9534f" points="1202.75,-812.27 1010.48,-812.27 1010.48,-788 1202.75,-788 1202.75,-812.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-796.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_group_unpack</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_exchange_centre_batch&#45;&gt;proc~ocean_halo_centre_group_unpack -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge134" class="edge">
+<title>proc~ocean_halo_exchange_centre_batch&#45;&gt;proc~ocean_halo_centre_group_unpack</title>
+<path fill="none" stroke="#00ffc4" d="M964.61,-800.13C975.89,-800.13 987.42,-800.13 998.77,-800.13"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="998.53,-803.64 1008.53,-800.14 998.53,-796.64 998.53,-803.64"/>
+</g>
+<!-- none~tr_in -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node76" class="node">
+<title>none~tr_in</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node76"><a xlink:href="../proc/ocean_halo_exchange_centre_tracers.html#proc-tr_in" xlink:title="tr_in">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1133.61,-980.27 1079.61,-980.27 1079.61,-956 1133.61,-956 1133.61,-980.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-964.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tr_in</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_exchange_centre_tracers&#45;&gt;none~tr_in -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge135" class="edge">
+<title>proc~ocean_halo_exchange_centre_tracers&#45;&gt;none~tr_in</title>
+<path fill="none" stroke="#00ffff" d="M875.94,-854.74C899.23,-877.05 951.23,-923.38 1004.1,-947.13 1024.18,-956.16 1048.24,-961.35 1067.9,-964.32"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1067.32,-967.77 1077.7,-965.65 1068.26,-960.83 1067.32,-967.77"/>
+</g>
+<!-- proc~ocean_halo_exchange_centre_tracers&#45;&gt;proc~ocean_halo_centre_group_begin -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge136" class="edge">
+<title>proc~ocean_halo_exchange_centre_tracers&#45;&gt;proc~ocean_halo_centre_group_begin</title>
+<path fill="none" stroke="#00ffff" d="M950.22,-829.55C956.46,-827.2 962.49,-824.42 968.1,-821.13 989.31,-808.71 982.93,-791.63 1004.1,-779.13 1006.45,-777.75 1008.89,-776.45 1011.38,-775.23"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1012.72,-778.47 1020.53,-771.31 1009.96,-772.04 1012.72,-778.47"/>
+</g>
+<!-- proc~ocean_halo_exchange_centre_tracers&#45;&gt;proc~ocean_halo_centre_group_end -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge137" class="edge">
+<title>proc~ocean_halo_exchange_centre_tracers&#45;&gt;proc~ocean_halo_centre_group_end</title>
+<path fill="none" stroke="#00ffff" d="M887.02,-854.7C914.54,-868.77 961.52,-891.39 1004.1,-905.13 1010.35,-907.15 1016.89,-909.02 1023.5,-910.75"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1022.64,-914.14 1033.18,-913.14 1024.32,-907.34 1022.64,-914.14"/>
+</g>
+<!-- proc~ocean_halo_exchange_centre_tracers&#45;&gt;proc~ocean_halo_centre_group_exchange -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge138" class="edge">
+<title>proc~ocean_halo_exchange_centre_tracers&#45;&gt;proc~ocean_halo_centre_group_exchange</title>
+<path fill="none" stroke="#00ffff" d="M935.94,-854.74C962.91,-859.41 993.7,-864.74 1021.59,-869.58"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1020.99,-873.03 1031.44,-871.28 1022.19,-866.13 1020.99,-873.03"/>
+</g>
+<!-- proc~ocean_halo_exchange_centre_tracers&#45;&gt;proc~ocean_halo_centre_group_pack -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge139" class="edge">
+<title>proc~ocean_halo_exchange_centre_tracers&#45;&gt;proc~ocean_halo_centre_group_pack</title>
+<path fill="none" stroke="#00ffff" d="M968.48,-842.13C980.8,-842.13 993.35,-842.13 1005.6,-842.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1005.24,-845.64 1015.24,-842.14 1005.24,-838.64 1005.24,-845.64"/>
+</g>
+<!-- proc~ocean_halo_exchange_centre_tracers&#45;&gt;proc~ocean_halo_centre_group_unpack -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge140" class="edge">
+<title>proc~ocean_halo_exchange_centre_tracers&#45;&gt;proc~ocean_halo_centre_group_unpack</title>
+<path fill="none" stroke="#00ffff" d="M935.94,-829.53C962.91,-824.86 993.7,-819.53 1021.59,-814.69"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1022.19,-818.14 1031.44,-812.99 1020.99,-811.24 1022.19,-818.14"/>
+</g>
+<!-- proc~poison_from_environment~2&#45;&gt;warning -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge141" class="edge">
+<title>proc~poison_from_environment~2&#45;&gt;warning</title>
+<path fill="none" stroke="#0013ff" d="M935.66,-243.53C946.91,-240.08 958.1,-235.69 968.1,-230.13 987.61,-219.3 984.39,-205.59 1004.1,-195.13 1023.68,-184.75 1047.91,-179.5 1067.79,-176.84"/>
+<polygon fill="#0013ff" stroke="#0013ff" points="1068.18,-180.32 1077.71,-175.7 1067.38,-173.37 1068.18,-180.32"/>
+</g>
+<!-- proc~weno_face_conc_x&#45;&gt;proc~ppm_mirror_h -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge143" class="edge">
+<title>proc~weno_face_conc_x&#45;&gt;proc~ppm_mirror_h</title>
+<path fill="none" stroke="#ff00eb" d="M917.87,-1056.14C935.77,-1058.78 954.53,-1064.73 968.1,-1077.13 1009.82,-1115.29 962.5,-1160.85 1004.1,-1199.13 1017.08,-1211.08 1035,-1216.96 1052.18,-1219.66"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1051.45,-1223.1 1061.8,-1220.83 1052.3,-1216.15 1051.45,-1223.1"/>
+</g>
+<!-- proc~plm_face_swept -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node94" class="node">
+<title>proc~plm_face_swept</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node94"><a xlink:href="../proc/plm_face_swept.html" xlink:title="plm_face_swept">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1154.75,-1022.27 1058.48,-1022.27 1058.48,-998 1154.75,-998 1154.75,-1022.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-1006.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">plm_face_swept</text>
+</a>
+</g>
+</g>
+<!-- proc~weno_face_conc_x&#45;&gt;proc~plm_face_swept -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge142" class="edge">
+<title>proc~weno_face_conc_x&#45;&gt;proc~plm_face_swept</title>
+<path fill="none" stroke="#ff00eb" d="M917.92,-1045.75C956.3,-1038.47 1007.56,-1028.74 1046.82,-1021.29"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1047.41,-1024.74 1056.58,-1019.44 1046.1,-1017.87 1047.41,-1024.74"/>
+</g>
+<!-- proc~recon_rung_for_face -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node95" class="node">
+<title>proc~recon_rung_for_face</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node95"><a xlink:href="../proc/recon_rung_for_face.html" xlink:title="recon_rung_for_face">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1166.75,-1190.27 1046.48,-1190.27 1046.48,-1166 1166.75,-1166 1166.75,-1190.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-1174.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">recon_rung_for_face</text>
+</a>
+</g>
+</g>
+<!-- proc~weno_face_conc_x&#45;&gt;proc~recon_rung_for_face -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge144" class="edge">
+<title>proc~weno_face_conc_x&#45;&gt;proc~recon_rung_for_face</title>
+<path fill="none" stroke="#ff00eb" d="M917.76,-1057.34C935.35,-1060.12 953.94,-1065.85 968.1,-1077.13 998.59,-1101.43 973.68,-1132.74 1004.1,-1157.13 1013.14,-1164.39 1024.06,-1169.32 1035.34,-1172.64"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1034.2,-1175.96 1044.75,-1174.99 1035.89,-1169.17 1034.2,-1175.96"/>
+</g>
+<!-- proc~weno5_face_swept -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node96" class="node">
+<title>proc~weno5_face_swept</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node96"><a xlink:href="../proc/weno5_face_swept.html" xlink:title="weno5_face_swept">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1162.25,-1148.27 1050.98,-1148.27 1050.98,-1124 1162.25,-1124 1162.25,-1148.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-1132.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">weno5_face_swept</text>
+</a>
+</g>
+</g>
+<!-- proc~weno_face_conc_x&#45;&gt;proc~weno5_face_swept -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge145" class="edge">
+<title>proc~weno_face_conc_x&#45;&gt;proc~weno5_face_swept</title>
+<path fill="none" stroke="#ff00eb" d="M917.71,-1060.57C934.62,-1063.61 952.82,-1068.69 968.1,-1077.13 988.46,-1088.39 983.78,-1103.81 1004.1,-1115.13 1014.87,-1121.14 1027.15,-1125.43 1039.36,-1128.5"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1038.5,-1131.89 1049.03,-1130.66 1040.03,-1125.06 1038.5,-1131.89"/>
+</g>
+<!-- proc~weno7_face_swept -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node97" class="node">
+<title>proc~weno7_face_swept</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node97"><a xlink:href="../proc/weno7_face_swept.html" xlink:title="weno7_face_swept">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1162.25,-1106.27 1050.98,-1106.27 1050.98,-1082 1162.25,-1082 1162.25,-1106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-1090.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">weno7_face_swept</text>
+</a>
+</g>
+</g>
+<!-- proc~weno_face_conc_x&#45;&gt;proc~weno7_face_swept -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge146" class="edge">
+<title>proc~weno_face_conc_x&#45;&gt;proc~weno7_face_swept</title>
+<path fill="none" stroke="#ff00eb" d="M917.92,-1064.71C954.01,-1070.37 1001.5,-1077.81 1039.68,-1083.8"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1038.77,-1087.2 1049.19,-1085.29 1039.86,-1080.28 1038.77,-1087.2"/>
+</g>
+<!-- proc~weno9_face_swept -->
+<g id="proc~~drain_tracer_window~~CallsGraph_node98" class="node">
+<title>proc~weno9_face_swept</title>
+<g id="a_proc~~drain_tracer_window~~CallsGraph_node98"><a xlink:href="../proc/weno9_face_swept.html" xlink:title="weno9_face_swept">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1162.25,-1064.27 1050.98,-1064.27 1050.98,-1040 1162.25,-1040 1162.25,-1064.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1106.61" y="-1048.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">weno9_face_swept</text>
+</a>
+</g>
+</g>
+<!-- proc~weno_face_conc_x&#45;&gt;proc~weno9_face_swept -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge147" class="edge">
+<title>proc~weno_face_conc_x&#45;&gt;proc~weno9_face_swept</title>
+<path fill="none" stroke="#ff00eb" d="M917.92,-1055.23C953.85,-1054.64 1001.09,-1053.86 1039.18,-1053.23"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="1039.24,-1056.73 1049.18,-1053.07 1039.12,-1049.73 1039.24,-1056.73"/>
+</g>
+<!-- proc~weno_face_conc_y&#45;&gt;proc~ppm_mirror_h -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge149" class="edge">
+<title>proc~weno_face_conc_y&#45;&gt;proc~ppm_mirror_h</title>
+<path fill="none" stroke="#ff00b0" d="M917.83,-1013.53C935.94,-1016.08 954.85,-1022.13 968.1,-1035.13 1021.35,-1087.41 951.01,-1146.69 1004.1,-1199.13 1016.75,-1211.64 1034.77,-1217.62 1052.12,-1220.24"/>
+<polygon fill="#ff00b0" stroke="#ff00b0" points="1051.53,-1223.7 1061.86,-1221.35 1052.32,-1216.74 1051.53,-1223.7"/>
+</g>
+<!-- proc~weno_face_conc_y&#45;&gt;proc~plm_face_swept -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge148" class="edge">
+<title>proc~weno_face_conc_y&#45;&gt;proc~plm_face_swept</title>
+<path fill="none" stroke="#ff00b0" d="M917.92,-1013.23C956.21,-1012.6 1007.34,-1011.76 1046.56,-1011.11"/>
+<polygon fill="#ff00b0" stroke="#ff00b0" points="1046.61,-1014.61 1056.55,-1010.94 1046.5,-1007.61 1046.61,-1014.61"/>
+</g>
+<!-- proc~weno_face_conc_y&#45;&gt;proc~recon_rung_for_face -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge150" class="edge">
+<title>proc~weno_face_conc_y&#45;&gt;proc~recon_rung_for_face</title>
+<path fill="none" stroke="#ff00b0" d="M917.87,-1014.14C935.77,-1016.78 954.53,-1022.73 968.1,-1035.13 1009.82,-1073.29 962.5,-1118.85 1004.1,-1157.13 1012.78,-1165.12 1023.67,-1170.4 1035.07,-1173.82"/>
+<polygon fill="#ff00b0" stroke="#ff00b0" points="1034.08,-1177.19 1044.63,-1176.21 1035.77,-1170.39 1034.08,-1177.19"/>
+</g>
+<!-- proc~weno_face_conc_y&#45;&gt;proc~weno5_face_swept -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge151" class="edge">
+<title>proc~weno_face_conc_y&#45;&gt;proc~weno5_face_swept</title>
+<path fill="none" stroke="#ff00b0" d="M917.76,-1015.34C935.35,-1018.12 953.94,-1023.85 968.1,-1035.13 998.59,-1059.43 973.68,-1090.74 1004.1,-1115.13 1014.25,-1123.28 1026.77,-1128.5 1039.5,-1131.79"/>
+<polygon fill="#ff00b0" stroke="#ff00b0" points="1038.71,-1135.2 1049.22,-1133.9 1040.19,-1128.36 1038.71,-1135.2"/>
+</g>
+<!-- proc~weno_face_conc_y&#45;&gt;proc~weno7_face_swept -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge152" class="edge">
+<title>proc~weno_face_conc_y&#45;&gt;proc~weno7_face_swept</title>
+<path fill="none" stroke="#ff00b0" d="M917.71,-1018.57C934.62,-1021.61 952.82,-1026.69 968.1,-1035.13 988.46,-1046.39 983.78,-1061.81 1004.1,-1073.13 1014.87,-1079.14 1027.15,-1083.43 1039.36,-1086.5"/>
+<polygon fill="#ff00b0" stroke="#ff00b0" points="1038.5,-1089.89 1049.03,-1088.66 1040.03,-1083.06 1038.5,-1089.89"/>
+</g>
+<!-- proc~weno_face_conc_y&#45;&gt;proc~weno9_face_swept -->
+<g id="proc~~drain_tracer_window~~CallsGraph_edge153" class="edge">
+<title>proc~weno_face_conc_y&#45;&gt;proc~weno9_face_swept</title>
+<path fill="none" stroke="#ff00b0" d="M917.92,-1022.71C954.01,-1028.37 1001.5,-1035.81 1039.68,-1041.8"/>
+<polygon fill="#ff00b0" stroke="#ff00b0" points="1038.77,-1045.2 1049.19,-1043.29 1039.86,-1038.28 1038.77,-1045.2"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocdrain_tracer_windowCallsGraph = svgPanZoom('#procdrain_tracer_windowCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~drain_tracer_window~~CalledByGraph Pages: 1 -->
+<svg id="procdrain_tracer_windowCalledByGraph" width="641pt" height="32pt"
+ viewBox="0.00 0.00 641.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~drain_tracer_window~~CalledByGraph" class="graph" transform="scale(0.989075 0.989075) rotate(0) translate(4 28.27)">
+<title>proc~~drain_tracer_window~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 644.08,-28.27 644.08,4 -4,4"/>
+<!-- proc~drain_tracer_window -->
+<g id="proc~~drain_tracer_window~~CalledByGraph_node1" class="node">
+<title>proc~drain_tracer_window</title>
+<polygon fill="none" stroke="black" points="640.08,-24.27 518.31,-24.27 518.31,0 640.08,0 640.08,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="579.2" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">drain_tracer_window</text>
+</g>
+<!-- proc~restart_schedule_finish -->
+<g id="proc~~drain_tracer_window~~CalledByGraph_node2" class="node">
+<title>proc~restart_schedule_finish</title>
+<g id="a_proc~~drain_tracer_window~~CalledByGraph_node2"><a xlink:href="../proc/restart_schedule_finish.html" xlink:title="restart_schedule_t%restart_schedule_finish">
+<polygon fill="#d9534f" stroke="#d9534f" points="482.31,-24.27 242.79,-24.27 242.79,0 482.31,0 482.31,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.55" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">restart_schedule_t%restart_schedule_finish</text>
+</a>
+</g>
+</g>
+<!-- proc~restart_schedule_finish&#45;&gt;proc~drain_tracer_window -->
+<g id="proc~~drain_tracer_window~~CalledByGraph_edge1" class="edge">
+<title>proc~restart_schedule_finish&#45;&gt;proc~drain_tracer_window</title>
+<path fill="none" stroke="#ff0000" d="M482.8,-12.13C490.87,-12.13 498.86,-12.13 506.56,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="506.51,-15.64 516.51,-12.14 506.5,-8.64 506.51,-15.64"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~drain_tracer_window~~CalledByGraph_node3" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~drain_tracer_window~~CalledByGraph_node3"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="206.79,-24.27 102.27,-24.27 102.27,0 206.79,0 206.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="154.53" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~restart_schedule_finish -->
+<g id="proc~~drain_tracer_window~~CalledByGraph_edge2" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~restart_schedule_finish</title>
+<path fill="none" stroke="#ff0000" d="M207.25,-12.13C214.79,-12.13 222.82,-12.13 231.11,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="231.03,-15.64 241.03,-12.14 231.03,-8.64 231.03,-15.64"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~drain_tracer_window~~CalledByGraph_node4" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~drain_tracer_window~~CalledByGraph_node4"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="66.27,-24.27 0,-24.27 0,0 66.27,0 66.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="33.13" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~drain_tracer_window~~CalledByGraph_edge3" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#ff0000" d="M66.76,-12.13C74.26,-12.13 82.48,-12.13 90.79,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="90.58,-15.64 100.58,-12.14 90.58,-8.64 90.58,-15.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocdrain_tracer_windowCalledByGraph = svgPanZoom('#procdrain_tracer_windowCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">drain_tracer_window</span><span class="p">(</span><span class="n">engine</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Apply the tracer transport accumulated in a partial `dt_tracer_advect_ratio` window.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_engine_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">engine</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">ocean_dyn_flush_tracer_window</span><span class="p">(</span><span class="n">engine</span><span class="p">%</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">engine</span><span class="p">%</span><span class="n">state</span><span class="p">%</span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="n">engine</span><span class="p">%</span><span class="n">state</span><span class="p">%</span><span class="n">dyn</span><span class="p">,</span><span class="w"> </span><span class="n">engine</span><span class="p">%</span><span class="n">state</span><span class="p">%</span><span class="n">continuity</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="n">engine</span><span class="p">%</span><span class="n">state</span><span class="p">%</span><span class="n">multilayer</span><span class="p">,</span><span class="w"> </span><span class="n">bc</span><span class="o">=</span><span class="n">engine</span><span class="p">%</span><span class="n">state</span><span class="p">%</span><span class="n">bc</span><span class="p">)</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">drain_tracer_window</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

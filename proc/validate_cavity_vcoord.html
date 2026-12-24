@@ -1,0 +1,1371 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>validate_cavity_vcoord &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>validate_cavity_vcoord
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">108 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_config_validate.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_config_validate.f90.html'>rdb_config_validate.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_config_validate.html'>rdb_config_validate</a></li>
+            <li class="breadcrumb-item active" aria-current="page">validate_cavity_vcoord</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/validate_cavity_vcoord.html#src">validate_cavity_vcoord</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2> subroutine validate_cavity_vcoord(cfg, has_error)  
+</h2>
+        <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='../module/rdb_vcoord.html'>rdb_vcoord</a></li>
+                  <li class="list-inline-item"><a href='../module/rdb_constants.html'>rdb_constants</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_cavity_vcoord~~UsesGraph Pages: 1 -->
+<svg id="procvalidate_cavity_vcoordUsesGraph" width="603pt" height="157pt"
+ viewBox="0.00 0.00 603.00 157.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_cavity_vcoord~~UsesGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 153.27)">
+<title>proc~~validate_cavity_vcoord~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-153.27 598.6,-153.27 598.6,4 -4,4"/>
+<!-- proc~validate_cavity_vcoord -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_node1" class="node">
+<title>proc~validate_cavity_vcoord</title>
+<polygon fill="none" stroke="black" points="594.6,-128.27 461.58,-128.27 461.58,-104 594.6,-104 594.6,-128.27"/>
+<text xml:space="preserve" text-anchor="middle" x="528.09" y="-112.53" font-family="Helvetica,sans-Serif" font-size="10.50">validate_cavity_vcoord</text>
+</g>
+<!-- module~rdb_constants -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_node2" class="node">
+<title>module~rdb_constants</title>
+<g id="a_proc~~validate_cavity_vcoord~~UsesGraph_node2"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="187.29,-149.27 101.52,-149.27 101.52,-125 187.29,-125 187.29,-149.27"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-133.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_vcoord&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_edge1" class="edge">
+<title>proc~validate_cavity_vcoord&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M461.23,-120.98C410.11,-124.83 337.49,-130.49 273.92,-136.13"/>
+</g>
+<!-- module~rdb_vcoord -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_node3" class="node">
+<title>module~rdb_vcoord</title>
+<g id="a_proc~~validate_cavity_vcoord~~UsesGraph_node3"><a xlink:href="../module/rdb_vcoord.html" xlink:title="rdb_vcoord">
+<polygon fill="#337ab7" stroke="#337ab7" points="425.58,-108.27 354.06,-108.27 354.06,-84 425.58,-84 425.58,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="389.82" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vcoord</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_vcoord&#45;&gt;module~rdb_vcoord -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_edge2" class="edge">
+<title>proc~validate_cavity_vcoord&#45;&gt;module~rdb_vcoord</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M461.35,-106.49C453.12,-105.28 444.84,-104.06 437,-102.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="437.77,-99.49 427.37,-101.5 436.76,-106.41 437.77,-99.49"/>
+</g>
+<!-- pic_types -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_node7" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-149.27 0,-149.27 0,-125 61.02,-125 61.02,-149.27"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-133.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_edge3" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M101.1,-137.13C91.79,-137.13 81.94,-137.13 72.67,-137.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="72.85,-133.64 62.85,-137.14 72.85,-140.64 72.85,-133.64"/>
+</g>
+<!-- module~rdb_vcoord&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_edge4" class="edge">
+<title>module~rdb_vcoord&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M364.07,-108.75C341.32,-119.37 306.32,-133.26 273.92,-136.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M271.92,-136.13C248.08,-138.25 221.6,-138.75 199.06,-138.62"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="199.21,-135.12 189.17,-138.52 199.14,-142.12 199.21,-135.12"/>
+</g>
+<!-- module~rdb_safe_math -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_node4" class="node">
+<title>module~rdb_safe_math</title>
+<g id="a_proc~~validate_cavity_vcoord~~UsesGraph_node4"><a xlink:href="../module/rdb_safe_math.html" xlink:title="rdb_safe_math">
+<polygon fill="#337ab7" stroke="#337ab7" points="318.06,-108.27 227.79,-108.27 227.79,-84 318.06,-84 318.06,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="272.92" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_safe_math</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_vcoord&#45;&gt;module~rdb_safe_math -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_edge5" class="edge">
+<title>module~rdb_vcoord&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M353.72,-96.13C346.1,-96.13 337.85,-96.13 329.65,-96.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="329.67,-92.64 319.67,-96.14 329.67,-99.64 329.67,-92.64"/>
+</g>
+<!-- pic_logger -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_node5" class="node">
+<title>pic_logger</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="306.43,-66.27 239.41,-66.27 239.41,-42 306.43,-42 306.43,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="272.92" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_logger</text>
+</g>
+<!-- module~rdb_vcoord&#45;&gt;pic_logger -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_edge6" class="edge">
+<title>module~rdb_vcoord&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M354.35,-83.53C342.69,-79.27 329.52,-74.46 317.27,-69.98"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="318.81,-66.82 308.22,-66.67 316.41,-73.39 318.81,-66.82"/>
+</g>
+<!-- pic_strings -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_node6" class="node">
+<title>pic_strings</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="306.81,-24.27 239.04,-24.27 239.04,0 306.81,0 306.81,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="272.92" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_strings</text>
+</g>
+<!-- module~rdb_vcoord&#45;&gt;pic_strings -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_edge7" class="edge">
+<title>module~rdb_vcoord&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M377.17,-83.85C363.81,-70.24 340.81,-48.23 318.06,-33.13 316.46,-32.07 314.79,-31.03 313.08,-30.02"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="314.84,-26.99 304.39,-25.28 311.49,-33.14 314.84,-26.99"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_edge10" class="edge">
+<title>module~rdb_safe_math&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M233.28,-108.66C221.25,-112.56 207.81,-116.91 195.14,-121.02"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="194.13,-117.67 185.69,-124.08 196.28,-124.33 194.13,-117.67"/>
+</g>
+<!-- ieee_arithmetic -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_node8" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_proc~~validate_cavity_vcoord~~UsesGraph_node8"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.79,-107.27 97.02,-107.27 97.02,-83 191.79,-83 191.79,-107.27"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-91.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_edge8" class="edge">
+<title>module~rdb_safe_math&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M227.32,-95.78C219.67,-95.72 211.62,-95.66 203.68,-95.6"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="203.72,-92.1 193.69,-95.52 203.66,-99.1 203.72,-92.1"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_node9" class="node">
+<title>iso_fortran_env</title>
+<g id="a_proc~~validate_cavity_vcoord~~UsesGraph_node9"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.04,-65.27 97.77,-65.27 97.77,-41 191.04,-41 191.04,-65.27"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-49.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_cavity_vcoord~~UsesGraph_edge9" class="edge">
+<title>module~rdb_safe_math&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M234.99,-83.58C221.87,-79.12 206.91,-74.04 193.02,-69.32"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="194.19,-66.02 183.6,-66.12 191.94,-72.65 194.19,-66.02"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+
+    <p>Vertical coordinates allowed under a shelf.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cfg~22"></span>
+              type(<a href='../type/config_t.html'>config_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cfg</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-has_error~22"></span>
+              logical,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>has_error</strong></td>
+            <td>
+                <p>Set on a failure, never cleared.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_cavity_vcoord~~CallsGraph Pages: 1 -->
+<svg id="procvalidate_cavity_vcoordCallsGraph" width="641pt" height="340pt"
+ viewBox="0.00 0.00 641.00 340.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_cavity_vcoord~~CallsGraph" class="graph" transform="scale(0.837821 0.837821) rotate(0) translate(4 402.27)">
+<title>proc~~validate_cavity_vcoord~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-402.27 761.08,-402.27 761.08,4 -4,4"/>
+<!-- proc~validate_cavity_vcoord -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node1" class="node">
+<title>proc~validate_cavity_vcoord</title>
+<polygon fill="none" stroke="black" points="133.02,-212.27 0,-212.27 0,-188 133.02,-188 133.02,-212.27"/>
+<text xml:space="preserve" text-anchor="middle" x="66.51" y="-196.53" font-family="Helvetica,sans-Serif" font-size="10.50">validate_cavity_vcoord</text>
+</g>
+<!-- cav_dz -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node2" class="node">
+<title>cav_dz</title>
+<polygon fill="#777777" stroke="#777777" points="297.03,-398.27 243.03,-398.27 243.03,-374 297.03,-374 297.03,-398.27"/>
+<text xml:space="preserve" text-anchor="middle" x="270.03" y="-382.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cav_dz</text>
+</g>
+<!-- proc~validate_cavity_vcoord&#45;&gt;cav_dz -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge1" class="edge">
+<title>proc~validate_cavity_vcoord&#45;&gt;cav_dz</title>
+<path fill="none" stroke="#ff0000" d="M71.28,-212.45C81.46,-243.52 112.63,-325.46 169.02,-365.13 187.09,-377.85 211.25,-383.16 231.3,-385.27"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="230.8,-388.74 241.04,-386.05 231.35,-381.76 230.8,-388.74"/>
+</g>
+<!-- error -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node3" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="297.03,-356.27 243.03,-356.27 243.03,-332 297.03,-332 297.03,-356.27"/>
+<text xml:space="preserve" text-anchor="middle" x="270.03" y="-340.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~validate_cavity_vcoord&#45;&gt;error -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge2" class="edge">
+<title>proc~validate_cavity_vcoord&#45;&gt;error</title>
+<path fill="none" stroke="#ff0000" d="M73.97,-212.61C87.75,-237.87 122.58,-295.05 169.02,-323.13 187.71,-334.44 211.56,-339.73 231.28,-342.17"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="230.84,-345.64 241.14,-343.18 231.55,-338.68 230.84,-345.64"/>
+</g>
+<!-- interface~cavity_draft_is_uniform -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node4" class="node">
+<title>interface~cavity_draft_is_uniform</title>
+<g id="a_proc~~validate_cavity_vcoord~~CallsGraph_node4"><a xlink:href="../interface/cavity_draft_is_uniform.html" xlink:title="cavity_draft_is_uniform">
+<polygon fill="#a7506f" stroke="#a7506f" points="337.29,-314.27 202.77,-314.27 202.77,-290 337.29,-290 337.29,-314.27"/>
+<text xml:space="preserve" text-anchor="middle" x="270.03" y="-298.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_draft_is_uniform</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_vcoord&#45;&gt;interface~cavity_draft_is_uniform -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge3" class="edge">
+<title>proc~validate_cavity_vcoord&#45;&gt;interface~cavity_draft_is_uniform</title>
+<path fill="none" stroke="#ff0000" d="M79.33,-212.74C97.04,-230.82 132.31,-263.84 169.02,-281.13 176.11,-284.48 183.73,-287.29 191.49,-289.66"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="190.48,-293.01 201.05,-292.31 192.35,-286.26 190.48,-293.01"/>
+</g>
+<!-- interface~zfixed_cavity_nu_h_below_envelope -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node5" class="node">
+<title>interface~zfixed_cavity_nu_h_below_envelope</title>
+<g id="a_proc~~validate_cavity_vcoord~~CallsGraph_node5"><a xlink:href="../interface/zfixed_cavity_nu_h_below_envelope.html" xlink:title="zfixed_cavity_nu_h_below_envelope">
+<polygon fill="#a7506f" stroke="#a7506f" points="371.04,-272.27 169.02,-272.27 169.02,-248 371.04,-248 371.04,-272.27"/>
+<text xml:space="preserve" text-anchor="middle" x="270.03" y="-256.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfixed_cavity_nu_h_below_envelope</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_vcoord&#45;&gt;interface~zfixed_cavity_nu_h_below_envelope -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge4" class="edge">
+<title>proc~validate_cavity_vcoord&#45;&gt;interface~zfixed_cavity_nu_h_below_envelope</title>
+<path fill="none" stroke="#ff0000" d="M103.02,-212.7C122.42,-219.39 146.93,-227.57 169.02,-234.13 181.19,-237.75 194.27,-241.35 206.84,-244.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="205.68,-247.99 216.24,-247.13 207.45,-241.22 205.68,-247.99"/>
+</g>
+<!-- proc~parse_vcoord_type -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node6" class="node">
+<title>proc~parse_vcoord_type</title>
+<g id="a_proc~~validate_cavity_vcoord~~CallsGraph_node6"><a xlink:href="../proc/parse_vcoord_type.html" xlink:title="parse_vcoord_type">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="757.08,-252.27 645.06,-252.27 645.06,-228 757.08,-228 757.08,-252.27"/>
+<text xml:space="preserve" text-anchor="middle" x="701.07" y="-236.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_vcoord_type</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_vcoord&#45;&gt;proc~parse_vcoord_type -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge5" class="edge">
+<title>proc~validate_cavity_vcoord&#45;&gt;proc~parse_vcoord_type</title>
+<path fill="none" stroke="#ff0000" d="M133.41,-204.3C254.65,-211.97 511.76,-228.23 633.5,-235.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="633.13,-239.41 643.34,-236.55 633.58,-232.42 633.13,-239.41"/>
+</g>
+<!-- proc~parse_z_fixed_profile -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node7" class="node">
+<title>proc~parse_z_fixed_profile</title>
+<g id="a_proc~~validate_cavity_vcoord~~CallsGraph_node7"><a xlink:href="../proc/parse_z_fixed_profile.html" xlink:title="parse_z_fixed_profile">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="331.29,-192.27 208.77,-192.27 208.77,-168 331.29,-168 331.29,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="270.03" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_z_fixed_profile</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_vcoord&#45;&gt;proc~parse_z_fixed_profile -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge6" class="edge">
+<title>proc~validate_cavity_vcoord&#45;&gt;proc~parse_z_fixed_profile</title>
+<path fill="none" stroke="#ff0000" d="M133.5,-193.59C153.83,-191.57 176.33,-189.34 197.05,-187.28"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="197.24,-190.78 206.85,-186.31 196.55,-183.81 197.24,-190.78"/>
+</g>
+<!-- proc~vcoord_is_sigma_shelf_zstar -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node8" class="node">
+<title>proc~vcoord_is_sigma_shelf_zstar</title>
+<g id="a_proc~~validate_cavity_vcoord~~CallsGraph_node8"><a xlink:href="../proc/vcoord_is_sigma_shelf_zstar.html" xlink:title="vcoord_is_sigma_shelf_zstar">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="350.41,-150.27 189.64,-150.27 189.64,-126 350.41,-126 350.41,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="270.03" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vcoord_is_sigma_shelf_zstar</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_vcoord&#45;&gt;proc~vcoord_is_sigma_shelf_zstar -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge7" class="edge">
+<title>proc~validate_cavity_vcoord&#45;&gt;proc~vcoord_is_sigma_shelf_zstar</title>
+<path fill="none" stroke="#ff0000" d="M94.61,-187.66C114.79,-178.75 143.2,-166.99 169.02,-159.13 175.7,-157.1 182.7,-155.2 189.75,-153.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="190.46,-156.86 199.36,-151.12 188.82,-150.05 190.46,-156.86"/>
+</g>
+<!-- proc~z_fixed_nominal_dz -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node9" class="node">
+<title>proc~z_fixed_nominal_dz</title>
+<g id="a_proc~~validate_cavity_vcoord~~CallsGraph_node9"><a xlink:href="../proc/z_fixed_nominal_dz.html" xlink:title="z_fixed_nominal_dz">
+<polygon fill="#d9534f" stroke="#d9534f" points="327.16,-108.27 212.89,-108.27 212.89,-84 327.16,-84 327.16,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="270.03" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">z_fixed_nominal_dz</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_vcoord&#45;&gt;proc~z_fixed_nominal_dz -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge8" class="edge">
+<title>proc~validate_cavity_vcoord&#45;&gt;proc~z_fixed_nominal_dz</title>
+<path fill="none" stroke="#ff0000" d="M78.97,-187.52C96.5,-169.04 131.85,-134.92 169.02,-117.14 179.1,-112.31 190.28,-108.59 201.4,-105.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="202.05,-109.16 210.99,-103.47 200.45,-102.35 202.05,-109.16"/>
+</g>
+<!-- to_string -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node10" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="298.66,-66.27 241.39,-66.27 241.39,-42 298.66,-42 298.66,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="270.03" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~validate_cavity_vcoord&#45;&gt;to_string -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge9" class="edge">
+<title>proc~validate_cavity_vcoord&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff0000" d="M73.71,-187.85C87.24,-162.38 122.01,-103.82 169.02,-75.14 187.29,-63.99 210.55,-58.68 230.04,-56.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="230.23,-59.69 239.81,-55.16 229.5,-52.73 230.23,-59.69"/>
+</g>
+<!-- warning -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node11" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="297.16,-24.27 242.89,-24.27 242.89,0 297.16,0 297.16,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="270.03" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~validate_cavity_vcoord&#45;&gt;warning -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge10" class="edge">
+<title>proc~validate_cavity_vcoord&#45;&gt;warning</title>
+<path fill="none" stroke="#ff0000" d="M71.23,-187.68C81.3,-156.23 112.24,-73.31 169.02,-33.13 187.06,-20.37 211.22,-15.06 231.27,-12.96"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="231.33,-16.47 241.02,-12.19 230.78,-9.49 231.33,-16.47"/>
+</g>
+<!-- proc~cavity_draft_is_uniform -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node12" class="node">
+<title>proc~cavity_draft_is_uniform</title>
+<g id="a_proc~~validate_cavity_vcoord~~CallsGraph_node12"><a xlink:href="../proc/cavity_draft_is_uniform.html" xlink:title="cavity_draft_is_uniform">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="575.31,-314.27 440.79,-314.27 440.79,-290 575.31,-290 575.31,-314.27"/>
+<text xml:space="preserve" text-anchor="middle" x="508.05" y="-298.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_draft_is_uniform</text>
+</a>
+</g>
+</g>
+<!-- interface~cavity_draft_is_uniform&#45;&gt;proc~cavity_draft_is_uniform -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge11" class="edge">
+<title>interface~cavity_draft_is_uniform&#45;&gt;proc~cavity_draft_is_uniform</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M337.72,-302.13C366.24,-302.13 399.74,-302.13 429.38,-302.13"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="429.01,-305.64 439.01,-302.14 429.01,-298.64 429.01,-305.64"/>
+</g>
+<!-- proc~zfixed_cavity_nu_h_below_envelope -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node14" class="node">
+<title>proc~zfixed_cavity_nu_h_below_envelope</title>
+<g id="a_proc~~validate_cavity_vcoord~~CallsGraph_node14"><a xlink:href="../proc/zfixed_cavity_nu_h_below_envelope.html" xlink:title="zfixed_cavity_nu_h_below_envelope">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="609.06,-272.27 407.04,-272.27 407.04,-248 609.06,-248 609.06,-272.27"/>
+<text xml:space="preserve" text-anchor="middle" x="508.05" y="-256.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zfixed_cavity_nu_h_below_envelope</text>
+</a>
+</g>
+</g>
+<!-- interface~zfixed_cavity_nu_h_below_envelope&#45;&gt;proc~zfixed_cavity_nu_h_below_envelope -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge12" class="edge">
+<title>interface~zfixed_cavity_nu_h_below_envelope&#45;&gt;proc~zfixed_cavity_nu_h_below_envelope</title>
+<path fill="none" stroke="#33ff00" stroke-dasharray="5,2" d="M371.47,-260.13C379.4,-260.13 387.44,-260.13 395.44,-260.13"/>
+<polygon fill="#33ff00" stroke="#33ff00" points="395.19,-263.64 405.19,-260.14 395.19,-256.64 395.19,-263.64"/>
+</g>
+<!-- proc~safe_tanh -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node13" class="node">
+<title>proc~safe_tanh</title>
+<g id="a_proc~~validate_cavity_vcoord~~CallsGraph_node13"><a xlink:href="../proc/safe_tanh.html" xlink:title="safe_tanh">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="539.69,-108.27 476.42,-108.27 476.42,-84 539.69,-84 539.69,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="508.05" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">safe_tanh</text>
+</a>
+</g>
+</g>
+<!-- proc~z_fixed_nominal_dz&#45;&gt;proc~safe_tanh -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge13" class="edge">
+<title>proc~z_fixed_nominal_dz&#45;&gt;proc~safe_tanh</title>
+<path fill="none" stroke="#3200ff" d="M327.56,-96.14C369.71,-96.14 426.36,-96.14 464.66,-96.14"/>
+<polygon fill="#3200ff" stroke="#3200ff" points="464.41,-99.64 474.41,-96.14 464.41,-92.64 464.41,-99.64"/>
+</g>
+<!-- rdb_sm_tanh -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_node15" class="node">
+<title>rdb_sm_tanh</title>
+<polygon fill="#777777" stroke="#777777" points="740.96,-108.27 661.19,-108.27 661.19,-84 740.96,-84 740.96,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="701.07" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_tanh</text>
+</g>
+<!-- proc~safe_tanh&#45;&gt;rdb_sm_tanh -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge14" class="edge">
+<title>proc~safe_tanh&#45;&gt;rdb_sm_tanh</title>
+<path fill="none" stroke="#00ff00" d="M540.17,-96.14C569.7,-96.14 614.63,-96.14 649.34,-96.14"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="649.18,-99.64 659.18,-96.14 649.18,-92.64 649.18,-99.64"/>
+</g>
+<!-- proc~zfixed_cavity_nu_h_below_envelope&#45;&gt;proc~parse_vcoord_type -->
+<g id="proc~~validate_cavity_vcoord~~CallsGraph_edge15" class="edge">
+<title>proc~zfixed_cavity_nu_h_below_envelope&#45;&gt;proc~parse_vcoord_type</title>
+<path fill="none" stroke="#0000ff" d="M609.32,-249.64C617.55,-248.78 625.73,-247.92 633.62,-247.09"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="633.86,-250.59 643.44,-246.06 633.13,-243.62 633.86,-250.59"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_cavity_vcoordCallsGraph = svgPanZoom('#procvalidate_cavity_vcoordCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_cavity_vcoord~~CalledByGraph Pages: 1 -->
+<svg id="procvalidate_cavity_vcoordCalledByGraph" width="641pt" height="62pt"
+ viewBox="0.00 0.00 641.00 62.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_cavity_vcoord~~CalledByGraph" class="graph" transform="scale(0.831819 0.831819) rotate(0) translate(4 70.27)">
+<title>proc~~validate_cavity_vcoord~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 766.6,-70.27 766.6,4 -4,4"/>
+<!-- proc~validate_cavity_vcoord -->
+<g id="proc~~validate_cavity_vcoord~~CalledByGraph_node1" class="node">
+<title>proc~validate_cavity_vcoord</title>
+<polygon fill="none" stroke="black" points="762.6,-45.27 629.58,-45.27 629.58,-21 762.6,-21 762.6,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="696.09" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">validate_cavity_vcoord</text>
+</g>
+<!-- proc~validate_config -->
+<g id="proc~~validate_cavity_vcoord~~CalledByGraph_node2" class="node">
+<title>proc~validate_config</title>
+<g id="a_proc~~validate_cavity_vcoord~~CalledByGraph_node2"><a xlink:href="../proc/validate_config.html" xlink:title="validate_config">
+<polygon fill="#d9534f" stroke="#d9534f" points="593.58,-45.27 501.06,-45.27 501.06,-21 593.58,-21 593.58,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="547.32" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_config&#45;&gt;proc~validate_cavity_vcoord -->
+<g id="proc~~validate_cavity_vcoord~~CalledByGraph_edge1" class="edge">
+<title>proc~validate_config&#45;&gt;proc~validate_cavity_vcoord</title>
+<path fill="none" stroke="#ff0000" d="M593.95,-33.13C601.56,-33.13 609.63,-33.13 617.77,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="617.77,-36.64 627.77,-33.14 617.77,-29.64 617.77,-36.64"/>
+</g>
+<!-- interface~validate_config -->
+<g id="proc~~validate_cavity_vcoord~~CalledByGraph_node3" class="node">
+<title>interface~validate_config</title>
+<g id="a_proc~~validate_cavity_vcoord~~CalledByGraph_node3"><a xlink:href="../interface/validate_config.html" xlink:title="validate_config">
+<polygon fill="#a7506f" stroke="#a7506f" points="465.06,-45.27 372.54,-45.27 372.54,-21 465.06,-21 465.06,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="418.8" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- interface~validate_config&#45;&gt;proc~validate_config -->
+<g id="proc~~validate_cavity_vcoord~~CalledByGraph_edge2" class="edge">
+<title>interface~validate_config&#45;&gt;proc~validate_config</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M465.48,-33.13C473.18,-33.13 481.26,-33.13 489.21,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="489.2,-36.64 499.2,-33.14 489.2,-29.64 489.2,-36.64"/>
+</g>
+<!-- proc~build_pending_handle -->
+<g id="proc~~validate_cavity_vcoord~~CalledByGraph_node4" class="node">
+<title>proc~build_pending_handle</title>
+<g id="a_proc~~validate_cavity_vcoord~~CalledByGraph_node4"><a xlink:href="../proc/build_pending_handle.html" xlink:title="build_pending_handle">
+<polygon fill="#d9534f" stroke="#d9534f" points="336.54,-45.27 208.02,-45.27 208.02,-21 336.54,-21 336.54,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="272.28" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">build_pending_handle</text>
+</a>
+</g>
+</g>
+<!-- proc~build_pending_handle&#45;&gt;interface~validate_config -->
+<g id="proc~~validate_cavity_vcoord~~CalledByGraph_edge3" class="edge">
+<title>proc~build_pending_handle&#45;&gt;interface~validate_config</title>
+<path fill="none" stroke="#ff0000" d="M336.67,-33.13C344.72,-33.13 352.92,-33.13 360.86,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="360.75,-36.64 370.75,-33.14 360.75,-29.64 360.75,-36.64"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~validate_cavity_vcoord~~CalledByGraph_node5" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~validate_cavity_vcoord~~CalledByGraph_node5"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-66.27 0,-66.27 0,-42 172.02,-42 172.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~validate_cavity_vcoord~~CalledByGraph_edge4" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M172.4,-44.4C180.37,-43.5 188.41,-42.58 196.27,-41.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="196.6,-45.17 206.14,-40.56 195.81,-38.21 196.6,-45.17"/>
+</g>
+<!-- proc~rdb_ocean_create_pending -->
+<g id="proc~~validate_cavity_vcoord~~CalledByGraph_node6" class="node">
+<title>proc~rdb_ocean_create_pending</title>
+<g id="a_proc~~validate_cavity_vcoord~~CalledByGraph_node6"><a xlink:href="../proc/rdb_ocean_create_pending.html" xlink:title="rdb_ocean_create_pending">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="163.77,-24.27 8.25,-24.27 8.25,0 163.77,0 163.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_pending</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~validate_cavity_vcoord~~CalledByGraph_edge5" class="edge">
+<title>proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M164.09,-20.92C174.74,-22.13 185.66,-23.38 196.27,-24.59"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="195.79,-28.05 206.12,-25.71 196.58,-21.1 195.79,-28.05"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_cavity_vcoordCalledByGraph = svgPanZoom('#procvalidate_cavity_vcoordCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">validate_cavity_vcoord</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="n">has_error</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Vertical coordinates allowed under a shelf.</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_constants</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">VCOORD_SIGMA</span><span class="p">,</span><span class="w"> </span><span class="n">VCOORD_ZSTAR</span><span class="p">,</span><span class="w"> </span><span class="n">VCOORD_EULERIAN_Z</span><span class="p">,</span><span class="w"> </span><span class="n">VCOORD_ZSIGMA</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">VCOORD_LAGRANGIAN</span><span class="p">,</span><span class="w"> </span><span class="n">VCOORD_ZSTAR_SIGMA</span><span class="p">,</span><span class="w"> </span><span class="n">VCOORD_ZSTAR_FULL</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">VCOORD_Z_FIXED</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_vcoord</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">parse_vcoord_type</span><span class="p">,</span><span class="w"> </span><span class="n">vcoord_is_sigma_shelf_zstar</span><span class="p">,</span><span class="w"> </span><span class="n">parse_z_fixed_profile</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="n">z_fixed_nominal_dz</span><span class="p">,</span><span class="w"> </span><span class="n">ZFIXED_PROFILE_INVALID</span><span class="p">,</span><span class="w"> </span><span class="n">ZFIXED_PROFILE_UNIFORM</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="n">ZFIXED_DZ_OK</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">config_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cfg</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">has_error</span>
+<span class="w">         </span><span class="c">!! Set on a failure, never cleared.</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_dyn</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+
+<span class="w">      </span><span class="c">! --- vertical-coordinate envelope --- sigma (and zstar-lite) rescales the live column and</span>
+<span class="w">      </span><span class="c">! follows the draft for free. `z_fixed` is the first family taught the ice base: it keeps</span>
+<span class="w">      </span><span class="c">! GEOPOTENTIAL nominal interfaces, vanishes the layers that outcrop into the ice and cuts</span>
+<span class="w">      </span><span class="c">! the first live layer at the draft (Yung et al. 2026, JAMES 18, e2025MS005645, Fig. 1b).</span>
+<span class="w">      </span><span class="c">! Its own envelope is fenced below.</span>
+<span class="w">      </span><span class="c">!</span>
+<span class="w">      </span><span class="c">! The accept test stays a whitelist (nothing else is validated under a shelf), but the</span>
+<span class="w">      </span><span class="c">! refusal names the offending family and its OWN reason. Three of the seven refused</span>
+<span class="w">      </span><span class="c">! families are datum-safe and refused only for want of validation: a different, recoverable</span>
+<span class="w">      </span><span class="c">! no. Measured per family in `test_ocean_vcoord_interface_depths`.</span>
+<span class="w">      </span><span class="k">block</span>
+<span class="k">         </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cav_vcoord_code</span>
+<span class="w">         </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cav_h_nominal</span>
+<span class="w">         </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=</span><span class="p">:),</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cav_reason</span>
+<span class="w">         </span><span class="n">cav_vcoord_code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">parse_vcoord_type</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">vcoord_type</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                             </span><span class="n">default_code</span><span class="o">=</span><span class="n">VCOORD_EULERIAN_Z</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">cav_vcoord_code</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">VCOORD_SIGMA</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                    </span><span class="n">cav_vcoord_code</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">VCOORD_Z_FIXED</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            select case</span><span class="w"> </span><span class="p">(</span><span class="n">cav_vcoord_code</span><span class="p">)</span>
+<span class="w">            </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="n">VCOORD_ZSTAR</span><span class="p">)</span>
+<span class="w">               </span><span class="n">cav_reason</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"under an ice shelf 'zstar' means MOM6's "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"geopotential form of z* (build_zstar_column with "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"z_rigid_top): the levels stay at their open-ocean "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"depths and vanish where the ice displaces them.  "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"That form is not ported.  'sigma_shelf_zstar' is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"the squeezed form (the whole profile scaled into "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"the water column), also refused under a cavity "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"for now.  Use 'z_fixed' (the z-like family taught "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"the ice base) or 'sigma'"</span>
+<span class="w">               </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">vcoord_is_sigma_shelf_zstar</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">vcoord_type</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">                  </span><span class="n">cav_reason</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"the 'sigma_shelf_zstar' target grid (MOM6 "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="s2">"SIGMA_SHELF_ZSTAR: the nominal profile squeezed "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="s2">"into the water column below the ice) is in place, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="s2">"but no cavity run and no closure has been validated "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="s2">"on it yet, so it is refused under a cavity for now.  "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="s2">"Without a cavity it is 'zstar'.  Use 'z_fixed' or "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="s2">"'sigma'"</span>
+<span class="w">               </span><span class="k">end if</span>
+<span class="k">            case</span><span class="w"> </span><span class="p">(</span><span class="n">VCOORD_LAGRANGIAN</span><span class="p">)</span>
+<span class="w">               </span><span class="n">cav_reason</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"'lagrangian' is geometrically datum-FREE (the target "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"IS the live h_layer and the remap is a no-op), so the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"placement objection does not apply to it.  It is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"refused in v1 only because no cavity run has been "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"validated on an isopycnal coordinate; it is the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"intended isopycnal control leg of the coordinate study"</span>
+<span class="w">            </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="n">VCOORD_EULERIAN_Z</span><span class="p">)</span>
+<span class="w">               </span><span class="n">cav_reason</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"'eulerian_z' is a stretched SIGMA with the free "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"surface DROPPED (it is not a geopotential coordinate "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"despite the name), and the dropped eta — not a z "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"anchor — is why it cannot carry an ice-base "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"displacement"</span>
+<span class="w">            </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="n">VCOORD_ZSIGMA</span><span class="p">)</span>
+<span class="w">               </span><span class="n">cav_reason</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"'zsigma' is refused on EVERY path, cavity or not: its "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"deep branch reads z_ref_global as metres while the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"only writer fills it with the dimensionless k/nz"</span>
+<span class="w">            </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="n">VCOORD_ZSTAR_SIGMA</span><span class="p">)</span>
+<span class="w">               </span><span class="n">cav_reason</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"'zstar_sigma' is a purely FRACTIONAL rescale of the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"global reference table, hence datum-invariant and "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"geometrically safe under a draft.  It is refused in "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"v1 only because it follows BOTH boundaries (so it "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"solves nothing a cavity needs) and no cavity run has "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"been validated on it"</span>
+<span class="w">            </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="n">VCOORD_ZSTAR_FULL</span><span class="p">)</span>
+<span class="w">               </span><span class="n">cav_reason</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"'zstar_full' builds its per-column reference table "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"from the TRUE bed while the target walk sees only the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"live thickness, so under a draft it keeps the table's "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"SHALLOW entries: the fine near-surface band lands "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"against the ice base and the deep water is carried by "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"shallow-ocean spacing.  It does not merely anchor at "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"z = 0, it inverts which half of the column is resolved"</span>
+<span class="w">            </span><span class="k">case </span><span class="n">default</span>
+<span class="w">               </span><span class="n">cav_reason</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"'"</span><span class="o">//</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">vcoord_type</span><span class="p">)</span><span class="o">//</span><span class="s2">"' is a DENSITY-space "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"coordinate with no geometric anchor, so the placement "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"objection does not apply.  It is refused in v1 because "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"cavity x isopycnal is unvalidated; note also that "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"hycom's z* nominal-floor band accumulates from the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"column top, so under a shelf that band is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="s2">"draft-FOLLOWING and must not be quoted as z-like"</span>
+<span class="w">            </span><span class="k">end select</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_dyn] enable=true accepts "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"vcoord_type='sigma' or 'z_fixed' ONLY — the family "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"that rescales the live column and so follows the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"ice base for free, plus the one that has been "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"TAUGHT the ice base "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"(z_fixed reads vcoord%z_top, keeps its nominal "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"interface depths geopotential, and vanishes the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"layers that outcrop into the ice).  Got '"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">vcoord_type</span><span class="p">)</span><span class="o">//</span><span class="s2">"': "</span><span class="o">//</span><span class="n">cav_reason</span><span class="o">//</span><span class="s2">"."</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cav_vcoord_code</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">VCOORD_Z_FIXED</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">            </span><span class="c">! Staircase: the ice base cuts a z-like coordinate into steps. Where the draft</span>
+<span class="w">            </span><span class="c">! crosses a nominal level the filler counts differ by one and the interface offset</span>
+<span class="w">            </span><span class="c">! jumps by up to `h_nominal`; the FV_MOM6 acceleration in a vanished layer is</span>
+<span class="w">            </span><span class="c">! h-independent. The corrections that arrest it (top-side mass weighting, interior</span>
+<span class="w">            </span><span class="c">! reference interface; Yung et al. 2026, JAMES 18, e2025MS005645, sec. 3.2-3.3.2) are</span>
+<span class="w">            </span><span class="c">! NOT implemented. A UNIFORM draft has no staircase and is validated; a VARYING draft</span>
+<span class="w">            </span><span class="c">! is not, and fails without them. `[vcoord] zfixed_closed_faces` (Adcroft et al.</span>
+<span class="w">            </span><span class="c">! 1997) closes the staircase faces and lets the case run, but residuals on the open</span>
+<span class="w">            </span><span class="c">! faces stay far above the sigma leg. A warning, not a refusal, so the corrections</span>
+<span class="w">            </span><span class="c">! can be developed here; the user must not walk into it silently.</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cavity_draft_is_uniform</span><span class="p">(</span><span class="n">cfg</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">zfixed_closed_faces</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">                  call </span><span class="n">logger</span><span class="p">%</span><span class="n">warning</span><span class="p">(</span><span class="s2">"[vcoord] vcoord_type='z_fixed' under "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"[ocean.cavity_dyn] with a draft that VARIES "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"(draft_config='"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_dyn</span><span class="p">%</span><span class="n">draft_config</span><span class="p">))</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"') is EXPERIMENTAL.  [vcoord] "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"zfixed_closed_faces=true closes the ice-base "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"STAIRCASE faces, which is what makes this "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"configuration runnable: the sloping-lid rest "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"case completes 30 days and ISOMIP+ Ocean0 runs "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"30 days.  It does not remove the staircase "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"residual on the faces that stay open — the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"top-side mass weighting (MWIPG) and the interior "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"reference interface, Yung, Hallberg, Adcroft &amp; "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"Morrison (2026), JAMES 18, e2025MS005645, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"sections 3.3.2 and 3.2, are not implemented — so "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"the resting sloping-lid case still carries about "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"two decades more spurious energy than its sigma "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"leg.  Only a UNIFORM draft is bit-zero at rest."</span><span class="p">)</span>
+<span class="w">               </span><span class="k">else</span>
+<span class="k">                  call </span><span class="n">logger</span><span class="p">%</span><span class="n">warning</span><span class="p">(</span><span class="s2">"[vcoord] vcoord_type='z_fixed' under "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"[ocean.cavity_dyn] with a draft that VARIES "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"(draft_config='"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_dyn</span><span class="p">%</span><span class="n">draft_config</span><span class="p">))</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"') and [vcoord] zfixed_closed_faces=false "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"is NOT VALIDATED.  Only a UNIFORM draft is: "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"there every column vanishes the same layers and "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"cuts at the same depth, so the answer is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"bit-zero at rest.  Where the draft crosses a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"nominal level the filler count changes column "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"to column and the FV pressure gradient across "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"the open ice-base STAIRCASE drives a spurious "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"flow: measured at rest, 47x the sigma leg's "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"step-1 residual, and the run does not survive "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"30 days.  Set zfixed_closed_faces=true (the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"partial-step face closure, with which a varying "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"draft does survive 30 days), or use "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="s2">"vcoord_type='sigma' for a sloping lid."</span><span class="p">)</span>
+<span class="w">               </span><span class="k">end if</span>
+<span class="k">            end if</span>
+<span class="w">            </span><span class="c">! Under a quasi-geopotential coordinate the ice base cuts the nominal stack: on an</span>
+<span class="w">            </span><span class="c">! ICE-COVERED column `k = nz` is an inert filler, not the ice-adjacent live layer. No</span>
+<span class="w">            </span><span class="c">! consumer has seen this state yet, so until the shared `k_top(i,j)` (first live</span>
+<span class="w">            </span><span class="c">! layer, counting down) lands, this combination may run ADIABATIC DYNAMICS only. Not</span>
+<span class="w">            </span><span class="c">! refused: OPEN-OCEAN columns (`z_top = 0`) are unchanged, and on COVERED columns the</span>
+<span class="w">            </span><span class="c">! cover mask already zeroes the atmospheric inputs at source (wind, surface</span>
+<span class="w">            </span><span class="c">! heat/salt, shortwave, restoring). Cavity melt and top drag use the shared</span>
+<span class="w">            </span><span class="c">! first-live-layer indices (`k_top` and its face twins), so they are valid here.</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">vmix</span><span class="p">%</span><span class="n">use_kpp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.vmix] use_kpp=true is refused with "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"vcoord_type='z_fixed' under a cavity: KPP's "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"surface reference column is k = nz "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"(b_ref = -g*rho_layer(nz)/rho_0, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"d_centre_ref = h(nz)/2), which on a covered "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"column is the filler — a spurious buoyancy jump "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"at the very first interface and a reference "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"depth of ~1e-4 m.  Set use_kpp=false (an "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"adiabatic cavity run is the v1 envelope).  "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"Needs the shared k_top: follow-up P6.4."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">epbl</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.epbl] enable=true is refused with "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"vcoord_type='z_fixed' under a cavity: the EPBL "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"column captures the surface at k = nz and gates "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"on `h &gt; 0` rather than on H_VANISHED, so a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"filler top layer reaches the specific-volume "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"derivatives as an absurd concentration.  Needs "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"the shared k_top: follow-up P6.4."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">tracers</span><span class="p">%</span><span class="n">enable_ideal_age</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.tracers] enable_ideal_age=true is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"refused with vcoord_type='z_fixed' under a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"cavity: the young-band reset writes "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"c_age(:,:,nz) = young_eff, which on a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"covered column ventilates a filler (and there "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"is no ventilation under a shelf at all).  "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"Follow-up P6.3."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">gm</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.gm] enable=true is refused with "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"vcoord_type='z_fixed' under a cavity: without "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"zfixed_closed_faces the non-divergence closure "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"dumps the residual streamfunction transport "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"into k = nz (a filler under the ice); with it "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"the closure is open-column, but the slopes "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"slot GM needs is itself refused under a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"cavity (below).  GM x cavity is unvalidated "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"on any coordinate; revisited with the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"coordinate study."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">redi</span><span class="p">%</span><span class="n">enable</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">slopes</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.redi] / [ocean.slopes] enable="</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"true is refused with vcoord_type='z_fixed' "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"under a cavity: the isopycnal-slope surface "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"fill is built from h(:,:,nz), the filler on a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"covered column.  Unvalidated with a cavity on "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"any coordinate; revisited with the coordinate "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"study."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="w">            </span><span class="c">! `kappa_h` is refused only with the face mask off. Along-coordinate tracer diffusion</span>
+<span class="w">            </span><span class="c">! gates its flux on `h &gt; 0` (not `H_VANISHED`), weights faces by the ARITHMETIC mean</span>
+<span class="w">            </span><span class="c">! thickness (a filler beside a 20 m cell is weighted by 10 m) and has no mass</span>
+<span class="w">            </span><span class="c">! limiter, so it can drive a vanished cell's `c` strongly negative in one step.</span>
+<span class="w">            </span><span class="c">! `[vcoord] zfixed_closed_faces` answers it: `ocean_hdiff_tracer_step` multiplies</span>
+<span class="w">            </span><span class="c">! every face flux by `metrics%open_u/open_v`, zero wherever a filler is on either</span>
+<span class="w">            </span><span class="c">! side. Flux-zero, not flux-limited, so the scheme stays conservative.</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hdiff</span><span class="p">%</span><span class="n">kappa_h</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">zfixed_closed_faces</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hdiff] kappa_h /= 0 is refused with "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"vcoord_type='z_fixed' under a cavity UNLESS "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"[vcoord] zfixed_closed_faces=true: the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"along-coordinate tracer diffusion gates its "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"flux on `h &gt; 0` (1/0 armour), "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"not on H_VANISHED, weights the face flux by the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"ARITHMETIC mean thickness — so a filler beside "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"a 20 m cell is weighted by 10 m — and has no "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"mass-availability limiter, so it can drive a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"vanished cell's concentration strongly negative in one "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"step.  With the partial-step face mask on, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"every face touching a filler is CLOSED and the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"flux is exactly zero, which answers all three.  "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"Set zfixed_closed_faces=true, or kappa_h=0."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">kshear</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.kappa_shear] enable=true is refused "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"with vcoord_type='z_fixed' under a cavity: the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"JHL08 column solve closes its SURFACE row on "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"k = nz (u_c/v_c/t_c/s_c(nz)), which on a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"covered column is an inert filler inside the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"ice draft, and its own massless-merge helper is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"off by default.  Not covered by the shared "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"k_top (P6.3/P6.4), which routes the FORCING "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"sites; a column solver wants the compacted "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"column rdb_massless already builds."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">tidal_mixing</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.tidal_mixing] enable=true is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"refused with vcoord_type='z_fixed' under a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"cavity: the N^2 column sets its top boundary "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"at k = nz and forms the k = nz-1 interface "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"spacing as 0.5*(h(nz-1) + h(nz)), which on a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"covered column HALVES that spacing against a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"filler and inflates the buoyancy frequency at "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"the first live interface.  Unvalidated under a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"rigid top."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">regrid_time_scale</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[vcoord] regrid_time_scale &gt; 0 is refused "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"with vcoord_type='z_fixed' under a cavity: the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"grid time-filter is a per-layer convex blend "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"that does not respect the vanish marker, so a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"filler relaxing toward h_min from a live "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"thickness passes THROUGH H_VANISHED and the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"layer oscillates live/dead on successive steps "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"— the remap drain deleting its content on the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"step it reads dead.  Excluding the fillers from "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"the blend is its own change."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="w">            </span><span class="c">! In-layer T/S reconstruction for the PGF: REFUSED. The PLM/PPM edge build reads the</span>
+<span class="w">            </span><span class="c">! inert top-side fillers as neighbouring water at the partial top cell, so the knob</span>
+<span class="w">            </span><span class="c">! drives spurious flow within hours. The filler-aware reconstruction that skips them</span>
+<span class="w">            </span><span class="c">! is a held slice; until it lands, a refusal, not a warning.</span>
+<span class="w">            </span><span class="c">! (`cavity_rest_growth_diagnosis.md` §Q.0 item 9.)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">pgf</span><span class="p">%</span><span class="n">reconstruct_for_pressure</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.pgf] reconstruct_for_pressure=true "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"is refused with vcoord_type='z_fixed' under a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"cavity: the in-layer PLM/PPM T/S edge build "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"reads the layer means of the inert top-side "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"FILLERS as neighbouring water at the partial top "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"cell — ISOMIP+ Ocean0 (melt off, from rest) spins "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"up a spurious En ~ 1E-03 m2/s2 within hours, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"19 000x the layer-mean-density run.  Pending the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"filler-aware reconstruction that skips vanished "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"layers; set reconstruct_for_pressure=false "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"(the layer-mean PCM density) until it lands."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="w">            </span><span class="c">! ---- Lateral viscosity lower envelope: a WARNING ----</span>
+<span class="w">            </span><span class="c">!</span>
+<span class="w">            </span><span class="c">! Not a refusal: the vcoord stability matrix runs this</span>
+<span class="w">            </span><span class="c">! combination inviscid on purpose, to measure the mode.</span>
+<span class="w">            </span><span class="c">! But a user who sets nu_h below the envelope should be</span>
+<span class="w">            </span><span class="c">! told.  See `zfixed_cavity_nu_h_below_envelope`.</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">zfixed_cavity_nu_h_below_envelope</span><span class="p">(</span><span class="n">cfg</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">warning</span><span class="p">(</span><span class="s2">"[ocean.hvisc] nu_h = "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">to_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">nu_h</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">" m2/s is below the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">to_string</span><span class="p">(</span><span class="n">ZFIXED_CAVITY_NU_H_MIN</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">" m2/s lower envelope of vcoord_type='z_fixed' "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">"under a cavity.  Measured on ISOMIP+ Ocean0 "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">"(2 km, melt off): nu_h = 0 carries an INVISCID "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">"mode that grows EXPONENTIALLY at 0.18 /day "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">"(5.6-day e-folding, accelerating; En 1.4E-06 at "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">"day 30, 26x the protocol leg) while nu_h = 2 "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">"already decelerates.  Flow-aware closures do "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">"not replace it at these speeds (Smagorinsky "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">"adds ~1 m2/s).  The ISOMIP+ Table-4 value is "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">"6; nu_h &gt;= 30 also removes the calving-front "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">"partial-cell jet (cavity_rest_growth_diagnosis "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="s2">"section Q).  Proceeding, as configured."</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="w">            </span><span class="c">! ISOMIP+ (Asay-Davis et al. 2016, sec. 3.1.5) asks for a minimum thickness of about</span>
+<span class="w">            </span><span class="c">! two grid cells. Under a z-like coordinate a column thinner than `2*h_nominal`</span>
+<span class="w">            </span><span class="c">! carries ONE partial live layer and nz-1 fillers, so every column-walking consumer</span>
+<span class="w">            </span><span class="c">! operates on a single cell. `h_nominal` is `max_depth/nz`; Z_FIXED's spacing is</span>
+<span class="w">            </span><span class="c">! written from `[ocean.topo] max_depth`, with no second spelling.</span>
+<span class="w">            </span><span class="n">cav_h_nominal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">nz_layers</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">cav_h_nominal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">topo</span><span class="p">%</span><span class="n">max_depth</span><span class="o">/</span><span class="kt">real</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">nz_layers</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="w">            </span><span class="c">! A stretched profile has no single `h_nominal`: whether a</span>
+<span class="w">            </span><span class="c">! thin cavity column spans two layers depends on the DEPTH</span>
+<span class="w">            </span><span class="c">! of its draft, which configure does not see.  The check</span>
+<span class="w">            </span><span class="c">! is then made against the thickest nominal layer and</span>
+<span class="w">            </span><span class="c">! downgraded to a warning — conservative, and it never</span>
+<span class="w">            </span><span class="c">! refuses a configuration the geometry might satisfy.</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">parse_z_fixed_profile</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">z_fixed_profile</span><span class="p">)</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ZFIXED_PROFILE_UNIFORM</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                </span><span class="n">parse_z_fixed_profile</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">z_fixed_profile</span><span class="p">)</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ZFIXED_PROFILE_INVALID</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                </span><span class="n">cfg</span><span class="p">%</span><span class="n">nz_layers</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               block</span>
+<span class="k">                  </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cav_dz</span><span class="p">(:)</span>
+<span class="w">                  </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cav_ierr</span>
+<span class="w">                  </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">cav_dz</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">nz_layers</span><span class="p">))</span>
+<span class="w">                  </span><span class="k">call </span><span class="n">z_fixed_nominal_dz</span><span class="p">(</span><span class="n">parse_z_fixed_profile</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">z_fixed_profile</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                          </span><span class="n">cfg</span><span class="p">%</span><span class="n">nz_layers</span><span class="p">,</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">topo</span><span class="p">%</span><span class="n">max_depth</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                          </span><span class="n">cfg</span><span class="p">%</span><span class="n">z_fixed_dz</span><span class="p">,</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">z_fixed_dz_top</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                          </span><span class="n">cfg</span><span class="p">%</span><span class="n">z_fixed_tanh_center</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                          </span><span class="n">cfg</span><span class="p">%</span><span class="n">z_fixed_tanh_width</span><span class="p">,</span><span class="w"> </span><span class="n">cav_dz</span><span class="p">,</span><span class="w"> </span><span class="n">cav_ierr</span><span class="p">)</span>
+<span class="w">                  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cav_ierr</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ZFIXED_DZ_OK</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                      </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_dyn</span><span class="p">%</span><span class="n">h_min_cavity</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">2.0_wp</span><span class="o">*</span><span class="nb">maxval</span><span class="p">(</span><span class="n">cav_dz</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">                     call </span><span class="n">logger</span><span class="p">%</span><span class="n">warning</span><span class="p">(</span><span class="s2">"[ocean.cavity_dyn] h_min_cavity = "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="n">to_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_dyn</span><span class="p">%</span><span class="n">h_min_cavity</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="s2">" m is below twice the thickest nominal "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="s2">"z_fixed layer ("</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="nb">maxval</span><span class="p">(</span><span class="n">cav_dz</span><span class="p">))</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="s2">" m) of the stretched profile: a cavity column "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="s2">"thinner than two nominal layers AT ITS DEPTH "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="s2">"carries a single partial live layer (ISOMIP+ "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="s2">"Asay-Davis et al. 2016, §3.1.5).  Not refused: "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                         </span><span class="s2">"under a stretched profile it depends on the draft."</span><span class="p">)</span>
+<span class="w">                  </span><span class="k">end if</span>
+<span class="k">               end block</span>
+<span class="k">               </span><span class="n">cav_h_nominal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">cav_h_nominal</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_dyn</span><span class="p">%</span><span class="n">h_min_cavity</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">2.0_wp</span><span class="o">*</span><span class="n">cav_h_nominal</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.cavity_dyn] h_min_cavity = "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">to_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">cavity_dyn</span><span class="p">%</span><span class="n">h_min_cavity</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">" m is below 2*h_nominal = "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">to_string</span><span class="p">(</span><span class="mf">2.0_wp</span><span class="o">*</span><span class="n">cav_h_nominal</span><span class="p">)</span><span class="o">//</span><span class="s2">" m "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"(h_nominal = [ocean.topo] max_depth / "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"nz_layers = "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">cav_h_nominal</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">" m), which vcoord_type='z_fixed' requires under "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"a cavity: a thinner water column carries a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"single partial live layer and nz-1 inert "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"fillers.  This is ISOMIP+'s own rule "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"(Asay-Davis et al. 2016, GMD 9, 2471, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"§3.1.5).  NOTE it moves the grounding line "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"relative to a sigma leg — a confound the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="s2">"coordinate study must control for."</span><span class="p">)</span>
+<span class="w">               </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end if</span>
+<span class="k">      end block</span>
+<span class="k">   end subroutine </span><span class="n">validate_cavity_vcoord</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,1956 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ocean_density_salinity.F90 &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ocean_density_salinity.F90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for source files.">84 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_density_salinity.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">rdb_ocean_density_salinity.F90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_density_salinity.html">rdb_ocean_density_salinity</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/rdb_ocean_density_salinity.f90.html#src">rdb_ocean_density_salinity.F90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      <p>The salinity every density evaluation reads: the salinity tracer, lightened by suspended ice.</p>
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">This file depends on</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ocean_density_salinityf90EfferentGraph" width="641pt" height="250pt"
+ viewBox="0.00 0.00 641.00 250.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph" class="graph" transform="scale(0.796174 0.796174) rotate(0) translate(4 310.3)">
+<title>sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-310.3 801.1,-310.3 801.1,4 -4,4"/>
+<!-- sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ocean_density_salinity.f90</title>
+<polygon fill="none" stroke="black" points="797.1,-208.27 622.08,-208.27 622.08,-184 797.1,-184 797.1,-208.27"/>
+<text xml:space="preserve" text-anchor="middle" x="709.59" y="-192.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_density_salinity.F90</text>
+</g>
+<!-- sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node2" class="node">
+<title>sourcefile~rdb_constants.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node2"><a xlink:href="../sourcefile/rdb_constants.f90.html" xlink:title="rdb_constants.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="108.27,-208.27 0,-208.27 0,-184 108.27,-184 108.27,-208.27"/>
+<text xml:space="preserve" text-anchor="middle" x="54.13" y="-192.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_density_salinity.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ocean_density_salinity.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M683.35,-208.73C610.51,-243.47 393.75,-335.52 214.78,-296.13"/>
+</g>
+<!-- sourcefile~rdb_eos.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node3" class="node">
+<title>sourcefile~rdb_eos.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node3"><a xlink:href="../sourcefile/rdb_eos.f90.html" xlink:title="rdb_eos.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="401.31,-105.27 325.29,-105.27 325.29,-81 401.31,-81 401.31,-105.27"/>
+<text xml:space="preserve" text-anchor="middle" x="363.3" y="-89.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_eos.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_density_salinity.f90&#45;&gt;sourcefile~rdb_eos.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ocean_density_salinity.f90&#45;&gt;sourcefile~rdb_eos.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M666.37,-183.51C602.08,-164.27 479.97,-127.74 412.36,-107.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="413.63,-104.24 403.05,-104.73 411.62,-110.95 413.63,-104.24"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node4" class="node">
+<title>sourcefile~rdb_multilayer_state.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node4"><a xlink:href="../sourcefile/rdb_multilayer_state.f90.html" xlink:title="rdb_multilayer_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="586.08,-208.27 443.31,-208.27 443.31,-184 586.08,-184 586.08,-208.27"/>
+<text xml:space="preserve" text-anchor="middle" x="514.7" y="-192.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_multilayer_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_density_salinity.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ocean_density_salinity.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M621.74,-196.13C613.81,-196.13 605.79,-196.13 597.91,-196.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="597.99,-192.64 587.99,-196.14 597.99,-199.64 597.99,-192.64"/>
+</g>
+<!-- sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M333.25,-80.6C289.59,-63.79 205.66,-39.51 144.27,-71.14 102.67,-92.56 76.21,-143.39 63.68,-173.22"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="60.59,-171.53 60.13,-182.11 67.09,-174.13 60.59,-171.53"/>
+</g>
+<!-- sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node6" class="node">
+<title>sourcefile~rdb_error_ring.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node6"><a xlink:href="../sourcefile/rdb_error_ring.f90.html" xlink:title="rdb_error_ring.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="268.67,-146.27 158.9,-146.27 158.9,-122 268.67,-122 268.67,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="213.78" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M325.07,-103.48C308.75,-108.02 289.22,-113.45 271.17,-118.46"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="270.32,-115.07 261.62,-121.12 272.19,-121.81 270.32,-115.07"/>
+</g>
+<!-- sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node7" class="node">
+<title>sourcefile~rdb_grid.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node7"><a xlink:href="../sourcefile/rdb_grid.f90.html" xlink:title="rdb_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="252.91,-188.27 174.65,-188.27 174.65,-164 252.91,-164 252.91,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="213.78" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M334.1,-105.68C328.97,-108.48 323.81,-111.66 319.29,-115.14 300.33,-129.71 303.46,-142.27 283.29,-155.13 277.37,-158.91 270.73,-162.04 263.98,-164.63"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="263.12,-161.22 254.79,-167.77 265.38,-167.85 263.12,-161.22"/>
+</g>
+<!-- sourcefile~rdb_ocean_status.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node9" class="node">
+<title>sourcefile~rdb_ocean_status.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node9"><a xlink:href="../sourcefile/rdb_ocean_status.f90.html" xlink:title="rdb_ocean_status.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="277.29,-104.27 150.27,-104.27 150.27,-80 277.29,-80 277.29,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="213.78" y="-88.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_status.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_ocean_status.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_ocean_status.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M325.07,-92.88C314.03,-92.81 301.52,-92.72 289,-92.64"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="289.07,-89.14 279.05,-92.57 289.03,-96.14 289.07,-89.14"/>
+</g>
+<!-- sourcefile~rdb_teos10_convert.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node10" class="node">
+<title>sourcefile~rdb_teos10_convert.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node10"><a xlink:href="../sourcefile/rdb_teos10_convert.f90.html" xlink:title="rdb_teos10_convert.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="283.29,-24.27 144.27,-24.27 144.27,0 283.29,0 283.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="213.78" y="-8.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_teos10_convert.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_teos10_convert.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_teos10_convert.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M346.7,-80.54C331.27,-68.52 306.65,-50.46 283.29,-38.14 277.01,-34.82 270.22,-31.72 263.43,-28.89"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="264.84,-25.69 254.25,-25.24 262.25,-32.19 264.84,-25.69"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M362.3,-258.13C296.77,-275.16 280.9,-310.69 214.78,-296.13"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M212.78,-296.13C181.92,-289.34 171.94,-292.4 144.27,-277.13 116.08,-261.58 89.55,-235.43 72.89,-217.06"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="75.57,-214.82 66.33,-209.64 70.33,-219.45 75.57,-214.82"/>
+</g>
+<!-- sourcefile~rdb_efp.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node5" class="node">
+<title>sourcefile~rdb_efp.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node5"><a xlink:href="../sourcefile/rdb_efp.f90.html" xlink:title="rdb_efp.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="400.56,-148.27 326.04,-148.27 326.04,-124 400.56,-124 400.56,-148.27"/>
+<text xml:space="preserve" text-anchor="middle" x="363.3" y="-132.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_efp.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_efp.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M482.38,-183.56C460.27,-174.68 430.39,-162.68 406.23,-152.97"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="407.57,-149.74 396.98,-149.26 404.96,-156.24 407.57,-149.74"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M443.01,-186.74C418.13,-183.42 389.97,-179.63 364.3,-176.13"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M362.3,-176.13C352.62,-174.82 305.59,-161.22 267.19,-149.84"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="268.67,-146.63 258.08,-147.14 266.67,-153.34 268.67,-146.63"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M362.3,-176.13C329.96,-171.73 293.26,-171.71 264.56,-172.8"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="264.53,-169.3 254.69,-173.24 264.84,-176.29 264.53,-169.3"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node8" class="node">
+<title>sourcefile~rdb_mem_report.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node8"><a xlink:href="../sourcefile/rdb_mem_report.f90.html" xlink:title="rdb_mem_report.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="275.04,-268.27 152.52,-268.27 152.52,-244 275.04,-244 275.04,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="213.78" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M489.32,-208.74C460.33,-223.14 410.1,-246.23 364.3,-258.13"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M362.3,-258.13C338.12,-264.42 310.94,-265.62 286.57,-264.71"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="286.9,-261.22 276.74,-264.2 286.54,-268.21 286.9,-261.22"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node11" class="node">
+<title>sourcefile~rdb_tracer.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_node11"><a xlink:href="../sourcefile/rdb_tracer.f90.html" xlink:title="rdb_tracer.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="407.31,-228.27 319.29,-228.27 319.29,-204 407.31,-204 407.31,-228.27"/>
+<text xml:space="preserve" text-anchor="middle" x="363.3" y="-212.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_tracer.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_tracer.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_tracer.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M442.94,-205.61C434.83,-206.69 426.66,-207.79 418.81,-208.84"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="418.53,-205.34 409.09,-210.14 419.46,-212.28 418.53,-205.34"/>
+</g>
+<!-- sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M174.22,-181.03C157.84,-183.11 138.28,-185.59 119.81,-187.93"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="119.46,-184.45 109.98,-189.18 120.34,-191.39 119.46,-184.45"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M179.67,-243.58C168.43,-239.32 155.8,-234.52 144.27,-230.13 129.47,-224.5 113.29,-218.33 98.82,-212.82"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="100.15,-209.58 89.56,-209.28 97.66,-216.12 100.15,-209.58"/>
+</g>
+<!-- sourcefile~rdb_teos10_convert.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_teos10_convert.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M166.46,-24.64C158.51,-28.15 150.73,-32.58 144.27,-38.14 101.11,-75.23 74.47,-138.67 62.53,-172.79"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="59.27,-171.52 59.4,-182.11 65.9,-173.75 59.27,-171.52"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M318.94,-213.31C267.05,-209.93 179.68,-204.24 119.81,-200.35"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="120.31,-196.87 110.1,-199.71 119.85,-203.86 120.31,-196.87"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M318.84,-204.35C301.6,-199.68 281.7,-194.28 263.95,-189.47"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="264.95,-186.11 254.39,-186.87 263.12,-192.87 264.95,-186.11"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~EfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M318.84,-227.92C304.27,-231.87 287.79,-236.34 272.32,-240.53"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="271.47,-237.14 262.73,-243.13 273.3,-243.89 271.47,-237.14"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ocean_density_salinityf90EfferentGraph = svgPanZoom('#sourcefilerdb_ocean_density_salinityf90EfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#EfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="EfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ocean_density_salinityf90AfferentGraph" width="641pt" height="304pt"
+ viewBox="0.00 0.00 641.00 304.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph" class="graph" transform="scale(0.243376 0.243376) rotate(0) translate(4 1246.59)">
+<title>sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1246.59 2629.78,-1246.59 2629.78,4 -4,4"/>
+<!-- sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ocean_density_salinity.f90</title>
+<polygon fill="none" stroke="black" points="175.02,-914.78 0,-914.78 0,-890.51 175.02,-890.51 175.02,-914.78"/>
+<text xml:space="preserve" text-anchor="middle" x="87.51" y="-899.04" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_density_salinity.F90</text>
+</g>
+<!-- sourcefile~rdb_ocean_bbl_mixing.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~rdb_ocean_bbl_mixing.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/rdb_ocean_bbl_mixing.f90.html" xlink:title="rdb_ocean_bbl_mixing.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="576.06,-834.78 422.79,-834.78 422.79,-810.51 576.06,-810.51 576.06,-834.78"/>
+<text xml:space="preserve" text-anchor="middle" x="499.43" y="-819.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bbl_mixing.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_bbl_mixing.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ocean_bbl_mixing.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M448.63,-835.23C435,-839.1 420.33,-843.67 407.04,-848.64 354.15,-868.43 348.43,-899.94 292.03,-902.64"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M290.03,-902.64C256.43,-904.25 219.63,-904.65 186.79,-904.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="186.88,-901.02 176.86,-904.47 186.84,-908.02 186.88,-901.02"/>
+</g>
+<!-- sourcefile~rdb_ocean_tidal_mixing.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node14" class="node">
+<title>sourcefile~rdb_ocean_tidal_mixing.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node14"><a xlink:href="../sourcefile/rdb_ocean_tidal_mixing.f90.html" xlink:title="rdb_ocean_tidal_mixing.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="371.04,-854.78 211.02,-854.78 211.02,-830.51 371.04,-830.51 371.04,-854.78"/>
+<text xml:space="preserve" text-anchor="middle" x="291.03" y="-839.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_tidal_mixing.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_bbl_mixing.f90&#45;&gt;sourcefile~rdb_ocean_tidal_mixing.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge69" class="edge">
+<title>sourcefile~rdb_ocean_bbl_mixing.f90&#45;&gt;sourcefile~rdb_ocean_tidal_mixing.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M422.45,-830C409.43,-831.27 395.79,-832.59 382.43,-833.88"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="382.43,-830.37 372.81,-834.81 383.1,-837.33 382.43,-830.37"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node3" class="node">
+<title>sourcefile~rdb_ocean_diag_fills.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node3"><a xlink:href="../sourcefile/rdb_ocean_diag_fills.f90.html" xlink:title="rdb_ocean_diag_fills.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1927.95,-466.78 1785.93,-466.78 1785.93,-442.51 1927.95,-442.51 1927.95,-466.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1856.94" y="-451.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1854.06,-442.11C1847.35,-401.37 1821.05,-270.95 1749.93,-194.64 1694.36,-135.02 1652.01,-160.63 1585.41,-113.64 1567.18,-100.78 1570.02,-87.19 1549.41,-78.64 1256.76,42.76 1144.38,4.48 836.58,-70.64 777.53,-85.05 772.66,-113.83 715.2,-133.64"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M713.2,-133.64C487.47,-211.88 471.76,-310.25 292.03,-467.64"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M290.03,-467.64C157.32,-584.21 106.15,-806.46 92.53,-879.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="89.14,-878.15 90.8,-888.62 96.03,-879.4 89.14,-878.15"/>
+</g>
+<!-- sourcefile~rdb_ocean_kappa_shear.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node8" class="node">
+<title>sourcefile~rdb_ocean_kappa_shear.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node8"><a xlink:href="../sourcefile/rdb_ocean_kappa_shear.f90.html" xlink:title="rdb_ocean_kappa_shear.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1010.1,-145.78 847.83,-145.78 847.83,-121.51 1010.1,-121.51 1010.1,-145.78"/>
+<text xml:space="preserve" text-anchor="middle" x="928.97" y="-130.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_kappa_shear.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_kappa_shear.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge40" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_kappa_shear.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1839.67,-442.23C1795.52,-409.15 1668.77,-318.2 1549.41,-270.64 1369.57,-198.99 1144.68,-161.15 1021.37,-144.46"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1022,-141.02 1011.63,-143.16 1021.08,-147.96 1022,-141.02"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node13" class="node">
+<title>sourcefile~rdb_ocean_state.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node13"><a xlink:href="../sourcefile/rdb_ocean_state.f90.html" xlink:title="rdb_ocean_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1330.14,-544.78 1208.37,-544.78 1208.37,-520.51 1330.14,-520.51 1330.14,-544.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1269.26" y="-529.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge57" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1797,-467.21C1694.74,-488.86 1492.12,-531.06 1458.78,-532.64"/>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1456.78,-532.64C1418.85,-534.43 1376.54,-534.58 1341.82,-534.22"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1341.9,-530.72 1331.86,-534.1 1341.82,-537.72 1341.9,-530.72"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node27" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node27"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_cice.f90.html" xlink:title="rdb_ocean_diag_ice_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1541.16,-584.78 1374.39,-584.78 1374.39,-560.51 1541.16,-560.51 1541.16,-584.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1457.78" y="-569.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge95" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<path fill="none" stroke="#00ff7f" stroke-dasharray="5,2" d="M1842.96,-467.2C1815.94,-493.3 1755.65,-551.17 1749.93,-553.64 1688.02,-580.42 1611.73,-584.48 1552.78,-582.21"/>
+<polygon fill="#00ff7f" stroke="#00ff7f" points="1553.27,-578.73 1543.12,-581.77 1552.95,-585.72 1553.27,-578.73"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_fast.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node28" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_fast.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node28"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_fast.f90.html" xlink:title="rdb_ocean_diag_ice_fast.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1749.93,-544.78 1585.41,-544.78 1585.41,-520.51 1749.93,-520.51 1749.93,-544.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1667.67" y="-529.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_fast.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_fast.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge97" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_fast.f90</title>
+<path fill="none" stroke="#00ffbf" stroke-dasharray="5,2" d="M1832.81,-467.21C1811.63,-478.43 1779.21,-494.85 1749.93,-506.64 1741.33,-510.1 1732.09,-513.43 1723.02,-516.47"/>
+<polygon fill="#00ffbf" stroke="#00ffbf" points="1721.96,-513.13 1713.54,-519.57 1724.14,-519.79 1721.96,-513.13"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node4" class="node">
+<title>sourcefile~rdb_ocean_engine.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node4"><a xlink:href="../sourcefile/rdb_ocean_engine.f90.html" xlink:title="rdb_ocean_engine.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2296.74,-626.78 2164.47,-626.78 2164.47,-602.51 2296.74,-602.51 2296.74,-626.78"/>
+<text xml:space="preserve" text-anchor="middle" x="2230.61" y="-611.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M2045.21,-1012.64C1924.32,-1107.93 1896.9,-1147.9 1749.93,-1193.64 1480.47,-1277.51 1398.07,-1227.64 1115.86,-1227.64 1115.86,-1227.64 1115.86,-1227.64 927.97,-1227.64 737.2,-1227.64 685.97,-1233.95 500.43,-1189.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#ff6600" stroke-dasharray="5,2" d="M2164.15,-614.92C2129.4,-614.81 2085.97,-614.28 2047.21,-612.64"/>
+<path fill="none" stroke="#ff6600" stroke-dasharray="5,2" d="M2045.21,-612.64C2024.14,-611.75 1923.37,-517.45 1878.99,-474.98"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="1881.64,-472.67 1872,-468.27 1876.79,-477.72 1881.64,-472.67"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge60" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M2045.21,-612.64C1962.05,-609.12 1941.07,-608.48 1857.94,-612.64"/>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1855.94,-612.64C1772.81,-616.8 1751.85,-609.76 1668.67,-612.64"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node21" class="node">
+<title>sourcefile~rdb_ice_cice_hooks.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node21"><a xlink:href="../sourcefile/rdb_ice_cice_hooks.f90.html" xlink:title="rdb_ice_cice_hooks.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2114.6,-664.78 1977.83,-664.78 1977.83,-640.51 2114.6,-640.51 2114.6,-664.78"/>
+<text xml:space="preserve" text-anchor="middle" x="2046.21" y="-649.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge88" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M2169.12,-627.24C2152.96,-630.61 2135.34,-634.28 2118.65,-637.76"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="2118.4,-634.24 2109.32,-639.7 2119.82,-641.09 2118.4,-634.24"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node26" class="node">
+<title>sourcefile~rdb_ocean_diag_derived.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node26"><a xlink:href="../sourcefile/rdb_ocean_diag_derived.f90.html" xlink:title="rdb_ocean_diag_derived.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2128.47,-457.78 1963.95,-457.78 1963.95,-433.51 2128.47,-433.51 2128.47,-457.78"/>
+<text xml:space="preserve" text-anchor="middle" x="2046.21" y="-442.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge94" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M2216.19,-602.21C2184.97,-573.28 2107.17,-501.2 2069.01,-465.84"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="2071.47,-463.34 2061.75,-459.12 2066.71,-468.48 2071.47,-463.34"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node29" class="node">
+<title>sourcefile~rdb_ocean_dyn.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node29"><a xlink:href="../sourcefile/rdb_ocean_dyn.f90.html" xlink:title="rdb_ocean_dyn.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1172.37,-580.78 1057.35,-580.78 1057.35,-556.51 1172.37,-556.51 1172.37,-580.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1114.86" y="-565.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge100" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1855.94,-612.64C1771.12,-616.89 1750.86,-629.23 1668.67,-650.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node31" class="node">
+<title>sourcefile~rdb_ocean_ic_inject.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node31"><a xlink:href="../sourcefile/rdb_ocean_ic_inject.f90.html" xlink:title="rdb_ocean_ic_inject.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1527.29,-111.78 1388.27,-111.78 1388.27,-87.51 1527.29,-87.51 1527.29,-111.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1457.78" y="-96.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge109" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#007fff" stroke-dasharray="5,2" d="M2225.68,-602.05C2214.92,-569.23 2182.12,-479.84 2128.47,-424.64 2006.37,-299.03 1925.98,-334.88 1785.93,-229.64 1768.09,-216.24 1768.94,-206.33 1749.93,-194.64 1669.65,-145.27 1639.3,-153.98 1549.41,-125.64 1538.52,-122.21 1526.84,-118.72 1515.6,-115.45"/>
+<polygon fill="#007fff" stroke="#007fff" points="1516.59,-112.09 1506.01,-112.69 1514.65,-118.82 1516.59,-112.09"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node34" class="node">
+<title>sourcefile~rdb_ocean_setup.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node34"><a xlink:href="../sourcefile/rdb_ocean_setup.f90.html" xlink:title="rdb_ocean_setup.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1520.16,-900.78 1395.39,-900.78 1395.39,-876.51 1520.16,-876.51 1520.16,-900.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1457.78" y="-885.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge115" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#3f00ff" stroke-dasharray="5,2" d="M2227.98,-627.17C2220.11,-682.58 2180.62,-907.48 2047.21,-1012.64"/>
+<path fill="none" stroke="#3f00ff" stroke-dasharray="5,2" d="M2045.21,-1012.64C1979.84,-1064.17 1936.85,-1039.1 1857.94,-1012.64"/>
+<path fill="none" stroke="#3f00ff" stroke-dasharray="5,2" d="M1855.94,-1012.64C1749.6,-976.99 1844.44,-844.03 1749.93,-783.64 1688.32,-744.27 1654.19,-758.83 1585.41,-783.64 1539.23,-800.3 1497.97,-841.92 1475.85,-867.48"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="1473.33,-865.03 1469.56,-874.93 1478.68,-869.54 1473.33,-865.03"/>
+</g>
+<!-- sourcefile~rdb_wombatlite.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node40" class="node">
+<title>sourcefile~rdb_wombatlite.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node40"><a xlink:href="../sourcefile/rdb_wombatlite.f90.html" xlink:title="rdb_wombatlite.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="987.23,-1047.78 870.71,-1047.78 870.71,-1023.51 987.23,-1023.51 987.23,-1047.78"/>
+<text xml:space="preserve" text-anchor="middle" x="928.97" y="-1032.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_wombatlite.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_wombatlite.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge127" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_wombatlite.f90</title>
+<path fill="none" stroke="#ff003f" stroke-dasharray="5,2" d="M1855.94,-1012.64C1774.59,-988.93 1199.44,-1019.86 998.81,-1031.52"/>
+<polygon fill="#ff003f" stroke="#ff003f" points="998.85,-1028.01 989.07,-1032.09 999.25,-1035 998.85,-1028.01"/>
+</g>
+<!-- sourcefile~rdb_ice_transport.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node48" class="node">
+<title>sourcefile~rdb_ice_transport.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node48"><a xlink:href="../sourcefile/rdb_ice_transport.f90.html" xlink:title="rdb_ice_transport.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1920.45,-740.78 1793.43,-740.78 1793.43,-716.51 1920.45,-716.51 1920.45,-740.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1856.94" y="-725.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_transport.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_transport.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge135" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_transport.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M2045.21,-612.64C2008.15,-611.07 1996.76,-614.34 1963.95,-631.64 1927.85,-650.68 1894.59,-685.01 1875.28,-707.31"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1872.66,-704.99 1868.88,-714.89 1878.01,-709.51 1872.66,-704.99"/>
+</g>
+<!-- sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ocean_eos_compute.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ocean_eos_compute.f90.html" xlink:title="rdb_ocean_eos_compute.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1012.35,-103.78 845.58,-103.78 845.58,-79.51 1012.35,-79.51 1012.35,-103.78"/>
+<text xml:space="preserve" text-anchor="middle" x="928.97" y="-88.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_eos_compute.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_eos_compute.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ocean_eos_compute.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M845.24,-102.53C805.26,-109.16 757.01,-119.2 715.2,-133.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_epbl.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node6" class="node">
+<title>sourcefile~rdb_ocean_epbl.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node6"><a xlink:href="../sourcefile/rdb_ocean_epbl.f90.html" xlink:title="rdb_ocean_epbl.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="558.81,-914.78 440.04,-914.78 440.04,-890.51 558.81,-890.51 558.81,-914.78"/>
+<text xml:space="preserve" text-anchor="middle" x="499.43" y="-899.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_epbl.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_epbl.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_ocean_epbl.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M439.67,-901.15C398.35,-900.46 341.78,-900.26 292.03,-902.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_isopycnal_slopes.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node7" class="node">
+<title>sourcefile~rdb_ocean_isopycnal_slopes.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node7"><a xlink:href="../sourcefile/rdb_ocean_isopycnal_slopes.f90.html" xlink:title="rdb_ocean_isopycnal_slopes.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="591.81,-459.78 407.04,-459.78 407.04,-435.51 591.81,-435.51 591.81,-459.78"/>
+<text xml:space="preserve" text-anchor="middle" x="499.43" y="-444.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_isopycnal_slopes.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_isopycnal_slopes.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_ocean_isopycnal_slopes.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M423.73,-435.03C380.32,-432.1 327.37,-436.69 292.03,-467.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_kappa_shear.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_ocean_kappa_shear.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M847.35,-121.41C806.67,-118.26 757.18,-119.14 715.2,-133.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_pressure_force.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node9" class="node">
+<title>sourcefile~rdb_ocean_pressure_force.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node9"><a xlink:href="../sourcefile/rdb_ocean_pressure_force.f90.html" xlink:title="rdb_ocean_pressure_force.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="800.58,-615.78 627.81,-615.78 627.81,-591.51 800.58,-591.51 800.58,-615.78"/>
+<text xml:space="preserve" text-anchor="middle" x="714.2" y="-600.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_pressure_force.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_pressure_force.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_ocean_pressure_force.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M698.5,-591.18C665.68,-564.4 582.8,-502.61 500.43,-487.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_redi.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node10" class="node">
+<title>sourcefile~rdb_ocean_redi.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node10"><a xlink:href="../sourcefile/rdb_ocean_redi.f90.html" xlink:title="rdb_ocean_redi.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="986.85,-499.78 871.08,-499.78 871.08,-475.51 986.85,-475.51 986.85,-499.78"/>
+<text xml:space="preserve" text-anchor="middle" x="928.97" y="-484.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_redi.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_redi.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_ocean_redi.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M870.67,-494.09C788.09,-501.93 631.15,-511.39 500.43,-487.64"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M498.43,-487.64C475.82,-483.19 309.36,-452.46 292.03,-467.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_remap.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node11" class="node">
+<title>sourcefile~rdb_ocean_remap.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node11"><a xlink:href="../sourcefile/rdb_ocean_remap.f90.html" xlink:title="rdb_ocean_remap.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="356.04,-1040.78 226.02,-1040.78 226.02,-1016.51 356.04,-1016.51 356.04,-1040.78"/>
+<text xml:space="preserve" text-anchor="middle" x="291.03" y="-1025.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_remap.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_remap.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_ocean_remap.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M269.97,-1016.1C234.29,-993.79 159.63,-947.11 118.06,-921.12"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="120.11,-918.27 109.77,-915.94 116.39,-924.2 120.11,-918.27"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node12" class="node">
+<title>sourcefile~rdb_ocean_setup_vmix.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node12"><a xlink:href="../sourcefile/rdb_ocean_setup_vmix.f90.html" xlink:title="rdb_ocean_setup_vmix.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1745.43,-1184.78 1589.91,-1184.78 1589.91,-1160.51 1745.43,-1160.51 1745.43,-1184.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1667.67" y="-1169.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M713.2,-1189.64C620.43,-1171.26 594.9,-1193.81 500.43,-1189.64"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M498.43,-1189.64C356.48,-1183.38 322.86,-1137.28 211.02,-1049.64 164.27,-1013.01 123.06,-955.84 102.46,-924.69"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="105.5,-922.94 97.11,-916.46 99.63,-926.76 105.5,-922.94"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_tidal_mixing.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge71" class="edge">
+<title>sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_tidal_mixing.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M1456.78,-1176.64C1128.93,-1142.27 1042.07,-1232.28 715.2,-1189.64"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M713.2,-1189.64C534.93,-1162.92 539.75,-1045.63 407.04,-923.64 390.61,-908.54 388.81,-902.13 371.04,-888.64 357.41,-878.29 341.24,-868.5 327.1,-860.63"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="329,-857.69 318.55,-855.99 325.66,-863.84 329,-857.69"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge121" class="edge">
+<title>sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#3f00ff" stroke-dasharray="5,2" d="M1657.47,-1160.07C1625,-1115.72 1515.53,-966.18 1474.49,-910.11"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="1477.49,-908.29 1468.76,-902.29 1471.85,-912.42 1477.49,-908.29"/>
+</g>
+<!-- sourcefile~rdb_continuity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node41" class="node">
+<title>sourcefile~rdb_continuity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node41"><a xlink:href="../sourcefile/rdb_continuity.f90.html" xlink:title="rdb_continuity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="983.1,-735.78 874.83,-735.78 874.83,-711.51 983.1,-711.51 983.1,-735.78"/>
+<text xml:space="preserve" text-anchor="middle" x="928.97" y="-720.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_continuity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_continuity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge131" class="edge">
+<title>sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_continuity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1589.47,-1178.68C1550.23,-1180.59 1501.86,-1181.19 1458.78,-1176.64"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1456.78,-1176.64C1197.23,-1149.26 1228.42,-941.5 1021.35,-782.64 1002.1,-767.87 979.15,-753.06 961.06,-741.98"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="962.97,-739.04 952.6,-736.85 959.34,-745.03 962.97,-739.04"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1113.86,-252.64C1092.91,-234.88 1080.11,-243.01 1057.35,-227.64 1038.86,-215.15 1041.13,-202.96 1021.35,-192.64 1017.51,-190.64 719.29,-132.23 715.2,-133.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_epbl.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge34" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_epbl.f90</title>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M1267.48,-545.1C1264.13,-589.5 1247.41,-742.34 1172.37,-835.64 1040.06,-1000.16 921.48,-1009.58 715.2,-964.64"/>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M713.2,-964.64C675.38,-955.62 664.3,-959.06 627.81,-945.64 610.83,-939.4 608.67,-933.2 591.81,-926.64 584.05,-923.62 575.78,-920.86 567.5,-918.36"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="568.68,-915.06 558.1,-915.66 566.75,-921.79 568.68,-915.06"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_isopycnal_slopes.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge38" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_isopycnal_slopes.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1113.86,-252.64C1072.37,-217.47 675.82,-285.08 627.81,-310.64 576.3,-338.07 534.34,-394.49 513.9,-425.69"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="511.06,-423.64 508.63,-433.95 516.96,-427.4 511.06,-423.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_kappa_shear.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge42" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_kappa_shear.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1265.02,-520.23C1253.06,-476.81 1207.26,-330.13 1115.86,-252.64"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1113.86,-252.64C1092.91,-234.88 1077.44,-246.37 1057.35,-227.64 1032.33,-204.33 1047.93,-181.16 1021.35,-159.64 1017.35,-156.4 1012.96,-153.56 1008.35,-151.08"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1009.84,-147.92 999.31,-146.83 1006.87,-154.25 1009.84,-147.92"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge49" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90</title>
+<path fill="none" stroke="#00ffcb" stroke-dasharray="5,2" d="M927.97,-565.64C890.88,-583.34 877.05,-572.54 836.58,-579.64 820.59,-582.45 803.47,-585.69 787.27,-588.86"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="786.84,-585.38 777.71,-590.75 788.2,-592.24 786.84,-585.38"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_redi.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge51" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_redi.f90</title>
+<path fill="none" stroke="#00cbff" stroke-dasharray="5,2" d="M1113.86,-371.64C1105,-370.06 1007.14,-435.31 957.91,-468.62"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="956.04,-465.66 949.72,-474.17 959.97,-471.45 956.04,-465.66"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_tidal_mixing.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge72" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_tidal_mixing.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M1113.86,-371.64C1041.48,-359.02 1074.23,-457.64 1021.35,-508.64 986.89,-541.87 973.17,-545.03 929.97,-565.64"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M927.97,-565.64C867.67,-594.41 690.25,-558.89 627.81,-582.64 560.28,-608.33 565.1,-651.43 500.43,-683.64"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M498.43,-683.64C422.06,-720.17 347.05,-788.26 312.22,-822.25"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="309.99,-819.53 305.33,-829.05 314.91,-824.51 309.99,-819.53"/>
+</g>
+<!-- sourcefile~rdb_ocean_vdiff.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node15" class="node">
+<title>sourcefile~rdb_ocean_vdiff.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node15"><a xlink:href="../sourcefile/rdb_ocean_vdiff.f90.html" xlink:title="rdb_ocean_vdiff.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="773.58,-936.78 654.81,-936.78 654.81,-912.51 773.58,-912.51 773.58,-936.78"/>
+<text xml:space="preserve" text-anchor="middle" x="714.2" y="-921.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_vdiff.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_vdiff.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge75" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_vdiff.f90</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M1265.59,-545.07C1257.17,-582.23 1228.29,-694.52 1172.37,-769.64 1121.02,-838.63 1100.8,-857.7 1021.35,-890.64 944.92,-922.33 849.05,-928.14 785.16,-927.77"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="785.56,-924.27 775.52,-927.66 785.48,-931.27 785.56,-924.27"/>
+</g>
+<!-- sourcefile~rdb_ocean_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node16" class="node">
+<title>sourcefile~rdb_ocean_vmix.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node16"><a xlink:href="../sourcefile/rdb_ocean_vmix.f90.html" xlink:title="rdb_ocean_vmix.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="774.71,-1032.78 653.69,-1032.78 653.69,-1008.51 774.71,-1008.51 774.71,-1032.78"/>
+<text xml:space="preserve" text-anchor="middle" x="714.2" y="-1017.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_vmix.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge81" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_vmix.f90</title>
+<path fill="none" stroke="#ff0066" stroke-dasharray="5,2" d="M1113.86,-999.64C1050.5,-1061.34 1017.07,-1060.34 929.97,-1075.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge102" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1214.95,-545.23C1203.7,-547.89 1191.71,-550.72 1180.11,-553.46"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1179.53,-550 1170.6,-555.71 1181.14,-556.82 1179.53,-550"/>
+</g>
+<!-- sourcefile~rdb_ocean_gm.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node30" class="node">
+<title>sourcefile~rdb_ocean_gm.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node30"><a xlink:href="../sourcefile/rdb_ocean_gm.f90.html" xlink:title="rdb_ocean_gm.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="770.58,-459.78 657.81,-459.78 657.81,-435.51 770.58,-435.51 770.58,-459.78"/>
+<text xml:space="preserve" text-anchor="middle" x="714.2" y="-444.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_gm.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_gm.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge107" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_gm.f90</title>
+<path fill="none" stroke="#00bfff" stroke-dasharray="5,2" d="M1113.86,-371.64C981.26,-347.92 824.36,-402.02 753.42,-430.93"/>
+<polygon fill="#00bfff" stroke="#00bfff" points="752.48,-427.53 744.59,-434.59 755.16,-434 752.48,-427.53"/>
+</g>
+<!-- sourcefile~rdb_ocean_mle.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node32" class="node">
+<title>sourcefile~rdb_ocean_mle.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node32"><a xlink:href="../sourcefile/rdb_ocean_mle.f90.html" xlink:title="rdb_ocean_mle.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="772.08,-894.78 656.31,-894.78 656.31,-870.51 772.08,-870.51 772.08,-894.78"/>
+<text xml:space="preserve" text-anchor="middle" x="714.2" y="-879.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_mle.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_mle.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge113" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_mle.f90</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M1260.68,-545.19C1227.18,-600.26 1090.79,-819.59 1021.35,-857.64 947.78,-897.96 849.03,-898.17 783.82,-892.34"/>
+<polygon fill="#003fff" stroke="#003fff" points="784.25,-888.86 773.95,-891.37 783.57,-895.83 784.25,-888.86"/>
+</g>
+<!-- sourcefile~rdb_ocean_varmix.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node38" class="node">
+<title>sourcefile~rdb_ocean_varmix.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node38"><a xlink:href="../sourcefile/rdb_ocean_varmix.f90.html" xlink:title="rdb_ocean_varmix.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="780.33,-343.78 648.06,-343.78 648.06,-319.51 780.33,-319.51 780.33,-343.78"/>
+<text xml:space="preserve" text-anchor="middle" x="714.2" y="-328.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_varmix.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_varmix.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge124" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_varmix.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1262.86,-520.01C1246.78,-484.5 1195.29,-385.5 1115.86,-371.64"/>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1113.86,-371.64C1065.34,-363.18 1066.83,-329.55 1021.35,-310.64 983.04,-294.72 969.71,-303.52 929.97,-291.64"/>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M927.97,-291.64C867.18,-273.47 794.04,-296.65 751.27,-314.56"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="750,-311.29 742.21,-318.48 752.78,-317.72 750,-311.29"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_wombatlite.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge128" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_wombatlite.f90</title>
+<path fill="none" stroke="#ff003f" stroke-dasharray="5,2" d="M1266.18,-545.05C1256.03,-605.08 1210.49,-865.44 1172.37,-937.64 1154.96,-970.61 1142.57,-973.63 1115.86,-999.64"/>
+<path fill="none" stroke="#ff003f" stroke-dasharray="5,2" d="M1113.86,-999.64C1097.53,-1015.54 1043.98,-1024.82 998.85,-1029.96"/>
+<polygon fill="#ff003f" stroke="#ff003f" points="998.65,-1026.47 989.09,-1031.02 999.41,-1033.42 998.65,-1026.47"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_continuity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge132" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_continuity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1113.86,-371.64C979.43,-347.6 1103.78,-555.76 1021.35,-664.64 1008.04,-682.22 987.87,-696.03 969.86,-705.86"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="968.46,-702.64 961.2,-710.35 971.69,-708.86 968.46,-702.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_meke.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node42" class="node">
+<title>sourcefile~rdb_ocean_meke.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node42"><a xlink:href="../sourcefile/rdb_ocean_meke.f90.html" xlink:title="rdb_ocean_meke.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="991.73,-343.78 866.21,-343.78 866.21,-319.51 991.73,-319.51 991.73,-343.78"/>
+<text xml:space="preserve" text-anchor="middle" x="928.97" y="-328.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_meke.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_meke.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge134" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_meke.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1113.86,-371.64C1073.81,-364.48 1029.21,-354.82 993.97,-346.79"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="994.87,-343.4 984.34,-344.58 993.31,-350.23 994.87,-343.4"/>
+</g>
+<!-- sourcefile~rdb_ocean_tidal_mixing.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_ocean_tidal_mixing.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M247.78,-855.22C216.88,-864.42 174.75,-876.97 141.58,-886.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="140.74,-883.44 132.15,-889.65 142.73,-890.15 140.74,-883.44"/>
+</g>
+<!-- sourcefile~rdb_ocean_vdiff.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_ocean_vdiff.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M654.55,-912.76C645.45,-910.19 636.26,-907.17 627.81,-903.64 610.5,-896.43 609.86,-886.72 591.81,-881.64 512.76,-859.4 488.83,-874.24 407.04,-881.64 355.29,-886.33 343.93,-900.16 292.03,-902.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_vdiff.f90&#45;&gt;sourcefile~rdb_ocean_bbl_mixing.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_ocean_vdiff.f90&#45;&gt;sourcefile~rdb_ocean_bbl_mixing.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M654.61,-916.45C645.11,-913.42 635.78,-909.29 627.81,-903.64 603.97,-886.76 615.34,-865.95 591.81,-848.64 587.19,-845.25 582.15,-842.29 576.88,-839.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="578.46,-836.6 567.9,-835.85 575.69,-843.03 578.46,-836.6"/>
+</g>
+<!-- sourcefile~rdb_ocean_vmix.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_ocean_vmix.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M673.63,-1008.05C576.39,-977.32 330.82,-901.09 292.03,-902.64"/>
+</g>
+<!-- sourcefile~rdb_barotropic_coupling.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node17" class="node">
+<title>sourcefile~rdb_barotropic_coupling.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node17"><a xlink:href="../sourcefile/rdb_barotropic_coupling.f90.html" xlink:title="rdb_barotropic_coupling.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1010.1,-225.78 847.83,-225.78 847.83,-201.51 1010.1,-201.51 1010.1,-225.78"/>
+<text xml:space="preserve" text-anchor="middle" x="928.97" y="-210.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_barotropic_coupling.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_barotropic_coupling.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge43" class="edge">
+<title>sourcefile~rdb_barotropic_coupling.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90</title>
+<path fill="none" stroke="#00ffcb" stroke-dasharray="5,2" d="M911.67,-226.19C890.93,-243.07 855.52,-275.12 836.58,-310.64 802.7,-374.2 828.23,-402.14 800.58,-468.64 782.64,-511.78 751.33,-556.61 732.02,-582.22"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="729.48,-579.78 726.18,-589.85 735.04,-584.04 729.48,-579.78"/>
+</g>
+<!-- sourcefile~rdb_config_validate.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node18" class="node">
+<title>sourcefile~rdb_config_validate.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node18"><a xlink:href="../sourcefile/rdb_config_validate.f90.html" xlink:title="rdb_config_validate.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="998.1,-815.78 859.83,-815.78 859.83,-791.51 998.1,-791.51 998.1,-815.78"/>
+<text xml:space="preserve" text-anchor="middle" x="928.97" y="-800.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_config_validate.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_config_validate.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge44" class="edge">
+<title>sourcefile~rdb_config_validate.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90</title>
+<path fill="none" stroke="#00ffcb" stroke-dasharray="5,2" d="M859.55,-792.32C851.09,-788.69 843.14,-783.91 836.58,-777.64 800.01,-742.67 829.87,-710.9 800.58,-669.64 786.76,-650.18 765.55,-633.74 747.73,-622.14"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="749.86,-619.34 739.52,-617 746.14,-625.27 749.86,-619.34"/>
+</g>
+<!-- sourcefile~rdb_config_validate.f90&#45;&gt;sourcefile~rdb_ocean_tidal_mixing.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge68" class="edge">
+<title>sourcefile~rdb_config_validate.f90&#45;&gt;sourcefile~rdb_ocean_tidal_mixing.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M871.11,-791.11C859.37,-787.52 847.33,-783.07 836.58,-777.64 775.68,-746.86 782.8,-692.91 715.2,-683.64"/>
+</g>
+<!-- sourcefile~rdb_config_validate.f90&#45;&gt;sourcefile~rdb_ocean_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge77" class="edge">
+<title>sourcefile~rdb_config_validate.f90&#45;&gt;sourcefile~rdb_ocean_vmix.f90</title>
+<path fill="none" stroke="#ff0066" stroke-dasharray="5,2" d="M859.5,-814.26C850.95,-817.99 842.98,-822.98 836.58,-829.64 789.38,-878.77 843.17,-925.47 800.58,-978.64 792.11,-989.22 780.3,-997.33 768.16,-1003.47"/>
+<polygon fill="#ff0066" stroke="#ff0066" points="766.94,-1000.18 759.33,-1007.54 769.87,-1006.53 766.94,-1000.18"/>
+</g>
+<!-- sourcefile~rdb_driver.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node19" class="node">
+<title>sourcefile~rdb_driver.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node19"><a xlink:href="../sourcefile/rdb_driver.f90.html" xlink:title="rdb_driver.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2613.41,-666.78 2526.13,-666.78 2526.13,-642.51 2613.41,-642.51 2613.41,-666.78"/>
+<text xml:space="preserve" text-anchor="middle" x="2569.77" y="-651.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#ffcc00" stroke-dasharray="5,2" d="M2525.95,-652.8C2478.53,-650.38 2399.88,-645.28 2332.74,-635.64 2321.17,-633.98 2308.94,-631.81 2297.13,-629.48"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="2297.95,-626.08 2287.46,-627.53 2296.56,-632.94 2297.95,-626.08"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node25" class="node">
+<title>sourcefile~rdb_ocean_console.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node25"><a xlink:href="../sourcefile/rdb_ocean_console.f90.html" xlink:title="rdb_ocean_console.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2473.64,-706.78 2336.86,-706.78 2336.86,-682.51 2473.64,-682.51 2473.64,-706.78"/>
+<text xml:space="preserve" text-anchor="middle" x="2405.25" y="-691.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge92" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M2525.64,-665.26C2508.11,-669.57 2487.52,-674.64 2468.42,-679.34"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="2467.73,-675.91 2458.85,-681.7 2469.4,-682.7 2467.73,-675.91"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node39" class="node">
+<title>sourcefile~rdb_restart_schedule.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node39"><a xlink:href="../sourcefile/rdb_restart_schedule.f90.html" xlink:title="rdb_restart_schedule.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2477.76,-626.78 2332.74,-626.78 2332.74,-602.51 2477.76,-602.51 2477.76,-626.78"/>
+<text xml:space="preserve" text-anchor="middle" x="2405.25" y="-611.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge125" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90</title>
+<path fill="none" stroke="#ff007f" stroke-dasharray="5,2" d="M2525.64,-644.03C2508.11,-639.71 2487.52,-634.64 2468.42,-629.94"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="2469.4,-626.58 2458.85,-627.59 2467.73,-633.38 2469.4,-626.58"/>
+</g>
+<!-- sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node20" class="node">
+<title>sourcefile~rdb_handle.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node20"><a xlink:href="../sourcefile/rdb_handle.f90.html" xlink:title="rdb_handle.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2452.26,-483.78 2358.24,-483.78 2358.24,-459.51 2452.26,-459.51 2452.26,-483.78"/>
+<text xml:space="preserve" text-anchor="middle" x="2405.25" y="-468.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#ffcc00" stroke-dasharray="5,2" d="M2389.23,-484.08C2359.13,-509.01 2291.22,-565.26 2255.15,-595.14"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="2253.35,-592.09 2247.88,-601.16 2257.81,-597.48 2253.35,-592.09"/>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge53" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M2357.9,-459.39C2189.76,-416.04 1613.72,-277.29 1458.78,-368.64"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge54" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1977.48,-646.2C1925.14,-641.14 1850.91,-633.78 1785.93,-626.64 1733.76,-620.91 1721.15,-611.59 1668.67,-612.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node22" class="node">
+<title>sourcefile~rdb_ocean_api.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node22"><a xlink:href="../sourcefile/rdb_ocean_api.f90.html" xlink:title="rdb_ocean_api.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2625.78,-483.78 2513.76,-483.78 2513.76,-459.51 2625.78,-459.51 2625.78,-483.78"/>
+<text xml:space="preserve" text-anchor="middle" x="2569.77" y="-468.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#ff6600" stroke-dasharray="5,2" d="M2229.61,-367.64C2107.51,-367.86 1968.65,-412.83 1900.39,-438.02"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="1899.22,-434.72 1891.08,-441.5 1901.68,-441.28 1899.22,-434.72"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#ffcc00" stroke-dasharray="5,2" d="M2404.25,-574.64C2385.54,-581.19 2341.91,-591.29 2303.19,-599.69"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="2302.94,-596.17 2293.91,-601.7 2304.42,-603.01 2302.94,-596.17"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge26" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M2546.21,-459.06C2493.03,-430.67 2354.99,-364.33 2231.61,-367.64"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M2229.61,-367.64C2179.39,-364.16 2175.17,-335.44 2128.47,-316.64 2093.42,-302.53 2082.94,-303.93 2047.21,-291.64"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M2045.21,-291.64C1989.46,-272.46 1983.49,-249.41 1927.95,-229.64 1898.05,-219 1887.86,-226.21 1857.94,-215.64"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1855.94,-215.64C1799.52,-195.71 1801.71,-162.63 1749.93,-132.64 1716.2,-113.1 1705.06,-113.62 1668.67,-99.64"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1666.67,-99.64C1438.14,-11.85 1359.44,-70.13 1115.86,-94.64"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1113.86,-94.64C1084.69,-95.19 1052.92,-94.96 1024.11,-94.44"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1024.39,-90.95 1014.33,-94.25 1024.26,-97.95 1024.39,-90.95"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge86" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M2513.29,-471.64C2497.39,-471.64 2480.01,-471.64 2463.97,-471.64"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="2464.08,-468.14 2454.08,-471.64 2464.08,-475.14 2464.08,-468.14"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node23" class="node">
+<title>sourcefile~rdb_ocean_balance_velocity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node23"><a xlink:href="../sourcefile/rdb_ocean_balance_velocity.f90.html" xlink:title="rdb_ocean_balance_velocity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1549.41,-303.78 1366.14,-303.78 1366.14,-279.51 1549.41,-279.51 1549.41,-303.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1457.78" y="-288.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_velocity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge89" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M2045.21,-291.64C1870.78,-238.73 1653.5,-259.82 1538.62,-277.29"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1538.33,-273.8 1528.98,-278.79 1539.4,-280.71 1538.33,-273.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge93" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M2229.61,-367.64C2169.74,-367.75 2107.07,-403.68 2073.01,-426.73"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="2071.25,-423.69 2065.04,-432.27 2075.25,-429.44 2071.25,-423.69"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge98" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M2554.31,-484.11C2527.3,-506.6 2466.47,-553.56 2406.25,-574.64"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M2404.25,-574.64C2274.46,-620.07 1915.1,-551.5 1785.93,-598.64 1766.89,-605.59 1767.96,-617.39 1749.93,-626.64 1716.43,-643.83 1705.05,-640.9 1668.67,-650.64"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1666.67,-650.64C1570.23,-675.1 1557.97,-726.04 1458.78,-733.64"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1456.78,-733.64C1324.11,-743.81 1188.17,-634.81 1137.02,-588.68"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1139.6,-586.3 1129.86,-582.12 1134.87,-591.45 1139.6,-586.3"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge108" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#007fff" stroke-dasharray="5,2" d="M1666.67,-99.64C1626.41,-84.18 1578.44,-83.15 1538.73,-86.45"/>
+<polygon fill="#007fff" stroke="#007fff" points="1538.63,-82.94 1529.01,-87.37 1539.29,-89.91 1538.63,-82.94"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node33" class="node">
+<title>sourcefile~rdb_ocean_reinit.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node33"><a xlink:href="../sourcefile/rdb_ocean_reinit.f90.html" xlink:title="rdb_ocean_reinit.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1728.93,-227.78 1606.41,-227.78 1606.41,-203.51 1728.93,-203.51 1728.93,-227.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1667.67" y="-212.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge114" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1855.94,-215.64C1819.29,-202.69 1776.02,-201.84 1740.32,-204.61"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1740.16,-201.11 1730.52,-205.49 1740.79,-208.08 1740.16,-201.11"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge27" class="edge">
+<title>sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1365.9,-296.13C1335.4,-296.45 1301.26,-295.5 1270.26,-291.64"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1268.26,-291.64C1219.93,-285.63 1215.99,-260.29 1172.37,-238.64 1147.77,-226.43 1141.24,-224.14 1115.86,-213.64"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1113.86,-213.64C1057.61,-190.36 1073.95,-143.29 1021.35,-112.64 1018.89,-111.21 1016.34,-109.87 1013.72,-108.63"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1015.31,-105.5 1004.73,-104.85 1012.6,-111.95 1015.31,-105.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge45" class="edge">
+<title>sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90</title>
+<path fill="none" stroke="#00ffcb" stroke-dasharray="5,2" d="M1268.26,-291.64C1165.54,-278.87 918.85,-403.82 836.58,-466.64 792.07,-500.63 751.32,-552.74 730.25,-581.92"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="727.46,-579.81 724.51,-589.99 733.16,-583.86 727.46,-579.81"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge55" class="edge">
+<title>sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1432.87,-304.07C1413.11,-315.25 1385.28,-333.2 1366.14,-354.64 1323.11,-402.84 1292.39,-473.76 1278.52,-509.8"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1275.38,-508.2 1275.15,-518.79 1281.94,-510.66 1275.38,-508.2"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_barotropic_coupling.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge83" class="edge">
+<title>sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_barotropic_coupling.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1113.86,-213.64C1082.99,-200.86 1046.62,-198.53 1014.41,-200.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1014.46,-196.73 1004.72,-200.9 1014.93,-203.72 1014.46,-196.73"/>
+</g>
+<!-- sourcefile~rdb_ocean_bt_budget_probe.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node24" class="node">
+<title>sourcefile~rdb_ocean_bt_budget_probe.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node24"><a xlink:href="../sourcefile/rdb_ocean_bt_budget_probe.f90.html" xlink:title="rdb_ocean_bt_budget_probe.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1021.35,-655.78 836.58,-655.78 836.58,-631.51 1021.35,-631.51 1021.35,-655.78"/>
+<text xml:space="preserve" text-anchor="middle" x="928.97" y="-640.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bt_budget_probe.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_bt_budget_probe.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge46" class="edge">
+<title>sourcefile~rdb_ocean_bt_budget_probe.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90</title>
+<path fill="none" stroke="#00ffcb" stroke-dasharray="5,2" d="M860.94,-631.04C839.47,-627 815.51,-622.5 793.33,-618.33"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="794.22,-614.94 783.74,-616.53 792.92,-621.82 794.22,-614.94"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#ffcc00" stroke-dasharray="5,2" d="M2366.74,-682.13C2355.66,-678.14 2343.6,-673.49 2332.74,-668.64 2308.7,-657.92 2282.51,-643.87 2262.81,-632.78"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="2264.6,-629.78 2254.18,-627.88 2261.15,-635.86 2264.6,-629.78"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge78" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_vmix.f90</title>
+<path fill="none" stroke="#ff0066" stroke-dasharray="5,2" d="M2045.21,-1126.64C1555.64,-1207.37 1416.84,-980 929.97,-1075.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge87" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M2336.67,-686.69C2276.69,-679.64 2189.03,-669.32 2125.91,-661.9"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="2126.66,-658.46 2116.32,-660.77 2125.84,-665.42 2126.66,-658.46"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge99" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M2401.1,-706.83C2381.6,-779.24 2270.87,-1148.87 2047.21,-1126.64"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M2045.21,-1126.64C1984.1,-1135.52 1824.51,-1074.86 1785.93,-1026.64 1717.71,-941.4 1826.24,-861.73 1749.93,-783.64 1658.16,-689.74 1589.82,-725.56 1458.78,-733.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#ff6600" stroke-dasharray="5,2" d="M1963.62,-449.56C1955.73,-449.94 1947.74,-450.33 1939.85,-450.7"/>
+<polygon fill="#ff6600" stroke="#ff6600" points="1939.74,-447.21 1929.92,-451.18 1940.08,-454.2 1939.74,-447.21"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge56" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M2024.41,-458.23C1990.7,-478.05 1921.48,-516.37 1857.94,-536.64"/>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1855.94,-536.64C1824.6,-546.64 1815.7,-546.65 1785.93,-560.64 1768.96,-568.62 1766.81,-574.47 1749.93,-582.64 1715.28,-599.43 1707.15,-611.36 1668.67,-612.64"/>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1666.67,-612.64C1532.91,-617.11 1493.4,-635.09 1366.14,-593.64 1338.98,-584.8 1311.88,-566.45 1293.45,-552.17"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1295.83,-549.6 1285.83,-546.1 1291.47,-555.07 1295.83,-549.6"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge58" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1398.01,-560.04C1379.63,-556.1 1359.16,-551.71 1340.08,-547.62"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1341.03,-544.24 1330.52,-545.57 1339.56,-551.08 1341.03,-544.24"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge59" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1585.17,-530.85C1546.8,-530.47 1500.42,-530.66 1458.78,-532.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge96" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<path fill="none" stroke="#00ff7f" stroke-dasharray="5,2" d="M1601.18,-545.24C1580.3,-549.26 1557.01,-553.74 1535.41,-557.9"/>
+<polygon fill="#00ff7f" stroke="#00ff7f" points="1534.94,-554.42 1525.78,-559.75 1536.26,-561.3 1534.94,-554.42"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_bbl_mixing.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_bbl_mixing.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1109.05,-581.13C1099.15,-606.92 1075.86,-668 1057.35,-719.64 1040.7,-766.08 1058.35,-792.01 1021.35,-824.64 990.24,-852.08 964.68,-820.92 929.97,-843.64"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M927.97,-843.64C848.84,-895.43 809.67,-838.47 715.2,-842.64"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M713.2,-842.64C671.7,-844.47 625.81,-840.88 587.3,-836.25"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="587.98,-832.81 577.63,-835.04 587.11,-839.76 587.98,-832.81"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge28" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1109.29,-556.41C1098.59,-527.26 1071.7,-451.26 1057.35,-385.64 1044.28,-325.86 1062.52,-157.91 1021.35,-112.64 1020.98,-112.24 1020.6,-111.84 1020.22,-111.44"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1022.53,-108.81 1012.58,-105.15 1018.07,-114.21 1022.53,-108.81"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_epbl.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge31" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_epbl.f90</title>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M713.2,-842.64C650.72,-845.4 581.58,-868.95 539.57,-885.71"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="538.32,-882.44 530.38,-889.45 540.96,-888.92 538.32,-882.44"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_isopycnal_slopes.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge36" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_isopycnal_slopes.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1056.97,-557.42C945.8,-535.49 699.71,-486.95 575.4,-462.43"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="576.1,-459 565.61,-460.5 574.74,-465.87 576.1,-459"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_kappa_shear.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge41" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_kappa_shear.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1109.53,-556.35C1099.32,-527.09 1073.44,-450.85 1057.35,-385.64 1036.44,-300.93 1069.97,-265.1 1021.35,-192.64 1009.24,-174.6 989.56,-160.86 971.56,-151.19"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="973.36,-148.18 962.85,-146.79 970.2,-154.43 973.36,-148.18"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge47" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90</title>
+<path fill="none" stroke="#00ffcb" stroke-dasharray="5,2" d="M1057.15,-575.75C1045.33,-577.13 1032.94,-578.5 1021.35,-579.64 951.57,-586.52 872.68,-592.67 812.46,-597.02"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="812.29,-593.52 802.56,-597.73 812.79,-600.5 812.29,-593.52"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_redi.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge50" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_redi.f90</title>
+<path fill="none" stroke="#00cbff" stroke-dasharray="5,2" d="M1096.17,-556.23C1078.08,-544 1048.81,-525.47 1021.35,-513.64 1012.64,-509.89 1003.23,-506.51 993.88,-503.53"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="995,-500.21 984.42,-500.65 992.97,-506.91 995,-500.21"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_remap.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge52" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_remap.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1112.6,-581.11C1104.8,-657.06 1062.1,-1055.49 1021.35,-1089.64 811.92,-1265.16 439.65,-1102.73 325.95,-1046.29"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="327.63,-1043.21 317.12,-1041.85 324.48,-1049.47 327.63,-1043.21"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_tidal_mixing.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge70" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_tidal_mixing.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M1106.33,-581.16C1092.56,-602.71 1061.06,-646.29 1021.35,-664.64 897.6,-721.84 850.26,-702.15 715.2,-683.64"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M713.2,-683.64C619.51,-670.81 585.07,-641.48 500.43,-683.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_vdiff.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge73" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_vdiff.f90</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M927.97,-843.64C875.6,-877.91 859.56,-882.73 800.58,-903.64 795.23,-905.54 789.64,-907.33 783.98,-909"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="783.2,-905.58 774.53,-911.66 785.1,-912.32 783.2,-905.58"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge79" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_vmix.f90</title>
+<path fill="none" stroke="#ff0066" stroke-dasharray="5,2" d="M1112.33,-581.15C1103.29,-653.96 1056.18,-1021.2 1021.35,-1056.64 992.28,-1086.23 970.82,-1068.47 929.97,-1075.64"/>
+<path fill="none" stroke="#ff0066" stroke-dasharray="5,2" d="M927.97,-1075.64C863.32,-1087 789.48,-1058.26 747.99,-1038.18"/>
+<polygon fill="#ff0066" stroke="#ff0066" points="749.79,-1035.16 739.27,-1033.84 746.67,-1041.43 749.79,-1035.16"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_barotropic_coupling.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge84" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_barotropic_coupling.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1109.98,-556.05C1092.98,-500.96 1025.74,-283.61 1021.35,-277.64 1007.12,-258.28 985.23,-242.66 966.44,-231.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="968.15,-228.64 957.71,-226.83 964.74,-234.76 968.15,-228.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_bt_budget_probe.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge91" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_bt_budget_probe.f90</title>
+<path fill="none" stroke="#3fff00" stroke-dasharray="5,2" d="M1093.15,-581.23C1074.79,-592 1046.98,-607.34 1021.35,-617.64 1012.12,-621.35 1002.17,-624.76 992.35,-627.79"/>
+<polygon fill="#3fff00" stroke="#3fff00" points="991.39,-624.42 982.81,-630.63 993.39,-631.13 991.39,-624.42"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_gm.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge105" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_gm.f90</title>
+<path fill="none" stroke="#00bfff" stroke-dasharray="5,2" d="M1106.96,-556.08C1093.75,-533.47 1062.5,-486.42 1021.35,-466.64 945.51,-430.19 846.65,-431.5 782.09,-437.84"/>
+<polygon fill="#00bfff" stroke="#00bfff" points="781.92,-434.34 772.34,-438.87 782.66,-441.3 781.92,-434.34"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_mle.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge112" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_mle.f90</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M927.97,-843.64C915.85,-851.57 841.12,-864.1 783.61,-872.81"/>
+<polygon fill="#003fff" stroke="#003fff" points="783.22,-869.33 773.85,-874.27 784.26,-876.25 783.22,-869.33"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_varmix.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge122" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_varmix.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1110.16,-556.13C1095.47,-506.82 1041.14,-327.85 1021.35,-310.64 990.05,-283.42 969.71,-303.52 929.97,-291.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_wombatlite.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge126" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_wombatlite.f90</title>
+<path fill="none" stroke="#ff003f" stroke-dasharray="5,2" d="M1110.69,-581.01C1100.13,-621.51 1064.43,-753.46 1021.35,-857.64 997.4,-915.58 961.8,-980.29 942.88,-1013.43"/>
+<polygon fill="#ff003f" stroke="#ff003f" points="940.06,-1011.31 938.11,-1021.72 946.13,-1014.8 940.06,-1011.31"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_continuity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge130" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_continuity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1108.46,-581.06C1096.6,-606.85 1065.76,-666.41 1021.35,-697.64 1013.21,-703.36 1003.84,-707.83 994.26,-711.32"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="993.28,-707.96 984.86,-714.39 995.45,-714.62 993.28,-707.96"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_meke.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge133" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_meke.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1106.2,-556.35C1090.97,-532.17 1055.39,-476.99 1021.35,-433.64 998.2,-404.16 968.9,-372.3 949.81,-352.18"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="952.54,-349.97 943.1,-345.16 947.48,-354.8 952.54,-349.97"/>
+</g>
+<!-- sourcefile~rdb_ocean_gm.f90&#45;&gt;sourcefile~rdb_ocean_isopycnal_slopes.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge37" class="edge">
+<title>sourcefile~rdb_ocean_gm.f90&#45;&gt;sourcefile~rdb_ocean_isopycnal_slopes.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M657.57,-447.64C640.87,-447.64 621.99,-447.64 603.26,-447.64"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="603.47,-444.14 593.47,-447.64 603.47,-451.14 603.47,-444.14"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge29" class="edge">
+<title>sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1388.04,-101.9C1352.79,-102.49 1309.18,-102.33 1270.26,-99.64"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1268.26,-99.64C1200.65,-94.97 1183.29,-87.86 1115.86,-94.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge61" class="edge">
+<title>sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1388.17,-110.31C1379.9,-114.04 1372.24,-119.02 1366.14,-125.64 1310.86,-185.65 1348.55,-226.16 1330.14,-305.64 1312.8,-380.47 1288.54,-468.14 1276.94,-509.2"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1273.61,-508.13 1274.25,-518.7 1280.34,-510.04 1273.61,-508.13"/>
+</g>
+<!-- sourcefile~rdb_ocean_mle.f90&#45;&gt;sourcefile~rdb_ocean_epbl.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge32" class="edge">
+<title>sourcefile~rdb_ocean_mle.f90&#45;&gt;sourcefile~rdb_ocean_epbl.f90</title>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M655.9,-888.03C629.61,-890.5 598.2,-893.45 570.52,-896.05"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="570.44,-892.54 560.82,-896.97 571.1,-899.51 570.44,-892.54"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge30" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1625.57,-203.07C1612.66,-198.97 1598.38,-194.27 1585.41,-189.64 1528.42,-169.3 1517.67,-153.52 1458.78,-139.64"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1456.78,-139.64C1416.71,-130.2 1406.38,-129.27 1366.14,-120.64 1323.48,-111.5 1313.78,-102.65 1270.26,-99.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge62" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1652.73,-228.25C1631.27,-247.41 1588.48,-284.61 1549.41,-312.64 1510.94,-340.24 1499.56,-344.59 1458.78,-368.64"/>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1456.78,-368.64C1421.32,-389.55 1400.19,-364.52 1366.14,-387.64 1321.25,-418.13 1292.12,-477.32 1278.75,-509.85"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1275.66,-508.16 1275.24,-518.75 1282.17,-510.74 1275.66,-508.16"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_barotropic_coupling.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge85" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_barotropic_coupling.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1456.78,-139.64C1279.89,-107.64 1067.46,-167.07 975.78,-197.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="974.75,-194.06 966.38,-200.56 976.97,-200.7 974.75,-194.06"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge90" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1632.34,-228.19C1597.13,-241.06 1542.2,-261.14 1503.58,-275.26"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1502.77,-271.83 1494.58,-278.55 1505.17,-278.41 1502.77,-271.83"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge110" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#007fff" stroke-dasharray="5,2" d="M1608.82,-203.13C1600.42,-199.67 1592.3,-195.26 1585.41,-189.64 1560.12,-169.02 1575.01,-145.88 1549.41,-125.64 1545.22,-122.33 1540.62,-119.43 1535.79,-116.91"/>
+<polygon fill="#007fff" stroke="#007fff" points="1537.52,-113.86 1526.97,-112.86 1534.6,-120.22 1537.52,-113.86"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_epbl.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge33" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_epbl.f90</title>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M1443.74,-901.17C1421.83,-921.64 1375.56,-962.52 1330.14,-987.64 1203.66,-1057.58 1164.37,-1068.79 1021.35,-1089.64 846.99,-1115.07 780.06,-1130.34 627.81,-1041.64 576.99,-1012.04 534.75,-955.51 514.09,-924.44"/>
+<polygon fill="#65ff00" stroke="#65ff00" points="517.13,-922.7 508.75,-916.22 511.26,-926.52 517.13,-922.7"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge48" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_pressure_force.f90</title>
+<path fill="none" stroke="#00ffcb" stroke-dasharray="5,2" d="M1268.26,-849.64C1162.64,-807.51 1131.96,-809 1021.35,-782.64 939.79,-763.21 902.65,-796.25 836.58,-744.64 807.44,-721.88 823.83,-698.39 800.58,-669.64 785.37,-650.84 763.79,-634.21 746.13,-622.35"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="748.34,-619.62 738.05,-617.1 744.52,-625.49 748.34,-619.62"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge63" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1450.35,-876.39C1423.23,-824.62 1317.79,-623.37 1282.12,-555.3"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1285.29,-553.79 1277.54,-546.55 1279.08,-557.04 1285.29,-553.79"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_vdiff.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge74" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_vdiff.f90</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M1268.26,-849.64C1159.42,-814.3 1134.55,-905.88 1021.35,-922.64 941.04,-934.53 847.57,-932.95 785.24,-929.73"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="785.66,-926.25 775.49,-929.2 785.28,-933.24 785.66,-926.25"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge80" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_vmix.f90</title>
+<path fill="none" stroke="#ff0066" stroke-dasharray="5,2" d="M1431.37,-901.22C1382.22,-925.23 1270.3,-978.36 1172.37,-1013.64 1106.71,-1037.29 1089.12,-1039.97 1021.35,-1056.64 981.07,-1066.55 970.82,-1068.47 929.97,-1075.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge101" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1395,-879.18C1358.25,-872.7 1311,-862.87 1270.26,-849.64"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1268.26,-849.64C1159.37,-814.29 1127.01,-653.45 1118.55,-592.32"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1122.06,-592.15 1117.32,-582.68 1115.11,-593.04 1122.06,-592.15"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node35" class="node">
+<title>sourcefile~rdb_ocean_state_restart.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node35"><a xlink:href="../sourcefile/rdb_ocean_state_restart.f90.html" xlink:title="rdb_ocean_state_restart.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1538.54,-504.78 1377.02,-504.78 1377.02,-480.51 1538.54,-480.51 1538.54,-504.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1457.78" y="-489.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge64" class="edge">
+<title>sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1398.01,-505.24C1379.63,-509.19 1359.16,-513.58 1340.08,-517.67"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1339.56,-514.2 1330.52,-519.72 1341.03,-521.04 1339.56,-514.2"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node36" class="node">
+<title>sourcefile~rdb_ocean_state_seed.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node36"><a xlink:href="../sourcefile/rdb_ocean_state_seed.f90.html" xlink:title="rdb_ocean_state_seed.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1534.04,-462.78 1381.52,-462.78 1381.52,-438.51 1534.04,-438.51 1534.04,-462.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1457.78" y="-447.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge65" class="edge">
+<title>sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1390.59,-463.21C1382.22,-465.6 1373.89,-468.39 1366.14,-471.64 1340.54,-482.38 1314.11,-499.74 1295.5,-513.2"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1293.46,-510.36 1287.49,-519.12 1297.62,-515.99 1293.46,-510.36"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node37" class="node">
+<title>sourcefile~rdb_ocean_state_topo.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node37"><a xlink:href="../sourcefile/rdb_ocean_state_topo.f90.html" xlink:title="rdb_ocean_state_topo.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1532.91,-420.78 1382.64,-420.78 1382.64,-396.51 1532.91,-396.51 1532.91,-420.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1457.78" y="-405.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge66" class="edge">
+<title>sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M1384.5,-421.18C1378.09,-423.53 1371.87,-426.33 1366.14,-429.64 1330.98,-449.98 1301.05,-487.34 1284.38,-511.04"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="1281.68,-508.79 1278.93,-519.02 1287.46,-512.74 1281.68,-508.79"/>
+</g>
+<!-- sourcefile~rdb_ocean_varmix.f90&#45;&gt;sourcefile~rdb_ocean_isopycnal_slopes.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge39" class="edge">
+<title>sourcefile~rdb_ocean_varmix.f90&#45;&gt;sourcefile~rdb_ocean_isopycnal_slopes.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M690.02,-344.28C652.21,-364.89 577.12,-405.83 533.64,-429.53"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="532.01,-426.44 524.9,-434.3 535.36,-432.58 532.01,-426.44"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge25" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#ffcc00" stroke-dasharray="5,2" d="M2332.53,-614.64C2324.54,-614.64 2316.37,-614.64 2308.31,-614.64"/>
+<polygon fill="#ffcc00" stroke="#ffcc00" points="2308.54,-611.14 2298.54,-614.64 2308.54,-618.14 2308.54,-611.14"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge67" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#6500ff" stroke-dasharray="5,2" d="M2355.18,-602.09C2239.11,-573.28 1950.47,-507.12 1857.94,-536.64"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge103" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M2385.65,-627.14C2370.21,-638.13 2348.34,-655.22 2332.74,-673.64 2215.58,-811.95 2285.49,-936.09 2128.47,-1026.64 2065.13,-1063.17 2018.48,-1075.36 1963.95,-1026.64 1910.75,-979.11 1975.7,-760.64 1927.95,-707.64 1888.46,-663.81 1725.76,-635.77 1668.67,-650.64"/>
+</g>
+<!-- sourcefile~rdb_wombatlite.f90&#45;&gt;sourcefile~rdb_ocean_epbl.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge35" class="edge">
+<title>sourcefile~rdb_wombatlite.f90&#45;&gt;sourcefile~rdb_ocean_epbl.f90</title>
+<path fill="none" stroke="#65ff00" stroke-dasharray="5,2" d="M881.26,-1023.11C866.86,-1019.04 851,-1014.36 836.58,-1009.64 781.89,-991.76 771.41,-976.89 715.2,-964.64"/>
+</g>
+<!-- sourcefile~rdb_wombatlite.f90&#45;&gt;sourcefile~rdb_ocean_vdiff.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge76" class="edge">
+<title>sourcefile~rdb_wombatlite.f90&#45;&gt;sourcefile~rdb_ocean_vdiff.f90</title>
+<path fill="none" stroke="#ff00cb" stroke-dasharray="5,2" d="M870.28,-1026.26C858.35,-1022.46 846.43,-1017.13 836.58,-1009.64 812.13,-991.05 824.86,-969.46 800.58,-950.64 795.68,-946.85 790.23,-943.6 784.51,-940.83"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="785.97,-937.64 775.4,-936.92 783.22,-944.08 785.97,-937.64"/>
+</g>
+<!-- sourcefile~rdb_wombatlite.f90&#45;&gt;sourcefile~rdb_ocean_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge82" class="edge">
+<title>sourcefile~rdb_wombatlite.f90&#45;&gt;sourcefile~rdb_ocean_vmix.f90</title>
+<path fill="none" stroke="#ff0066" stroke-dasharray="5,2" d="M870.39,-1031.58C844.54,-1029.76 813.79,-1027.59 786.5,-1025.67"/>
+<polygon fill="#ff0066" stroke="#ff0066" points="786.78,-1022.18 776.56,-1024.97 786.29,-1029.16 786.78,-1022.18"/>
+</g>
+<!-- sourcefile~rdb_continuity.f90&#45;&gt;sourcefile~rdb_ocean_gm.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge104" class="edge">
+<title>sourcefile~rdb_continuity.f90&#45;&gt;sourcefile~rdb_ocean_gm.f90</title>
+<path fill="none" stroke="#00bfff" stroke-dasharray="5,2" d="M900.08,-711.11C880.19,-700.98 853.97,-685.05 836.58,-664.64 810.77,-634.34 819.27,-617.78 800.58,-582.64 778.51,-541.14 748.23,-495.41 730.29,-469.25"/>
+<polygon fill="#00bfff" stroke="#00bfff" points="733.27,-467.41 724.71,-461.17 727.51,-471.38 733.27,-467.41"/>
+</g>
+<!-- sourcefile~rdb_continuity.f90&#45;&gt;sourcefile~rdb_ocean_mle.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge111" class="edge">
+<title>sourcefile~rdb_continuity.f90&#45;&gt;sourcefile~rdb_ocean_mle.f90</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M907.18,-736.1C888.36,-747.62 860.06,-765.48 836.58,-782.64 800.81,-808.79 761.62,-841.97 737.71,-862.76"/>
+<polygon fill="#003fff" stroke="#003fff" points="735.7,-859.86 730.48,-869.08 740.31,-865.13 735.7,-859.86"/>
+</g>
+<!-- sourcefile~rdb_ocean_meke.f90&#45;&gt;sourcefile~rdb_ocean_gm.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge106" class="edge">
+<title>sourcefile~rdb_ocean_meke.f90&#45;&gt;sourcefile~rdb_ocean_gm.f90</title>
+<path fill="none" stroke="#00bfff" stroke-dasharray="5,2" d="M871.68,-344.2C859.79,-347.8 847.53,-352.25 836.58,-357.64 798.56,-376.37 760.18,-407.3 737.04,-427.58"/>
+<polygon fill="#00bfff" stroke="#00bfff" points="734.94,-424.76 729.8,-434.03 739.6,-429.99 734.94,-424.76"/>
+</g>
+<!-- sourcefile~rdb_ocean_meke.f90&#45;&gt;sourcefile~rdb_ocean_varmix.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge123" class="edge">
+<title>sourcefile~rdb_ocean_meke.f90&#45;&gt;sourcefile~rdb_ocean_varmix.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M865.85,-331.64C842.77,-331.64 816.3,-331.64 792.05,-331.64"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="792.24,-328.14 782.24,-331.64 792.24,-335.14 792.24,-328.14"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node43" class="node">
+<title>sourcefile~rdb_ocean_setup_bc.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node43"><a xlink:href="../sourcefile/rdb_ocean_setup_bc.f90.html" xlink:title="rdb_ocean_setup_bc.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1739.06,-942.78 1596.29,-942.78 1596.29,-918.51 1739.06,-918.51 1739.06,-942.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1667.67" y="-927.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge116" class="edge">
+<title>sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#3f00ff" stroke-dasharray="5,2" d="M1604.29,-918.04C1581.37,-913.41 1555.22,-908.13 1531.47,-903.33"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="1532.37,-899.94 1521.87,-901.39 1530.98,-906.8 1532.37,-899.94"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node44" class="node">
+<title>sourcefile~rdb_ocean_setup_bt.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node44"><a xlink:href="../sourcefile/rdb_ocean_setup_bt.f90.html" xlink:title="rdb_ocean_setup_bt.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1737.93,-900.78 1597.41,-900.78 1597.41,-876.51 1737.93,-876.51 1737.93,-900.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1667.67" y="-885.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge117" class="edge">
+<title>sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#3f00ff" stroke-dasharray="5,2" d="M1597.15,-888.64C1576.14,-888.64 1553.01,-888.64 1531.78,-888.64"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="1532.05,-885.14 1522.05,-888.64 1532.05,-892.14 1532.05,-885.14"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node45" class="node">
+<title>sourcefile~rdb_ocean_setup_cavity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node45"><a xlink:href="../sourcefile/rdb_ocean_setup_cavity.f90.html" xlink:title="rdb_ocean_setup_cavity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1747.68,-858.78 1587.66,-858.78 1587.66,-834.51 1747.68,-834.51 1747.68,-858.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1667.67" y="-843.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge118" class="edge">
+<title>sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#3f00ff" stroke-dasharray="5,2" d="M1604.29,-859.24C1581.37,-863.87 1555.22,-869.16 1531.47,-873.96"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="1530.98,-870.48 1521.87,-875.89 1532.37,-877.34 1530.98,-870.48"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node46" class="node">
+<title>sourcefile~rdb_ocean_setup_grid.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node46"><a xlink:href="../sourcefile/rdb_ocean_setup_grid.f90.html" xlink:title="rdb_ocean_setup_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1743.18,-816.78 1592.16,-816.78 1592.16,-792.51 1743.18,-792.51 1743.18,-816.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1667.67" y="-801.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge119" class="edge">
+<title>sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#3f00ff" stroke-dasharray="5,2" d="M1611.55,-817.22C1602.71,-819.71 1593.74,-822.53 1585.41,-825.64 1552,-838.12 1515.73,-856.72 1490.61,-870.47"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="1488.94,-867.4 1481.89,-875.31 1492.33,-873.52 1488.94,-867.4"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node47" class="node">
+<title>sourcefile~rdb_ocean_setup_lateral.f90</title>
+<g id="a_sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_node47"><a xlink:href="../sourcefile/rdb_ocean_setup_lateral.f90.html" xlink:title="rdb_ocean_setup_lateral.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1749.93,-984.78 1585.41,-984.78 1585.41,-960.51 1749.93,-960.51 1749.93,-984.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1667.67" y="-969.04" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge120" class="edge">
+<title>sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#3f00ff" stroke-dasharray="5,2" d="M1611.55,-960.06C1602.71,-957.57 1593.74,-954.75 1585.41,-951.64 1552,-939.17 1515.73,-920.57 1490.61,-906.81"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="1492.33,-903.76 1481.89,-901.97 1488.94,-909.88 1492.33,-903.76"/>
+</g>
+<!-- sourcefile~rdb_ice_transport.f90&#45;&gt;sourcefile~rdb_continuity.f90 -->
+<g id="sourcefile~~rdb_ocean_density_salinity.f90~~AfferentGraph_edge129" class="edge">
+<title>sourcefile~rdb_ice_transport.f90&#45;&gt;sourcefile~rdb_continuity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1793.18,-733.67C1731.26,-738.37 1633.88,-745.03 1549.41,-747.64 1397.91,-752.33 1359.8,-754.16 1208.37,-747.64 1135.02,-744.49 1051.11,-736.68 994.75,-730.82"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="995.32,-727.36 985.01,-729.79 994.59,-734.32 995.32,-727.36"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ocean_density_salinityf90AfferentGraph = svgPanZoom('#sourcefilerdb_ocean_density_salinityf90AfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!! The salinity every density evaluation reads: the salinity tracer, lightened by suspended ice.</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="k">module </span><span class="n">rdb_ocean_density_salinity</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="w">   </span><span class="c">!! Water carrying ice crystals is lighter than the water alone. With `c` the crystal mass fraction</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="w">   </span><span class="c">!! and `S` the salinity of the undisturbed parcel (ice included), the mixture has the specific volume</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="w">   </span><span class="c">!!     1/rho = (1 - c)/rho_l(S/(1 - c), T) + c/rho_ice</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a><span class="w">   </span><span class="c">!! because the salt of the frozen water stays in the liquid. To first order in `c` that is the</span>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="w">   </span><span class="c">!! equation of state at the DENSITY SALINITY `S_rho = S - c G(S)`, where the crystals' own buoyancy</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="w">   </span><span class="c">!! less the brine is `G = rho (rho/rho_ice - 1)/(d rho/d S) - S` at the surface freezing point. `G`</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="w">   </span><span class="c">!! is close to linear in `S`, so two constants of the run hold it (`ice_haline_fit`), and no</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="w">   </span><span class="c">!! equation of state changes, only the array it is handed.</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="w">   </span><span class="c">!! Contract: a shim that needs density or stratification calls `density_salinity(ms, s)` and</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="w">   </span><span class="c">!! passes `s`; one that needs SALT (fluxes, freezing point, budgets, double diffusion, transport)</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a><span class="w">   </span><span class="c">!! reads the tracer. Without suspended ice `s` IS the tracer: no copy, bit-identical.</span>
+<a id="ln-17" name="ln-17" href="#ln-17"></a><span class="w">   </span><span class="k">use</span><span class="p">,</span><span class="w"> </span><span class="k">intrinsic</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">iso_fortran_env</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">int64</span>
+<a id="ln-18" name="ln-18" href="#ln-18"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_constants</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">wp</span>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_eos</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">eos_t</span><span class="p">,</span><span class="w"> </span><span class="n">eos_density_derivs</span><span class="p">,</span><span class="w"> </span><span class="n">eos_density_point</span><span class="p">,</span><span class="w"> </span><span class="n">eos_freezing_point</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_multilayer_state</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">multilayer_state_t</span>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="w">   </span><span class="k">implicit none</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="k">   private</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="k">   public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">density_salinity</span><span class="p">,</span><span class="w"> </span><span class="n">density_salinity_configure</span><span class="p">,</span><span class="w"> </span><span class="n">density_salinity_cleanup</span>
+<a id="ln-25" name="ln-25" href="#ln-25"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">density_salinity_bytes</span><span class="p">,</span><span class="w"> </span><span class="n">ice_haline_equivalent</span>
+<a id="ln-26" name="ln-26" href="#ln-26"></a>
+<a id="ln-27" name="ln-27" href="#ln-27"></a><span class="w">   </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">S_FIT</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="mf">5.0_wp</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="mf">4.0_wp</span><span class="p">]</span>
+<a id="ln-28" name="ln-28" href="#ln-28"></a><span class="w">      </span><span class="c">!! Salinities at which the line through `G(S)` is exact.</span>
+<a id="ln-29" name="ln-29" href="#ln-29"></a>
+<a id="ln-30" name="ln-30" href="#ln-30"></a><span class="w">   </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">allocatable</span><span class="p">,</span><span class="w"> </span><span class="k">target</span><span class="p">,</span><span class="w"> </span><span class="k">save</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">s_density</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span>
+<a id="ln-31" name="ln-31" href="#ln-31"></a><span class="w">      </span><span class="c">!! `S_rho`, device-mapped while allocated. Rewritten by every `density_salinity` call, so it is</span>
+<a id="ln-32" name="ln-32" href="#ln-32"></a><span class="w">      </span><span class="c">!! never stale and needs no halo exchange or restart entry.</span>
+<a id="ln-33" name="ln-33" href="#ln-33"></a>
+<a id="ln-34" name="ln-34" href="#ln-34"></a><span class="k">contains</span>
+<a id="ln-35" name="ln-35" href="#ln-35"></a>
+<a id="ln-36" name="ln-36" href="#ln-36"></a><span class="k">   pure function </span><span class="n">ice_haline_equivalent</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">rho_ice</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">g</span><span class="p">)</span>
+<a id="ln-37" name="ln-37" href="#ln-37"></a><span class="w">      </span><span class="c">!! `G(S)` of the module header: the salinity a unit mass fraction of ice takes off, 118 at 34 psu for</span>
+<a id="ln-38" name="ln-38" href="#ln-38"></a><span class="w">      </span><span class="c">!! Wright and Roquet. Taken at the surface: water compresses more than ice, so the lightening is 3%</span>
+<a id="ln-39" name="ln-39" href="#ln-39"></a><span class="w">      </span><span class="c">!! too weak at 300 m. Not finite if density ignores salinity.</span>
+<a id="ln-40" name="ln-40" href="#ln-40"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">eos_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">eos</span>
+<a id="ln-41" name="ln-41" href="#ln-41"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rho_ice</span><span class="p">,</span><span class="w"> </span><span class="n">s</span>
+<a id="ln-42" name="ln-42" href="#ln-42"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">g</span><span class="p">,</span><span class="w"> </span><span class="n">t_f</span><span class="p">,</span><span class="w"> </span><span class="n">rho</span><span class="p">,</span><span class="w"> </span><span class="n">drho_dt</span><span class="p">,</span><span class="w"> </span><span class="n">drho_ds</span>
+<a id="ln-43" name="ln-43" href="#ln-43"></a>
+<a id="ln-44" name="ln-44" href="#ln-44"></a><span class="w">      </span><span class="n">t_f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">eos_freezing_point</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<a id="ln-45" name="ln-45" href="#ln-45"></a><span class="w">      </span><span class="n">rho</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">eos_density_point</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">t_f</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<a id="ln-46" name="ln-46" href="#ln-46"></a><span class="w">      </span><span class="k">call </span><span class="n">eos_density_derivs</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">t_f</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">,</span><span class="w"> </span><span class="n">drho_dt</span><span class="p">,</span><span class="w"> </span><span class="n">drho_ds</span><span class="p">)</span>
+<a id="ln-47" name="ln-47" href="#ln-47"></a><span class="w">      </span><span class="n">g</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rho</span><span class="o">*</span><span class="p">(</span><span class="n">rho</span><span class="o">/</span><span class="n">rho_ice</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">1.0_wp</span><span class="p">)</span><span class="o">/</span><span class="n">drho_ds</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">s</span>
+<a id="ln-48" name="ln-48" href="#ln-48"></a><span class="w">   </span><span class="k">end function </span><span class="n">ice_haline_equivalent</span>
+<a id="ln-49" name="ln-49" href="#ln-49"></a>
+<a id="ln-50" name="ln-50" href="#ln-50"></a><span class="w">   </span><span class="k">pure subroutine </span><span class="n">ice_haline_fit</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">rho_ice</span><span class="p">,</span><span class="w"> </span><span class="n">g0</span><span class="p">,</span><span class="w"> </span><span class="n">g1</span><span class="p">)</span>
+<a id="ln-51" name="ln-51" href="#ln-51"></a><span class="w">      </span><span class="c">!! The line `G = g0 + g1 S` through the points `S_FIT`; within 1% of `G` from 5 to 36 psu.</span>
+<a id="ln-52" name="ln-52" href="#ln-52"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">eos_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">eos</span>
+<a id="ln-53" name="ln-53" href="#ln-53"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rho_ice</span>
+<a id="ln-54" name="ln-54" href="#ln-54"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">g0</span><span class="p">,</span><span class="w"> </span><span class="n">g1</span>
+<a id="ln-55" name="ln-55" href="#ln-55"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">g</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<a id="ln-56" name="ln-56" href="#ln-56"></a>
+<a id="ln-57" name="ln-57" href="#ln-57"></a><span class="w">      </span><span class="n">g</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ice_haline_equivalent</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">rho_ice</span><span class="p">,</span><span class="w"> </span><span class="n">S_FIT</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+<a id="ln-58" name="ln-58" href="#ln-58"></a><span class="w">      </span><span class="n">g</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ice_haline_equivalent</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">rho_ice</span><span class="p">,</span><span class="w"> </span><span class="n">S_FIT</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>
+<a id="ln-59" name="ln-59" href="#ln-59"></a><span class="w">      </span><span class="n">g1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">g</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">g</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="o">/</span><span class="p">(</span><span class="n">S_FIT</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">S_FIT</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+<a id="ln-60" name="ln-60" href="#ln-60"></a><span class="w">      </span><span class="n">g0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">g</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">g1</span><span class="o">*</span><span class="n">S_FIT</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<a id="ln-61" name="ln-61" href="#ln-61"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ice_haline_fit</span>
+<a id="ln-62" name="ln-62" href="#ln-62"></a>
+<a id="ln-63" name="ln-63" href="#ln-63"></a><span class="w">   </span><span class="k">pure subroutine </span><span class="n">density_salinity_configure</span><span class="p">(</span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">idx_ice</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">rho_ice</span><span class="p">)</span>
+<a id="ln-64" name="ln-64" href="#ln-64"></a><span class="w">      </span><span class="c">!! Let the tracer at registry position `idx_ice` [kg ice / kg sea water] lighten the water.</span>
+<a id="ln-65" name="ln-65" href="#ln-65"></a><span class="w">      </span><span class="c">!! Call on the host once the equation of state has its final constants.</span>
+<a id="ln-66" name="ln-66" href="#ln-66"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<a id="ln-67" name="ln-67" href="#ln-67"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">idx_ice</span>
+<a id="ln-68" name="ln-68" href="#ln-68"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">eos_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">eos</span>
+<a id="ln-69" name="ln-69" href="#ln-69"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rho_ice</span>
+<a id="ln-70" name="ln-70" href="#ln-70"></a>
+<a id="ln-71" name="ln-71" href="#ln-71"></a><span class="w">      </span><span class="n">ms</span><span class="p">%</span><span class="n">idx_buoyant_ice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">idx_ice</span>
+<a id="ln-72" name="ln-72" href="#ln-72"></a><span class="w">      </span><span class="k">call </span><span class="n">ice_haline_fit</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">rho_ice</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">buoyant_ice_g0</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">buoyant_ice_g1</span><span class="p">)</span>
+<a id="ln-73" name="ln-73" href="#ln-73"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">density_salinity_configure</span>
+<a id="ln-74" name="ln-74" href="#ln-74"></a>
+<a id="ln-75" name="ln-75" href="#ln-75"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">density_salinity</span><span class="p">(</span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">)</span>
+<a id="ln-76" name="ln-76" href="#ln-76"></a><span class="w">      </span><span class="c">!! Point `s` at the salinity to hand to the equation of state, current with the tracers of `ms`</span>
+<a id="ln-77" name="ln-77" href="#ln-77"></a><span class="w">      </span><span class="c">!! including their ghosts. Valid until the tracers change or the next call. The caller's `ms`</span>
+<a id="ln-78" name="ln-78" href="#ln-78"></a><span class="w">      </span><span class="c">!! must be a `target` dummy, or `s` is undefined on return. Needs a registered</span>
+<a id="ln-79" name="ln-79" href="#ln-79"></a><span class="w">      </span><span class="c">!! salinity, and on a GPU a state that is already device-mapped.</span>
+<a id="ln-80" name="ln-80" href="#ln-80"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">target</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<a id="ln-81" name="ln-81" href="#ln-81"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">pointer</span><span class="p">,</span><span class="w"> </span><span class="k">contiguous</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">s</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span>
+<a id="ln-82" name="ln-82" href="#ln-82"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<a id="ln-83" name="ln-83" href="#ln-83"></a>
+<a id="ln-84" name="ln-84" href="#ln-84"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_buoyant_ice</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-85" name="ln-85" href="#ln-85"></a><span class="k">         </span><span class="n">s</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_salinity</span><span class="p">)%</span><span class="n">c</span>
+<a id="ln-86" name="ln-86" href="#ln-86"></a><span class="w">         </span><span class="k">return</span>
+<a id="ln-87" name="ln-87" href="#ln-87"></a><span class="k">      end if</span>
+<a id="ln-88" name="ln-88" href="#ln-88"></a><span class="k">      </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_salinity</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<a id="ln-89" name="ln-89" href="#ln-89"></a><span class="w">      </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_salinity</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span>
+<a id="ln-90" name="ln-90" href="#ln-90"></a><span class="w">      </span><span class="n">nz</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_salinity</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span>
+<a id="ln-91" name="ln-91" href="#ln-91"></a><span class="w">      </span><span class="k">call </span><span class="n">ensure_shape</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<a id="ln-92" name="ln-92" href="#ln-92"></a><span class="w">      </span><span class="k">call </span><span class="n">density_salinity_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_salinity</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-93" name="ln-93" href="#ln-93"></a><span class="w">                                 </span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_buoyant_ice</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">buoyant_ice_g0</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">buoyant_ice_g1</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-94" name="ln-94" href="#ln-94"></a><span class="w">                                 </span><span class="n">s_density</span><span class="p">)</span>
+<a id="ln-95" name="ln-95" href="#ln-95"></a><span class="w">      </span><span class="n">s</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">s_density</span>
+<a id="ln-96" name="ln-96" href="#ln-96"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">density_salinity</span>
+<a id="ln-97" name="ln-97" href="#ln-97"></a>
+<a id="ln-98" name="ln-98" href="#ln-98"></a><span class="w">   </span><span class="k">pure subroutine </span><span class="n">density_salinity_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">c_s</span><span class="p">,</span><span class="w"> </span><span class="n">c_ice</span><span class="p">,</span><span class="w"> </span><span class="n">g0</span><span class="p">,</span><span class="w"> </span><span class="n">g1</span><span class="p">,</span><span class="w"> </span><span class="n">s_rho</span><span class="p">)</span>
+<a id="ln-99" name="ln-99" href="#ln-99"></a><span class="w">      </span><span class="c">!! `S_rho = S - c (g0 + g1 S)`, ghosts included. Linear and unclamped: a transport undershoot</span>
+<a id="ln-100" name="ln-100" href="#ln-100"></a><span class="w">      </span><span class="c">!! (`c &lt; 0`) keeps its sign and a non-finite value stays visible.</span>
+<a id="ln-101" name="ln-101" href="#ln-101"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<a id="ln-102" name="ln-102" href="#ln-102"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">c_s</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">),</span><span class="w"> </span><span class="n">c_ice</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<a id="ln-103" name="ln-103" href="#ln-103"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">g0</span><span class="p">,</span><span class="w"> </span><span class="n">g1</span>
+<a id="ln-104" name="ln-104" href="#ln-104"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">s_rho</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<a id="ln-105" name="ln-105" href="#ln-105"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span>
+<a id="ln-106" name="ln-106" href="#ln-106"></a>
+<a id="ln-107" name="ln-107" href="#ln-107"></a><span class="w">      </span><span class="k">do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">k</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nx</span><span class="p">)</span>
+<a id="ln-108" name="ln-108" href="#ln-108"></a><span class="w">         </span><span class="n">s_rho</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">c_s</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">c_ice</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="o">*</span><span class="p">(</span><span class="n">g0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">g1</span><span class="o">*</span><span class="n">c_s</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">))</span>
+<a id="ln-109" name="ln-109" href="#ln-109"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-110" name="ln-110" href="#ln-110"></a><span class="k">   end subroutine </span><span class="n">density_salinity_impl</span>
+<a id="ln-111" name="ln-111" href="#ln-111"></a>
+<a id="ln-112" name="ln-112" href="#ln-112"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">ensure_shape</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<a id="ln-113" name="ln-113" href="#ln-113"></a><span class="w">      </span><span class="c">!! Allocate and map `s_density` at the first call, or when another grid takes over.</span>
+<a id="ln-114" name="ln-114" href="#ln-114"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<a id="ln-115" name="ln-115" href="#ln-115"></a>
+<a id="ln-116" name="ln-116" href="#ln-116"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">allocated</span><span class="p">(</span><span class="n">s_density</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-117" name="ln-117" href="#ln-117"></a><span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="k">all</span><span class="p">(</span><span class="nb">shape</span><span class="p">(</span><span class="n">s_density</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="p">[</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">]))</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-118" name="ln-118" href="#ln-118"></a><span class="k">         call </span><span class="n">density_salinity_cleanup</span><span class="p">()</span>
+<a id="ln-119" name="ln-119" href="#ln-119"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-120" name="ln-120" href="#ln-120"></a><span class="k">      allocate</span><span class="w"> </span><span class="p">(</span><span class="n">s_density</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">))</span>
+<a id="ln-121" name="ln-121" href="#ln-121"></a><span class="w">      </span><span class="c">!$acc enter data create(s_density)</span>
+<a id="ln-122" name="ln-122" href="#ln-122"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ensure_shape</span>
+<a id="ln-123" name="ln-123" href="#ln-123"></a>
+<a id="ln-124" name="ln-124" href="#ln-124"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">density_salinity_cleanup</span><span class="p">()</span>
+<a id="ln-125" name="ln-125" href="#ln-125"></a><span class="w">      </span><span class="c">!! Unmap and free the array (engine exit-data path); safe when never used.</span>
+<a id="ln-126" name="ln-126" href="#ln-126"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">allocated</span><span class="p">(</span><span class="n">s_density</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-127" name="ln-127" href="#ln-127"></a><span class="w">      </span><span class="c">!$acc exit data delete(s_density)</span>
+<a id="ln-128" name="ln-128" href="#ln-128"></a><span class="w">      </span><span class="k">deallocate</span><span class="w"> </span><span class="p">(</span><span class="n">s_density</span><span class="p">)</span>
+<a id="ln-129" name="ln-129" href="#ln-129"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">density_salinity_cleanup</span>
+<a id="ln-130" name="ln-130" href="#ln-130"></a>
+<a id="ln-131" name="ln-131" href="#ln-131"></a><span class="w">   </span><span class="k">pure function </span><span class="n">density_salinity_bytes</span><span class="p">(</span><span class="n">ms</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">nbytes</span><span class="p">)</span>
+<a id="ln-132" name="ln-132" href="#ln-132"></a><span class="w">      </span><span class="c">!! Bytes of the array once in use (it is allocated by the first call), for the memory report.</span>
+<a id="ln-133" name="ln-133" href="#ln-133"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<a id="ln-134" name="ln-134" href="#ln-134"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nbytes</span>
+<a id="ln-135" name="ln-135" href="#ln-135"></a><span class="w">      </span><span class="n">nbytes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int64</span>
+<a id="ln-136" name="ln-136" href="#ln-136"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_buoyant_ice</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-137" name="ln-137" href="#ln-137"></a><span class="k">      </span><span class="n">nbytes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_salinity</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="nb">kind</span><span class="o">=</span><span class="n">int64</span><span class="p">)</span><span class="o">*</span><span class="p">(</span><span class="nb">storage_size</span><span class="p">(</span><span class="mf">0.0_wp</span><span class="p">)</span><span class="o">/</span><span class="mi">8</span><span class="p">)</span>
+<a id="ln-138" name="ln-138" href="#ln-138"></a><span class="w">   </span><span class="k">end function </span><span class="n">density_salinity_bytes</span>
+<a id="ln-139" name="ln-139" href="#ln-139"></a>
+<a id="ln-140" name="ln-140" href="#ln-140"></a><span class="k">end module </span><span class="n">rdb_ocean_density_salinity</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

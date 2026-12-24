@@ -1,0 +1,1333 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ice_lateral_melt.F90 &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ice_lateral_melt.F90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for source files.">128 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_lateral_melt.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">rdb_ice_lateral_melt.F90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ice_lateral_melt.html">rdb_ice_lateral_melt</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/rdb_ice_lateral_melt.f90.html#src">rdb_ice_lateral_melt.F90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      <p>Lateral (floe-edge) melt of sea ice: the melted fraction <code>rside</code> per step
+and its application to every thickness category with the matching
+ocean fluxes.</p>
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">This file depends on</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ice_lateral_meltf90EfferentGraph" width="641pt" height="226pt"
+ viewBox="0.00 0.00 641.00 226.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph" class="graph" transform="scale(0.579362 0.579362) rotate(0) translate(4 386.88)">
+<title>sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-386.88 1102.39,-386.88 1102.39,4 -4,4"/>
+<!-- sourcefile~rdb_ice_lateral_melt.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ice_lateral_melt.f90</title>
+<polygon fill="none" stroke="black" points="1098.39,-242.27 956.37,-242.27 956.37,-218 1098.39,-218 1098.39,-242.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1027.38" y="-226.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ice_lateral_melt.F90</text>
+</g>
+<!-- sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node2" class="node">
+<title>sourcefile~rdb_constants.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node2"><a xlink:href="../sourcefile/rdb_constants.f90.html" xlink:title="rdb_constants.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="108.27,-320.27 0,-320.27 0,-296 108.27,-296 108.27,-320.27"/>
+<text xml:space="preserve" text-anchor="middle" x="54.13" y="-304.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_lateral_melt.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ice_lateral_melt.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1007.5,-242.68C986.79,-256.03 952.25,-277.12 920.37,-291.13 848.89,-322.57 829.32,-328.31 752.85,-344.13 649.92,-365.43 620.84,-348.53 517.57,-368.13"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node3" class="node">
+<title>sourcefile~rdb_ice_cice_state.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node3"><a xlink:href="../sourcefile/rdb_ice_cice_state.f90.html" xlink:title="rdb_ice_cice_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="752.85,-262.27 621.33,-262.27 621.33,-238 752.85,-238 752.85,-262.27"/>
+<text xml:space="preserve" text-anchor="middle" x="687.09" y="-246.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_lateral_melt.f90&#45;&gt;sourcefile~rdb_ice_cice_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ice_lateral_melt.f90&#45;&gt;sourcefile~rdb_ice_cice_state.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M955.88,-234.3C899.96,-237.61 821.94,-242.22 764.54,-245.62"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="764.63,-242.1 754.85,-246.19 765.04,-249.09 764.63,-242.1"/>
+</g>
+<!-- sourcefile~rdb_ice_errors.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node4" class="node">
+<title>sourcefile~rdb_ice_errors.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node4"><a xlink:href="../sourcefile/rdb_ice_errors.f90.html" xlink:title="rdb_ice_errors.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="407.31,-102.27 297.54,-102.27 297.54,-78 407.31,-78 407.31,-102.27"/>
+<text xml:space="preserve" text-anchor="middle" x="352.42" y="-86.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_errors.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_lateral_melt.f90&#45;&gt;sourcefile~rdb_ice_errors.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ice_lateral_melt.f90&#45;&gt;sourcefile~rdb_ice_errors.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1013.9,-217.59C995.24,-199.58 958.21,-166.65 920.37,-149.13 727.51,-59.87 659.75,-60.5 447.81,-76.13 438.43,-76.83 428.57,-77.9 418.9,-79.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="418.61,-75.66 409.17,-80.49 419.56,-82.59 418.61,-75.66"/>
+</g>
+<!-- sourcefile~rdb_ice_flux_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ice_flux_state.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ice_flux_state.f90.html" xlink:title="rdb_ice_flux_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="919.24,-182.27 789.97,-182.27 789.97,-158 919.24,-158 919.24,-182.27"/>
+<text xml:space="preserve" text-anchor="middle" x="854.61" y="-166.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_flux_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_lateral_melt.f90&#45;&gt;sourcefile~rdb_ice_flux_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ice_lateral_melt.f90&#45;&gt;sourcefile~rdb_ice_flux_state.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M990.58,-217.56C964.85,-208.52 929.93,-196.25 902.05,-186.45"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="903.38,-183.21 892.79,-183.2 901.06,-189.82 903.38,-183.21"/>
+</g>
+<!-- sourcefile~rdb_ice_step_work.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node6" class="node">
+<title>sourcefile~rdb_ice_step_work.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node6"><a xlink:href="../sourcefile/rdb_ice_step_work.f90.html" xlink:title="rdb_ice_step_work.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="920.37,-282.27 788.85,-282.27 788.85,-258 920.37,-258 920.37,-282.27"/>
+<text xml:space="preserve" text-anchor="middle" x="854.61" y="-266.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_step_work.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_lateral_melt.f90&#45;&gt;sourcefile~rdb_ice_step_work.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_ice_lateral_melt.f90&#45;&gt;sourcefile~rdb_ice_step_work.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M972.82,-242.68C956.21,-246.57 937.72,-250.9 920.43,-254.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="919.69,-251.53 910.75,-257.22 921.29,-258.35 919.69,-251.53"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M673.73,-262.61C647.99,-288.53 590.58,-346.09 585.33,-349.13 558.26,-364.81 548.51,-363.52 517.57,-368.13"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M515.57,-368.13C377.58,-388.71 339.96,-386.51 201.65,-368.13"/>
+</g>
+<!-- sourcefile~rdb_ice_aggregate.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node7" class="node">
+<title>sourcefile~rdb_ice_aggregate.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node7"><a xlink:href="../sourcefile/rdb_ice_aggregate.f90.html" xlink:title="rdb_ice_aggregate.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="583.08,-142.27 450.06,-142.27 450.06,-118 583.08,-118 583.08,-142.27"/>
+<text xml:space="preserve" text-anchor="middle" x="516.57" y="-126.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_aggregate.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_aggregate.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_aggregate.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M668.37,-237.52C638.79,-216.45 579.16,-173.99 544.4,-149.24"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="546.71,-146.59 536.53,-143.64 542.65,-152.29 546.71,-146.59"/>
+</g>
+<!-- sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node8" class="node">
+<title>sourcefile~rdb_ice_dims.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node8"><a xlink:href="../sourcefile/rdb_ice_dims.f90.html" xlink:title="rdb_ice_dims.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="252.54,-220.27 148.77,-220.27 148.77,-196 252.54,-196 252.54,-220.27"/>
+<text xml:space="preserve" text-anchor="middle" x="200.65" y="-204.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_dims.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_dims.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M621.23,-248.48C589.89,-248.11 551.75,-248.27 517.57,-250.13"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M515.57,-250.13C427.13,-254.97 325.71,-237.09 262.65,-223.17"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="263.72,-219.82 253.19,-221.04 262.18,-226.65 263.72,-219.82"/>
+</g>
+<!-- sourcefile~rdb_ice_itd_params.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node10" class="node">
+<title>sourcefile~rdb_ice_itd_params.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node10"><a xlink:href="../sourcefile/rdb_ice_itd_params.f90.html" xlink:title="rdb_ice_itd_params.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="585.33,-340.27 447.81,-340.27 447.81,-316 585.33,-316 585.33,-340.27"/>
+<text xml:space="preserve" text-anchor="middle" x="516.57" y="-324.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_itd_params.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_itd_params.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_itd_params.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M659.01,-262.67C630.84,-275.71 586.53,-296.22 555.01,-310.8"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="553.84,-307.49 546.23,-314.87 556.78,-313.84 553.84,-307.49"/>
+</g>
+<!-- sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node11" class="node">
+<title>sourcefile~rdb_ice_params.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node11"><a xlink:href="../sourcefile/rdb_ice_params.f90.html" xlink:title="rdb_ice_params.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="411.81,-300.27 293.04,-300.27 293.04,-276 411.81,-276 411.81,-300.27"/>
+<text xml:space="preserve" text-anchor="middle" x="352.42" y="-284.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_params.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_params.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M515.57,-250.13C476.45,-252.27 433.3,-262.8 401.36,-272.23"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="400.56,-268.81 392.01,-275.06 402.59,-275.51 400.56,-268.81"/>
+</g>
+<!-- sourcefile~rdb_ice_seed.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node12" class="node">
+<title>sourcefile~rdb_ice_seed.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node12"><a xlink:href="../sourcefile/rdb_ice_seed.f90.html" xlink:title="rdb_ice_seed.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="568.45,-222.27 464.68,-222.27 464.68,-198 568.45,-198 568.45,-222.27"/>
+<text xml:space="preserve" text-anchor="middle" x="516.57" y="-206.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_seed.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_seed.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_ice_cice_state.f90&#45;&gt;sourcefile~rdb_ice_seed.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M633.23,-237.59C616.21,-233.55 597.18,-229.03 579.56,-224.85"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="580.81,-221.55 570.27,-222.64 579.19,-228.36 580.81,-221.55"/>
+</g>
+<!-- sourcefile~rdb_ice_flux_state.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_ice_flux_state.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M789.73,-173.67C758.92,-174.48 721.47,-174.13 688.09,-170.13"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M686.09,-170.13C634.11,-163.91 635.75,-123.21 585.33,-109.13 526.46,-92.7 508.56,-102.46 447.81,-109.13 405.09,-113.83 396.32,-127.53 353.42,-130.13"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M351.42,-130.13C284.91,-132.72 261.79,-101.59 201.65,-130.13"/>
+</g>
+<!-- sourcefile~rdb_ice_flux_state.f90&#45;&gt;sourcefile~rdb_ice_cice_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_ice_flux_state.f90&#45;&gt;sourcefile~rdb_ice_cice_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M827.75,-182.63C799.89,-196.1 755.37,-217.62 724.1,-232.73"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="722.89,-229.43 715.41,-236.93 725.93,-235.73 722.89,-229.43"/>
+</g>
+<!-- sourcefile~rdb_ice_flux_state.f90&#45;&gt;sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_ice_flux_state.f90&#45;&gt;sourcefile~rdb_ice_dims.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M686.09,-170.13C534.85,-152.63 356.09,-178.69 263.78,-195.59"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="263.37,-192.11 254.18,-197.38 264.65,-198.99 263.37,-192.11"/>
+</g>
+<!-- sourcefile~rdb_ice_flux.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node9" class="node">
+<title>sourcefile~rdb_ice_flux.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node9"><a xlink:href="../sourcefile/rdb_ice_flux.f90.html" xlink:title="rdb_ice_flux.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="565.45,-24.27 467.68,-24.27 467.68,0 565.45,0 565.45,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="516.57" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_flux.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_flux_state.f90&#45;&gt;sourcefile~rdb_ice_flux.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_ice_flux_state.f90&#45;&gt;sourcefile~rdb_ice_flux.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M826.96,-157.6C767.28,-129.55 622.8,-61.61 554.5,-29.5"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="556.13,-26.4 545.59,-25.31 553.15,-32.73 556.13,-26.4"/>
+</g>
+<!-- sourcefile~rdb_ice_step_work.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_ice_step_work.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M686.09,-330.13C610.6,-344.14 593,-353.81 517.57,-368.13"/>
+</g>
+<!-- sourcefile~rdb_ice_step_work.f90&#45;&gt;sourcefile~rdb_ice_cice_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_ice_step_work.f90&#45;&gt;sourcefile~rdb_ice_cice_state.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M788.67,-262.29C780.73,-261.33 772.56,-260.34 764.47,-259.36"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="764.97,-255.9 754.62,-258.17 764.13,-262.85 764.97,-255.9"/>
+</g>
+<!-- sourcefile~rdb_ice_step_work.f90&#45;&gt;sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_ice_step_work.f90&#45;&gt;sourcefile~rdb_ice_params.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M828.03,-282.73C796.17,-297.63 739.64,-321.49 688.09,-330.13"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M686.09,-330.13C640.79,-337.73 630.73,-314.14 585.33,-307.13 531.23,-298.79 469.42,-293.95 423.22,-291.25"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="423.52,-287.76 413.34,-290.7 423.13,-294.75 423.52,-287.76"/>
+</g>
+<!-- sourcefile~rdb_ice_aggregate.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_ice_aggregate.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M449.64,-128.33C420.18,-127.98 385.04,-128.22 353.42,-130.13"/>
+</g>
+<!-- sourcefile~rdb_ice_aggregate.f90&#45;&gt;sourcefile~rdb_ice_errors.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_ice_aggregate.f90&#45;&gt;sourcefile~rdb_ice_errors.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M464.71,-117.59C449.09,-113.74 431.72,-109.45 415.44,-105.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="416.4,-102.07 405.85,-103.07 414.72,-108.86 416.4,-102.07"/>
+</g>
+<!-- sourcefile~rdb_ice_flux.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_ice_flux.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M467.28,-17.88C434.04,-23.15 389.55,-32.85 353.42,-50.13"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M351.42,-50.13C326.81,-61.91 317.59,-57.23 293.04,-69.13 249.1,-90.45 245.77,-109.19 201.65,-130.13"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M199.65,-130.13C131.11,-162.68 84.51,-245.46 65.18,-285.61"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="62.06,-284.03 61,-294.58 68.4,-286.99 62.06,-284.03"/>
+</g>
+<!-- sourcefile~rdb_ice_flux.f90&#45;&gt;sourcefile~rdb_ice_errors.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_ice_flux.f90&#45;&gt;sourcefile~rdb_ice_errors.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M477.52,-24.75C467.61,-28.57 457.12,-33.1 447.81,-38.13 430.45,-47.53 428.92,-54.29 411.81,-64.13 406.52,-67.18 400.81,-70.12 395.1,-72.85"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="393.92,-69.54 386.3,-76.9 396.84,-75.9 393.92,-69.54"/>
+</g>
+<!-- sourcefile~rdb_ice_flux.f90&#45;&gt;sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_ice_flux.f90&#45;&gt;sourcefile~rdb_ice_dims.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M351.42,-50.13C326.81,-61.91 313.57,-51.16 293.04,-69.13 265.22,-93.49 277.32,-113.22 257.04,-144.13 246.79,-159.76 233.07,-175.65 221.84,-187.69"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="219.6,-184.96 215.24,-194.62 224.67,-189.79 219.6,-184.96"/>
+</g>
+<!-- sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M351.42,-330.13C283.01,-324.15 269.73,-377.18 201.65,-368.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M199.65,-368.13C157.92,-362.59 113.76,-341.77 85.4,-326.2"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="87.45,-323.34 77.02,-321.49 84.01,-329.44 87.45,-323.34"/>
+</g>
+<!-- sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge25" class="edge">
+<title>sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_ice_dims.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M447.61,-331.98C418.55,-332.84 384.27,-332.83 353.42,-330.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M351.42,-330.13C323.95,-327.73 315.95,-324.48 293.04,-309.13 260.87,-287.58 232.46,-252.27 216.17,-229.63"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="219.23,-227.9 210.62,-221.73 213.5,-231.93 219.23,-227.9"/>
+</g>
+<!-- sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge26" class="edge">
+<title>sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_ice_params.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M464.71,-315.59C449.09,-311.74 431.72,-307.45 415.44,-303.43"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="416.4,-300.07 405.85,-301.07 414.72,-306.86 416.4,-300.07"/>
+</g>
+<!-- sourcefile~rdb_safe_math.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node13" class="node">
+<title>sourcefile~rdb_safe_math.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_node13"><a xlink:href="../sourcefile/rdb_safe_math.f90.html" xlink:title="rdb_safe_math.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="257.04,-340.27 144.27,-340.27 144.27,-316 257.04,-316 257.04,-340.27"/>
+<text xml:space="preserve" text-anchor="middle" x="200.65" y="-324.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_safe_math.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_safe_math.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge27" class="edge">
+<title>sourcefile~rdb_ice_itd_params.f90&#45;&gt;sourcefile~rdb_safe_math.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M351.42,-330.13C324.35,-327.77 294.41,-327 268.47,-326.92"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="268.74,-323.42 258.74,-326.93 268.75,-330.42 268.74,-323.42"/>
+</g>
+<!-- sourcefile~rdb_ice_params.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge28" class="edge">
+<title>sourcefile~rdb_ice_params.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M292.89,-292.09C243.03,-295.45 171.48,-300.28 119.91,-303.76"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="119.82,-300.26 110.08,-304.43 120.29,-307.24 119.82,-300.26"/>
+</g>
+<!-- sourcefile~rdb_ice_params.f90&#45;&gt;sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge29" class="edge">
+<title>sourcefile~rdb_ice_params.f90&#45;&gt;sourcefile~rdb_ice_dims.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M321.41,-275.56C312.2,-271.49 302.11,-266.82 293.04,-262.13 271.82,-251.19 248.67,-237.49 230.98,-226.63"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="232.88,-223.69 222.54,-221.4 229.2,-229.64 232.88,-223.69"/>
+</g>
+<!-- sourcefile~rdb_ice_params.f90&#45;&gt;sourcefile~rdb_safe_math.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge30" class="edge">
+<title>sourcefile~rdb_ice_params.f90&#45;&gt;sourcefile~rdb_safe_math.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M304.45,-300.68C290.3,-304.46 274.59,-308.65 259.81,-312.6"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="258.94,-309.21 250.19,-315.17 260.75,-315.97 258.94,-309.21"/>
+</g>
+<!-- sourcefile~rdb_ice_seed.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge31" class="edge">
+<title>sourcefile~rdb_ice_seed.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M464.23,-212.62C432.22,-213.4 390.26,-213.02 353.42,-208.13"/>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M351.42,-208.13C277.03,-198.27 269.45,-97.95 201.65,-130.13"/>
+</g>
+<!-- sourcefile~rdb_ice_seed.f90&#45;&gt;sourcefile~rdb_ice_dims.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge32" class="edge">
+<title>sourcefile~rdb_ice_seed.f90&#45;&gt;sourcefile~rdb_ice_dims.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M351.42,-208.13C322.89,-204.35 291.04,-203.84 264.06,-204.48"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="264.23,-200.97 254.34,-204.77 264.44,-207.97 264.23,-200.97"/>
+</g>
+<!-- sourcefile~rdb_ice_seed.f90&#45;&gt;sourcefile~rdb_ice_params.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge33" class="edge">
+<title>sourcefile~rdb_ice_seed.f90&#45;&gt;sourcefile~rdb_ice_params.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M480.02,-222.73C469.52,-226.72 458.09,-231.36 447.81,-236.13 426.01,-246.27 402.31,-259.33 384.12,-269.82"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="382.55,-266.69 375.67,-274.75 386.07,-272.74 382.55,-266.69"/>
+</g>
+<!-- sourcefile~rdb_safe_math.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~EfferentGraph_edge34" class="edge">
+<title>sourcefile~rdb_safe_math.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M143.78,-320.4C135.9,-319.31 127.74,-318.18 119.71,-317.07"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="120.37,-313.63 109.99,-315.73 119.41,-320.56 120.37,-313.63"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ice_lateral_meltf90EfferentGraph = svgPanZoom('#sourcefilerdb_ice_lateral_meltf90EfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#EfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="EfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ice_lateral_meltf90AfferentGraph" width="641pt" height="202pt"
+ viewBox="0.00 0.00 641.00 202.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph" class="graph" transform="scale(0.353515 0.353515) rotate(0) translate(4 568.27)">
+<title>sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-568.27 1809.22,-568.27 1809.22,4 -4,4"/>
+<!-- sourcefile~rdb_ice_lateral_melt.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ice_lateral_melt.f90</title>
+<polygon fill="none" stroke="black" points="142.02,-85.27 0,-85.27 0,-61 142.02,-61 142.02,-85.27"/>
+<text xml:space="preserve" text-anchor="middle" x="71.01" y="-69.54" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ice_lateral_melt.F90</text>
+</g>
+<!-- sourcefile~rdb_ice_basal_heat.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~rdb_ice_basal_heat.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/rdb_ice_basal_heat.f90.html" xlink:title="rdb_ice_basal_heat.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="314.04,-65.27 178.02,-65.27 178.02,-41 314.04,-41 314.04,-65.27"/>
+<text xml:space="preserve" text-anchor="middle" x="246.03" y="-49.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_basal_heat.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_basal_heat.f90&#45;&gt;sourcefile~rdb_ice_lateral_melt.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ice_basal_heat.f90&#45;&gt;sourcefile~rdb_ice_lateral_melt.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M177.64,-60.92C169.77,-61.83 161.68,-62.77 153.65,-63.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="153.39,-60.2 143.86,-64.83 154.2,-67.16 153.39,-60.2"/>
+</g>
+<!-- sourcefile~rdb_ice_therm2.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node3" class="node">
+<title>sourcefile~rdb_ice_therm2.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node3"><a xlink:href="../sourcefile/rdb_ice_therm2.f90.html" xlink:title="rdb_ice_therm2.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="467.31,-106.27 350.04,-106.27 350.04,-82 467.31,-82 467.31,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="408.68" y="-90.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_therm2.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_therm2.f90&#45;&gt;sourcefile~rdb_ice_lateral_melt.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ice_therm2.f90&#45;&gt;sourcefile~rdb_ice_lateral_melt.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M349.59,-90.5C295.56,-87.12 214.51,-82.05 153.92,-78.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="154.18,-74.77 143.98,-77.64 153.74,-81.76 154.18,-74.77"/>
+</g>
+<!-- sourcefile~rdb_ice_step_cice.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node4" class="node">
+<title>sourcefile~rdb_ice_step_cice.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node4"><a xlink:href="../sourcefile/rdb_ice_step_cice.f90.html" xlink:title="rdb_ice_step_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="796.35,-105.27 668.58,-105.27 668.58,-81 796.35,-81 796.35,-105.27"/>
+<text xml:space="preserve" text-anchor="middle" x="732.47" y="-89.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_step_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_therm2.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_therm2.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M668.27,-93.33C613.73,-93.5 535.09,-93.75 478.87,-93.92"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="479.09,-90.42 469.1,-93.95 479.11,-97.42 479.09,-90.42"/>
+</g>
+<!-- sourcefile~rdb_ice_sw_wiring.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node8" class="node">
+<title>sourcefile~rdb_ice_sw_wiring.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node8"><a xlink:href="../sourcefile/rdb_ice_sw_wiring.f90.html" xlink:title="rdb_ice_sw_wiring.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="632.58,-64.27 503.31,-64.27 503.31,-40 632.58,-40 632.58,-64.27"/>
+<text xml:space="preserve" text-anchor="middle" x="567.95" y="-48.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_sw_wiring.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_sw_wiring.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_sw_wiring.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M681.82,-80.61C665.43,-76.48 647.01,-71.83 629.88,-67.51"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="630.87,-64.15 620.31,-65.09 629.15,-70.93 630.87,-64.15"/>
+</g>
+<!-- sourcefile~rdb_ice_therm1.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ice_therm1.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ice_therm1.f90.html" xlink:title="rdb_ice_therm1.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="467.31,-64.27 350.04,-64.27 350.04,-40 467.31,-40 467.31,-64.27"/>
+<text xml:space="preserve" text-anchor="middle" x="408.68" y="-48.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_therm1.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_therm1.f90&#45;&gt;sourcefile~rdb_ice_basal_heat.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ice_therm1.f90&#45;&gt;sourcefile~rdb_ice_basal_heat.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M349.68,-52.5C341.92,-52.54 333.86,-52.59 325.82,-52.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="325.99,-49.14 316.02,-52.71 326.04,-56.14 325.99,-49.14"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node6" class="node">
+<title>sourcefile~rdb_ice_cice_hooks.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node6"><a xlink:href="../sourcefile/rdb_ice_cice_hooks.f90.html" xlink:title="rdb_ice_cice_hooks.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1309.41,-24.27 1172.64,-24.27 1172.64,0 1309.41,0 1309.41,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1241.03" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1172.23,-22.97C1077.45,-38.13 905.95,-65.55 807.78,-81.25"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="807.29,-77.79 797.97,-82.82 808.4,-84.7 807.29,-77.79"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node11" class="node">
+<title>sourcefile~rdb_ocean_state.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node11"><a xlink:href="../sourcefile/rdb_ocean_state.f90.html" xlink:title="rdb_ocean_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1113.39,-293.27 991.62,-293.27 991.62,-269 1113.39,-269 1113.39,-293.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1052.51" y="-277.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1212.88,-24.58C1193.14,-34.77 1166.91,-50.79 1149.39,-71.14 1099.74,-128.78 1071,-216.39 1059.46,-257.84"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1056.09,-256.89 1056.88,-267.46 1062.85,-258.71 1056.09,-256.89"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node7" class="node">
+<title>sourcefile~rdb_ice_cice_run.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node7"><a xlink:href="../sourcefile/rdb_ice_cice_run.f90.html" xlink:title="rdb_ice_cice_run.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="955.62,-199.27 832.35,-199.27 832.35,-175 955.62,-175 955.62,-199.27"/>
+<text xml:space="preserve" text-anchor="middle" x="893.99" y="-183.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_run.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M871.8,-174.65C844.27,-158.43 795.99,-129.98 764.37,-111.35"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="766.43,-108.5 756.04,-106.44 762.88,-114.53 766.43,-108.5"/>
+</g>
+<!-- sourcefile~rdb_ice_sw_wiring.f90&#45;&gt;sourcefile~rdb_ice_therm1.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_ice_sw_wiring.f90&#45;&gt;sourcefile~rdb_ice_therm1.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M502.98,-52.13C495.15,-52.13 487.12,-52.13 479.22,-52.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="479.28,-48.64 469.28,-52.14 479.28,-55.64 479.28,-48.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node9" class="node">
+<title>sourcefile~rdb_ocean_console.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node9"><a xlink:href="../sourcefile/rdb_ocean_console.f90.html" xlink:title="rdb_ocean_console.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1677.83,-259.27 1541.06,-259.27 1541.06,-235 1677.83,-235 1677.83,-259.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1609.44" y="-243.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1595.59,-234.53C1558.24,-198.56 1445.21,-94.45 1332.66,-38.13 1325.13,-34.37 1316.96,-31.06 1308.72,-28.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1309.92,-24.9 1299.33,-25.12 1307.75,-31.55 1309.92,-24.9"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node10" class="node">
+<title>sourcefile~rdb_ocean_engine.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node10"><a xlink:href="../sourcefile/rdb_ocean_engine.f90.html" xlink:title="rdb_ocean_engine.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1500.93,-321.27 1368.66,-321.27 1368.66,-297 1500.93,-297 1500.93,-321.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1434.8" y="-305.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1563.21,-259.68C1554.44,-262.32 1545.36,-265.2 1536.93,-268.13 1516.29,-275.33 1493.72,-284.36 1475.14,-292.12"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1473.96,-288.82 1466.11,-295.93 1476.68,-295.27 1473.96,-288.82"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1432.99,-296.75C1429.54,-254.08 1412.29,-111.79 1332.66,-38.13 1328.74,-34.5 1324.34,-31.38 1319.65,-28.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1321.55,-25.72 1311.04,-24.42 1318.44,-31.99 1321.55,-25.72"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_sw_wiring.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_sw_wiring.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1430.32,-296.53C1417.63,-251.45 1372.44,-99.44 1332.66,-71.14 1231.34,0.97 1177.86,-52.14 1053.51,-52.13 1053.51,-52.13 1053.51,-52.13 892.99,-52.13 807.81,-52.14 710.03,-52.13 644.36,-52.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="644.4,-48.64 634.4,-52.14 644.4,-55.64 644.4,-48.64"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge26" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1432.11,-321.69C1426.26,-360.05 1403.19,-476.49 1332.66,-533.13 1300.57,-558.91 1282.35,-560.37 1242.03,-552.13"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1240.03,-552.13C1199.7,-543.9 1180.68,-559.87 1149.39,-533.13 1079.01,-473.02 1060.15,-355.42 1055.21,-305.01"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1058.71,-304.88 1054.36,-295.22 1051.74,-305.49 1058.71,-304.88"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ice_cice_run.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ice_cice_run.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1030.72,-268.65C1003.82,-252.5 956.74,-224.22 925.71,-205.59"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="927.53,-202.6 917.15,-200.45 923.92,-208.6 927.53,-202.6"/>
+</g>
+<!-- sourcefile~rdb_driver.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node12" class="node">
+<title>sourcefile~rdb_driver.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node12"><a xlink:href="../sourcefile/rdb_driver.f90.html" xlink:title="rdb_driver.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1805.22,-300.27 1717.95,-300.27 1717.95,-276 1805.22,-276 1805.22,-300.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1761.59" y="-284.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1717.56,-276.39C1701.92,-272.12 1684,-267.22 1667.34,-262.67"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1668.65,-259.4 1658.08,-260.14 1666.81,-266.15 1668.65,-259.4"/>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1723.82,-300.66C1710.76,-304.5 1695.85,-308.23 1681.95,-310.13 1625.7,-317.85 1561.54,-317.29 1512.83,-314.97"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1513.11,-311.48 1502.94,-314.45 1512.74,-318.47 1513.11,-311.48"/>
+</g>
+<!-- sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node13" class="node">
+<title>sourcefile~rdb_handle.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node13"><a xlink:href="../sourcefile/rdb_handle.f90.html" xlink:title="rdb_handle.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1656.45,-564.27 1562.43,-564.27 1562.43,-540 1656.45,-540 1656.45,-564.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1609.44" y="-548.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1592.97,-539.7C1577.59,-526.85 1553.89,-505.67 1536.93,-484.13 1497.15,-433.64 1462.52,-365.81 1446.03,-331.31"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1449.41,-330.26 1441.98,-322.71 1443.08,-333.24 1449.41,-330.26"/>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1562.08,-549.02C1527.21,-547.43 1478.32,-546.8 1435.8,-552.13"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node14" class="node">
+<title>sourcefile~rdb_ocean_api.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node14"><a xlink:href="../sourcefile/rdb_ocean_api.f90.html" xlink:title="rdb_ocean_api.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1665.45,-301.27 1553.43,-301.27 1553.43,-277 1665.45,-277 1665.45,-301.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1609.44" y="-285.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1553.34,-295.52C1540.39,-297.02 1526.35,-298.64 1512.64,-300.23"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1512.26,-296.75 1502.73,-301.38 1513.07,-303.71 1512.26,-296.75"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node15" class="node">
+<title>sourcefile~rdb_ocean_balance_velocity.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node15"><a xlink:href="../sourcefile/rdb_ocean_balance_velocity.f90.html" xlink:title="rdb_ocean_balance_velocity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1332.66,-524.27 1149.39,-524.27 1149.39,-500 1332.66,-500 1332.66,-524.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1241.03" y="-508.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_velocity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1162.48,-499.55C1157.81,-497.19 1153.39,-494.41 1149.39,-491.13 1089.8,-442.45 1065.66,-348.67 1057.31,-304.82"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1060.78,-304.34 1055.59,-295.11 1053.89,-305.57 1060.78,-304.34"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node16" class="node">
+<title>sourcefile~rdb_ocean_diag_derived.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node16"><a xlink:href="../sourcefile/rdb_ocean_diag_derived.f90.html" xlink:title="rdb_ocean_diag_derived.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1323.29,-482.27 1158.77,-482.27 1158.77,-458 1323.29,-458 1323.29,-482.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1241.03" y="-466.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1163.7,-457.55C1158.63,-455.19 1153.8,-452.41 1149.39,-449.13 1099.56,-412.04 1071.68,-340.84 1060.04,-304.19"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1063.52,-303.59 1057.27,-295.03 1056.82,-305.62 1063.52,-303.59"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node17" class="node">
+<title>sourcefile~rdb_ocean_diag_fills.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node17"><a xlink:href="../sourcefile/rdb_ocean_diag_fills.f90.html" xlink:title="rdb_ocean_diag_fills.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1312.04,-440.27 1170.02,-440.27 1170.02,-416 1312.04,-416 1312.04,-440.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1241.03" y="-424.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1169.71,-417.07C1162.55,-414.43 1155.63,-411.17 1149.39,-407.13 1109.24,-381.18 1079.39,-332.34 1064.38,-303.68"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1067.51,-302.13 1059.87,-294.79 1061.27,-305.3 1067.51,-302.13"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node18" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node18"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_cice.f90.html" xlink:title="rdb_ocean_diag_ice_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1324.41,-398.27 1157.64,-398.27 1157.64,-374 1324.41,-374 1324.41,-398.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1241.03" y="-382.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1169.99,-373.61C1162.85,-371.25 1155.86,-368.45 1149.39,-365.13 1118.44,-349.28 1089.37,-321.24 1071.52,-301.95"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1074.23,-299.74 1064.94,-294.65 1069.03,-304.42 1074.23,-299.74"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_fast.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node19" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_fast.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node19"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_fast.f90.html" xlink:title="rdb_ocean_diag_ice_fast.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1323.29,-356.27 1158.77,-356.27 1158.77,-332 1323.29,-332 1323.29,-356.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1241.03" y="-340.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_fast.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge25" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1178.65,-331.54C1168.78,-329.05 1158.74,-326.24 1149.39,-323.13 1128.87,-316.33 1106.71,-306.78 1088.87,-298.5"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1090.55,-295.42 1080.01,-294.32 1087.56,-301.75 1090.55,-295.42"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node20" class="node">
+<title>sourcefile~rdb_ocean_ic_inject.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node20"><a xlink:href="../sourcefile/rdb_ocean_ic_inject.f90.html" xlink:title="rdb_ocean_ic_inject.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1310.54,-314.27 1171.52,-314.27 1171.52,-290 1310.54,-290 1310.54,-314.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1241.03" y="-298.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge27" class="edge">
+<title>sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1171.1,-294.38C1156.13,-292.69 1140.27,-290.9 1125.19,-289.21"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1125.69,-285.74 1115.36,-288.1 1124.9,-292.7 1125.69,-285.74"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node21" class="node">
+<title>sourcefile~rdb_ocean_reinit.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node21"><a xlink:href="../sourcefile/rdb_ocean_reinit.f90.html" xlink:title="rdb_ocean_reinit.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1302.29,-272.27 1179.77,-272.27 1179.77,-248 1302.29,-248 1302.29,-272.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1241.03" y="-256.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge28" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1179.47,-266.95C1162.11,-268.91 1143.02,-271.06 1125.06,-273.08"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1124.81,-269.58 1115.26,-274.18 1125.59,-276.54 1124.81,-269.58"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node22" class="node">
+<title>sourcefile~rdb_ocean_setup.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node22"><a xlink:href="../sourcefile/rdb_ocean_setup.f90.html" xlink:title="rdb_ocean_setup.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1303.41,-230.27 1178.64,-230.27 1178.64,-206 1303.41,-206 1303.41,-230.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1241.03" y="-214.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge29" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1178.65,-230.73C1168.78,-233.22 1158.74,-236.03 1149.39,-239.13 1128.87,-245.94 1106.71,-255.49 1088.87,-263.77"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1087.56,-260.52 1080.01,-267.95 1090.55,-266.85 1087.56,-260.52"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node23" class="node">
+<title>sourcefile~rdb_ocean_state_restart.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node23"><a xlink:href="../sourcefile/rdb_ocean_state_restart.f90.html" xlink:title="rdb_ocean_state_restart.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1321.79,-188.27 1160.27,-188.27 1160.27,-164 1321.79,-164 1321.79,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1241.03" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge30" class="edge">
+<title>sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1169.99,-188.66C1162.85,-191.02 1155.86,-193.82 1149.39,-197.13 1118.44,-212.99 1089.37,-241.03 1071.52,-260.32"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1069.03,-257.85 1064.94,-267.62 1074.23,-262.53 1069.03,-257.85"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node24" class="node">
+<title>sourcefile~rdb_ocean_state_seed.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node24"><a xlink:href="../sourcefile/rdb_ocean_state_seed.f90.html" xlink:title="rdb_ocean_state_seed.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1317.29,-146.27 1164.77,-146.27 1164.77,-122 1317.29,-122 1317.29,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1241.03" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge31" class="edge">
+<title>sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1166,-146.63C1160.17,-149 1154.54,-151.8 1149.39,-155.13 1109.24,-181.09 1079.39,-229.93 1064.38,-258.59"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1061.27,-256.97 1059.87,-267.48 1067.51,-260.14 1061.27,-256.97"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node25" class="node">
+<title>sourcefile~rdb_ocean_state_topo.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node25"><a xlink:href="../sourcefile/rdb_ocean_state_topo.f90.html" xlink:title="rdb_ocean_state_topo.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1316.16,-104.27 1165.89,-104.27 1165.89,-80 1316.16,-80 1316.16,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1241.03" y="-88.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge32" class="edge">
+<title>sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1165.5,-103.91C1159.77,-106.43 1154.31,-109.47 1149.39,-113.14 1099.56,-150.23 1071.68,-221.43 1060.04,-258.08"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1056.82,-256.65 1057.27,-267.24 1063.52,-258.68 1056.82,-256.65"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node26" class="node">
+<title>sourcefile~rdb_restart_schedule.f90</title>
+<g id="a_sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_node26"><a xlink:href="../sourcefile/rdb_restart_schedule.f90.html" xlink:title="rdb_restart_schedule.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1681.95,-475.27 1536.93,-475.27 1536.93,-451 1681.95,-451 1681.95,-475.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1609.44" y="-459.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1594.31,-450.53C1564.32,-423.78 1494.08,-361.13 1458.02,-328.96"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1460.56,-326.53 1450.77,-322.49 1455.9,-331.76 1460.56,-326.53"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_lateral_melt.f90~~AfferentGraph_edge33" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1593.51,-475.53C1565.03,-498.04 1500.04,-544.08 1435.8,-552.13"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1433.8,-552.13C1349.23,-562.74 1325.53,-569.19 1242.03,-552.13"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ice_lateral_meltf90AfferentGraph = svgPanZoom('#sourcefilerdb_ice_lateral_meltf90AfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!! Lateral (floe-edge) melt of sea ice: the melted fraction `rside` per step</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="c">!! and its application to every thickness category with the matching</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="c">!! ocean fluxes.</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="k">module </span><span class="n">rdb_ice_lateral_melt</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="w">   </span><span class="c">! SPDX-License-Identifier: BSD-3-Clause</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="w">   </span><span class="c">!</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="w">   </span><span class="c">! Ported from CICE/Icepack (CICE Consortium, https://github.com/CICE-Consortium).</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a><span class="w">   </span><span class="c">! Upstream: Icepack 9a1f3e4 (Icepack 1.5.3+14), module icepack_therm_itd</span>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="w">   </span><span class="c">! (the lateral-melt application) and the `rside` formula that sits in</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="w">   </span><span class="c">! icepack_therm_vertical (frzmlt_bottom_lateral).</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="w">   </span><span class="c">! Translated to roundabout's do-concurrent/GPU form (pure per-cell routines,</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="w">   </span><span class="c">! integer error flags, no optional arguments or allocatables) and modified by</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a><span class="w">   </span><span class="c">! the roundabout developers; see NOTICE for the full notice.</span>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="w">   </span><span class="c">!</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="w">   </span><span class="c">! Copyright 1998-2026, Triad National Security, LLC. All rights reserved.</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a><span class="w">   </span><span class="c">! Redistribution and use in source and binary forms, with or without</span>
+<a id="ln-17" name="ln-17" href="#ln-17"></a><span class="w">   </span><span class="c">! modification, are permitted under the BSD-3-Clause conditions reproduced in</span>
+<a id="ln-18" name="ln-18" href="#ln-18"></a><span class="w">   </span><span class="c">! NOTICE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS</span>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="w">   </span><span class="c">! AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES ARE</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a><span class="w">   </span><span class="c">! DISCLAIMED (full disclaimer in NOTICE).</span>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="w">   </span><span class="c">!</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="w">   </span><span class="c">! Original authors (from the upstream headers): William H. Lipscomb,</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a><span class="w">   </span><span class="c">! Elizabeth C. Hunke (LANL), C. M. Bitz (UW).</span>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="w">   </span><span class="c">! Physics: Maykut and Perovich (1987, JGR 92 7032); Steele (1992, JGR 97</span>
+<a id="ln-25" name="ln-25" href="#ln-25"></a><span class="w">   </span><span class="c">! 17729).</span>
+<a id="ln-26" name="ln-26" href="#ln-26"></a><span class="w">   </span><span class="c">!</span>
+<a id="ln-27" name="ln-27" href="#ln-27"></a><span class="w">   </span><span class="c">!! **Physics.** Floes melt at their edges at `wlat = m1 * dT**m2` (`dT = max(Tw - Tf, 0)`, `m1 = 1.6e-6 m/s/K**m2`,</span>
+<a id="ln-28" name="ln-28" href="#ln-28"></a><span class="w">   </span><span class="c">!! `m2 = 1.36`; Maykut and Perovich 1987). For effective diameter `D` and shape factor `alpha`, the fraction</span>
+<a id="ln-29" name="ln-29" href="#ln-29"></a><span class="w">   </span><span class="c">!! of area lost per step is `rside = pi * wlat * dt / (alpha * D)` (Steele 1992), clipped to [0, 1].</span>
+<a id="ln-30" name="ln-30" href="#ln-30"></a><span class="w">   </span><span class="c">!! `rside` scales the area and the ice and snow volumes of every category alike; intensive tracers are unchanged.</span>
+<a id="ln-31" name="ln-31" href="#ln-31"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-32" name="ln-32" href="#ln-32"></a><span class="w">   </span><span class="c">!! **Split with `rdb_ice_basal_heat`.** This module owns `rside` and its application, not the gates, `fbot`, or</span>
+<a id="ln-33" name="ln-33" href="#ln-33"></a><span class="w">   </span><span class="c">!! the limiter that scales `fbot` and `rside` together. That routine must write `rside = 0` AND `wlat = 0` in</span>
+<a id="ln-34" name="ln-34" href="#ln-34"></a><span class="w">   </span><span class="c">!! gated-off cells (upstream leaves `wlat` unset when `rside` clips to 0), and compute `fside` before any melt.</span>
+<a id="ln-35" name="ln-35" href="#ln-35"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-36" name="ln-36" href="#ln-36"></a><span class="w">   </span><span class="c">!! **Flux contract** (per unit CELL area and second; every producer ADDS; `v`, `vs` = ice and snow volumes before</span>
+<a id="ln-37" name="ln-37" href="#ln-37"></a><span class="w">   </span><span class="c">!! the melt, summed): `fresh += (rhoi*v + rhos*vs)*rside/dt` (&gt; 0), `fsalt += rhoi*v*ice_ref_salinity*1e-3*rside/dt`</span>
+<a id="ln-38" name="ln-38" href="#ln-38"></a><span class="w">   </span><span class="c">!! (&gt; 0), `fhocn += [sum qice*v/nilyr + sum qsno*vs/nslyr]*rside/dt` (&lt; 0), `meltl += v*rside` [m]. `aice0` is</span>
+<a id="ln-39" name="ln-39" href="#ln-39"></a><span class="w">   </span><span class="c">!! not updated here (the caller re-aggregates). `rside == 0` is a bitwise no-op.</span>
+<a id="ln-40" name="ln-40" href="#ln-40"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-41" name="ln-41" href="#ln-41"></a><span class="w">   </span><span class="c">!! **Dropped.** Floe-size lateral melt, ponds, aerosols, isotopes, biogeochemistry, prognostic salt flux.</span>
+<a id="ln-42" name="ln-42" href="#ln-42"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-43" name="ln-43" href="#ln-43"></a><span class="w">   </span><span class="c">!! **Errors (`ierr` bits).** `ICE_ERR_NONFINITE`: non-finite input (cell untouched); `ICE_ERR_AICE_RANGE`: `rside`</span>
+<a id="ln-44" name="ln-44" href="#ln-44"></a><span class="w">   </span><span class="c">!! outside [0, 1]; `ICE_ERR_AICEN_NEG`: category area below `-puny`. The last two leave the cell untouched.</span>
+<a id="ln-45" name="ln-45" href="#ln-45"></a><span class="w">   </span><span class="k">use</span><span class="p">,</span><span class="w"> </span><span class="k">intrinsic</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ieee_arithmetic</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">ieee_is_nan</span><span class="p">,</span><span class="w"> </span><span class="n">ieee_is_finite</span>
+<a id="ln-46" name="ln-46" href="#ln-46"></a><span class="w">   </span><span class="k">use</span><span class="p">,</span><span class="w"> </span><span class="k">intrinsic</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">iso_fortran_env</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">int32</span><span class="p">,</span><span class="w"> </span><span class="n">int64</span>
+<a id="ln-47" name="ln-47" href="#ln-47"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_constants</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">wp</span>
+<a id="ln-48" name="ln-48" href="#ln-48"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_ice_cice_state</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">ice_cice_state_t</span>
+<a id="ln-49" name="ln-49" href="#ln-49"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_ice_errors</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_AICE_RANGE</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_AICEN_NEG</span>
+<a id="ln-50" name="ln-50" href="#ln-50"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_ice_flux_state</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">ice_flux_t</span>
+<a id="ln-51" name="ln-51" href="#ln-51"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_ice_step_work</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">ice_step_work_t</span>
+<a id="ln-52" name="ln-52" href="#ln-52"></a><span class="w">   </span><span class="k">implicit none</span>
+<a id="ln-53" name="ln-53" href="#ln-53"></a><span class="k">   private</span>
+<a id="ln-54" name="ln-54" href="#ln-54"></a>
+<a id="ln-55" name="ln-55" href="#ln-55"></a><span class="k">   public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ice_lateral_rside</span><span class="p">,</span><span class="w"> </span><span class="n">ice_lateral_melt_cell</span><span class="p">,</span><span class="w"> </span><span class="n">ice_lateral_melt_step</span>
+<a id="ln-56" name="ln-56" href="#ln-56"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">lateral_melt_impl</span>
+<a id="ln-57" name="ln-57" href="#ln-57"></a><span class="w">      </span><span class="c">!! Public for `benchmarks/bench_ice_kernels` (times this kernel on flat arrays).</span>
+<a id="ln-58" name="ln-58" href="#ln-58"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">LATERAL_MELT_M1</span><span class="p">,</span><span class="w"> </span><span class="n">LATERAL_MELT_M2</span>
+<a id="ln-59" name="ln-59" href="#ln-59"></a>
+<a id="ln-60" name="ln-60" href="#ln-60"></a><span class="w">   </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">LATERAL_MELT_M1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.6e-6_wp</span>
+<a id="ln-61" name="ln-61" href="#ln-61"></a><span class="w">      </span><span class="c">!! Melt-rate coefficient of Maykut and Perovich (1987) [m/s/K**m2].</span>
+<a id="ln-62" name="ln-62" href="#ln-62"></a><span class="w">   </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">LATERAL_MELT_M2</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.36_wp</span>
+<a id="ln-63" name="ln-63" href="#ln-63"></a><span class="w">      </span><span class="c">!! Melt-rate exponent of Maykut and Perovich (1987).</span>
+<a id="ln-64" name="ln-64" href="#ln-64"></a>
+<a id="ln-65" name="ln-65" href="#ln-65"></a><span class="cp">#include "rdb_safe_math_consts.inc"</span>
+<a id="ln-66" name="ln-66" href="#ln-66"></a>
+<a id="ln-67" name="ln-67" href="#ln-67"></a><span class="k">contains</span>
+<a id="ln-68" name="ln-68" href="#ln-68"></a>
+<a id="ln-69" name="ln-69" href="#ln-69"></a><span class="cp">#include "rdb_safe_math_core.inc"</span>
+<a id="ln-70" name="ln-70" href="#ln-70"></a><span class="cp">#include "rdb_safe_math_pow.inc"</span>
+<a id="ln-71" name="ln-71" href="#ln-71"></a>
+<a id="ln-72" name="ln-72" href="#ln-72"></a><span class="w">   </span><span class="k">pure subroutine </span><span class="n">ice_lateral_rside</span><span class="p">(</span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">sst</span><span class="p">,</span><span class="w"> </span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="n">floediam</span><span class="p">,</span><span class="w"> </span><span class="n">floeshape</span><span class="p">,</span><span class="w"> </span><span class="n">pi</span><span class="p">,</span><span class="w"> </span><span class="n">rside</span><span class="p">,</span><span class="w"> </span><span class="n">wlat</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<a id="ln-73" name="ln-73" href="#ln-73"></a><span class="w">      </span><span class="c">!! Fraction of the ice melted laterally in one step and the melt speed.</span>
+<a id="ln-74" name="ln-74" href="#ln-74"></a><span class="w">      </span><span class="c">!! `dT = sst - Tf`; with `dT &lt;= 0` both outputs are exactly 0 and no</span>
+<a id="ln-75" name="ln-75" href="#ln-75"></a><span class="w">      </span><span class="c">!! power is evaluated.  The real-exponent power is taken once per call</span>
+<a id="ln-76" name="ln-76" href="#ln-76"></a><span class="w">      </span><span class="c">!! (once per cell, never per category).  A non-finite `dt`, `sst` or</span>
+<a id="ln-77" name="ln-77" href="#ln-77"></a><span class="w">      </span><span class="c">!! `Tf`, or a NaN quotient, sets `ICE_ERR_NONFINITE` and returns</span>
+<a id="ln-78" name="ln-78" href="#ln-78"></a><span class="w">      </span><span class="c">!! `rside = wlat = 0`.  Upstream behaviour kept for `floediam`/`floeshape`</span>
+<a id="ln-79" name="ln-79" href="#ln-79"></a><span class="w">      </span><span class="c">!! at or below zero: only 0/0-type inputs give NaN; a zero product gives</span>
+<a id="ln-80" name="ln-80" href="#ln-80"></a><span class="w">      </span><span class="c">!! +Inf, clipped to `rside = 1`, and a negative one clips to 0.  The</span>
+<a id="ln-81" name="ln-81" href="#ln-81"></a><span class="w">      </span><span class="c">!! configuration must refuse `floediam &lt;= 0` and `floeshape &lt;= 0`.</span>
+<a id="ln-82" name="ln-82" href="#ln-82"></a><span class="w">      </span><span class="c">!$acc routine seq</span>
+<a id="ln-83" name="ln-83" href="#ln-83"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">sst</span><span class="p">,</span><span class="w"> </span><span class="n">Tf</span><span class="p">,</span><span class="w"> </span><span class="n">floediam</span><span class="p">,</span><span class="w"> </span><span class="n">floeshape</span><span class="p">,</span><span class="w"> </span><span class="n">pi</span>
+<a id="ln-84" name="ln-84" href="#ln-84"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rside</span><span class="p">,</span><span class="w"> </span><span class="n">wlat</span>
+<a id="ln-85" name="ln-85" href="#ln-85"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int32</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span>
+<a id="ln-86" name="ln-86" href="#ln-86"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dtemp</span>
+<a id="ln-87" name="ln-87" href="#ln-87"></a>
+<a id="ln-88" name="ln-88" href="#ln-88"></a><span class="w">      </span><span class="n">rside</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-89" name="ln-89" href="#ln-89"></a><span class="w">      </span><span class="n">wlat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-90" name="ln-90" href="#ln-90"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">dt</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">sst</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">Tf</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-91" name="ln-91" href="#ln-91"></a><span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<a id="ln-92" name="ln-92" href="#ln-92"></a><span class="w">         </span><span class="k">return</span>
+<a id="ln-93" name="ln-93" href="#ln-93"></a><span class="k">      end if</span>
+<a id="ln-94" name="ln-94" href="#ln-94"></a><span class="k">      </span><span class="n">dtemp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sst</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">Tf</span>
+<a id="ln-95" name="ln-95" href="#ln-95"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">dtemp</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-96" name="ln-96" href="#ln-96"></a><span class="k">      </span><span class="n">wlat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">LATERAL_MELT_M1</span><span class="o">*</span><span class="n">rdb_sm_pow</span><span class="p">(</span><span class="n">dtemp</span><span class="p">,</span><span class="w"> </span><span class="n">LATERAL_MELT_M2</span><span class="p">)</span>
+<a id="ln-97" name="ln-97" href="#ln-97"></a><span class="w">      </span><span class="n">rside</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">wlat</span><span class="o">*</span><span class="n">dt</span><span class="o">*</span><span class="n">pi</span><span class="o">/</span><span class="p">(</span><span class="n">floeshape</span><span class="o">*</span><span class="n">floediam</span><span class="p">)</span>
+<a id="ln-98" name="ln-98" href="#ln-98"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_nan</span><span class="p">(</span><span class="n">rside</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-99" name="ln-99" href="#ln-99"></a><span class="k">         </span><span class="n">rside</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-100" name="ln-100" href="#ln-100"></a><span class="w">         </span><span class="n">wlat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-101" name="ln-101" href="#ln-101"></a><span class="w">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<a id="ln-102" name="ln-102" href="#ln-102"></a><span class="w">         </span><span class="k">return</span>
+<a id="ln-103" name="ln-103" href="#ln-103"></a><span class="k">      end if</span>
+<a id="ln-104" name="ln-104" href="#ln-104"></a><span class="k">      </span><span class="n">rside</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="mf">0.0_wp</span><span class="p">,</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">rside</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0_wp</span><span class="p">))</span>
+<a id="ln-105" name="ln-105" href="#ln-105"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ice_lateral_rside</span>
+<a id="ln-106" name="ln-106" href="#ln-106"></a>
+<a id="ln-107" name="ln-107" href="#ln-107"></a><span class="w">   </span><span class="k">pure subroutine </span><span class="n">ice_lateral_melt_cell</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">rside</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-108" name="ln-108" href="#ln-108"></a><span class="w">                                         </span><span class="n">rhoi</span><span class="p">,</span><span class="w"> </span><span class="n">rhos</span><span class="p">,</span><span class="w"> </span><span class="n">ice_ref_salinity</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-109" name="ln-109" href="#ln-109"></a><span class="w">                                         </span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-110" name="ln-110" href="#ln-110"></a><span class="w">                                         </span><span class="n">fresh</span><span class="p">,</span><span class="w"> </span><span class="n">fsalt</span><span class="p">,</span><span class="w"> </span><span class="n">fhocn</span><span class="p">,</span><span class="w"> </span><span class="n">meltl</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<a id="ln-111" name="ln-111" href="#ln-111"></a><span class="w">      </span><span class="c">!! Melt fraction `rside` of every category of cell `(i, j)` and ADD the</span>
+<a id="ln-112" name="ln-112" href="#ln-112"></a><span class="w">      </span><span class="c">!! resulting fluxes to the cell accumulators (see the module header for</span>
+<a id="ln-113" name="ln-113" href="#ln-113"></a><span class="w">      </span><span class="c">!! signs).  Area and the ice and snow volumes are scaled by `1 - rside`;</span>
+<a id="ln-114" name="ln-114" href="#ln-114"></a><span class="w">      </span><span class="c">!! the enthalpy arrays are read only (intensive, unchanged).  Category</span>
+<a id="ln-115" name="ln-115" href="#ln-115"></a><span class="w">      </span><span class="c">!! `n` is visited in order and the fluxes are added in upstream's order.</span>
+<a id="ln-116" name="ln-116" href="#ln-116"></a><span class="w">      </span><span class="c">!$acc routine seq</span>
+<a id="ln-117" name="ln-117" href="#ln-117"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">value</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span>
+<a id="ln-118" name="ln-118" href="#ln-118"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<a id="ln-119" name="ln-119" href="#ln-119"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rside</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">rhoi</span><span class="p">,</span><span class="w"> </span><span class="n">rhos</span><span class="p">,</span><span class="w"> </span><span class="n">ice_ref_salinity</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span>
+<a id="ln-120" name="ln-120" href="#ln-120"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">aicen</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">vicen</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">vsnon</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">)</span>
+<a id="ln-121" name="ln-121" href="#ln-121"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">qicen</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">),</span><span class="w"> </span><span class="n">qsnon</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">)</span>
+<a id="ln-122" name="ln-122" href="#ln-122"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fresh</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">fsalt</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">fhocn</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">meltl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<a id="ln-123" name="ln-123" href="#ln-123"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int32</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<a id="ln-124" name="ln-124" href="#ln-124"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">k</span>
+<a id="ln-125" name="ln-125" href="#ln-125"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">bad</span>
+<a id="ln-126" name="ln-126" href="#ln-126"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fr</span><span class="p">,</span><span class="w"> </span><span class="n">fs</span><span class="p">,</span><span class="w"> </span><span class="n">fh</span><span class="p">,</span><span class="w"> </span><span class="n">ml</span><span class="p">,</span><span class="w"> </span><span class="n">vi</span><span class="p">,</span><span class="w"> </span><span class="n">vs</span><span class="p">,</span><span class="w"> </span><span class="n">f1</span>
+<a id="ln-127" name="ln-127" href="#ln-127"></a>
+<a id="ln-128" name="ln-128" href="#ln-128"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">rside</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="w">          </span><span class="c">! bitwise no-op</span>
+<a id="ln-129" name="ln-129" href="#ln-129"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">rside</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-130" name="ln-130" href="#ln-130"></a><span class="k">         </span><span class="n">ierr</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">),</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<a id="ln-131" name="ln-131" href="#ln-131"></a><span class="w">         </span><span class="k">return</span>
+<a id="ln-132" name="ln-132" href="#ln-132"></a><span class="k">      end if</span>
+<a id="ln-133" name="ln-133" href="#ln-133"></a><span class="w">      </span><span class="c">! ICE_ERR_AICE_RANGE is reused for an out-of-range rside (only a caller bug can trigger it).</span>
+<a id="ln-134" name="ln-134" href="#ln-134"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">rside</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">rside</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">1.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-135" name="ln-135" href="#ln-135"></a><span class="k">         </span><span class="n">ierr</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">),</span><span class="w"> </span><span class="n">ICE_ERR_AICE_RANGE</span><span class="p">)</span>
+<a id="ln-136" name="ln-136" href="#ln-136"></a><span class="w">         </span><span class="k">return</span>
+<a id="ln-137" name="ln-137" href="#ln-137"></a><span class="k">      end if</span>
+<a id="ln-138" name="ln-138" href="#ln-138"></a><span class="w">      </span><span class="c">! Entry guard: every input is checked before anything is written.</span>
+<a id="ln-139" name="ln-139" href="#ln-139"></a><span class="w">      </span><span class="n">bad</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-140" name="ln-140" href="#ln-140"></a><span class="w">      </span><span class="k">do </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span>
+<a id="ln-141" name="ln-141" href="#ln-141"></a><span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">aicen</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">))</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">vicen</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">))</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-142" name="ln-142" href="#ln-142"></a><span class="w">                    </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">vsnon</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">))))</span><span class="w"> </span><span class="n">bad</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<a id="ln-143" name="ln-143" href="#ln-143"></a><span class="w">         </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span>
+<a id="ln-144" name="ln-144" href="#ln-144"></a><span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">qicen</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)))</span><span class="w"> </span><span class="n">bad</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<a id="ln-145" name="ln-145" href="#ln-145"></a><span class="w">         </span><span class="k">end do</span>
+<a id="ln-146" name="ln-146" href="#ln-146"></a><span class="k">         do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<a id="ln-147" name="ln-147" href="#ln-147"></a><span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">ieee_is_finite</span><span class="p">(</span><span class="n">qsnon</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)))</span><span class="w"> </span><span class="n">bad</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<a id="ln-148" name="ln-148" href="#ln-148"></a><span class="w">         </span><span class="k">end do</span>
+<a id="ln-149" name="ln-149" href="#ln-149"></a><span class="k">      end do</span>
+<a id="ln-150" name="ln-150" href="#ln-150"></a><span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">bad</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-151" name="ln-151" href="#ln-151"></a><span class="k">         </span><span class="n">ierr</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">),</span><span class="w"> </span><span class="n">ICE_ERR_NONFINITE</span><span class="p">)</span>
+<a id="ln-152" name="ln-152" href="#ln-152"></a><span class="w">         </span><span class="k">return</span>
+<a id="ln-153" name="ln-153" href="#ln-153"></a><span class="k">      end if</span>
+<a id="ln-154" name="ln-154" href="#ln-154"></a><span class="k">      do </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span>
+<a id="ln-155" name="ln-155" href="#ln-155"></a><span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">aicen</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="o">-</span><span class="n">puny</span><span class="p">)</span><span class="w"> </span><span class="n">bad</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<a id="ln-156" name="ln-156" href="#ln-156"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-157" name="ln-157" href="#ln-157"></a><span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">bad</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-158" name="ln-158" href="#ln-158"></a><span class="k">         </span><span class="n">ierr</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ior</span><span class="p">(</span><span class="n">ierr</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">),</span><span class="w"> </span><span class="n">ICE_ERR_AICEN_NEG</span><span class="p">)</span>
+<a id="ln-159" name="ln-159" href="#ln-159"></a><span class="w">         </span><span class="k">return</span>
+<a id="ln-160" name="ln-160" href="#ln-160"></a><span class="k">      end if</span>
+<a id="ln-161" name="ln-161" href="#ln-161"></a>
+<a id="ln-162" name="ln-162" href="#ln-162"></a><span class="k">      </span><span class="n">fr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fresh</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span>
+<a id="ln-163" name="ln-163" href="#ln-163"></a><span class="w">      </span><span class="n">fs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fsalt</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span>
+<a id="ln-164" name="ln-164" href="#ln-164"></a><span class="w">      </span><span class="n">fh</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fhocn</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span>
+<a id="ln-165" name="ln-165" href="#ln-165"></a><span class="w">      </span><span class="n">ml</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">meltl</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span>
+<a id="ln-166" name="ln-166" href="#ln-166"></a><span class="w">      </span><span class="n">f1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.0_wp</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">rside</span>
+<a id="ln-167" name="ln-167" href="#ln-167"></a><span class="w">      </span><span class="k">do </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span>
+<a id="ln-168" name="ln-168" href="#ln-168"></a><span class="w">         </span><span class="n">vi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vicen</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">)</span><span class="w">               </span><span class="c">! volumes before the melt</span>
+<a id="ln-169" name="ln-169" href="#ln-169"></a><span class="w">         </span><span class="n">vs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vsnon</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">)</span>
+<a id="ln-170" name="ln-170" href="#ln-170"></a><span class="w">         </span><span class="n">fr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fr</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">rhoi</span><span class="o">*</span><span class="n">vi</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">rhos</span><span class="o">*</span><span class="n">vs</span><span class="p">)</span><span class="o">*</span><span class="n">rside</span><span class="o">/</span><span class="n">dt</span>
+<a id="ln-171" name="ln-171" href="#ln-171"></a><span class="w">         </span><span class="n">fs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fs</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">rhoi</span><span class="o">*</span><span class="n">vi</span><span class="o">*</span><span class="n">ice_ref_salinity</span><span class="o">*</span><span class="mf">0.001_wp</span><span class="o">*</span><span class="n">rside</span><span class="o">/</span><span class="n">dt</span>
+<a id="ln-172" name="ln-172" href="#ln-172"></a><span class="w">         </span><span class="n">ml</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ml</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">vi</span><span class="o">*</span><span class="n">rside</span>
+<a id="ln-173" name="ln-173" href="#ln-173"></a><span class="w">         </span><span class="n">aicen</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">aicen</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">)</span><span class="o">*</span><span class="n">f1</span>
+<a id="ln-174" name="ln-174" href="#ln-174"></a><span class="w">         </span><span class="n">vicen</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vi</span><span class="o">*</span><span class="n">f1</span>
+<a id="ln-175" name="ln-175" href="#ln-175"></a><span class="w">         </span><span class="n">vsnon</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vs</span><span class="o">*</span><span class="n">f1</span>
+<a id="ln-176" name="ln-176" href="#ln-176"></a><span class="w">         </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span>
+<a id="ln-177" name="ln-177" href="#ln-177"></a><span class="w">            </span><span class="n">fh</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fh</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">qicen</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="o">*</span><span class="n">rside</span><span class="o">/</span><span class="n">dt</span><span class="o">*</span><span class="n">vi</span><span class="o">/</span><span class="kt">real</span><span class="p">(</span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span>
+<a id="ln-178" name="ln-178" href="#ln-178"></a><span class="w">         </span><span class="k">end do</span>
+<a id="ln-179" name="ln-179" href="#ln-179"></a><span class="k">         do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<a id="ln-180" name="ln-180" href="#ln-180"></a><span class="w">            </span><span class="n">fh</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fh</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">qsnon</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="o">*</span><span class="n">rside</span><span class="o">/</span><span class="n">dt</span><span class="o">*</span><span class="n">vs</span><span class="o">/</span><span class="kt">real</span><span class="p">(</span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span>
+<a id="ln-181" name="ln-181" href="#ln-181"></a><span class="w">         </span><span class="k">end do</span>
+<a id="ln-182" name="ln-182" href="#ln-182"></a><span class="k">      end do</span>
+<a id="ln-183" name="ln-183" href="#ln-183"></a><span class="k">      </span><span class="n">fresh</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fr</span>
+<a id="ln-184" name="ln-184" href="#ln-184"></a><span class="w">      </span><span class="n">fsalt</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fs</span>
+<a id="ln-185" name="ln-185" href="#ln-185"></a><span class="w">      </span><span class="n">fhocn</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fh</span>
+<a id="ln-186" name="ln-186" href="#ln-186"></a><span class="w">      </span><span class="n">meltl</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ml</span>
+<a id="ln-187" name="ln-187" href="#ln-187"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ice_lateral_melt_cell</span>
+<a id="ln-188" name="ln-188" href="#ln-188"></a>
+<a id="ln-189" name="ln-189" href="#ln-189"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">ice_lateral_melt_step</span><span class="p">(</span><span class="n">cice</span><span class="p">,</span><span class="w"> </span><span class="n">flux</span><span class="p">,</span><span class="w"> </span><span class="n">work</span><span class="p">,</span><span class="w"> </span><span class="n">i_lo</span><span class="p">,</span><span class="w"> </span><span class="n">i_hi</span><span class="p">,</span><span class="w"> </span><span class="n">j_lo</span><span class="p">,</span><span class="w"> </span><span class="n">j_hi</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">)</span>
+<a id="ln-190" name="ln-190" href="#ln-190"></a><span class="w">      </span><span class="c">!! Column driver: lateral melt on the owned cells `i_lo:i_hi, j_lo:j_hi`</span>
+<a id="ln-191" name="ln-191" href="#ln-191"></a><span class="w">      </span><span class="c">!! with the per-cell fraction `work%rside`.  Reads `cice%p`, `cice%qicen, qsnon` and</span>
+<a id="ln-192" name="ln-192" href="#ln-192"></a><span class="w">      </span><span class="c">!! `work%rside`; updates `cice%aicen, vicen, vsnon, ice_err` and the fluxes `flux%fresh, fsalt,</span>
+<a id="ln-193" name="ln-193" href="#ln-193"></a><span class="w">      </span><span class="c">!! fhocn, meltl`.  The objects are unpacked into the explicit-shape kernel here.  Every array</span>
+<a id="ln-194" name="ln-194" href="#ln-194"></a><span class="w">      </span><span class="c">!! must be device-present on a GPU build; the parameter bundle is read on the</span>
+<a id="ln-195" name="ln-195" href="#ln-195"></a><span class="w">      </span><span class="c">!! host (scalars are passed into the kernel), so it needs no mapping.</span>
+<a id="ln-196" name="ln-196" href="#ln-196"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_cice_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cice</span>
+<a id="ln-197" name="ln-197" href="#ln-197"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_flux_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">flux</span>
+<a id="ln-198" name="ln-198" href="#ln-198"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ice_step_work_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">work</span>
+<a id="ln-199" name="ln-199" href="#ln-199"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i_lo</span><span class="p">,</span><span class="w"> </span><span class="n">i_hi</span><span class="p">,</span><span class="w"> </span><span class="n">j_lo</span><span class="p">,</span><span class="w"> </span><span class="n">j_hi</span>
+<a id="ln-200" name="ln-200" href="#ln-200"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span>
+<a id="ln-201" name="ln-201" href="#ln-201"></a>
+<a id="ln-202" name="ln-202" href="#ln-202"></a><span class="w">      </span><span class="k">call </span><span class="n">lateral_melt_impl</span><span class="p">(</span><span class="n">cice</span><span class="p">%</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">cice</span><span class="p">%</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">cice</span><span class="p">%</span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">cice</span><span class="p">%</span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">cice</span><span class="p">%</span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">i_lo</span><span class="p">,</span><span class="w"> </span><span class="n">i_hi</span><span class="p">,</span><span class="w"> </span><span class="n">j_lo</span><span class="p">,</span><span class="w"> </span><span class="n">j_hi</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-203" name="ln-203" href="#ln-203"></a><span class="w">                             </span><span class="n">cice</span><span class="p">%</span><span class="n">p</span><span class="p">%</span><span class="n">c</span><span class="p">%</span><span class="n">rhoi</span><span class="p">,</span><span class="w"> </span><span class="n">cice</span><span class="p">%</span><span class="n">p</span><span class="p">%</span><span class="n">c</span><span class="p">%</span><span class="n">rhos</span><span class="p">,</span><span class="w"> </span><span class="n">cice</span><span class="p">%</span><span class="n">p</span><span class="p">%</span><span class="n">thermo</span><span class="p">%</span><span class="n">ice_ref_salinity</span><span class="p">,</span><span class="w"> </span><span class="n">cice</span><span class="p">%</span><span class="n">p</span><span class="p">%</span><span class="n">c</span><span class="p">%</span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-204" name="ln-204" href="#ln-204"></a><span class="w">                             </span><span class="n">work</span><span class="p">%</span><span class="n">rside</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-205" name="ln-205" href="#ln-205"></a><span class="w">                             </span><span class="n">cice</span><span class="p">%</span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">cice</span><span class="p">%</span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">cice</span><span class="p">%</span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">cice</span><span class="p">%</span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="n">cice</span><span class="p">%</span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-206" name="ln-206" href="#ln-206"></a><span class="w">                             </span><span class="n">flux</span><span class="p">%</span><span class="n">fresh</span><span class="p">,</span><span class="w"> </span><span class="n">flux</span><span class="p">%</span><span class="n">fsalt</span><span class="p">,</span><span class="w"> </span><span class="n">flux</span><span class="p">%</span><span class="n">fhocn</span><span class="p">,</span><span class="w"> </span><span class="n">flux</span><span class="p">%</span><span class="n">meltl</span><span class="p">,</span><span class="w"> </span><span class="n">cice</span><span class="p">%</span><span class="n">ice_err</span><span class="p">)</span>
+<a id="ln-207" name="ln-207" href="#ln-207"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ice_lateral_melt_step</span>
+<a id="ln-208" name="ln-208" href="#ln-208"></a>
+<a id="ln-209" name="ln-209" href="#ln-209"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">lateral_melt_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">i_lo</span><span class="p">,</span><span class="w"> </span><span class="n">i_hi</span><span class="p">,</span><span class="w"> </span><span class="n">j_lo</span><span class="p">,</span><span class="w"> </span><span class="n">j_hi</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-210" name="ln-210" href="#ln-210"></a><span class="w">                                </span><span class="n">rhoi</span><span class="p">,</span><span class="w"> </span><span class="n">rhos</span><span class="p">,</span><span class="w"> </span><span class="n">sref</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="n">rside</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-211" name="ln-211" href="#ln-211"></a><span class="w">                                </span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="n">fresh</span><span class="p">,</span><span class="w"> </span><span class="n">fsalt</span><span class="p">,</span><span class="w"> </span><span class="n">fhocn</span><span class="p">,</span><span class="w"> </span><span class="n">meltl</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<a id="ln-212" name="ln-212" href="#ln-212"></a><span class="w">      </span><span class="c">!! The lateral-melt kernel over the owned cells `i_lo:i_hi, j_lo:j_hi`: scales every category's</span>
+<a id="ln-213" name="ln-213" href="#ln-213"></a><span class="w">      </span><span class="c">!! area and ice and snow volume by `1 - rside` and ADDS the fluxes of the module header's flux</span>
+<a id="ln-214" name="ln-214" href="#ln-214"></a><span class="w">      </span><span class="c">!! contract to `fresh`, `fsalt`, `fhocn` and `meltl`.  `dt` [s]; `rhoi`, `rhos` [kg/m3]; `sref` the</span>
+<a id="ln-215" name="ln-215" href="#ln-215"></a><span class="w">      </span><span class="c">!! salt-flux reference salinity [ppt]; `puny` the small-number threshold.  Public for</span>
+<a id="ln-216" name="ln-216" href="#ln-216"></a><span class="w">      </span><span class="c">!! `benchmarks/bench_ice_kernels`, which times it on flat arrays; the tests reach it through</span>
+<a id="ln-217" name="ln-217" href="#ln-217"></a><span class="w">      </span><span class="c">!! `ice_lateral_melt_step`, and the model runs the fused therm2 sweep.</span>
+<a id="ln-218" name="ln-218" href="#ln-218"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">i_lo</span><span class="p">,</span><span class="w"> </span><span class="n">i_hi</span><span class="p">,</span><span class="w"> </span><span class="n">j_lo</span><span class="p">,</span><span class="w"> </span><span class="n">j_hi</span>
+<a id="ln-219" name="ln-219" href="#ln-219"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">rhoi</span><span class="p">,</span><span class="w"> </span><span class="n">rhos</span><span class="p">,</span><span class="w"> </span><span class="n">sref</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span>
+<a id="ln-220" name="ln-220" href="#ln-220"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rside</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<a id="ln-221" name="ln-221" href="#ln-221"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">aicen</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">vicen</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">),</span><span class="w"> </span><span class="n">vsnon</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">)</span>
+<a id="ln-222" name="ln-222" href="#ln-222"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">qicen</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">),</span><span class="w"> </span><span class="n">qsnon</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">)</span>
+<a id="ln-223" name="ln-223" href="#ln-223"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fresh</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">fsalt</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">fhocn</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">meltl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<a id="ln-224" name="ln-224" href="#ln-224"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int32</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<a id="ln-225" name="ln-225" href="#ln-225"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span>
+<a id="ln-226" name="ln-226" href="#ln-226"></a>
+<a id="ln-227" name="ln-227" href="#ln-227"></a><span class="w">      </span><span class="k">do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">j</span><span class="o">=</span><span class="n">j_lo</span><span class="p">:</span><span class="n">j_hi</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="o">=</span><span class="n">i_lo</span><span class="p">:</span><span class="n">i_hi</span><span class="p">)</span>
+<a id="ln-228" name="ln-228" href="#ln-228"></a><span class="w">         </span><span class="k">call </span><span class="n">ice_lateral_melt_cell</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">rside</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">),</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-229" name="ln-229" href="#ln-229"></a><span class="w">                                    </span><span class="n">rhoi</span><span class="p">,</span><span class="w"> </span><span class="n">rhos</span><span class="p">,</span><span class="w"> </span><span class="n">sref</span><span class="p">,</span><span class="w"> </span><span class="n">puny</span><span class="p">,</span><span class="w"> </span><span class="n">aicen</span><span class="p">,</span><span class="w"> </span><span class="n">vicen</span><span class="p">,</span><span class="w"> </span><span class="n">vsnon</span><span class="p">,</span><span class="w"> </span><span class="n">qicen</span><span class="p">,</span><span class="w"> </span><span class="n">qsnon</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-230" name="ln-230" href="#ln-230"></a><span class="w">                                    </span><span class="n">fresh</span><span class="p">,</span><span class="w"> </span><span class="n">fsalt</span><span class="p">,</span><span class="w"> </span><span class="n">fhocn</span><span class="p">,</span><span class="w"> </span><span class="n">meltl</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<a id="ln-231" name="ln-231" href="#ln-231"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-232" name="ln-232" href="#ln-232"></a><span class="k">   end subroutine </span><span class="n">lateral_melt_impl</span>
+<a id="ln-233" name="ln-233" href="#ln-233"></a>
+<a id="ln-234" name="ln-234" href="#ln-234"></a><span class="k">end module </span><span class="n">rdb_ice_lateral_melt</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

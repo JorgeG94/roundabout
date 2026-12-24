@@ -1,0 +1,890 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ice_haline_fit &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ice_haline_fit
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">10 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_density_salinity.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_density_salinity.f90.html'>rdb_ocean_density_salinity.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_density_salinity.html'>rdb_ocean_density_salinity</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ice_haline_fit</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ice_haline_fit.html#variable-g~121">g</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ice_haline_fit.html#src">ice_haline_fit</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private pure subroutine ice_haline_fit(eos, rho_ice, g0, g1)  
+</h2>
+    
+
+    <p>The line <code>G = g0 + g1 S</code> through the points <code>S_FIT</code>; within 1% of <code>G</code> from 5 to 36 psu.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eos~88"></span>
+              type(<a href='../type/eos_t.html'>eos_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eos</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rho_ice~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rho_ice</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-g0~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>g0</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-g1~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>g1</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_haline_fit~~CallsGraph Pages: 1 -->
+<svg id="procice_haline_fitCallsGraph" width="641pt" height="179pt"
+ viewBox="0.00 0.00 641.00 179.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_haline_fit~~CallsGraph" class="graph" transform="scale(0.738803 0.738803) rotate(0) translate(4 238.27)">
+<title>proc~~ice_haline_fit~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-238.27 863.62,-238.27 863.62,4 -4,4"/>
+<!-- proc~ice_haline_fit -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node1" class="node">
+<title>proc~ice_haline_fit</title>
+<polygon fill="none" stroke="black" points="81.27,-97.27 0,-97.27 0,-73 81.27,-73 81.27,-97.27"/>
+<text xml:space="preserve" text-anchor="middle" x="40.63" y="-81.54" font-family="Helvetica,sans-Serif" font-size="10.50">ice_haline_fit</text>
+</g>
+<!-- proc~ice_haline_equivalent -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node2" class="node">
+<title>proc~ice_haline_equivalent</title>
+<g id="a_proc~~ice_haline_fit~~CallsGraph_node2"><a xlink:href="../proc/ice_haline_equivalent.html" xlink:title="ice_haline_equivalent">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="244.29,-97.27 117.27,-97.27 117.27,-73 244.29,-73 244.29,-97.27"/>
+<text xml:space="preserve" text-anchor="middle" x="180.78" y="-81.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_haline_equivalent</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_haline_fit&#45;&gt;proc~ice_haline_equivalent -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge1" class="edge">
+<title>proc~ice_haline_fit&#45;&gt;proc~ice_haline_equivalent</title>
+<path fill="none" stroke="#ff0000" d="M81.59,-85.14C89.21,-85.14 97.4,-85.14 105.69,-85.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="105.5,-88.64 115.5,-85.14 105.5,-81.64 105.5,-88.64"/>
+</g>
+<!-- proc~eos_density_derivs -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node3" class="node">
+<title>proc~eos_density_derivs</title>
+<g id="a_proc~~ice_haline_fit~~CallsGraph_node3"><a xlink:href="../proc/eos_density_derivs.html" xlink:title="eos_density_derivs">
+<polygon fill="#d9534f" stroke="#d9534f" points="391.56,-165.27 280.29,-165.27 280.29,-141 391.56,-141 391.56,-165.27"/>
+<text xml:space="preserve" text-anchor="middle" x="335.92" y="-149.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">eos_density_derivs</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_haline_equivalent&#45;&gt;proc~eos_density_derivs -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge2" class="edge">
+<title>proc~ice_haline_equivalent&#45;&gt;proc~eos_density_derivs</title>
+<path fill="none" stroke="#ff0000" d="M210.23,-97.77C234.51,-108.55 269.65,-124.15 296.45,-136.05"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="294.69,-139.1 305.25,-139.96 297.53,-132.7 294.69,-139.1"/>
+</g>
+<!-- proc~eos_density_point -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node4" class="node">
+<title>proc~eos_density_point</title>
+<g id="a_proc~~ice_haline_fit~~CallsGraph_node4"><a xlink:href="../proc/eos_density_point.html" xlink:title="eos_density_point">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="388.93,-97.27 282.91,-97.27 282.91,-73 388.93,-73 388.93,-97.27"/>
+<text xml:space="preserve" text-anchor="middle" x="335.92" y="-81.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">eos_density_point</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_haline_equivalent&#45;&gt;proc~eos_density_point -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge3" class="edge">
+<title>proc~ice_haline_equivalent&#45;&gt;proc~eos_density_point</title>
+<path fill="none" stroke="#ff0000" d="M244.51,-85.14C253.36,-85.14 262.46,-85.14 271.32,-85.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="271.27,-88.64 281.27,-85.14 271.27,-81.64 271.27,-88.64"/>
+</g>
+<!-- proc~eos_freezing_point -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node5" class="node">
+<title>proc~eos_freezing_point</title>
+<g id="a_proc~~ice_haline_fit~~CallsGraph_node5"><a xlink:href="../proc/eos_freezing_point.html" xlink:title="eos_freezing_point">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="391.18,-45.27 280.66,-45.27 280.66,-21 391.18,-21 391.18,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="335.92" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">eos_freezing_point</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_haline_equivalent&#45;&gt;proc~eos_freezing_point -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge4" class="edge">
+<title>proc~ice_haline_equivalent&#45;&gt;proc~eos_freezing_point</title>
+<path fill="none" stroke="#ff0000" d="M218.85,-72.55C239.37,-65.58 265.11,-56.84 287.13,-49.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="288.15,-52.71 296.5,-46.18 285.9,-46.08 288.15,-52.71"/>
+</g>
+<!-- proc~eos_buoyancy_coeffs -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node7" class="node">
+<title>proc~eos_buoyancy_coeffs</title>
+<g id="a_proc~~ice_haline_fit~~CallsGraph_node7"><a xlink:href="../proc/eos_buoyancy_coeffs.html" xlink:title="eos_buoyancy_coeffs">
+<polygon fill="#d9534f" stroke="#d9534f" points="552.33,-192.27 427.56,-192.27 427.56,-168 552.33,-168 552.33,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="489.94" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">eos_buoyancy_coeffs</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_density_derivs&#45;&gt;proc~eos_buoyancy_coeffs -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge5" class="edge">
+<title>proc~eos_density_derivs&#45;&gt;proc~eos_buoyancy_coeffs</title>
+<path fill="none" stroke="#ff0000" d="M391.81,-162.88C399.7,-164.28 407.92,-165.75 416.1,-167.2"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="415.23,-170.6 425.69,-168.9 416.46,-163.71 415.23,-170.6"/>
+</g>
+<!-- proc~roquet_rho_value -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node8" class="node">
+<title>proc~roquet_rho_value</title>
+<g id="a_proc~~ice_haline_fit~~CallsGraph_node8"><a xlink:href="../proc/roquet_rho_value.html" xlink:title="roquet_rho_value">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="541.83,-108.27 438.06,-108.27 438.06,-84 541.83,-84 541.83,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="489.94" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_rho_value</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_density_point&#45;&gt;proc~roquet_rho_value -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge6" class="edge">
+<title>proc~eos_density_point&#45;&gt;proc~roquet_rho_value</title>
+<path fill="none" stroke="#00ff00" d="M389.24,-88.92C401.21,-89.79 414.05,-90.72 426.4,-91.61"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="425.82,-95.08 436.05,-92.31 426.33,-88.09 425.82,-95.08"/>
+</g>
+<!-- proc~roquet_spv_value -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node9" class="node">
+<title>proc~roquet_spv_value</title>
+<g id="a_proc~~ice_haline_fit~~CallsGraph_node9"><a xlink:href="../proc/roquet_spv_value.html" xlink:title="roquet_spv_value">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="541.83,-66.27 438.06,-66.27 438.06,-42 541.83,-42 541.83,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="489.94" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_spv_value</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_density_point&#45;&gt;proc~roquet_spv_value -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge7" class="edge">
+<title>proc~eos_density_point&#45;&gt;proc~roquet_spv_value</title>
+<path fill="none" stroke="#00ff00" d="M389.24,-74.47C401.21,-72.03 414.05,-69.41 426.4,-66.89"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="426.98,-70.34 436.08,-64.92 425.58,-63.48 426.98,-70.34"/>
+</g>
+<!-- proc~ct_freezing_poly -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node6" class="node">
+<title>proc~ct_freezing_poly</title>
+<g id="a_proc~~ice_haline_fit~~CallsGraph_node6"><a xlink:href="../proc/ct_freezing_poly.html" xlink:title="ct_freezing_poly">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="538.45,-24.27 441.43,-24.27 441.43,0 538.45,0 538.45,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="489.94" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ct_freezing_poly</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_freezing_point&#45;&gt;proc~ct_freezing_poly -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge8" class="edge">
+<title>proc~eos_freezing_point&#45;&gt;proc~ct_freezing_poly</title>
+<path fill="none" stroke="#0000ff" d="M391.38,-25.61C404.03,-23.87 417.55,-22 430.37,-20.23"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="430.49,-23.74 439.92,-18.91 429.53,-16.81 430.49,-23.74"/>
+</g>
+<!-- proc~roquet_rho_point -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node10" class="node">
+<title>proc~roquet_rho_point</title>
+<g id="a_proc~~ice_haline_fit~~CallsGraph_node10"><a xlink:href="../proc/roquet_rho_point.html" xlink:title="roquet_rho_point">
+<polygon fill="#d9534f" stroke="#d9534f" points="702.6,-234.27 601.08,-234.27 601.08,-210 702.6,-210 702.6,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.84" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_rho_point</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_buoyancy_coeffs&#45;&gt;proc~roquet_rho_point -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge9" class="edge">
+<title>proc~eos_buoyancy_coeffs&#45;&gt;proc~roquet_rho_point</title>
+<path fill="none" stroke="#7fff00" d="M538.92,-192.74C555.68,-197.14 574.68,-202.13 592.21,-206.73"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="590.88,-210 601.44,-209.16 592.65,-203.23 590.88,-210"/>
+</g>
+<!-- proc~roquet_spv_point -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node11" class="node">
+<title>proc~roquet_spv_point</title>
+<g id="a_proc~~ice_haline_fit~~CallsGraph_node11"><a xlink:href="../proc/roquet_spv_point.html" xlink:title="roquet_spv_point">
+<polygon fill="#d9534f" stroke="#d9534f" points="702.6,-192.27 601.08,-192.27 601.08,-168 702.6,-168 702.6,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.84" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_spv_point</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_buoyancy_coeffs&#45;&gt;proc~roquet_spv_point -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge10" class="edge">
+<title>proc~eos_buoyancy_coeffs&#45;&gt;proc~roquet_spv_point</title>
+<path fill="none" stroke="#7fff00" d="M552.76,-180.13C564.82,-180.13 577.45,-180.13 589.49,-180.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="589.3,-183.64 599.3,-180.14 589.3,-176.64 589.3,-183.64"/>
+</g>
+<!-- rdb_roq_rho_p -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node12" class="node">
+<title>rdb_roq_rho_p</title>
+<polygon fill="#777777" stroke="#777777" points="695.47,-150.27 608.2,-150.27 608.2,-126 695.47,-126 695.47,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.84" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_roq_rho_p</text>
+</g>
+<!-- proc~roquet_rho_value&#45;&gt;rdb_roq_rho_p -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge11" class="edge">
+<title>proc~roquet_rho_value&#45;&gt;rdb_roq_rho_p</title>
+<path fill="none" stroke="#00ffff" d="M538.92,-108.74C557.13,-113.52 578,-119 596.74,-123.93"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="595.77,-127.29 606.33,-126.44 597.55,-120.52 595.77,-127.29"/>
+</g>
+<!-- rdb_roq_rho_ts_coeffs -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node13" class="node">
+<title>rdb_roq_rho_ts_coeffs</title>
+<polygon fill="#777777" stroke="#777777" points="715.35,-108.27 588.33,-108.27 588.33,-84 715.35,-84 715.35,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.84" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_roq_rho_ts_coeffs</text>
+</g>
+<!-- proc~roquet_rho_value&#45;&gt;rdb_roq_rho_ts_coeffs -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge12" class="edge">
+<title>proc~roquet_rho_value&#45;&gt;rdb_roq_rho_ts_coeffs</title>
+<path fill="none" stroke="#00ffff" d="M541.98,-96.14C553.06,-96.14 565,-96.14 576.76,-96.14"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="576.45,-99.64 586.45,-96.14 576.45,-92.64 576.45,-99.64"/>
+</g>
+<!-- rdb_roq_spv_p -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node14" class="node">
+<title>rdb_roq_spv_p</title>
+<polygon fill="#777777" stroke="#777777" points="695.47,-66.27 608.2,-66.27 608.2,-42 695.47,-42 695.47,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.84" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_roq_spv_p</text>
+</g>
+<!-- proc~roquet_spv_value&#45;&gt;rdb_roq_spv_p -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge13" class="edge">
+<title>proc~roquet_spv_value&#45;&gt;rdb_roq_spv_p</title>
+<path fill="none" stroke="#7f00ff" d="M541.98,-54.13C559.37,-54.13 578.87,-54.13 596.52,-54.13"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="596.29,-57.64 606.29,-54.14 596.29,-50.64 596.29,-57.64"/>
+</g>
+<!-- rdb_roq_ts_coeffs -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node15" class="node">
+<title>rdb_roq_ts_coeffs</title>
+<polygon fill="#777777" stroke="#777777" points="703.72,-24.27 599.95,-24.27 599.95,0 703.72,0 703.72,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="651.84" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_roq_ts_coeffs</text>
+</g>
+<!-- proc~roquet_spv_value&#45;&gt;rdb_roq_ts_coeffs -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge14" class="edge">
+<title>proc~roquet_spv_value&#45;&gt;rdb_roq_ts_coeffs</title>
+<path fill="none" stroke="#7f00ff" d="M538.92,-41.53C555.68,-37.13 574.68,-32.14 592.21,-27.54"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="592.65,-31.04 601.44,-25.11 590.88,-24.27 592.65,-31.04"/>
+</g>
+<!-- rdb_svd_rho_point -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node16" class="node">
+<title>rdb_svd_rho_point</title>
+<polygon fill="#777777" stroke="#777777" points="859.62,-234.27 751.35,-234.27 751.35,-210 859.62,-210 859.62,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.48" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_svd_rho_point</text>
+</g>
+<!-- proc~roquet_rho_point&#45;&gt;rdb_svd_rho_point -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge15" class="edge">
+<title>proc~roquet_rho_point&#45;&gt;rdb_svd_rho_point</title>
+<path fill="none" stroke="#ff0000" d="M702.91,-222.13C714.74,-222.13 727.51,-222.13 739.87,-222.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="739.56,-225.64 749.56,-222.14 739.56,-218.64 739.56,-225.64"/>
+</g>
+<!-- rdb_svd_spv_point -->
+<g id="proc~~ice_haline_fit~~CallsGraph_node17" class="node">
+<title>rdb_svd_spv_point</title>
+<polygon fill="#777777" stroke="#777777" points="859.62,-192.27 751.35,-192.27 751.35,-168 859.62,-168 859.62,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="805.48" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_svd_spv_point</text>
+</g>
+<!-- proc~roquet_spv_point&#45;&gt;rdb_svd_spv_point -->
+<g id="proc~~ice_haline_fit~~CallsGraph_edge16" class="edge">
+<title>proc~roquet_spv_point&#45;&gt;rdb_svd_spv_point</title>
+<path fill="none" stroke="#ffff00" d="M702.91,-180.13C714.74,-180.13 727.51,-180.13 739.87,-180.13"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="739.56,-183.64 749.56,-180.14 739.56,-176.64 739.56,-183.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocice_haline_fitCallsGraph = svgPanZoom('#procice_haline_fitCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ice_haline_fit~~CalledByGraph Pages: 1 -->
+<svg id="procice_haline_fitCalledByGraph" width="641pt" height="83pt"
+ viewBox="0.00 0.00 641.00 83.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ice_haline_fit~~CalledByGraph" class="graph" transform="scale(0.712919 0.712919) rotate(0) translate(4 112.27)">
+<title>proc~~ice_haline_fit~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-112.27 895.12,-112.27 895.12,4 -4,4"/>
+<!-- proc~ice_haline_fit -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_node1" class="node">
+<title>proc~ice_haline_fit</title>
+<polygon fill="none" stroke="black" points="891.12,-66.27 809.85,-66.27 809.85,-42 891.12,-42 891.12,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="850.49" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50">ice_haline_fit</text>
+</g>
+<!-- proc~density_salinity_configure -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_node2" class="node">
+<title>proc~density_salinity_configure</title>
+<g id="a_proc~~ice_haline_fit~~CalledByGraph_node2"><a xlink:href="../proc/density_salinity_configure.html" xlink:title="density_salinity_configure">
+<polygon fill="#d9534f" stroke="#d9534f" points="773.85,-66.27 625.83,-66.27 625.83,-42 773.85,-42 773.85,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="699.84" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">density_salinity_configure</text>
+</a>
+</g>
+</g>
+<!-- proc~density_salinity_configure&#45;&gt;proc~ice_haline_fit -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_edge1" class="edge">
+<title>proc~density_salinity_configure&#45;&gt;proc~ice_haline_fit</title>
+<path fill="none" stroke="#ff0000" d="M774.29,-54.13C782.35,-54.13 790.43,-54.13 798.14,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="798,-57.64 808,-54.14 798,-50.64 798,-57.64"/>
+</g>
+<!-- proc~configure_ocean_drag -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_node3" class="node">
+<title>proc~configure_ocean_drag</title>
+<g id="a_proc~~ice_haline_fit~~CalledByGraph_node3"><a xlink:href="../proc/configure_ocean_drag.html" xlink:title="configure_ocean_drag">
+<polygon fill="#d9534f" stroke="#d9534f" points="589.83,-66.27 459.81,-66.27 459.81,-42 589.83,-42 589.83,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="524.82" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_drag</text>
+</a>
+</g>
+</g>
+<!-- proc~configure_ocean_drag&#45;&gt;proc~density_salinity_configure -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_edge2" class="edge">
+<title>proc~configure_ocean_drag&#45;&gt;proc~density_salinity_configure</title>
+<path fill="none" stroke="#ff0000" d="M590.25,-54.13C598.08,-54.13 606.18,-54.13 614.25,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="614.11,-57.64 624.11,-54.14 614.11,-50.64 614.11,-57.64"/>
+</g>
+<!-- interface~configure_ocean_drag -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_node4" class="node">
+<title>interface~configure_ocean_drag</title>
+<g id="a_proc~~ice_haline_fit~~CalledByGraph_node4"><a xlink:href="../interface/configure_ocean_drag.html" xlink:title="configure_ocean_drag">
+<polygon fill="#a7506f" stroke="#a7506f" points="423.81,-66.27 293.79,-66.27 293.79,-42 423.81,-42 423.81,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="358.8" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_drag</text>
+</a>
+</g>
+</g>
+<!-- interface~configure_ocean_drag&#45;&gt;proc~configure_ocean_drag -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_edge3" class="edge">
+<title>interface~configure_ocean_drag&#45;&gt;proc~configure_ocean_drag</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M424.15,-54.13C432.02,-54.13 440.12,-54.13 448.14,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="447.87,-57.64 457.87,-54.14 447.87,-50.64 447.87,-57.64"/>
+</g>
+<!-- proc~engine_setup -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_node5" class="node">
+<title>proc~engine_setup</title>
+<g id="a_proc~~ice_haline_fit~~CalledByGraph_node5"><a xlink:href="../proc/engine_setup.html" xlink:title="engine_setup">
+<polygon fill="#d9534f" stroke="#d9534f" points="257.79,-66.27 175.02,-66.27 175.02,-42 257.79,-42 257.79,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="216.4" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_setup</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;interface~configure_ocean_drag -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_edge4" class="edge">
+<title>proc~engine_setup&#45;&gt;interface~configure_ocean_drag</title>
+<path fill="none" stroke="#ff0000" d="M258.01,-54.13C265.64,-54.13 273.84,-54.13 282.14,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="281.96,-57.64 291.96,-54.14 281.96,-50.64 281.96,-57.64"/>
+</g>
+<!-- proc~complete_ocean_create -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_node6" class="node">
+<title>proc~complete_ocean_create</title>
+<g id="a_proc~~ice_haline_fit~~CalledByGraph_node6"><a xlink:href="../proc/complete_ocean_create.html" xlink:title="complete_ocean_create">
+<polygon fill="#d9534f" stroke="#d9534f" points="139.02,-108.27 0,-108.27 0,-84 139.02,-84 139.02,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="69.51" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">complete_ocean_create</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~engine_setup -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_edge5" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#ff0000" d="M113.98,-83.53C129.7,-78.98 147.59,-73.79 163.92,-69.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="164.85,-72.43 173.48,-66.29 162.9,-65.71 164.85,-72.43"/>
+</g>
+<!-- proc~driver_validate -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_node7" class="node">
+<title>proc~driver_validate</title>
+<g id="a_proc~~ice_haline_fit~~CalledByGraph_node7"><a xlink:href="../proc/driver_validate.html" xlink:title="driver_validate">
+<polygon fill="#d9534f" stroke="#d9534f" points="115.02,-66.27 24,-66.27 24,-42 115.02,-42 115.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="69.51" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_validate</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_validate&#45;&gt;proc~engine_setup -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_edge6" class="edge">
+<title>proc~driver_validate&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#ff0000" d="M115.17,-54.13C130.42,-54.13 147.61,-54.13 163.4,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="163.08,-57.64 173.08,-54.14 163.08,-50.64 163.08,-57.64"/>
+</g>
+<!-- proc~setup_engine -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_node8" class="node">
+<title>proc~setup_engine</title>
+<g id="a_proc~~ice_haline_fit~~CalledByGraph_node8"><a xlink:href="../proc/setup_engine.html" xlink:title="setup_engine">
+<polygon fill="#d9534f" stroke="#d9534f" points="110.89,-24.27 28.12,-24.27 28.12,0 110.89,0 110.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="69.51" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">setup_engine</text>
+</a>
+</g>
+</g>
+<!-- proc~setup_engine&#45;&gt;proc~engine_setup -->
+<g id="proc~~ice_haline_fit~~CalledByGraph_edge7" class="edge">
+<title>proc~setup_engine&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#ff0000" d="M111.26,-23.95C127.53,-28.66 146.46,-34.15 163.69,-39.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="162.68,-42.5 173.26,-41.92 164.63,-35.77 162.68,-42.5"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocice_haline_fitCalledByGraph = svgPanZoom('#procice_haline_fitCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-g~121"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>g</strong>(2)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure subroutine </span><span class="n">ice_haline_fit</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">rho_ice</span><span class="p">,</span><span class="w"> </span><span class="n">g0</span><span class="p">,</span><span class="w"> </span><span class="n">g1</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! The line `G = g0 + g1 S` through the points `S_FIT`; within 1% of `G` from 5 to 36 psu.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">eos_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">eos</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rho_ice</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">g0</span><span class="p">,</span><span class="w"> </span><span class="n">g1</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">g</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+
+<span class="w">      </span><span class="n">g</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ice_haline_equivalent</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">rho_ice</span><span class="p">,</span><span class="w"> </span><span class="n">S_FIT</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+<span class="w">      </span><span class="n">g</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ice_haline_equivalent</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">rho_ice</span><span class="p">,</span><span class="w"> </span><span class="n">S_FIT</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>
+<span class="w">      </span><span class="n">g1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">g</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">g</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="o">/</span><span class="p">(</span><span class="n">S_FIT</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">S_FIT</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+<span class="w">      </span><span class="n">g0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">g</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">g1</span><span class="o">*</span><span class="n">S_FIT</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">ice_haline_fit</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

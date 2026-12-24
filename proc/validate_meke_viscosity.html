@@ -1,0 +1,1391 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>validate_meke_viscosity &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>validate_meke_viscosity
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">26 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_config_validate.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_config_validate.f90.html'>rdb_config_validate.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_config_validate.html'>rdb_config_validate</a></li>
+            <li class="breadcrumb-item active" aria-current="page">validate_meke_viscosity</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/validate_meke_viscosity.html#variable-lateral_closure_code~2">lateral_closure_code</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/validate_meke_viscosity.html#src">validate_meke_viscosity</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2> subroutine validate_meke_viscosity(cfg, has_error)  
+</h2>
+        <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='../module/rdb_ocean_lateral_mix.html'>rdb_ocean_lateral_mix</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_meke_viscosity~~UsesGraph Pages: 1 -->
+<svg id="procvalidate_meke_viscosityUsesGraph" width="641pt" height="527pt"
+ viewBox="0.00 0.00 641.00 527.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_meke_viscosity~~UsesGraph" class="graph" transform="scale(0.652324 0.652324) rotate(0) translate(4 803.44)">
+<title>proc~~validate_meke_viscosity~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-803.44 978.64,-803.44 978.64,4 -4,4"/>
+<!-- proc~validate_meke_viscosity -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node1" class="node">
+<title>proc~validate_meke_viscosity</title>
+<polygon fill="none" stroke="black" points="974.64,-397.81 834.87,-397.81 834.87,-373.54 974.64,-373.54 974.64,-397.81"/>
+<text xml:space="preserve" text-anchor="middle" x="904.75" y="-382.07" font-family="Helvetica,sans-Serif" font-size="10.50">validate_meke_viscosity</text>
+</g>
+<!-- module~rdb_ocean_lateral_mix -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node2" class="node">
+<title>module~rdb_ocean_lateral_mix</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node2"><a xlink:href="../module/rdb_ocean_lateral_mix.html" xlink:title="rdb_ocean_lateral_mix">
+<polygon fill="#337ab7" stroke="#337ab7" points="798.87,-397.81 666.6,-397.81 666.6,-373.54 798.87,-373.54 798.87,-397.81"/>
+<text xml:space="preserve" text-anchor="middle" x="732.73" y="-382.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_lateral_mix</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_meke_viscosity&#45;&gt;module~rdb_ocean_lateral_mix -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge1" class="edge">
+<title>proc~validate_meke_viscosity&#45;&gt;module~rdb_ocean_lateral_mix</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M834.6,-385.67C826.67,-385.67 818.54,-385.67 810.51,-385.67"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="810.77,-382.17 800.77,-385.67 810.77,-389.17 810.77,-382.17"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node3" class="node">
+<title>iso_fortran_env</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node3"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.04,-423.81 97.77,-423.81 97.77,-399.54 191.04,-399.54 191.04,-423.81"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-408.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge2" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M569.46,-699.67C560.55,-703.85 234.86,-611.53 227.79,-604.67 189.06,-567.07 213.88,-537.93 191.79,-488.67 183.07,-469.23 170.46,-448.63 160.59,-433.63"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="163.6,-431.84 155.12,-425.49 157.79,-435.74 163.6,-431.84"/>
+</g>
+<!-- module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node4" class="node">
+<title>module~rdb_constants</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node4"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="187.29,-521.81 101.52,-521.81 101.52,-497.54 187.29,-497.54 187.29,-521.81"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-506.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge3" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M569.46,-699.67C523.51,-719.94 521.79,-744.23 474.33,-760.67 391.83,-789.25 356.02,-820.42 278.8,-779.67"/>
+</g>
+<!-- module~rdb_grid -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node5" class="node">
+<title>module~rdb_grid</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node5"><a xlink:href="../module/rdb_grid.html" xlink:title="rdb_grid">
+<polygon fill="#337ab7" stroke="#337ab7" points="305.68,-595.81 249.91,-595.81 249.91,-571.54 305.68,-571.54 305.68,-595.81"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-580.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge4" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M569.46,-699.67C502.02,-731.3 491.93,-604.02 420.07,-623.67"/>
+</g>
+<!-- module~rdb_mem_report -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node6" class="node">
+<title>module~rdb_mem_report</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node6"><a xlink:href="../module/rdb_mem_report.html" xlink:title="rdb_mem_report">
+<polygon fill="#337ab7" stroke="#337ab7" points="327.81,-401.81 227.79,-401.81 227.79,-377.54 327.81,-377.54 327.81,-401.81"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-386.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge5" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M726.71,-373.23C694.93,-296.17 518.22,108.42 363.81,-28.67 313.27,-73.54 354.5,-268.58 327.81,-330.67 321.65,-345.01 310.86,-358.58 300.97,-369.09"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="298.61,-366.5 294.06,-376.06 303.58,-371.42 298.61,-366.5"/>
+</g>
+<!-- module~rdb_multilayer_state -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node7" class="node">
+<title>module~rdb_multilayer_state</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node7"><a xlink:href="../module/rdb_multilayer_state.html" xlink:title="rdb_multilayer_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="630.6,-436.81 510.33,-436.81 510.33,-412.54 630.6,-412.54 630.6,-436.81"/>
+<text xml:space="preserve" text-anchor="middle" x="570.46" y="-421.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_multilayer_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_multilayer_state -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge6" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M680.14,-398.22C665.49,-401.79 649.37,-405.71 634.14,-409.42"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="633.6,-405.95 624.71,-411.71 635.25,-412.75 633.6,-405.95"/>
+</g>
+<!-- module~rdb_ocean_metrics -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node8" class="node">
+<title>module~rdb_ocean_metrics</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node8"><a xlink:href="../module/rdb_ocean_metrics.html" xlink:title="rdb_ocean_metrics">
+<polygon fill="#337ab7" stroke="#337ab7" points="626.85,-281.81 514.08,-281.81 514.08,-257.54 626.85,-257.54 626.85,-281.81"/>
+<text xml:space="preserve" text-anchor="middle" x="570.46" y="-266.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_metrics</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_ocean_metrics -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge7" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_ocean_metrics</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M714.28,-373.04C686.22,-352.73 630.9,-312.69 597.96,-288.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="600.28,-286.2 590.13,-283.18 596.18,-291.88 600.28,-286.2"/>
+</g>
+<!-- module~rdb_safe_math -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node9" class="node">
+<title>module~rdb_safe_math</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node9"><a xlink:href="../module/rdb_safe_math.html" xlink:title="rdb_safe_math">
+<polygon fill="#337ab7" stroke="#337ab7" points="322.93,-443.81 232.66,-443.81 232.66,-419.54 322.93,-419.54 322.93,-443.81"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-428.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_safe_math</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_safe_math -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge8" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M730.45,-398.05C724.4,-448.82 693.74,-641.12 571.46,-699.67"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M569.46,-699.67C488.21,-738.58 539.96,-582.39 474.33,-520.67 434.67,-483.38 376.68,-459.68 334.14,-446.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="335.17,-442.85 324.58,-443.27 333.12,-449.54 335.17,-442.85"/>
+</g>
+<!-- module~rdb_scratch_3d -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node10" class="node">
+<title>module~rdb_scratch_3d</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node10"><a xlink:href="../module/rdb_scratch_3d.html" xlink:title="rdb_scratch_3d">
+<polygon fill="#337ab7" stroke="#337ab7" points="465.33,-751.81 372.81,-751.81 372.81,-727.54 465.33,-727.54 465.33,-751.81"/>
+<text xml:space="preserve" text-anchor="middle" x="419.07" y="-736.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_scratch_3d</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_scratch_3d -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge9" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_scratch_3d</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M569.46,-699.67C540.28,-713.64 505.47,-723.32 476.8,-729.66"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="476.27,-726.19 467.21,-731.69 477.72,-733.04 476.27,-726.19"/>
+</g>
+<!-- pic_types -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node23" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-521.81 0,-521.81 0,-497.54 61.02,-497.54 61.02,-521.81"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-506.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge10" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M101.1,-509.67C91.79,-509.67 81.94,-509.67 72.67,-509.67"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="72.85,-506.17 62.85,-509.67 72.85,-513.17 72.85,-506.17"/>
+</g>
+<!-- module~rdb_grid&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge11" class="edge">
+<title>module~rdb_grid&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M254.51,-571.12C233.46,-559.26 201.66,-541.35 177.81,-527.92"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="179.55,-524.89 169.12,-523.03 176.12,-530.98 179.55,-524.89"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge12" class="edge">
+<title>module~rdb_mem_report&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M227.5,-397.92C219.39,-399.28 210.92,-400.7 202.64,-402.09"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="202.28,-398.6 193,-403.7 203.44,-405.5 202.28,-398.6"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge13" class="edge">
+<title>module~rdb_mem_report&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M241.66,-402.29C236.8,-404.73 232.02,-407.52 227.79,-410.67 199.01,-432.13 173.92,-465.62 159.22,-487.6"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="156.39,-485.53 153.86,-495.82 162.25,-489.35 156.39,-485.53"/>
+</g>
+<!-- pic_logger -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node21" class="node">
+<title>pic_logger</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="177.91,-241.81 110.9,-241.81 110.9,-217.54 177.91,-217.54 177.91,-241.81"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-226.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_logger</text>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_logger -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge14" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M266.25,-377.04C256.3,-365.11 240.99,-346.71 227.79,-330.67 205.19,-303.22 179.3,-271.42 162.67,-250.95"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="165.49,-248.87 156.47,-243.31 160.06,-253.28 165.49,-248.87"/>
+</g>
+<!-- pic_strings -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node22" class="node">
+<title>pic_strings</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="178.29,-121.81 110.52,-121.81 110.52,-97.54 178.29,-97.54 178.29,-121.81"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-106.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_strings</text>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_strings -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge15" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M263.82,-377.21C252.81,-365.98 237.32,-348.53 227.79,-330.67 201.18,-280.79 211.84,-261.53 191.79,-208.67 181.61,-181.84 167.28,-152.18 157.25,-132.38"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="160.41,-130.87 152.73,-123.57 154.18,-134.06 160.41,-130.87"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge16" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M544.73,-437.26C493.28,-461.63 371.79,-509.64 278.8,-471.67"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M276.8,-471.67C255.34,-462.43 249.16,-462.11 227.79,-452.67 211.68,-445.56 194.17,-436.97 179.45,-429.49"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="181.12,-426.42 170.63,-424.97 177.93,-432.65 181.12,-426.42"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge17" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M568.38,-437.24C564.34,-475.54 546.37,-590.95 474.33,-637.67 381.58,-697.83 322.2,-662.19 227.79,-604.67 197.69,-586.33 172.79,-553.35 158.5,-531.48"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="161.64,-529.89 153.34,-523.3 155.72,-533.63 161.64,-529.89"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge20" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M566.31,-437.15C557.49,-469.56 529.52,-557.17 474.33,-604.67 454.96,-621.34 444.72,-616.93 420.07,-623.67"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge21" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M555.57,-412.28C538.08,-397.6 506.41,-373.94 474.33,-364.67 423.99,-350.12 363.93,-361.92 323.78,-373.75"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="322.98,-370.33 314.45,-376.62 325.04,-377.02 322.98,-370.33"/>
+</g>
+<!-- module~rdb_efp -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node12" class="node">
+<title>module~rdb_efp</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node12"><a xlink:href="../module/rdb_efp.html" xlink:title="rdb_efp">
+<polygon fill="#337ab7" stroke="#337ab7" points="304.8,-321.81 250.8,-321.81 250.8,-297.54 304.8,-297.54 304.8,-321.81"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-306.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_efp -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge18" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_efp</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M418.07,-269.67C399.21,-263.25 350.39,-280.08 315.9,-293.85"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="314.6,-290.6 306.66,-297.61 317.24,-297.08 314.6,-290.6"/>
+</g>
+<!-- module~rdb_error_ring -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node13" class="node">
+<title>module~rdb_error_ring</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node13"><a xlink:href="../module/rdb_error_ring.html" xlink:title="rdb_error_ring">
+<polygon fill="#337ab7" stroke="#337ab7" points="321.43,-241.81 234.16,-241.81 234.16,-217.54 321.43,-217.54 321.43,-241.81"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-226.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge19" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M564.02,-412.15C543.63,-366.05 470.34,-207.66 420.07,-193.67"/>
+</g>
+<!-- module~rdb_tracer -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node19" class="node">
+<title>module~rdb_tracer</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node19"><a xlink:href="../module/rdb_tracer.html" xlink:title="rdb_tracer">
+<polygon fill="#337ab7" stroke="#337ab7" points="452.58,-595.81 385.56,-595.81 385.56,-571.54 452.58,-571.54 452.58,-595.81"/>
+<text xml:space="preserve" text-anchor="middle" x="419.07" y="-580.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_tracer</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_tracer -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge22" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_tracer</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M563.99,-437.21C551.73,-463.94 519.55,-526.97 474.33,-562.67 471,-565.3 467.31,-567.63 463.46,-569.69"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="462,-566.5 454.41,-573.89 464.95,-572.85 462,-566.5"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;pic_logger -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge23" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M563.3,-412.16C550.18,-386.69 517.18,-328.29 474.33,-293.67 453.82,-277.1 445.03,-278.17 420.07,-269.67"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M418.07,-269.67C337.62,-242.27 311.49,-265.43 227.79,-250.67 215.1,-248.43 201.49,-245.28 189.06,-242.1"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="190.06,-238.74 179.5,-239.57 188.27,-245.51 190.06,-238.74"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge24" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M538.84,-257.11C496.09,-241.77 417.72,-221.75 363.81,-255.67 332.52,-275.36 355.04,-305.65 327.81,-330.67 292.8,-362.85 271.17,-349.19 227.79,-368.67 210.93,-376.24 192.66,-385.65 177.62,-393.73"/>
+<polygon fill="#003fff" stroke="#003fff" points="176.23,-390.5 169.11,-398.35 179.57,-396.66 176.23,-390.5"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge25" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M563.41,-282.09C550.28,-308.02 516.87,-368.66 474.33,-406.67 401.08,-472.11 376.63,-500.91 278.8,-509.67"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge27" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M562.71,-282.22C550.45,-305.49 524.52,-357.22 510.33,-403.67 483.82,-490.47 533.18,-535.59 474.33,-604.67 457.76,-624.12 444.72,-616.93 420.07,-623.67"/>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M418.07,-623.67C399.02,-628.88 350.95,-612.65 316.62,-599.33"/>
+<polygon fill="#003fff" stroke="#003fff" points="318.01,-596.11 307.42,-595.69 315.44,-602.62 318.01,-596.11"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge29" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M513.82,-278.62C484.95,-284.54 449.64,-293.82 420.07,-307.67"/>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M418.07,-307.67C375.32,-327.69 368.74,-340.15 327.81,-363.67 323.1,-366.38 318.09,-369.15 313.13,-371.84"/>
+<polygon fill="#003fff" stroke="#003fff" points="311.66,-368.65 304.49,-376.45 314.96,-374.83 311.66,-368.65"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_safe_math -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge33" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M418.07,-307.67C386.39,-322.5 386.67,-338.2 363.81,-364.67 346.84,-384.32 348.39,-394.84 327.81,-410.67 326.5,-411.68 325.14,-412.64 323.74,-413.57"/>
+<polygon fill="#003fff" stroke="#003fff" points="322.26,-410.39 315.33,-418.41 325.75,-416.45 322.26,-410.39"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge26" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M551.12,-257.27C523.89,-239.58 470.53,-207.71 420.07,-193.67"/>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M418.07,-193.67C381.16,-183.4 338.48,-198.37 310.19,-212.01"/>
+<polygon fill="#003fff" stroke="#003fff" points="308.79,-208.8 301.45,-216.44 311.95,-215.04 308.79,-208.8"/>
+</g>
+<!-- module~rdb_io_netcdf -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node14" class="node">
+<title>module~rdb_io_netcdf</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node14"><a xlink:href="../module/rdb_io_netcdf.html" xlink:title="rdb_io_netcdf">
+<polygon fill="#337ab7" stroke="#337ab7" points="460.83,-163.81 377.31,-163.81 377.31,-139.54 460.83,-139.54 460.83,-163.81"/>
+<text xml:space="preserve" text-anchor="middle" x="419.07" y="-148.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_io_netcdf</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_io_netcdf -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge28" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_io_netcdf</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M558.4,-257.15C541.55,-238.61 507.89,-203.48 474.33,-179.67 469.25,-176.07 463.64,-172.64 458.02,-169.51"/>
+<polygon fill="#003fff" stroke="#003fff" points="459.8,-166.49 449.33,-164.9 456.53,-172.67 459.8,-166.49"/>
+</g>
+<!-- module~rdb_ocean_bipolar -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node16" class="node">
+<title>module~rdb_ocean_bipolar</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node16"><a xlink:href="../module/rdb_ocean_bipolar.html" xlink:title="rdb_ocean_bipolar">
+<polygon fill="#337ab7" stroke="#337ab7" points="474.33,-397.81 363.81,-397.81 363.81,-373.54 474.33,-373.54 474.33,-397.81"/>
+<text xml:space="preserve" text-anchor="middle" x="419.07" y="-382.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bipolar</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_bipolar -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge30" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_bipolar</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M553.19,-282.31C527.15,-302.53 475.92,-342.31 445.16,-366.19"/>
+<polygon fill="#003fff" stroke="#003fff" points="443.27,-363.23 437.52,-372.12 447.56,-368.75 443.27,-363.23"/>
+</g>
+<!-- module~rdb_ocean_fold -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node17" class="node">
+<title>module~rdb_ocean_fold</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node17"><a xlink:href="../module/rdb_ocean_fold.html" xlink:title="rdb_ocean_fold">
+<polygon fill="#337ab7" stroke="#337ab7" points="465.7,-553.81 372.43,-553.81 372.43,-529.54 465.7,-529.54 465.7,-553.81"/>
+<text xml:space="preserve" text-anchor="middle" x="419.07" y="-538.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_fold</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_fold -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge31" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_fold</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M562.66,-282.06C539.33,-324.54 462.37,-464.66 432.28,-519.44"/>
+<polygon fill="#003fff" stroke="#003fff" points="429.39,-517.43 427.65,-527.88 435.53,-520.8 429.39,-517.43"/>
+</g>
+<!-- module~rdb_ocean_status -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node18" class="node">
+<title>module~rdb_ocean_status</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node18"><a xlink:href="../module/rdb_ocean_status.html" xlink:title="rdb_ocean_status">
+<polygon fill="#337ab7" stroke="#337ab7" points="471.33,-61.81 366.81,-61.81 366.81,-37.54 471.33,-37.54 471.33,-61.81"/>
+<text xml:space="preserve" text-anchor="middle" x="419.07" y="-46.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_status</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_status -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge32" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_status</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M566.41,-257.08C557.65,-223.44 529.49,-130.33 474.33,-75.67 471.54,-72.9 468.39,-70.39 465.06,-68.11"/>
+<polygon fill="#003fff" stroke="#003fff" points="466.99,-65.18 456.61,-63.08 463.41,-71.2 466.99,-65.18"/>
+</g>
+<!-- netcdf -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node20" class="node">
+<title>netcdf</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="304.8,-81.81 250.8,-81.81 250.8,-57.54 304.8,-57.54 304.8,-81.81"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-66.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">netcdf</text>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;netcdf -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge34" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;netcdf</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M418.07,-89.67C401.76,-79.13 351.97,-73.97 316.59,-71.57"/>
+<polygon fill="#003fff" stroke="#003fff" points="316.92,-68.08 306.73,-70.95 316.49,-75.07 316.92,-68.08"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;pic_logger -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge35" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M562.76,-257.18C548.64,-231.59 513.9,-172.14 474.33,-130.67 453.46,-108.8 445.46,-106.08 420.07,-89.67"/>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M418.07,-89.67C396.61,-75.8 386.9,-81.62 363.81,-70.67 346.87,-62.64 345.86,-53.75 327.81,-48.67 285.02,-36.63 265.01,-24.36 227.79,-48.67 194.47,-70.43 208.23,-94.42 191.79,-130.67 179.87,-156.95 165.75,-186.92 156.25,-206.94"/>
+<polygon fill="#003fff" stroke="#003fff" points="153.15,-205.31 152.01,-215.85 159.47,-208.32 153.15,-205.31"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;pic_strings -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge36" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M569.08,-257.29C567.04,-216.08 554.29,-83.07 474.33,-28.67 464.06,-21.69 240.48,-25.46 227.79,-30.67 199.38,-42.33 175.17,-68.83 160.49,-87.92"/>
+<polygon fill="#003fff" stroke="#003fff" points="157.73,-85.77 154.61,-95.9 163.36,-89.93 157.73,-85.77"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge38" class="edge">
+<title>module~rdb_safe_math&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M232.32,-424.9C222.69,-423.43 212.38,-421.86 202.35,-420.34"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="203.1,-416.91 192.68,-418.87 202.04,-423.83 203.1,-416.91"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge39" class="edge">
+<title>module~rdb_safe_math&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M255.69,-444.2C234.23,-456.94 200.77,-476.81 176.33,-491.32"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="174.58,-488.28 167.76,-496.4 178.15,-494.3 174.58,-488.28"/>
+</g>
+<!-- ieee_arithmetic -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node11" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node11"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.79,-341.81 97.02,-341.81 97.02,-317.54 191.79,-317.54 191.79,-341.81"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-326.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge37" class="edge">
+<title>module~rdb_safe_math&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M242.97,-419.15C237.72,-416.65 232.48,-413.82 227.79,-410.67 202.54,-393.73 178.31,-368.46 162.74,-350.65"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="165.58,-348.58 156.42,-343.26 160.26,-353.13 165.58,-348.58"/>
+</g>
+<!-- module~rdb_scratch_3d&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge40" class="edge">
+<title>module~rdb_scratch_3d&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M372.33,-727.28C328.49,-712.99 263.82,-685.14 227.79,-637.67 186.61,-583.4 217.67,-551.69 191.79,-488.67 183.7,-468.96 171.05,-448.38 161,-433.46"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="163.97,-431.6 155.41,-425.36 158.21,-435.58 163.97,-431.6"/>
+</g>
+<!-- module~rdb_scratch_3d&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge41" class="edge">
+<title>module~rdb_scratch_3d&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M390.91,-752.24C356.2,-767.48 298.27,-789.94 278.8,-779.67"/>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M276.8,-779.67C256.14,-768.77 243.87,-777.62 227.79,-760.67 165.8,-695.32 150.43,-582.51 146.64,-533.52"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="150.15,-533.51 145.99,-523.76 143.16,-533.97 150.15,-533.51"/>
+</g>
+<!-- module~rdb_scratch_3d&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge43" class="edge">
+<title>module~rdb_scratch_3d&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M412.13,-727.31C401.1,-703.89 377.34,-651.24 363.81,-604.67 339.34,-520.46 382.59,-479.15 327.81,-410.67 327.48,-410.25 327.14,-409.85 326.78,-409.45"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="329.29,-406.98 319.41,-403.15 324.74,-412.31 329.29,-406.98"/>
+</g>
+<!-- module~rdb_lazy_fill -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node15" class="node">
+<title>module~rdb_lazy_fill</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node15"><a xlink:href="../module/rdb_lazy_fill.html" xlink:title="rdb_lazy_fill">
+<polygon fill="#337ab7" stroke="#337ab7" points="314.68,-751.81 240.91,-751.81 240.91,-727.54 314.68,-727.54 314.68,-751.81"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-736.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_lazy_fill</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_scratch_3d&#45;&gt;module~rdb_lazy_fill -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge42" class="edge">
+<title>module~rdb_scratch_3d&#45;&gt;module~rdb_lazy_fill</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M372.47,-739.67C357.55,-739.67 340.95,-739.67 325.92,-739.67"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="326.3,-736.17 316.3,-739.67 326.3,-743.17 326.3,-736.17"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge45" class="edge">
+<title>module~rdb_efp&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff7500" stroke-dasharray="5,2" d="M250.37,-322.1C242.84,-326.06 234.78,-330.71 227.79,-335.67 204.26,-352.34 180.37,-375.17 164.42,-391.45"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="162.32,-388.58 157.9,-398.21 167.36,-393.44 162.32,-388.58"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge44" class="edge">
+<title>module~rdb_efp&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff7500" stroke-dasharray="5,2" d="M250.53,-313.67C236.96,-315.73 219.83,-318.34 203.36,-320.85"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="202.97,-317.37 193.61,-322.33 204.02,-324.29 202.97,-317.37"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;pic_logger -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge46" class="edge">
+<title>module~rdb_efp&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff7500" stroke-dasharray="5,2" d="M252.12,-297.15C244.26,-293.01 235.58,-288.28 227.79,-283.67 209.02,-272.57 188.5,-259.13 172.64,-248.43"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="174.91,-245.75 164.67,-243.02 170.98,-251.54 174.91,-245.75"/>
+</g>
+<!-- module~rdb_error_ring&#45;&gt;pic_logger -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge47" class="edge">
+<title>module~rdb_error_ring&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ffeb00" stroke-dasharray="5,2" d="M233.78,-229.67C219.48,-229.67 203.56,-229.67 189.21,-229.67"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="189.61,-226.17 179.61,-229.67 189.61,-233.17 189.61,-226.17"/>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge49" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M376.91,-161.09C338.68,-170.13 286.52,-183.32 278.8,-189.67"/>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M276.8,-189.67C258.75,-204.51 243.28,-191.18 227.79,-208.67 184.63,-257.42 220.06,-292.02 191.79,-350.67 184.84,-365.09 174.18,-379.43 164.83,-390.58"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="162.31,-388.14 158.38,-397.98 167.59,-392.74 162.31,-388.14"/>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge50" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M276.8,-189.67C258.75,-204.51 242.48,-190.51 227.79,-208.67 164.37,-287.07 226.44,-337.98 191.79,-432.67 184.51,-452.56 171.92,-472.99 161.69,-487.81"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="158.91,-485.69 155.96,-495.86 164.61,-489.75 158.91,-485.69"/>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge51" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M392.36,-164.2C383.22,-168.84 372.94,-174.29 363.81,-179.67 347.24,-189.43 344.32,-193.82 327.81,-203.67 323.24,-206.4 318.37,-209.15 313.52,-211.81"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="312.24,-208.52 305.08,-216.34 315.55,-214.69 312.24,-208.52"/>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;netcdf -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge52" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;netcdf</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M398.58,-139.05C380.45,-127.44 352.59,-109.91 327.81,-95.67 323.1,-92.96 318.09,-90.19 313.13,-87.5"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="314.96,-84.51 304.49,-82.89 311.66,-90.69 314.96,-84.51"/>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;pic_logger -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge53" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M276.8,-109.67C220.06,-113.47 176.98,-173.85 157.25,-207.48"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="154.29,-205.6 152.43,-216.03 160.39,-209.04 154.29,-205.6"/>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;pic_strings -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge54" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M395.02,-139.19C367.88,-125.81 321.13,-106.84 278.8,-109.67"/>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M276.8,-109.67C247.88,-111.61 215.31,-111.62 189.83,-111.14"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="190.25,-107.65 180.17,-110.93 190.09,-114.65 190.25,-107.65"/>
+</g>
+<!-- iso_c_binding -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_node24" class="node">
+<title>iso_c_binding</title>
+<g id="a_proc~~validate_meke_viscosity~~UsesGraph_node24"><a xlink:href="http://fortranwiki.org/fortran/show/iso_c_binding" xlink:title="iso_c_binding">
+<polygon fill="#337ab7" stroke="#337ab7" points="319.18,-161.81 236.41,-161.81 236.41,-137.54 319.18,-137.54 319.18,-161.81"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-146.07" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_c_binding</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;iso_c_binding -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge48" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;iso_c_binding</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M377.04,-151.08C362.59,-150.87 346.15,-150.64 330.91,-150.42"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="331.1,-146.92 321.05,-150.28 331,-153.92 331.1,-146.92"/>
+</g>
+<!-- module~rdb_lazy_fill&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge55" class="edge">
+<title>module~rdb_lazy_fill&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#27ff00" stroke-dasharray="5,2" d="M245.2,-727.11C238.83,-723.49 232.63,-719.04 227.79,-713.67 179.59,-660.18 157.71,-574.86 149.51,-533.58"/>
+<polygon fill="#27ff00" stroke="#27ff00" points="152.96,-532.95 147.68,-523.76 146.08,-534.23 152.96,-532.95"/>
+</g>
+<!-- module~rdb_ocean_bipolar&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge56" class="edge">
+<title>module~rdb_ocean_bipolar&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff4e" stroke-dasharray="5,2" d="M382.82,-398.29C375.95,-401.87 369.22,-406.29 363.81,-411.67 337.87,-437.46 353.64,-459.77 327.81,-485.67 310.68,-502.84 302.96,-507.51 278.8,-509.67"/>
+<path fill="none" stroke="#00ff4e" stroke-dasharray="5,2" d="M276.8,-509.67C251.22,-511.96 222.73,-512.24 198.83,-511.83"/>
+<polygon fill="#00ff4e" stroke="#00ff4e" points="199.09,-508.33 189.02,-511.61 198.94,-515.33 199.09,-508.33"/>
+</g>
+<!-- module~rdb_ocean_bipolar&#45;&gt;module~rdb_safe_math -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge57" class="edge">
+<title>module~rdb_ocean_bipolar&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#00ff4e" stroke-dasharray="5,2" d="M380.01,-398.24C363.74,-403.62 344.55,-409.95 327.27,-415.66"/>
+<polygon fill="#00ff4e" stroke="#00ff4e" points="326.65,-412.18 318.25,-418.64 328.84,-418.83 326.65,-412.18"/>
+</g>
+<!-- module~rdb_ocean_fold&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge58" class="edge">
+<title>module~rdb_ocean_fold&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffc4" stroke-dasharray="5,2" d="M388.03,-529.06C360.08,-518.7 317.1,-506.24 278.8,-509.67"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge59" class="edge">
+<title>module~rdb_tracer&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#004eff" stroke-dasharray="5,2" d="M385.27,-575.24C377.63,-572.18 369.94,-568.09 363.81,-562.67 338.47,-540.29 352.16,-519.12 327.81,-495.67 310.34,-478.85 301.25,-480.84 278.8,-471.67"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge60" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#004eff" stroke-dasharray="5,2" d="M385.22,-572.1C378.05,-569.26 370.59,-566.06 363.81,-562.67 323.98,-542.77 323.15,-505.7 278.8,-509.67"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge61" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#004eff" stroke-dasharray="5,2" d="M385.06,-583.67C364.7,-583.67 338.5,-583.67 317.21,-583.67"/>
+<polygon fill="#004eff" stroke="#004eff" points="317.47,-580.17 307.47,-583.67 317.47,-587.17 317.47,-580.17"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_meke_viscosity~~UsesGraph_edge62" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#004eff" stroke-dasharray="5,2" d="M385.34,-576.74C377.33,-573.63 369.45,-569.14 363.81,-562.67 318.19,-510.34 372.5,-463.8 327.81,-410.67 327.47,-410.26 327.12,-409.86 326.75,-409.47"/>
+<polygon fill="#004eff" stroke="#004eff" points="329.2,-406.95 319.26,-403.27 324.73,-412.34 329.2,-406.95"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_meke_viscosityUsesGraph = svgPanZoom('#procvalidate_meke_viscosityUsesGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+
+    <p>Negative and positive MEKE viscosities.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cfg~11"></span>
+              type(<a href='../type/config_t.html'>config_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cfg</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-has_error~11"></span>
+              logical,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>has_error</strong></td>
+            <td>
+                <p>Set on a failure, never cleared.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_meke_viscosity~~CallsGraph Pages: 1 -->
+<svg id="procvalidate_meke_viscosityCallsGraph" width="338pt" height="158pt"
+ viewBox="0.00 0.00 338.00 158.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_meke_viscosity~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 154.27)">
+<title>proc~~validate_meke_viscosity~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-154.27 333.79,-154.27 333.79,4 -4,4"/>
+<!-- proc~validate_meke_viscosity -->
+<g id="proc~~validate_meke_viscosity~~CallsGraph_node1" class="node">
+<title>proc~validate_meke_viscosity</title>
+<polygon fill="none" stroke="black" points="139.77,-87.27 0,-87.27 0,-63 139.77,-63 139.77,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="69.88" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50">validate_meke_viscosity</text>
+</g>
+<!-- error -->
+<g id="proc~~validate_meke_viscosity~~CallsGraph_node2" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="279.78,-150.27 225.78,-150.27 225.78,-126 279.78,-126 279.78,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="252.78" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~validate_meke_viscosity&#45;&gt;error -->
+<g id="proc~~validate_meke_viscosity~~CallsGraph_edge1" class="edge">
+<title>proc~validate_meke_viscosity&#45;&gt;error</title>
+<path fill="none" stroke="#ff0000" d="M99.5,-87.6C120.41,-96.45 149.56,-108.3 175.77,-117.14 188.28,-121.35 202.16,-125.38 214.6,-128.75"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="213.5,-132.08 224.07,-131.26 215.3,-125.32 213.5,-132.08"/>
+</g>
+<!-- proc~harmonic_face_visc_active -->
+<g id="proc~~validate_meke_viscosity~~CallsGraph_node3" class="node">
+<title>proc~harmonic_face_visc_active</title>
+<g id="a_proc~~validate_meke_viscosity~~CallsGraph_node3"><a xlink:href="../proc/harmonic_face_visc_active.html" xlink:title="harmonic_face_visc_active">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="329.79,-108.27 175.77,-108.27 175.77,-84 329.79,-84 329.79,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="252.78" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">harmonic_face_visc_active</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_meke_viscosity&#45;&gt;proc~harmonic_face_visc_active -->
+<g id="proc~~validate_meke_viscosity~~CallsGraph_edge2" class="edge">
+<title>proc~validate_meke_viscosity&#45;&gt;proc~harmonic_face_visc_active</title>
+<path fill="none" stroke="#ff0000" d="M140.05,-83.16C147.91,-84.08 156,-85.02 164.07,-85.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="163.58,-89.42 173.92,-87.1 164.39,-82.47 163.58,-89.42"/>
+</g>
+<!-- proc~has_biharmonic_backstop -->
+<g id="proc~~validate_meke_viscosity~~CallsGraph_node4" class="node">
+<title>proc~has_biharmonic_backstop</title>
+<g id="a_proc~~validate_meke_viscosity~~CallsGraph_node4"><a xlink:href="../proc/has_biharmonic_backstop.html" xlink:title="has_biharmonic_backstop">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="327.54,-66.27 178.02,-66.27 178.02,-42 327.54,-42 327.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="252.78" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">has_biharmonic_backstop</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_meke_viscosity&#45;&gt;proc~has_biharmonic_backstop -->
+<g id="proc~~validate_meke_viscosity~~CallsGraph_edge3" class="edge">
+<title>proc~validate_meke_viscosity&#45;&gt;proc~has_biharmonic_backstop</title>
+<path fill="none" stroke="#ff0000" d="M140.05,-67.11C148.58,-66.12 157.38,-65.09 166.11,-64.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="166.51,-67.56 176.04,-62.93 165.7,-60.6 166.51,-67.56"/>
+</g>
+<!-- proc~parse_lateral_closure -->
+<g id="proc~~validate_meke_viscosity~~CallsGraph_node5" class="node">
+<title>proc~parse_lateral_closure</title>
+<g id="a_proc~~validate_meke_viscosity~~CallsGraph_node5"><a xlink:href="../proc/parse_lateral_closure.html" xlink:title="parse_lateral_closure">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="315.17,-24.27 190.4,-24.27 190.4,0 315.17,0 315.17,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="252.78" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_lateral_closure</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_meke_viscosity&#45;&gt;proc~parse_lateral_closure -->
+<g id="proc~~validate_meke_viscosity~~CallsGraph_edge4" class="edge">
+<title>proc~validate_meke_viscosity&#45;&gt;proc~parse_lateral_closure</title>
+<path fill="none" stroke="#ff0000" d="M99.5,-62.67C120.41,-53.82 149.56,-41.97 175.77,-33.13 181.15,-31.32 186.77,-29.55 192.43,-27.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="193.22,-31.26 201.83,-25.09 191.25,-24.54 193.22,-31.26"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_meke_viscosity~~CalledByGraph Pages: 1 -->
+<svg id="procvalidate_meke_viscosityCalledByGraph" width="641pt" height="61pt"
+ viewBox="0.00 0.00 641.00 61.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_meke_viscosity~~CalledByGraph" class="graph" transform="scale(0.824596 0.824596) rotate(0) translate(4 70.27)">
+<title>proc~~validate_meke_viscosity~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 773.35,-70.27 773.35,4 -4,4"/>
+<!-- proc~validate_meke_viscosity -->
+<g id="proc~~validate_meke_viscosity~~CalledByGraph_node1" class="node">
+<title>proc~validate_meke_viscosity</title>
+<polygon fill="none" stroke="black" points="769.35,-45.27 629.58,-45.27 629.58,-21 769.35,-21 769.35,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="699.47" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">validate_meke_viscosity</text>
+</g>
+<!-- proc~validate_config -->
+<g id="proc~~validate_meke_viscosity~~CalledByGraph_node2" class="node">
+<title>proc~validate_config</title>
+<g id="a_proc~~validate_meke_viscosity~~CalledByGraph_node2"><a xlink:href="../proc/validate_config.html" xlink:title="validate_config">
+<polygon fill="#d9534f" stroke="#d9534f" points="593.58,-45.27 501.06,-45.27 501.06,-21 593.58,-21 593.58,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="547.32" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_config&#45;&gt;proc~validate_meke_viscosity -->
+<g id="proc~~validate_meke_viscosity~~CalledByGraph_edge1" class="edge">
+<title>proc~validate_config&#45;&gt;proc~validate_meke_viscosity</title>
+<path fill="none" stroke="#ff0000" d="M593.78,-33.13C601.49,-33.13 609.7,-33.13 618,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="617.82,-36.64 627.82,-33.14 617.82,-29.64 617.82,-36.64"/>
+</g>
+<!-- interface~validate_config -->
+<g id="proc~~validate_meke_viscosity~~CalledByGraph_node3" class="node">
+<title>interface~validate_config</title>
+<g id="a_proc~~validate_meke_viscosity~~CalledByGraph_node3"><a xlink:href="../interface/validate_config.html" xlink:title="validate_config">
+<polygon fill="#a7506f" stroke="#a7506f" points="465.06,-45.27 372.54,-45.27 372.54,-21 465.06,-21 465.06,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="418.8" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- interface~validate_config&#45;&gt;proc~validate_config -->
+<g id="proc~~validate_meke_viscosity~~CalledByGraph_edge2" class="edge">
+<title>interface~validate_config&#45;&gt;proc~validate_config</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M465.48,-33.13C473.18,-33.13 481.26,-33.13 489.21,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="489.2,-36.64 499.2,-33.14 489.2,-29.64 489.2,-36.64"/>
+</g>
+<!-- proc~build_pending_handle -->
+<g id="proc~~validate_meke_viscosity~~CalledByGraph_node4" class="node">
+<title>proc~build_pending_handle</title>
+<g id="a_proc~~validate_meke_viscosity~~CalledByGraph_node4"><a xlink:href="../proc/build_pending_handle.html" xlink:title="build_pending_handle">
+<polygon fill="#d9534f" stroke="#d9534f" points="336.54,-45.27 208.02,-45.27 208.02,-21 336.54,-21 336.54,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="272.28" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">build_pending_handle</text>
+</a>
+</g>
+</g>
+<!-- proc~build_pending_handle&#45;&gt;interface~validate_config -->
+<g id="proc~~validate_meke_viscosity~~CalledByGraph_edge3" class="edge">
+<title>proc~build_pending_handle&#45;&gt;interface~validate_config</title>
+<path fill="none" stroke="#ff0000" d="M336.67,-33.13C344.72,-33.13 352.92,-33.13 360.86,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="360.75,-36.64 370.75,-33.14 360.75,-29.64 360.75,-36.64"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~validate_meke_viscosity~~CalledByGraph_node5" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~validate_meke_viscosity~~CalledByGraph_node5"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-66.27 0,-66.27 0,-42 172.02,-42 172.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~validate_meke_viscosity~~CalledByGraph_edge4" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M172.4,-44.4C180.37,-43.5 188.41,-42.58 196.27,-41.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="196.6,-45.17 206.14,-40.56 195.81,-38.21 196.6,-45.17"/>
+</g>
+<!-- proc~rdb_ocean_create_pending -->
+<g id="proc~~validate_meke_viscosity~~CalledByGraph_node6" class="node">
+<title>proc~rdb_ocean_create_pending</title>
+<g id="a_proc~~validate_meke_viscosity~~CalledByGraph_node6"><a xlink:href="../proc/rdb_ocean_create_pending.html" xlink:title="rdb_ocean_create_pending">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="163.77,-24.27 8.25,-24.27 8.25,0 163.77,0 163.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_pending</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~validate_meke_viscosity~~CalledByGraph_edge5" class="edge">
+<title>proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M164.09,-20.92C174.74,-22.13 185.66,-23.38 196.27,-24.59"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="195.79,-28.05 206.12,-25.71 196.58,-21.1 195.79,-28.05"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_meke_viscosityCalledByGraph = svgPanZoom('#procvalidate_meke_viscosityCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lateral_closure_code~2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lateral_closure_code</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">validate_meke_viscosity</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="n">has_error</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Negative and positive MEKE viscosities.</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_ocean_lateral_mix</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">parse_lateral_closure</span><span class="p">,</span><span class="w"> </span><span class="n">has_biharmonic_backstop</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">harmonic_face_visc_active</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">config_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cfg</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">has_error</span>
+<span class="w">         </span><span class="c">!! Set on a failure, never cleared.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">lateral_closure_code</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">sim_type</span><span class="p">)</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="s2">"ocean"</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+
+<span class="k">      </span><span class="n">lateral_closure_code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">parse_lateral_closure</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">lateral_closure</span><span class="p">)</span>
+<span class="w">      </span><span class="c">! MEKE backscatter injects a NEGATIVE harmonic viscosity that</span>
+<span class="w">      </span><span class="c">! amplifies grid-scale modes; only a POSITIVE biharmonic</span>
+<span class="w">      </span><span class="c">! (nu_4 / smag_ah / leith_biharm) can dissipate them.  Abort if</span>
+<span class="w">      </span><span class="c">! backscatter is on without a biharmonic backstop configured —</span>
+<span class="w">      </span><span class="c">! the CFL floor bounds the growth rate, it does not make a</span>
+<span class="w">      </span><span class="c">! negative harmonic operator stable on its own.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">meke</span><span class="p">%</span><span class="n">backscatter</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">has_biharmonic_backstop</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">nu_4</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                        </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">smag_ah</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                        </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">smag_bi_const</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                        </span><span class="n">lateral_closure_code</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                        </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">c_leith_bi</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                        </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">nu_4_bg</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.meke] backscatter=true requires a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"biharmonic backstop with a NON-ZERO coefficient "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"([ocean.hvisc] nu_4&gt;0, or smag_ah=true with "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"smag_bi_const&gt;0, or lateral_closure='leith_biharm' "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"with c_leith_bi&gt;0 — or nu_4_bg&gt;0 as a floor in "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"either flow-aware case) — the negative harmonic "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"backscatter is unstable without one"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span><span class="c">! `ku_visc_coeff` is MOM6's MEKE_VISCOSITY_COEFF_KU with MOM6's sign, but only its</span>
+<span class="w">      </span><span class="c">! positive (added-viscosity) half: a negative value would subtract viscosity with</span>
+<span class="w">      </span><span class="c">! `backscatter` off, bypassing the backstop guard above.  Backscatter goes through</span>
+<span class="w">      </span><span class="c">! `backscatter = true` with `backscatter_visc_coeff_ku = -MEKE_VISCOSITY_COEFF_KU`.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">meke</span><span class="p">%</span><span class="n">ku_visc_coeff</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.meke] ku_visc_coeff must be &gt;= 0 (MOM6 "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"MEKE_VISCOSITY_COEFF_KU &lt; 0 is backscatter: set backscatter=true "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"with backscatter_visc_coeff_ku = -MEKE_VISCOSITY_COEFF_KU)"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span><span class="c">! Both MEKE viscosities are filled by `meke_step` and edit the per-face harmonic</span>
+<span class="w">      </span><span class="c">! viscosity, so each is silently inert without MEKE or without a face-viscosity path.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">meke</span><span class="p">%</span><span class="n">backscatter</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">meke</span><span class="p">%</span><span class="n">ku_visc_coeff</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">meke</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.meke] backscatter / ku_visc_coeff &gt; 0 require "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"[ocean.meke] enable=true (meke_step fills their viscosity)"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">harmonic_face_visc_active</span><span class="p">(</span><span class="n">lateral_closure_code</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                             </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">kh_vel_scale_live</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                             </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">kh_sin_lat</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.meke] backscatter / ku_visc_coeff &gt; 0 edit the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"per-face harmonic viscosity, which the Laplacian reads only "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"with [ocean.hvisc] lateral_closure='leith' or 'smagorinsky', "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"kh_vel_scale_live &gt; 0 or kh_sin_lat &gt; 0"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end if</span>
+<span class="k">   end subroutine </span><span class="n">validate_meke_viscosity</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,3035 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ocean_cavity &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ocean_cavity
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.3% of total for modules and submodules.">308 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_cavity.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_cavity.f90.html'>rdb_ocean_cavity.F90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">rdb_ocean_cavity</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_bound_inf">CAVITY_BOUND_INF</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_draft_file">CAVITY_DRAFT_FILE</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_draft_flat">CAVITY_DRAFT_FLAT</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_draft_invalid">CAVITY_DRAFT_INVALID</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_draft_linear">CAVITY_DRAFT_LINEAR</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_draft_none">CAVITY_DRAFT_NONE</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_sign_depth">CAVITY_SIGN_DEPTH</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_sign_elevation">CAVITY_SIGN_ELEVATION</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_sign_invalid">CAVITY_SIGN_INVALID</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_source_draft">CAVITY_SOURCE_DRAFT</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_source_invalid">CAVITY_SOURCE_INVALID</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_source_in_situ">CAVITY_SOURCE_IN_SITU</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#variable-cavity_source_thickness">CAVITY_SOURCE_THICKNESS</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#funcs-0"
+         aria-expanded="false" aria-controls="funcs-0">
+         <h4 class="card-header bg-primary text-white">Functions</h4>
+      </a>
+      <div id="funcs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-cavity_datum_residual">cavity_datum_residual</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-cavity_draft_is_finite_nonneg">cavity_draft_is_finite_nonneg</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-parse_cavity_draft_config">parse_cavity_draft_config</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-parse_cavity_draft_sign">parse_cavity_draft_sign</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-parse_cavity_draft_source">parse_cavity_draft_source</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-in_shelf_box">in_shelf_box</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#subs-0"
+         aria-expanded="false" aria-controls="subs-0">
+         <h4 class="card-header bg-primary text-white">Subroutines</h4>
+      </a>
+      <div id="subs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-cavity_apply_land_exclusion">cavity_apply_land_exclusion</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-cavity_count_grounded">cavity_count_grounded</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-cavity_datum_impl">cavity_datum_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-cavity_draft_apply_sign">cavity_draft_apply_sign</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-cavity_fill_cover_frac">cavity_fill_cover_frac</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-cavity_fill_p_ice_ref">cavity_fill_p_ice_ref</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-cavity_trim_eta_linear_impl">cavity_trim_eta_linear_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-cavity_water_column_impl">cavity_water_column_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-set_draft_flat">set_draft_flat</a>
+            <a class="list-group-item" href="../module/rdb_ocean_cavity.html#proc-set_draft_linear">set_draft_linear</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      <p>Static ice-shelf cavity GEOMETRY: the prescribed ice draft <code>z_draft(i,j)</code> (m, positive down)
+and the arithmetic that turns it into a water column, a grounding decision and an isostatic
+load.</p>
+<p>Datum (<code>b</code> bed depth, <code>z_draft &gt;= 0</code>): <code>bt_H_ref = b - z_draft</code> (D), and exactly 0 on a
+grounded column; load <code>p_ice_ref = rho_ref*GRAVITY*z_draft</code> (P). On every wet column
+<code>rho_ref*g*z_draft + (bt_H_ref - b)*rho_ref*g == 0</code> (I). The load is counted exactly once:
+barotropically by the datum alone (<code>p_ice_ref</code> never joins <code>sf%p_surf</code>, which builds
+<code>eta_forcing</code>), and as pressure by <code>p_ice_ref</code> in <code>multilayer_state_t%p_top</code> (the <code>pa(nz+1)</code> BC
+and the in-situ EOS). Only the anomaly <code>sf%p_surf</code> reaches the seam. The geopotential stack
+<code>eta_geo = -b + sum(h_layer)</code> is a separate absolute datum: never shift <code>e_face</code>. The
+free-surface anomaly <code>bt_eta</code> is then zero at rest under the shelf (Losch 2008, sec. 2.1).</p>
+<p>Rules:
+   * <code>bt_H_ref</code> is the water-column thickness, not the bed. Anything re-deriving it must use <code>b
+     - z_draft</code>, or the ice load is counted zero times.
+   * A varying draft requires <code>[ocean.pgf] p_top_in_bc</code> (fail-loud, not auto-enabled).
+   * The load is ISOMIP+&rsquo;s <code>rho_ref*g*z_draft</code>, not the true weight; <code>trim_ic_for_p_surf</code>
+     (default off) pre-balances it. <code>draft_source="in_situ"</code> is not implemented.
+   * Ordering: <code>z_draft</code> is set in <code>ocean_state_seed_from_cfg</code> before the wet mask reads <code>b -
+     z_draft</code>.
+   * <code>ms%p_top</code> is built in two places (configure, and each step): they must agree.</p>
+<p>Grounding: <code>b - z_draft &lt; h_min_cavity</code> is land (<code>seed_wet_mask_impl</code>); no water film is kept
+under grounded ice. <code>[ocean.cavity_dyn]</code> knobs are metres; setters use grid units. Host-only.</p>
+<br>          <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='rdb_grid.html'>rdb_grid</a></li>
+                  <li class="list-inline-item"><a href='rdb_constants.html'>rdb_constants</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ocean_cavity~~UsesGraph Pages: 1 -->
+<svg id="modulerdb_ocean_cavityUsesGraph" width="423pt" height="52pt"
+ viewBox="0.00 0.00 423.00 52.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ocean_cavity~~UsesGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 48.27)">
+<title>module~~rdb_ocean_cavity~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-48.27 419.08,-48.27 419.08,4 -4,4"/>
+<!-- module~rdb_ocean_cavity -->
+<g id="module~~rdb_ocean_cavity~~UsesGraph_node1" class="node">
+<title>module~rdb_ocean_cavity</title>
+<polygon fill="none" stroke="black" points="415.08,-44.27 310.56,-44.27 310.56,-20 415.08,-20 415.08,-44.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.82" y="-28.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_cavity</text>
+</g>
+<!-- module~rdb_constants -->
+<g id="module~~rdb_ocean_cavity~~UsesGraph_node2" class="node">
+<title>module~rdb_constants</title>
+<g id="a_module~~rdb_ocean_cavity~~UsesGraph_node2"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="182.79,-44.27 97.02,-44.27 97.02,-20 182.79,-20 182.79,-44.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.91" y="-28.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_cavity&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_cavity~~UsesGraph_edge1" class="edge">
+<title>module~rdb_ocean_cavity&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M310.14,-32.83C298.44,-32.95 286.07,-33.07 274.56,-33.13 249.77,-33.28 243.58,-33.29 218.79,-33.13 210.89,-33.08 202.53,-33 194.34,-32.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="194.5,-29.41 184.46,-32.79 194.41,-36.41 194.5,-29.41"/>
+</g>
+<!-- module~rdb_grid -->
+<g id="module~~rdb_ocean_cavity~~UsesGraph_node3" class="node">
+<title>module~rdb_grid</title>
+<g id="a_module~~rdb_ocean_cavity~~UsesGraph_node3"><a xlink:href="../module/rdb_grid.html" xlink:title="rdb_grid">
+<polygon fill="#337ab7" stroke="#337ab7" points="274.56,-24.27 218.79,-24.27 218.79,0 274.56,0 274.56,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="246.68" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_cavity&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_cavity~~UsesGraph_edge2" class="edge">
+<title>module~rdb_ocean_cavity&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M310.09,-23.07C302.02,-21.66 293.81,-20.22 286.11,-18.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="286.83,-15.44 276.38,-17.16 285.63,-22.34 286.83,-15.44"/>
+</g>
+<!-- pic_types -->
+<g id="module~~rdb_ocean_cavity~~UsesGraph_node4" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-44.27 0,-44.27 0,-20 61.02,-20 61.02,-44.27"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-28.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="module~~rdb_ocean_cavity~~UsesGraph_edge3" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M96.77,-32.13C88.79,-32.13 80.46,-32.13 72.52,-32.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="72.77,-28.64 62.77,-32.14 72.77,-35.64 72.77,-28.64"/>
+</g>
+<!-- module~rdb_grid&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_cavity~~UsesGraph_edge4" class="edge">
+<title>module~rdb_grid&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M218.42,-17.34C210.92,-18.77 202.51,-20.37 194.08,-21.98"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="193.7,-18.49 184.54,-23.81 195.02,-25.37 193.7,-18.49"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ocean_cavity~~UsedByGraph Pages: 1 -->
+<svg id="modulerdb_ocean_cavityUsedByGraph" width="641pt" height="286pt"
+ viewBox="0.00 0.00 641.00 286.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ocean_cavity~~UsedByGraph" class="graph" transform="scale(0.445625 0.445625) rotate(0) translate(4 637.27)">
+<title>module~~rdb_ocean_cavity~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-637.27 1434.43,-637.27 1434.43,4 -4,4"/>
+<!-- module~rdb_ocean_cavity -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node1" class="node">
+<title>module~rdb_ocean_cavity</title>
+<polygon fill="none" stroke="black" points="104.52,-306.27 0,-306.27 0,-282 104.52,-282 104.52,-306.27"/>
+<text xml:space="preserve" text-anchor="middle" x="52.26" y="-290.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_cavity</text>
+</g>
+<!-- module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node2" class="node">
+<title>module~rdb_ocean_setup</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node2"><a xlink:href="../module/rdb_ocean_setup.html" xlink:title="rdb_ocean_setup">
+<polygon fill="#337ab7" stroke="#337ab7" points="447.81,-465.27 345.54,-465.27 345.54,-441 447.81,-441 447.81,-465.27"/>
+<text xml:space="preserve" text-anchor="middle" x="396.68" y="-449.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_cavity -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge1" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_cavity</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M368.52,-440.53C307.59,-412.23 159.88,-343.64 90.47,-311.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="92.33,-308.42 81.79,-307.38 89.39,-314.77 92.33,-308.42"/>
+</g>
+<!-- module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node3" class="node">
+<title>module~rdb_ocean_state</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node3"><a xlink:href="../module/rdb_ocean_state.html" xlink:title="rdb_ocean_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="264.17,-306.27 164.9,-306.27 164.9,-282 264.17,-282 264.17,-306.27"/>
+<text xml:space="preserve" text-anchor="middle" x="214.53" y="-290.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge21" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M381.54,-440.66C350.36,-413.14 275.49,-347.06 237.89,-313.87"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="240.55,-311.55 230.73,-307.56 235.92,-316.8 240.55,-311.55"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_cavity -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge2" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_cavity</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M164.57,-294.13C149.39,-294.13 132.43,-294.13 116.42,-294.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="116.49,-290.64 106.49,-294.14 116.49,-297.64 116.49,-290.64"/>
+</g>
+<!-- proc~validate_cavity_geometry -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node4" class="node">
+<title>proc~validate_cavity_geometry</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node4"><a xlink:href="../proc/validate_cavity_geometry.html" xlink:title="validate_cavity_geometry">
+<polygon fill="#d9534f" stroke="#d9534f" points="288.54,-264.27 140.52,-264.27 140.52,-240 288.54,-240 288.54,-264.27"/>
+<text xml:space="preserve" text-anchor="middle" x="214.53" y="-248.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_cavity_geometry</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_cavity_geometry&#45;&gt;module~rdb_ocean_cavity -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge3" class="edge">
+<title>proc~validate_cavity_geometry&#45;&gt;module~rdb_ocean_cavity</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M165.44,-264.74C148.65,-269.14 129.6,-274.13 112.03,-278.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="111.56,-275.24 102.78,-281.16 113.34,-282.01 111.56,-275.24"/>
+</g>
+<!-- module~rdb_handle -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node5" class="node">
+<title>module~rdb_handle</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node5"><a xlink:href="../module/rdb_handle.html" xlink:title="rdb_handle">
+<polygon fill="#337ab7" stroke="#337ab7" points="1279.41,-164.27 1207.89,-164.27 1207.89,-140 1279.41,-140 1279.41,-164.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1243.65" y="-148.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge11" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1207.5,-147.79C1125.89,-138.35 917.3,-117.9 743.59,-132.13"/>
+</g>
+<!-- module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node12" class="node">
+<title>module~rdb_ocean_engine</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node12"><a xlink:href="../module/rdb_ocean_engine.html" xlink:title="rdb_ocean_engine">
+<polygon fill="#337ab7" stroke="#337ab7" points="1146.39,-264.27 1036.62,-264.27 1036.62,-240 1146.39,-240 1146.39,-264.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1091.51" y="-248.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge40" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ff19" stroke-dasharray="5,2" d="M1226.25,-164.59C1214.12,-173.82 1197.19,-186.73 1182.39,-198.13 1166.33,-210.51 1163.61,-215.45 1146.39,-226.13 1141.73,-229.03 1136.69,-231.84 1131.64,-234.47"/>
+<polygon fill="#00ff19" stroke="#00ff19" points="1130.09,-231.33 1122.71,-238.92 1133.22,-237.59 1130.09,-231.33"/>
+</g>
+<!-- module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node6" class="node">
+<title>module~rdb_ice_cice_hooks</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node6"><a xlink:href="../module/rdb_ice_cice_hooks.html" xlink:title="rdb_ice_cice_hooks">
+<polygon fill="#337ab7" stroke="#337ab7" points="976.62,-378.27 862.35,-378.27 862.35,-354 976.62,-354 976.62,-378.27"/>
+<text xml:space="preserve" text-anchor="middle" x="919.49" y="-362.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge12" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M862.2,-369.31C733.98,-375.88 423.63,-387.96 324.54,-357.13 306.18,-351.42 305.04,-343.01 288.54,-333.13 276.31,-325.81 262.59,-318.31 250.37,-311.86"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="252.36,-308.95 241.88,-307.42 249.12,-315.16 252.36,-308.95"/>
+</g>
+<!-- module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node7" class="node">
+<title>module~rdb_ocean_balance_velocity</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node7"><a xlink:href="../module/rdb_ocean_balance_velocity.html" xlink:title="rdb_ocean_balance_velocity">
+<polygon fill="#337ab7" stroke="#337ab7" points="1000.62,-24.27 838.35,-24.27 838.35,0 1000.62,0 1000.62,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="919.49" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_velocity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_balance_velocity&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge13" class="edge">
+<title>module~rdb_ocean_balance_velocity&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M867.74,-24.63C857.61,-28.2 847.34,-32.65 838.35,-38.13 787.7,-69.02 802.55,-125.55 743.59,-132.13"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M741.59,-132.13C589.68,-149.1 543.34,-85.82 397.68,-132.13"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M395.68,-132.13C364.61,-142.42 347.98,-128.3 324.54,-151.13 284.05,-190.59 328.65,-233.3 288.54,-273.13 284.49,-277.16 279.73,-280.42 274.6,-283.06"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="273.61,-279.68 265.79,-286.83 276.36,-286.12 273.61,-279.68"/>
+</g>
+<!-- module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node8" class="node">
+<title>module~rdb_ocean_diag_derived</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node8"><a xlink:href="../module/rdb_ocean_diag_derived.html" xlink:title="rdb_ocean_diag_derived">
+<polygon fill="#337ab7" stroke="#337ab7" points="990.5,-184.27 848.48,-184.27 848.48,-160 990.5,-160 990.5,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="919.49" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge14" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M877.97,-159.6C834.8,-146.83 769.21,-129.27 743.59,-132.13"/>
+</g>
+<!-- module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node9" class="node">
+<title>module~rdb_ocean_diag_fills</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node9"><a xlink:href="../module/rdb_ocean_diag_fills.html" xlink:title="rdb_ocean_diag_fills">
+<polygon fill="#337ab7" stroke="#337ab7" points="802.35,-224.27 682.83,-224.27 682.83,-200 802.35,-200 802.35,-224.27"/>
+<text xml:space="preserve" text-anchor="middle" x="742.59" y="-208.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge34" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M863.63,-184.68C846.54,-188.59 827.51,-192.94 809.73,-197.01"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="809,-193.59 800.03,-199.23 810.56,-200.41 809,-193.59"/>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge15" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M574.82,-212.13C496.21,-207.76 475.42,-199.69 397.68,-212.13"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M395.68,-212.13C363.36,-217.31 352.24,-213.71 324.54,-231.13 303.73,-244.23 309.22,-259.84 288.54,-273.13 284.31,-275.86 279.71,-278.23 274.96,-280.31"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="273.87,-276.98 265.79,-283.84 276.38,-283.51 273.87,-276.98"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node10" class="node">
+<title>module~rdb_ocean_diag_ice_cice</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node10"><a xlink:href="../module/rdb_ocean_diag_ice_cice.html" xlink:title="rdb_ocean_diag_ice_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="468.81,-184.27 324.54,-184.27 324.54,-160 468.81,-160 468.81,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="396.68" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge36" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M682.44,-213.72C651.04,-214.17 611.81,-214.08 576.82,-212.13"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M574.82,-212.13C530.93,-209.69 482.31,-198.05 447.13,-187.95"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="448.23,-184.62 437.65,-185.16 446.26,-191.34 448.23,-184.62"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_fast -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node11" class="node">
+<title>module~rdb_ocean_diag_ice_fast</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node11"><a xlink:href="../module/rdb_ocean_diag_ice_fast.html" xlink:title="rdb_ocean_diag_ice_fast">
+<polygon fill="#337ab7" stroke="#337ab7" points="646.83,-184.27 504.81,-184.27 504.81,-160 646.83,-160 646.83,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.82" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_fast</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_fast -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge38" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_fast</title>
+<path fill="none" stroke="#33ff00" stroke-dasharray="5,2" d="M689.91,-199.59C673.88,-195.7 656.05,-191.37 639.37,-187.32"/>
+<polygon fill="#33ff00" stroke="#33ff00" points="640.62,-184.02 630.07,-185.06 638.96,-190.82 640.62,-184.02"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge16" class="edge">
+<title>module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M345.8,-184.69C338.1,-188.17 330.67,-192.57 324.54,-198.13 297.16,-222.98 316.78,-249.27 288.54,-273.13 284.41,-276.62 279.74,-279.53 274.79,-281.96"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="273.65,-278.64 265.76,-285.71 276.34,-285.11 273.65,-278.64"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_fast&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge17" class="edge">
+<title>module~rdb_ocean_diag_ice_fast&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M538.85,-159.51C495.01,-144.92 423.59,-123.89 397.68,-132.13"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_fast&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge37" class="edge">
+<title>module~rdb_ocean_diag_ice_fast&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M504.55,-172.13C496.67,-172.13 488.59,-172.13 480.58,-172.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="480.82,-168.64 470.82,-172.14 480.82,-175.64 480.82,-168.64"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge4" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1036.39,-262.72C910.79,-287.64 602.74,-350.85 504.81,-390.13 475.9,-401.73 445.52,-420.29 424.53,-434.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="422.59,-431.35 416.28,-439.85 426.52,-437.14 422.59,-431.35"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge18" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M918.49,-250.13C838.94,-249.67 823,-292.79 743.59,-288.13"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M741.59,-288.13C702.52,-285.85 436.32,-205.95 397.68,-212.13"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge28" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ff4c00" stroke-dasharray="5,2" d="M1081.09,-264.47C1066.05,-283.37 1034.81,-319.44 1000.62,-340.13 994.71,-343.71 988.25,-346.86 981.64,-349.6"/>
+<polygon fill="#ff4c00" stroke="#ff4c00" points="980.71,-346.21 972.62,-353.06 983.21,-352.75 980.71,-346.21"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge32" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#ffe500" stroke-dasharray="5,2" d="M1063.94,-239.63C1035.33,-226.17 989.59,-204.65 957.47,-189.54"/>
+<polygon fill="#ffe500" stroke="#ffe500" points="959.05,-186.41 948.51,-185.32 956.07,-192.75 959.05,-186.41"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge35" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1036.14,-251.33C1002.77,-250.88 959.15,-250.36 920.49,-250.13"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M918.49,-250.13C874.61,-249.88 825.92,-238.34 791.08,-228.05"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="792.31,-224.77 781.72,-225.21 790.27,-231.46 792.31,-224.77"/>
+</g>
+<!-- module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node13" class="node">
+<title>module~rdb_ocean_ic_inject</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node13"><a xlink:href="../module/rdb_ocean_ic_inject.html" xlink:title="rdb_ocean_ic_inject">
+<polygon fill="#337ab7" stroke="#337ab7" points="977.75,-104.27 861.23,-104.27 861.23,-80 977.75,-80 977.75,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="919.49" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge45" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1055.76,-239.65C1048.84,-236.04 1042.05,-231.58 1036.62,-226.13 1010.5,-199.96 1024.21,-179.61 1000.62,-151.13 987.29,-135.05 968.68,-121 952.75,-110.65"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="954.86,-107.84 944.53,-105.5 951.14,-113.77 954.86,-107.84"/>
+</g>
+<!-- module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge19" class="edge">
+<title>module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M875.83,-104.75C840.7,-114.45 789.4,-127.02 743.59,-132.13"/>
+</g>
+<!-- module~rdb_ocean_reinit -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node14" class="node">
+<title>module~rdb_ocean_reinit</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node14"><a xlink:href="../module/rdb_ocean_reinit.html" xlink:title="rdb_ocean_reinit">
+<polygon fill="#337ab7" stroke="#337ab7" points="1141.52,-64.27 1041.5,-64.27 1041.5,-40 1141.52,-40 1141.52,-64.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1091.51" y="-48.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge20" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1041.23,-48.81C989.36,-46.91 905.99,-48.45 838.35,-71.13 790.86,-87.06 793.49,-127.84 743.59,-132.13"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge30" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance_velocity</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M1041.33,-40.57C1023.78,-36.44 1003.75,-31.72 985.1,-27.34"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="986.02,-23.96 975.49,-25.07 984.42,-30.77 986.02,-23.96"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge46" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1041.33,-63.7C1023.78,-67.83 1003.75,-72.55 985.1,-76.93"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="984.42,-73.5 975.49,-79.2 986.02,-80.31 984.42,-73.5"/>
+</g>
+<!-- module~rdb_ocean_setup_bc -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node15" class="node">
+<title>module~rdb_ocean_setup_bc</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node15"><a xlink:href="../module/rdb_ocean_setup_bc.html" xlink:title="rdb_ocean_setup_bc">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="635.96,-465.27 515.69,-465.27 515.69,-441 635.96,-441 635.96,-465.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.82" y="-449.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge5" class="edge">
+<title>module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#ff0000" d="M515.34,-453.13C497.36,-453.13 477.59,-453.13 459.46,-453.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="459.64,-449.64 449.64,-453.14 459.64,-456.64 459.64,-449.64"/>
+</g>
+<!-- module~rdb_ocean_setup_bt -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node16" class="node">
+<title>module~rdb_ocean_setup_bt</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node16"><a xlink:href="../module/rdb_ocean_setup_bt.html" xlink:title="rdb_ocean_setup_bt">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="634.83,-423.27 516.81,-423.27 516.81,-399 634.83,-399 634.83,-423.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.82" y="-407.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge6" class="edge">
+<title>module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#ff0000" d="M521.67,-423.74C501.98,-428.41 479.49,-433.74 459.12,-438.57"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="458.45,-435.13 449.53,-440.84 460.06,-441.94 458.45,-435.13"/>
+</g>
+<!-- module~rdb_ocean_setup_cavity -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node17" class="node">
+<title>module~rdb_ocean_setup_cavity</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node17"><a xlink:href="../module/rdb_ocean_setup_cavity.html" xlink:title="rdb_ocean_setup_cavity">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="645.33,-633.27 506.31,-633.27 506.31,-609 645.33,-609 645.33,-633.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.82" y="-617.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge7" class="edge">
+<title>module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#ff0000" d="M520.04,-608.58C514.66,-606.22 509.47,-603.44 504.81,-600.13 458.47,-567.32 424.38,-508.09 408.18,-475.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="411.39,-474.32 403.87,-466.86 405.09,-477.38 411.39,-474.32"/>
+</g>
+<!-- module~rdb_ocean_setup_grid -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node18" class="node">
+<title>module~rdb_ocean_setup_grid</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node18"><a xlink:href="../module/rdb_ocean_setup_grid.html" xlink:title="rdb_ocean_setup_grid">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="640.08,-591.27 511.56,-591.27 511.56,-567 640.08,-567 640.08,-591.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.82" y="-575.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge8" class="edge">
+<title>module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#ff0000" d="M522.76,-566.63C516.51,-564.24 510.38,-561.43 504.81,-558.13 467.36,-536.02 433.18,-498.08 413.94,-474.37"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="416.77,-472.3 407.81,-466.64 411.28,-476.65 416.77,-472.3"/>
+</g>
+<!-- module~rdb_ocean_setup_lateral -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node19" class="node">
+<title>module~rdb_ocean_setup_lateral</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node19"><a xlink:href="../module/rdb_ocean_setup_lateral.html" xlink:title="rdb_ocean_setup_lateral">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="646.83,-549.27 504.81,-549.27 504.81,-525 646.83,-525 646.83,-549.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.82" y="-533.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge9" class="edge">
+<title>module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#ff0000" d="M527.19,-524.53C519.59,-522.04 511.9,-519.23 504.81,-516.13 476.6,-503.82 446.56,-485.67 425.49,-472.01"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="427.46,-469.11 417.18,-466.54 423.61,-474.96 427.46,-469.11"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node20" class="node">
+<title>module~rdb_ocean_setup_vmix</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node20"><a xlink:href="../module/rdb_ocean_setup_vmix.html" xlink:title="rdb_ocean_setup_vmix">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="642.33,-507.27 509.31,-507.27 509.31,-483 642.33,-483 642.33,-507.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.82" y="-491.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge10" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#ff0000" d="M521.67,-482.53C501.98,-477.86 479.49,-472.53 459.12,-467.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="460.06,-464.33 449.53,-465.43 458.45,-471.14 460.06,-464.33"/>
+</g>
+<!-- module~rdb_ocean_state_restart -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node21" class="node">
+<title>module~rdb_ocean_state_restart</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node21"><a xlink:href="../module/rdb_ocean_state_restart.html" xlink:title="rdb_ocean_state_restart">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="466.19,-348.27 327.17,-348.27 327.17,-324 466.19,-324 466.19,-348.27"/>
+<text xml:space="preserve" text-anchor="middle" x="396.68" y="-332.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge23" class="edge">
+<title>module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" d="M341.63,-323.53C320.89,-318.7 297.11,-313.16 275.83,-308.19"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="276.64,-304.79 266.1,-305.93 275.05,-311.61 276.64,-304.79"/>
+</g>
+<!-- module~rdb_ocean_state_seed -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node22" class="node">
+<title>module~rdb_ocean_state_seed</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node22"><a xlink:href="../module/rdb_ocean_state_seed.html" xlink:title="rdb_ocean_state_seed">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="461.69,-306.27 331.67,-306.27 331.67,-282 461.69,-282 461.69,-306.27"/>
+<text xml:space="preserve" text-anchor="middle" x="396.68" y="-290.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge24" class="edge">
+<title>module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" d="M331.4,-294.13C313.33,-294.13 293.75,-294.13 275.91,-294.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="275.99,-290.64 265.99,-294.14 275.99,-297.64 275.99,-290.64"/>
+</g>
+<!-- module~rdb_ocean_state_topo -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node23" class="node">
+<title>module~rdb_ocean_state_topo</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node23"><a xlink:href="../module/rdb_ocean_state_topo.html" xlink:title="rdb_ocean_state_topo">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="460.94,-264.27 332.42,-264.27 332.42,-240 460.94,-240 460.94,-264.27"/>
+<text xml:space="preserve" text-anchor="middle" x="396.68" y="-248.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge25" class="edge">
+<title>module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" d="M341.63,-264.74C320.89,-269.57 297.11,-275.11 275.83,-280.08"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="275.05,-276.66 266.1,-282.34 276.64,-283.48 275.05,-276.66"/>
+</g>
+<!-- module~rdb_restart_schedule -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node24" class="node">
+<title>module~rdb_restart_schedule</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node24"><a xlink:href="../module/rdb_restart_schedule.html" xlink:title="rdb_restart_schedule">
+<polygon fill="#337ab7" stroke="#337ab7" points="1304.91,-304.27 1182.39,-304.27 1182.39,-280 1304.91,-280 1304.91,-304.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1243.65" y="-288.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge22" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1182.27,-293.82C1088.35,-295.94 901.61,-298.22 743.59,-288.13"/>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge43" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ff19" stroke-dasharray="5,2" d="M1195.56,-279.59C1181.37,-275.81 1165.63,-271.62 1150.81,-267.67"/>
+<polygon fill="#00ff19" stroke="#00ff19" points="1151.72,-264.29 1141.15,-265.1 1149.92,-271.05 1151.72,-264.29"/>
+</g>
+<!-- module~rdb_driver -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node25" class="node">
+<title>module~rdb_driver</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node25"><a xlink:href="../module/rdb_driver.html" xlink:title="rdb_driver">
+<polygon fill="#337ab7" stroke="#337ab7" points="1418.81,-304.27 1352.54,-304.27 1352.54,-280 1418.81,-280 1418.81,-304.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1385.67" y="-288.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge39" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ff19" stroke-dasharray="5,2" d="M1352.35,-282.3C1337.95,-278.27 1320.71,-273.9 1304.91,-271.13 1255.97,-262.57 1199.97,-257.76 1157.77,-255.13"/>
+<polygon fill="#00ff19" stroke="#00ff19" points="1158.22,-251.65 1148.03,-254.55 1157.8,-258.64 1158.22,-251.65"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_restart_schedule -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge48" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_restart_schedule</title>
+<path fill="none" stroke="#ff004c" stroke-dasharray="5,2" d="M1352.19,-292.13C1341.49,-292.13 1329.13,-292.13 1316.69,-292.13"/>
+<polygon fill="#ff004c" stroke="#ff004c" points="1316.79,-288.64 1306.79,-292.14 1316.79,-295.64 1316.79,-288.64"/>
+</g>
+<!-- module~rdb_ocean_console -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node27" class="node">
+<title>module~rdb_ocean_console</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node27"><a xlink:href="../module/rdb_ocean_console.html" xlink:title="rdb_ocean_console">
+<polygon fill="#337ab7" stroke="#337ab7" points="1300.79,-346.27 1186.52,-346.27 1186.52,-322 1300.79,-322 1300.79,-346.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1243.65" y="-330.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_console -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge49" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_console</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1352.19,-301.88C1335.93,-306.76 1315.82,-312.79 1297.41,-318.31"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1296.54,-314.92 1287.97,-321.14 1298.55,-321.62 1296.54,-314.92"/>
+</g>
+<!-- module~rdb_ocean_api -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_node26" class="node">
+<title>module~rdb_ocean_api</title>
+<g id="a_module~~rdb_ocean_cavity~~UsedByGraph_node26"><a xlink:href="../module/rdb_ocean_api.html" xlink:title="rdb_ocean_api">
+<polygon fill="#337ab7" stroke="#337ab7" points="1430.43,-164.27 1340.91,-164.27 1340.91,-140 1430.43,-140 1430.43,-164.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1385.67" y="-148.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_handle -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge26" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_handle</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1340.75,-152.13C1324.87,-152.13 1306.91,-152.13 1290.84,-152.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1291.05,-148.64 1281.05,-152.14 1291.05,-155.64 1291.05,-148.64"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge29" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance_velocity</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M1367.56,-139.56C1342.12,-121.55 1292.23,-88.74 1244.65,-72.13"/>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M1242.65,-72.13C1198.75,-56.81 1191.52,-42.34 1146.39,-31.13 1103.09,-20.39 1053.85,-15.43 1012.42,-13.25"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="1012.62,-9.75 1002.46,-12.78 1012.28,-16.75 1012.62,-9.75"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge31" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#ffe500" stroke-dasharray="5,2" d="M1361.12,-164.65C1333.87,-178.55 1287.27,-200.56 1244.65,-212.13"/>
+<path fill="none" stroke="#ffe500" stroke-dasharray="5,2" d="M1242.65,-212.13C1178.25,-229.63 1159.12,-215.99 1092.51,-212.13"/>
+<path fill="none" stroke="#ffe500" stroke-dasharray="5,2" d="M1090.51,-212.13C1048.48,-209.7 1002.05,-198.15 968.34,-188.08"/>
+<polygon fill="#ffe500" stroke="#ffe500" points="969.45,-184.76 958.86,-185.18 967.4,-191.45 969.45,-184.76"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge33" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1090.51,-212.13C994.82,-206.59 884.04,-207.94 813.9,-209.75"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="813.99,-206.25 804.09,-210.02 814.18,-213.25 813.99,-206.25"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge41" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ff19" stroke-dasharray="5,2" d="M1242.65,-212.13C1212.56,-220.31 1179.04,-229.25 1151.31,-236.61"/>
+<polygon fill="#00ff19" stroke="#00ff19" points="1150.44,-233.22 1141.67,-239.16 1152.24,-239.99 1150.44,-233.22"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge44" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1242.65,-72.13C1230.86,-68.2 1080.69,-79.33 989.59,-86.53"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="989.45,-83.03 979.75,-87.31 990,-90.01 989.45,-83.03"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge47" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit</title>
+<path fill="none" stroke="#00ffb2" stroke-dasharray="5,2" d="M1242.65,-72.13C1214.04,-62.59 1180.92,-57.59 1153.09,-54.97"/>
+<polygon fill="#00ffb2" stroke="#00ffb2" points="1153.68,-51.51 1143.41,-54.14 1153.08,-58.48 1153.68,-51.51"/>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge27" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ff4c00" stroke-dasharray="5,2" d="M1186.16,-339.75C1131.01,-345.22 1047.04,-353.56 988.3,-359.4"/>
+<polygon fill="#ff4c00" stroke="#ff4c00" points="988.02,-355.91 978.41,-360.38 988.71,-362.88 988.02,-355.91"/>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_cavity~~UsedByGraph_edge42" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ff19" stroke-dasharray="5,2" d="M1201.85,-321.55C1195.23,-319.04 1188.53,-316.22 1182.39,-313.13 1159.07,-301.41 1134.7,-284.54 1117.23,-271.51"/>
+<polygon fill="#00ff19" stroke="#00ff19" points="1119.57,-268.89 1109.49,-265.64 1115.34,-274.47 1119.57,-268.89"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_ocean_cavityUsedByGraph = svgPanZoom('#modulerdb_ocean_cavityUsedByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+        <section>
+          <h2>Variables</h2>
+            <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_bound_inf"></span>
+              real(kind=wp),
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_BOUND_INF</strong></td>
+<td> =</td>
+                <td>1.0e29_wp</td>
+            <td>
+                <p>&ldquo;No limit on this side&rdquo; sentinel for the shelf-box corners.  A bound whose magnitude is at
+or above this is IGNORED (the <code>[ocean.cavity_dyn] draft_x0/x1/y0/y1</code> defaults of +/-1e30).
+A sentinel rather than a sign convention because a NEGATIVE position is legitimate: the
+ghost band sits at negative global x/y, and a shelf that reaches the west wall must cover
+those ghost columns too (a box stopping at x = 0 would put a phantom calving front one
+cell outside the wall).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_draft_file"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_DRAFT_FILE</strong></td>
+<td> =</td>
+                <td>3</td>
+            <td>
+                <p>Static 2-D NetCDF draft, read once at seed time (each rank its own window).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_draft_flat"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_DRAFT_FLAT</strong></td>
+<td> =</td>
+                <td>1</td>
+            <td>
+                <p>Uniform draft inside the shelf box.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_draft_invalid"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_DRAFT_INVALID</strong></td>
+<td> =</td>
+                <td>-1</td>
+            <td>
+                <p>Unrecognised spelling.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_draft_linear"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_DRAFT_LINEAR</strong></td>
+<td> =</td>
+                <td>2</td>
+            <td>
+                <p>Linear-in-x draft inside the shelf box.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_draft_none"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_DRAFT_NONE</strong></td>
+<td> =</td>
+                <td>0</td>
+            <td>
+                <p><code>z_draft = 0</code> everywhere (the identity, even when enabled).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_sign_depth"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_SIGN_DEPTH</strong></td>
+<td> =</td>
+                <td>0</td>
+            <td>
+                <p>The file variable IS the ice-base DEPTH, positive down and <code>&gt;= 0</code> (Roundabout&rsquo;s own
+<code>z_draft</code> convention), so the values pass through unchanged.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_sign_elevation"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_SIGN_ELEVATION</strong></td>
+<td> =</td>
+                <td>1</td>
+            <td>
+                <p>The file variable is the ice-base ELEVATION <code>z_d</code>, positive UP and therefore <code>&lt;= 0</code> under
+a floating shelf, the ISOMIP+ geometry-file convention (&ldquo;iceDraft &hellip; the elevation of the
+ice-ocean interface (z_d)&rdquo;, Asay-Davis et al. 2016 Sect. 3.3).  Values are NEGATED on load.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_sign_invalid"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_SIGN_INVALID</strong></td>
+<td> =</td>
+                <td>-1</td>
+            <td>
+                <p>Unrecognised spelling.  There is deliberately NO default that guesses from the data: a
+sign inferred from <code>minval &lt; 0</code> would silently flip an all-zero (open-ocean) or
+partially-calved field, and the two conventions differ by the entire ice load.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_source_draft"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_SOURCE_DRAFT</strong></td>
+<td> =</td>
+                <td>0</td>
+            <td>
+                <p>The formula gives the ice-base DEPTH directly.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_source_invalid"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_SOURCE_INVALID</strong></td>
+<td> =</td>
+                <td>-1</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_source_in_situ"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_SOURCE_IN_SITU</strong></td>
+<td> =</td>
+                <td>2</td>
+            <td>
+                <p>True isostasy against the in-situ column: not implemented (refused at configure).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cavity_source_thickness"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>CAVITY_SOURCE_THICKNESS</strong></td>
+<td> =</td>
+                <td>1</td>
+            <td>
+                <p>The formula gives an ice THICKNESS; <code>z_draft = rho_ice*h/rho_0</code>.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+        </section>
+        <br>
+
+
+
+
+
+        <section>
+          <h2>Functions</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-cavity_datum_residual"></span> <h3>public pure function <a href='../proc/cavity_datum_residual.html'>cavity_datum_residual</a>(bt_H_ref, b, z_draft, h_min, nx, ny) result(resid)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Max violation of the counted-once invariant (I), in metres of reference depth, over the WET
+columns: <code>max |bt_H_ref - (b - z_draft)|</code> where <code>b - z_draft &gt;= h_min</code>. Dividing the common
+factor <code>rho_ref*g</code> out of (I) leaves this length. Grounded columns are excluded (see
+<code>cavity_datum_impl</code>): they carry no load to count.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bt_h_ref"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bt_H_ref</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>b</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_draft~12"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_draft</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_min~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_min</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~26"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~26"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>real(kind=wp)</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-cavity_draft_is_finite_nonneg"></span> <h3>public pure function <a href='../proc/cavity_draft_is_finite_nonneg.html'>cavity_draft_is_finite_nonneg</a>(z_draft, nx, ny) result(ok)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Configure-time guard: every draft entry is finite and <code>&gt;= 0</code>.  The <code>&gt;= 0</code> test is written
+<code>.not. (z &gt;= 0)</code> so a NaN FAILS it (every comparison with NaN is false, so a naive <code>z &lt; 0</code>
+would wave a NaN through).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_draft~10"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_draft</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~24"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~24"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>logical</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-parse_cavity_draft_config"></span> <h3>public pure function <a href='../proc/parse_cavity_draft_config.html'>parse_cavity_draft_config</a>(name) result(code)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>[ocean.cavity_dyn] draft_config</code> -&gt; <code>CAVITY_DRAFT_*</code>.  Returns <code>CAVITY_DRAFT_INVALID</code> on
+an unrecognised spelling; the caller fails loud (no silent default).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-name~6"></span>
+              character(len=*),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>name</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>integer</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-parse_cavity_draft_sign"></span> <h3>public pure function <a href='../proc/parse_cavity_draft_sign.html'>parse_cavity_draft_sign</a>(name) result(code)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>[ocean.cavity_dyn] draft_sign</code> -&gt; <code>CAVITY_SIGN_*</code>.  Returns <code>CAVITY_SIGN_INVALID</code> on an
+unrecognised spelling; the caller fails loud.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-name~8"></span>
+              character(len=*),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>name</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>integer</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-parse_cavity_draft_source"></span> <h3>public pure function <a href='../proc/parse_cavity_draft_source.html'>parse_cavity_draft_source</a>(name) result(code)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>[ocean.cavity_dyn] draft_source</code> -&gt; <code>CAVITY_SOURCE_*</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-name~7"></span>
+              character(len=*),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>name</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>integer</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-in_shelf_box"></span> <h3>private pure function <a href='../proc/in_shelf_box.html'>in_shelf_box</a>(x, y, x0, x1, y0, y1) result(inside)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>.true.</code> inside the shelf box.  Each of the four bounds applies only when it is FINITE in
+the <code>CAVITY_BOUND_INF</code> sense, so the input defaults (+/-1e30) describe an unbounded shelf
+and a user who only wants a calving front in x need not describe y at all.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-y~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>y</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x0~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x0</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x1~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x1</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-y0~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>y0</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-y1~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>y1</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>logical</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Subroutines</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-cavity_apply_land_exclusion"></span> <h3>public pure subroutine <a href='../proc/cavity_apply_land_exclusion.html'>cavity_apply_land_exclusion</a>(z_draft, b, nx, ny, n_over_land)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>NO ICE OVER LAND: force <code>z_draft = 0</code> on every column with <code>b &lt; LAND_DEPTH_THRESHOLD</code> and
+count them in <code>n_over_land</code>. Zero rather than refuse (a formula box over a continent is
+normal). This keeps land byte-identical to a cavity-free run and invariant (I) exact there.
+GROUNDED columns (wet bed, too little water) are not touched here; the wet mask removes
+them.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_draft~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_draft</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>b</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~19"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~19"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n_over_land"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n_over_land</strong></td>
+            <td>
+<p>Count of columns whose draft was zeroed (ghosts included).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-cavity_count_grounded"></span> <h3>public pure subroutine <a href='../proc/cavity_count_grounded.html'>cavity_count_grounded</a>(b, z_draft, h_min, ng, nx_phys, ny_phys, nx, ny, n_grounded, n_interior)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Count the INTERIOR columns the cavity grounds: wet bed (<code>b &gt;= LAND_DEPTH_THRESHOLD</code>) but
+water thickness <code>b - z_draft &lt; h_min</code>.  Interior-only, because the ghost band carries
+extrapolated bathymetry and would bias the fraction the <code>grounded_max_frac</code> sanity bound
+is taken against.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>b</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_draft~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_draft</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_min~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_min</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ng~7"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ng</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx_phys"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx_phys</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny_phys"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny_phys</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~20"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~20"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n_grounded"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n_grounded</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n_interior"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n_interior</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-cavity_datum_impl"></span> <h3>public pure subroutine <a href='../proc/cavity_datum_impl.html'>cavity_datum_impl</a>(H_ref, b, z_draft, h_min, nx, ny)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>BAROTROPIC DATUM: <code>bt_H_ref = b - z_draft</code> on a column with water under the ice, and exactly
+<code>0</code> on a GROUNDED column (<code>b - z_draft &lt; h_min</code>, the land rule of <code>seed_wet_mask_impl</code>).
+Grounded <code>b - z_draft</code> is negative by hundreds of metres; carrying it would fake a free
+surface in <code>eta</code>, <code>ssh</code> and the ALE target, and zero makes the column indistinguishable from
+land.
+Invariant (I) is asserted only over wet columns, where the barotropic momentum equation
+counts the load (<code>cavity_datum_residual</code>). Explicit-shape, host-only.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_ref"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>H_ref</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>b</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_draft~11"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_draft</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_min~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_min</strong></td>
+            <td>
+<p><code>[ocean.cavity_dyn] h_min_cavity</code> (m, validated <code>&gt; 0</code>): the SAME grounding cutoff the
+wet-mask seed applies, passed rather than re-spelled so the two decisions cannot drift.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~25"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~25"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-cavity_draft_apply_sign"></span> <h3>public pure subroutine <a href='../proc/cavity_draft_apply_sign.html'>cavity_draft_apply_sign</a>(z_draft, nx, ny, sign_code)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Normalise a freshly loaded draft onto Roundabout&rsquo;s convention (depth, positive down, <code>&gt;=
+0</code>).
+   * <code>CAVITY_SIGN_DEPTH</code>: identity. <code>CAVITY_SIGN_ELEVATION</code>: <code>z_draft = -z_d</code>.
+Open water (<code>z_d = 0</code>, which negates to <code>-0.0</code>) is re-normalised to <code>+0</code>, so <code>z_draft /= 0</code>
+tests do not fire on ice-free cells. No other clipping: a positive elevation becomes a
+negative depth and is caught by <code>cavity_draft_is_finite_nonneg</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_draft"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_draft</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~17"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~17"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sign_code"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sign_code</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-cavity_fill_cover_frac"></span> <h3>public pure subroutine <a href='../proc/cavity_fill_cover_frac.html'>cavity_fill_cover_frac</a>(cover_frac, z_draft, nx, ny)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Ice-cover fraction: BINARY, <code>1</code> wherever there is any draft.  (An area-blended calving
+front, a partially covered cell, would be a melt-physics decision, not a geometry one.)</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cover_frac~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cover_frac</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_draft~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_draft</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~21"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~21"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-cavity_fill_p_ice_ref"></span> <h3>public pure subroutine <a href='../proc/cavity_fill_p_ice_ref.html'>cavity_fill_p_ice_ref</a>(p_ice_ref, z_draft, rho_g, nx, ny)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>p_ice_ref = (rho_ref*GRAVITY) * z_draft</code> (Pa).</p><a href="../proc/cavity_fill_p_ice_ref.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-p_ice_ref"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>p_ice_ref</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_draft~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_draft</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rho_g"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rho_g</strong></td>
+            <td>
+<p><code>rho_ref*GRAVITY</code> (kg m^-2 s^-2), pre-multiplied by the caller.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~22"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~22"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-cavity_trim_eta_linear_impl"></span> <h3>public pure subroutine <a href='../proc/cavity_trim_eta_linear_impl.html'>cavity_trim_eta_linear_impl</a>(eta_trim, ok, z_draft, water, h_min_cavity, rho_ref, rho_surf, drho_dz, nx, ny)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>MOM6 <code>TRIM_IC_FOR_P_SURF</code> (<code>trim_for_ice</code>): the initial free-surface anomaly <code>eta_trim</code> that
+puts the loaded column top where the displaced water&rsquo;s weight equals the load, so the start
+is at rest under the MOM6 barotropic split. The load is at <code>rho_ref</code>, while a stratified
+column&rsquo;s displaced water weighs <code>g*int rho dz</code>.
+With the linear EOS and <code>rho(z) = rho_surf + drho_dz*z</code>, the cut depth <code>s</code> solves
+<code>(drho_dz/2) s^2 - rho_surf s + rho_ref z_draft = 0</code> (cancellation-free root <code>s = 2 rho_ref
+z_draft / (rho_surf + sqrt(rho_surf^2 - 2 drho_dz rho_ref z_draft))</code>), and <code>eta_trim =
+z_draft - s</code>.
+<code>z_draft = 0</code> gives 0; grounded columns are not trimmed. <code>ok = .false.</code> if no real positive
+root exists (caller fails loud). Explicit-shape, host-only.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eta_trim"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eta_trim</strong>(nx,ny)</td>
+            <td>
+<p>Initial free-surface anomaly (m, positive UP); <code>&lt;= 0</code> wherever
+the displaced water is lighter than <code>rho_ref</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ok~2"></span>
+              logical,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ok</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_draft~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_draft</strong>(nx,ny)</td>
+            <td>
+<p>Ice-base depth (m, positive down), ghosts included.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-water~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>water</strong>(nx,ny)</td>
+            <td>
+<p>Reference water column <code>b - z_draft</code> (m) — the grounding test.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_min_cavity"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_min_cavity</strong></td>
+            <td>
+<p>Grounding cutoff (m), <code>[ocean.cavity_dyn] h_min_cavity</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rho_ref"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rho_ref</strong></td>
+            <td>
+<p>The load&rsquo;s reference density (kg/m^3), <code>eos%rho0</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rho_surf"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rho_surf</strong></td>
+            <td>
+<p>Initial in-situ density at <code>z = 0</code> (kg/m^3).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-drho_dz"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>drho_dz</strong></td>
+            <td>
+<p>d(rho)/dz of the initial profile (kg/m^4, <code>z</code> positive UP;
+<code>&lt; 0</code> for a stable column).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~23"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~23"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-cavity_water_column_impl"></span> <h3>public pure subroutine <a href='../proc/cavity_water_column_impl.html'>cavity_water_column_impl</a>(water, b, z_draft, nx, ny)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>water = b - z_draft</code>: the reference water-column thickness the datum, the layer split and
+the wet-mask seed all work on.  One named routine so the three call sites cannot drift.
+Explicit-shape; host-only (setup).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-water"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>water</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>b</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_draft~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_draft</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~18"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~18"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-set_draft_flat"></span> <h3>public pure subroutine <a href='../proc/set_draft_flat.html'>set_draft_flat</a>(z_draft, grid, draft, x0, x1, y0, y1)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Uniform draft <code>draft</code> inside the shelf box <code>[x0,x1] x [y0,y1]</code>, zero outside (open ocean,
+including beyond the calving front at <code>x1</code>). A bound at or beyond <code>CAVITY_BOUND_INF</code> is
+ignored.
+Positions are in GRID units against the cell centre <code>x = (i - nghost + i_offset_global -
+0.5)*dx</code>, as the bathymetry setters build it, so each rank fills its window of one global
+shelf.
+Fills the FULL ARRAY including ghosts: an unset ghost row would put a phantom calving front
+one cell outside every wall.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_draft~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_draft</strong>(:,:)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~9"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-draft"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>draft</strong></td>
+            <td>
+<p>Draft depth (m, positive down) inside the box.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x0"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x0</strong></td>
+            <td>
+<p>Shelf box in GRID coordinate units; a bound at or beyond
+<code>CAVITY_BOUND_INF</code> is ignored (open on that side).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x1"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x1</strong></td>
+            <td>
+<p>Shelf box in GRID coordinate units; a bound at or beyond
+<code>CAVITY_BOUND_INF</code> is ignored (open on that side).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-y0"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>y0</strong></td>
+            <td>
+<p>Shelf box in GRID coordinate units; a bound at or beyond
+<code>CAVITY_BOUND_INF</code> is ignored (open on that side).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-y1"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>y1</strong></td>
+            <td>
+<p>Shelf box in GRID coordinate units; a bound at or beyond
+<code>CAVITY_BOUND_INF</code> is ignored (open on that side).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-set_draft_linear"></span> <h3>public pure subroutine <a href='../proc/set_draft_linear.html'>set_draft_linear</a>(z_draft, grid, draft0, slope, x0, x1, y0, y1)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Linear-in-x draft <code>z_draft = draft0 + slope*(x - x0)</code> inside the shelf box, clipped at 0
+from below (a formula that would lift the ice base above the sea surface is open water,
+not negative ice), and zero outside the box.  <code>slope</code> is in draft-metres per GRID unit;
+the dispatch converts the dimensionless input slope.  Ghost rule as <code>set_draft_flat</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z_draft~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z_draft</strong>(:,:)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~10"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-draft0"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>draft0</strong></td>
+            <td>
+<p>Draft at <code>x = x0</code> (m, positive down).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-slope"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>slope</strong></td>
+            <td>
+<p>d(draft)/dx in draft-metres per grid unit.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x0~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x0</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x1~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x1</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-y0~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>y0</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-y1~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>y1</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

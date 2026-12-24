@@ -1,0 +1,2202 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ocean_pressure_force_compute &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ocean_pressure_force_compute
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">64 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_pressure_force.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_pressure_force.f90.html'>rdb_ocean_pressure_force.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_pressure_force.html'>rdb_ocean_pressure_force</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ocean_pressure_force_compute</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ocean_pressure_force_compute.html#variable-exact_face">exact_face</a>
+            <a class="list-group-item" href="../proc/ocean_pressure_force_compute.html#variable-fn~3">fn</a>
+            <a class="list-group-item" href="../proc/ocean_pressure_force_compute.html#variable-fo~2">fo</a>
+            <a class="list-group-item" href="../proc/ocean_pressure_force_compute.html#variable-g_over_rho0">g_over_rho0</a>
+            <a class="list-group-item" href="../proc/ocean_pressure_force_compute.html#variable-inv_rho0~4">inv_rho0</a>
+            <a class="list-group-item" href="../proc/ocean_pressure_force_compute.html#variable-nx~557">nx</a>
+            <a class="list-group-item" href="../proc/ocean_pressure_force_compute.html#variable-ny~551">ny</a>
+            <a class="list-group-item" href="../proc/ocean_pressure_force_compute.html#variable-nz~386">nz</a>
+            <a class="list-group-item" href="../proc/ocean_pressure_force_compute.html#variable-s_rho~9">s_rho</a>
+            <a class="list-group-item" href="../proc/ocean_pressure_force_compute.html#variable-vtol">vtol</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ocean_pressure_force_compute.html#src">ocean_pressure_force_compute</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine ocean_pressure_force_compute(grid, metrics, pgf, ms, eos)  
+</h2>
+    
+
+    <p>Hydrostatic pressure-gradient acceleration at every C-grid face. Variants (see
+the OPGF_VARIANT_* constants): MONT, FV_LITE, FV_WRIGHT, GPRIME, FV_MOM6.</p>
+<p>Pass layout: (1b) z_centre from h_layer; then either the Montgomery recursion
+and its face passes (MONT), or the column pressure sweep and FV face
+accelerations; finally (4) the grounded-layer gate.</p>
+<p><code>ms%rho_layer</code> must be up to date (call the EOS kernel first). FV_WRIGHT needs
+<code>EOS_VARIANT_WRIGHT_97</code> for a good Picard seed. The branches that evaluate the EOS read
+<code>density_salinity</code>, as <code>rho_layer</code> does.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~200"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-metrics~43"></span>
+              type(<a href='../type/ocean_metrics_t.html'>ocean_metrics_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>metrics</strong></td>
+            <td>
+                <p>Curvilinear horizontal metrics. The u-face gradient divides by
+<code>idxCu(i,j)</code>, the v-face by <code>idyCv(i,j)</code>. On uniform Cartesian
+<code>idxCu == 1/dx</code> bitwise (byte-identical to scalar inv_dx/inv_dy).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pgf~2"></span>
+              type(<a href='../type/ocean_pressure_force_t.html'>ocean_pressure_force_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pgf</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~93"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(in),</td>
+              <td></td>            <td>
+              target
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eos~50"></span>
+              type(<a href='../type/eos_t.html'>eos_t</a>),
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eos</strong></td>
+            <td>
+                <p>EOS handle — REQUIRED when <code>pgf%reconstruct_for_pressure</code> is
+on (the in-layer Boole quadrature evaluates the EOS at each
+sub-point).  Optional so the legacy PCM call sites (and the
+non-reconstruct variant tests) need not thread it through.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_pressure_force_compute~~CallsGraph Pages: 1 -->
+<svg id="prococean_pressure_force_computeCallsGraph" width="641pt" height="560pt"
+ viewBox="0.00 0.00 641.00 560.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph" class="graph" transform="scale(0.479292 0.479292) rotate(0) translate(4 1164.27)">
+<title>proc~~ocean_pressure_force_compute~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1164.27 1333.39,-1164.27 1333.39,4 -4,4"/>
+<!-- proc~ocean_pressure_force_compute -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node1" class="node">
+<title>proc~ocean_pressure_force_compute</title>
+<polygon fill="none" stroke="black" points="179.52,-495.27 0,-495.27 0,-471 179.52,-471 179.52,-495.27"/>
+<text xml:space="preserve" text-anchor="middle" x="89.76" y="-479.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_pressure_force_compute</text>
+</g>
+<!-- proc~compute_fv_mom6_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node2" class="node">
+<title>proc~compute_fv_mom6_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node2"><a xlink:href="../proc/compute_fv_mom6_impl.html" xlink:title="compute_fv_mom6_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="390.16,-908.27 248.14,-908.27 248.14,-884 390.16,-884 390.16,-908.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-892.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">compute_fv_mom6_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~compute_fv_mom6_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge1" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~compute_fv_mom6_impl</title>
+<path fill="none" stroke="#ff0000" d="M90.54,-495.69C90.32,-550.23 97.08,-768.66 215.52,-875.13 221.82,-880.8 229.23,-885.1 237.13,-888.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="235.72,-891.56 246.32,-891.52 238.02,-884.94 235.72,-891.56"/>
+</g>
+<!-- proc~compute_fv_mom6_insitu_pcm_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node3" class="node">
+<title>proc~compute_fv_mom6_insitu_pcm_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node3"><a xlink:href="../proc/compute_fv_mom6_insitu_pcm_impl.html" xlink:title="compute_fv_mom6_insitu_pcm_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="421.29,-866.27 217.02,-866.27 217.02,-842 421.29,-842 421.29,-866.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-850.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">compute_fv_mom6_insitu_pcm_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~compute_fv_mom6_insitu_pcm_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge2" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~compute_fv_mom6_insitu_pcm_impl</title>
+<path fill="none" stroke="#ff0000" d="M98.33,-495.48C131.24,-549.18 262.2,-762.84 304.73,-832.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="301.56,-833.76 309.77,-840.45 307.53,-830.1 301.56,-833.76"/>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node4" class="node">
+<title>proc~compute_fv_mom6_reconstruct_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node4"><a xlink:href="../proc/compute_fv_mom6_reconstruct_impl.html" xlink:title="compute_fv_mom6_reconstruct_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="422.79,-516.27 215.52,-516.27 215.52,-492 422.79,-492 422.79,-516.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-500.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">compute_fv_mom6_reconstruct_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~compute_fv_mom6_reconstruct_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge3" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~compute_fv_mom6_reconstruct_impl</title>
+<path fill="none" stroke="#ff0000" d="M179.98,-491.37C187.84,-492.1 195.87,-492.84 203.91,-493.58"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="203.46,-497.06 213.74,-494.49 204.11,-490.09 203.46,-497.06"/>
+</g>
+<!-- proc~compute_gprime_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node5" class="node">
+<title>proc~compute_gprime_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node5"><a xlink:href="../proc/compute_gprime_impl.html" xlink:title="compute_gprime_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="384.54,-1160.27 253.77,-1160.27 253.77,-1136 384.54,-1136 384.54,-1160.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-1144.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">compute_gprime_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~compute_gprime_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge4" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~compute_gprime_impl</title>
+<path fill="none" stroke="#ff0000" d="M91.34,-495.51C95.4,-576.71 122.2,-1032.83 215.52,-1127.13 222.94,-1134.64 232.27,-1139.81 242.26,-1143.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="241.27,-1146.7 251.85,-1146.12 243.22,-1139.97 241.27,-1146.7"/>
+</g>
+<!-- proc~density_salinity -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node6" class="node">
+<title>proc~density_salinity</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node6"><a xlink:href="../proc/density_salinity.html" xlink:title="density_salinity">
+<polygon fill="#d9534f" stroke="#d9534f" points="365.41,-474.27 272.89,-474.27 272.89,-450 365.41,-450 365.41,-474.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-458.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">density_salinity</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~density_salinity -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge5" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~density_salinity</title>
+<path fill="none" stroke="#ff0000" d="M179.98,-474.9C207.37,-472.37 236.75,-469.65 261.35,-467.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="261.5,-470.88 271.14,-466.48 260.86,-463.91 261.5,-470.88"/>
+</g>
+<!-- proc~eos_wright_pgf_column_sweep_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node7" class="node">
+<title>proc~eos_wright_pgf_column_sweep_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node7"><a xlink:href="../proc/eos_wright_pgf_column_sweep_impl.html" xlink:title="eos_wright_pgf_column_sweep_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="420.91,-1118.27 217.39,-1118.27 217.39,-1094 420.91,-1094 420.91,-1118.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-1102.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">eos_wright_pgf_column_sweep_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~eos_wright_pgf_column_sweep_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge6" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~eos_wright_pgf_column_sweep_impl</title>
+<path fill="none" stroke="#ff0000" d="M91.53,-495.71C96.62,-574.32 127.86,-997.7 215.52,-1085.13 216.02,-1085.64 216.53,-1086.13 217.05,-1086.61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="214.85,-1089.33 224.93,-1092.62 219.1,-1083.77 214.85,-1089.33"/>
+</g>
+<!-- proc~field_pool_acquire -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node8" class="node">
+<title>proc~field_pool_acquire</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node8"><a xlink:href="../proc/field_pool_acquire.html" xlink:title="field_pool_acquire">
+<polygon fill="#d9534f" stroke="#d9534f" points="373.29,-390.27 265.02,-390.27 265.02,-366 373.29,-366 373.29,-390.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-374.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">field_pool_acquire</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~field_pool_acquire -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge7" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~field_pool_acquire</title>
+<path fill="none" stroke="#ff0000" d="M105.02,-470.74C127.13,-452.22 171.7,-417.52 215.52,-399.13 227.45,-394.13 240.68,-390.28 253.57,-387.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="254.21,-390.78 263.28,-385.29 252.77,-383.93 254.21,-390.78"/>
+</g>
+<!-- proc~field_pool_release -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node9" class="node">
+<title>proc~field_pool_release</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node9"><a xlink:href="../proc/field_pool_release.html" xlink:title="field_pool_release">
+<polygon fill="#d9534f" stroke="#d9534f" points="372.91,-432.27 265.39,-432.27 265.39,-408 372.91,-408 372.91,-432.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-416.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">field_pool_release</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~field_pool_release -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge8" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~field_pool_release</title>
+<path fill="none" stroke="#ff0000" d="M124.31,-470.59C149.23,-461.58 184.19,-449.58 215.52,-441.13 227.88,-437.8 241.2,-434.72 254.02,-431.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="254.56,-435.45 263.64,-430 253.14,-428.6 254.56,-435.45"/>
+</g>
+<!-- proc~pgf_fp_offsets -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node10" class="node">
+<title>proc~pgf_fp_offsets</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node10"><a xlink:href="../proc/pgf_fp_offsets.html" xlink:title="pgf_fp_offsets">
+<polygon fill="#d9534f" stroke="#d9534f" points="580.56,-24.27 495.54,-24.27 495.54,0 580.56,0 580.56,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pgf_fp_offsets</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_fp_offsets -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge9" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_fp_offsets</title>
+<path fill="none" stroke="#ff0000" d="M99.04,-470.65C116.92,-444.8 161.89,-385.45 215.52,-357.13 298.34,-313.4 358.45,-387.19 422.79,-319.13 510.8,-226.04 374.61,-129.71 458.79,-33.13 465.44,-25.51 474.53,-20.51 484.17,-17.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="484.97,-20.67 493.71,-14.69 483.15,-13.91 484.97,-20.67"/>
+</g>
+<!-- proc~pgf_fp_real -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node11" class="node">
+<title>proc~pgf_fp_real</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node11"><a xlink:href="../proc/pgf_fp_real.html" xlink:title="pgf_fp_real">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="354.16,-310.27 284.14,-310.27 284.14,-286 354.16,-286 354.16,-310.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-294.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pgf_fp_real</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_fp_real -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge10" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_fp_real</title>
+<path fill="none" stroke="#ff0000" d="M96.91,-470.51C112.35,-440.2 155.82,-362.98 215.52,-324.13 232.49,-313.09 253.86,-306.74 272.69,-303.09"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="273.28,-306.54 282.54,-301.4 272.1,-299.64 273.28,-306.54"/>
+</g>
+<!-- proc~pgf_gate_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node12" class="node">
+<title>proc~pgf_gate_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node12"><a xlink:href="../proc/pgf_gate_impl.html" xlink:title="pgf_gate_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="362.41,-268.27 275.89,-268.27 275.89,-244 362.41,-244 362.41,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pgf_gate_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_gate_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge11" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_gate_impl</title>
+<path fill="none" stroke="#ff0000" d="M94.37,-470.73C105.6,-434.44 143.58,-327.85 215.52,-277.13 229.79,-267.08 247.78,-261.61 264.71,-258.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="264.72,-262.24 274.12,-257.36 263.73,-255.31 264.72,-262.24"/>
+</g>
+<!-- proc~pgf_lite_faces_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node13" class="node">
+<title>proc~pgf_lite_faces_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node13"><a xlink:href="../proc/pgf_lite_faces_impl.html" xlink:title="pgf_lite_faces_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="375.54,-1076.27 262.77,-1076.27 262.77,-1052 375.54,-1052 375.54,-1076.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-1060.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pgf_lite_faces_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_lite_faces_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge12" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_lite_faces_impl</title>
+<path fill="none" stroke="#ff0000" d="M91.71,-495.32C97.76,-569.73 133.29,-962.32 215.52,-1043.13 225.2,-1052.65 237.95,-1058.4 251.17,-1061.77"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="250.34,-1065.17 260.84,-1063.77 251.75,-1058.32 250.34,-1065.17"/>
+</g>
+<!-- proc~pgf_mont_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node14" class="node">
+<title>proc~pgf_mont_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node14"><a xlink:href="../proc/pgf_mont_impl.html" xlink:title="pgf_mont_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="364.29,-1034.27 274.02,-1034.27 274.02,-1010 364.29,-1010 364.29,-1034.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-1018.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pgf_mont_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_mont_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge13" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_mont_impl</title>
+<path fill="none" stroke="#ff0000" d="M91.94,-495.33C99.1,-566.43 138.85,-927.06 215.52,-1001.13 228.07,-1013.26 245.64,-1019.25 262.7,-1021.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="261.92,-1025.42 272.27,-1023.18 262.78,-1018.48 261.92,-1025.42"/>
+</g>
+<!-- proc~pgf_p_edge_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node15" class="node">
+<title>proc~pgf_p_edge_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node15"><a xlink:href="../proc/pgf_p_edge_impl.html" xlink:title="pgf_p_edge_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="369.91,-226.27 268.39,-226.27 268.39,-202 369.91,-202 369.91,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pgf_p_edge_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_p_edge_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge14" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_p_edge_impl</title>
+<path fill="none" stroke="#ff0000" d="M93.06,-470.65C101.31,-429.62 133.42,-297.97 215.52,-235.13 227.37,-226.06 242.18,-220.65 256.82,-217.48"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="257.23,-220.96 266.45,-215.74 255.98,-214.07 257.23,-220.96"/>
+</g>
+<!-- proc~pgf_p_edge_rho_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node16" class="node">
+<title>proc~pgf_p_edge_rho_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node16"><a xlink:href="../proc/pgf_p_edge_rho_impl.html" xlink:title="pgf_p_edge_rho_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="381.54,-184.27 256.77,-184.27 256.77,-160 381.54,-160 381.54,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pgf_p_edge_rho_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_p_edge_rho_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge15" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_p_edge_rho_impl</title>
+<path fill="none" stroke="#ff0000" d="M92.1,-470.54C97.65,-425.1 123.06,-268.39 215.52,-193.13 224.2,-186.07 234.63,-181.19 245.47,-177.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="246.14,-181.3 254.93,-175.39 244.37,-174.52 246.14,-181.3"/>
+</g>
+<!-- proc~pgf_wright_faces_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node17" class="node">
+<title>proc~pgf_wright_faces_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node17"><a xlink:href="../proc/pgf_wright_faces_impl.html" xlink:title="pgf_wright_faces_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="383.79,-992.27 254.52,-992.27 254.52,-968 383.79,-968 383.79,-992.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-976.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pgf_wright_faces_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_wright_faces_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge16" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_wright_faces_impl</title>
+<path fill="none" stroke="#ff0000" d="M92.26,-495.66C100.71,-564.06 144.49,-891.88 215.52,-959.13 223.31,-966.51 232.96,-971.61 243.21,-975.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="242.01,-978.37 252.58,-977.72 243.91,-971.64 242.01,-978.37"/>
+</g>
+<!-- proc~pgf_z_centre_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node18" class="node">
+<title>proc~pgf_z_centre_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node18"><a xlink:href="../proc/pgf_z_centre_impl.html" xlink:title="pgf_z_centre_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="372.54,-950.27 265.77,-950.27 265.77,-926 372.54,-926 372.54,-950.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-934.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pgf_z_centre_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_z_centre_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge17" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~pgf_z_centre_impl</title>
+<path fill="none" stroke="#ff0000" d="M92.56,-495.4C102.21,-559.61 149.9,-856.45 215.52,-917.13 226.11,-926.93 239.99,-932.67 254.1,-935.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="253.45,-939.37 263.92,-937.76 254.73,-932.49 253.45,-939.37"/>
+</g>
+<!-- proc~use_insitu_pcm -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node19" class="node">
+<title>proc~use_insitu_pcm</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node19"><a xlink:href="../proc/use_insitu_pcm.html" xlink:title="use_insitu_pcm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="365.41,-142.27 272.89,-142.27 272.89,-118 365.41,-118 365.41,-142.27"/>
+<text xml:space="preserve" text-anchor="middle" x="319.15" y="-126.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">use_insitu_pcm</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_pressure_force_compute&#45;&gt;proc~use_insitu_pcm -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge18" class="edge">
+<title>proc~ocean_pressure_force_compute&#45;&gt;proc~use_insitu_pcm</title>
+<path fill="none" stroke="#ff0000" d="M91.36,-470.5C94.4,-421.06 112.49,-239.08 215.52,-151.13 228.22,-140.29 245.01,-134.53 261.33,-131.59"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="261.59,-135.09 270.99,-130.2 260.6,-128.16 261.59,-135.09"/>
+</g>
+<!-- local -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node21" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="565.05,-1118.27 511.05,-1118.27 511.05,-1094 565.05,-1094 565.05,-1118.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-1102.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~compute_fv_mom6_impl&#45;&gt;local -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge19" class="edge">
+<title>proc~compute_fv_mom6_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff0000" d="M390.43,-899.32C402.48,-902.79 413.94,-908.37 422.79,-917.13 477.04,-970.88 406.19,-1029.78 458.79,-1085.13 469.27,-1096.16 484.85,-1101.62 499.36,-1104.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="498.76,-1107.7 509.15,-1105.59 499.72,-1100.76 498.76,-1107.7"/>
+</g>
+<!-- proc~fv_mom6_mass_weights -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node28" class="node">
+<title>proc~fv_mom6_mass_weights</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node28"><a xlink:href="../proc/fv_mom6_mass_weights.html" xlink:title="fv_mom6_mass_weights">
+<polygon fill="#d9534f" stroke="#d9534f" points="607.93,-1034.27 468.16,-1034.27 468.16,-1010 607.93,-1010 607.93,-1034.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-1018.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fv_mom6_mass_weights</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_impl&#45;&gt;proc~fv_mom6_mass_weights -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge20" class="edge">
+<title>proc~compute_fv_mom6_impl&#45;&gt;proc~fv_mom6_mass_weights</title>
+<path fill="none" stroke="#ff0000" d="M390.59,-901.39C402.2,-904.72 413.47,-909.71 422.79,-917.13 452.97,-941.17 430.09,-970.35 458.79,-996.13 462.32,-999.31 466.26,-1002.1 470.43,-1004.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="468.66,-1007.58 479.16,-1008.99 471.83,-1001.34 468.66,-1007.58"/>
+</g>
+<!-- proc~linear_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node29" class="node">
+<title>proc~linear_dpa_face</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node29"><a xlink:href="../proc/linear_dpa_face.html" xlink:title="linear_dpa_face">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="586.18,-1076.27 489.91,-1076.27 489.91,-1052 586.18,-1052 586.18,-1076.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-1060.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">linear_dpa_face</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_impl&#45;&gt;proc~linear_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge21" class="edge">
+<title>proc~compute_fv_mom6_impl&#45;&gt;proc~linear_dpa_face</title>
+<path fill="none" stroke="#ff0000" d="M390.5,-899.96C402.39,-903.39 413.78,-908.79 422.79,-917.13 465.52,-956.71 417.28,-1002.29 458.79,-1043.13 464.45,-1048.7 471.41,-1052.83 478.83,-1055.89"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="477.51,-1059.14 488.1,-1059.06 479.77,-1052.52 477.51,-1059.14"/>
+</g>
+<!-- proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;local -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge22" class="edge">
+<title>proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff5400" d="M412.32,-866.59C416.1,-869.04 419.63,-871.87 422.79,-875.13 488.67,-943.16 394.99,-1015.16 458.79,-1085.13 469.11,-1096.46 484.81,-1101.94 499.45,-1104.52"/>
+<polygon fill="#ff5400" stroke="#ff5400" points="498.96,-1107.98 509.33,-1105.81 499.87,-1101.04 498.96,-1107.98"/>
+</g>
+<!-- proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~fv_mom6_mass_weights -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge23" class="edge">
+<title>proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~fv_mom6_mass_weights</title>
+<path fill="none" stroke="#ff5400" d="M410.91,-866.52C415.17,-868.97 419.17,-871.82 422.79,-875.13 464.16,-913.04 419.75,-955.84 458.79,-996.13 461.7,-999.14 464.97,-1001.8 468.47,-1004.15"/>
+<polygon fill="#ff5400" stroke="#ff5400" points="466.47,-1007.04 476.89,-1008.93 469.93,-1000.95 466.47,-1007.04"/>
+</g>
+<!-- proc~recon_rho_surf -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node33" class="node">
+<title>proc~recon_rho_surf</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node33"><a xlink:href="../proc/recon_rho_surf.html" xlink:title="recon_rho_surf">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="583.18,-714.27 492.91,-714.27 492.91,-690 583.18,-690 583.18,-714.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-698.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">recon_rho_surf</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~recon_rho_surf -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge24" class="edge">
+<title>proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~recon_rho_surf</title>
+<path fill="none" stroke="#ff5400" d="M330.69,-841.54C352.26,-816.5 404.04,-760.15 458.79,-728.13 465.93,-723.96 473.83,-720.35 481.78,-717.25"/>
+<polygon fill="#ff5400" stroke="#ff5400" points="482.95,-720.55 491.17,-713.87 480.58,-713.97 482.95,-720.55"/>
+</g>
+<!-- proc~roquet_pcm_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node34" class="node">
+<title>proc~roquet_pcm_dpa_face</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node34"><a xlink:href="../proc/roquet_pcm_dpa_face.html" xlink:title="roquet_pcm_dpa_face">
+<polygon fill="#d9534f" stroke="#d9534f" points="602.31,-794.27 473.79,-794.27 473.79,-770 602.31,-770 602.31,-794.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-778.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_pcm_dpa_face</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~roquet_pcm_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge25" class="edge">
+<title>proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~roquet_pcm_dpa_face</title>
+<path fill="none" stroke="#ff5400" d="M357.94,-841.59C394.21,-829.55 449.18,-811.31 488.65,-798.2"/>
+<polygon fill="#ff5400" stroke="#ff5400" points="489.51,-801.6 497.9,-795.13 487.31,-794.96 489.51,-801.6"/>
+</g>
+<!-- proc~roquet_pcm_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node35" class="node">
+<title>proc~roquet_pcm_dpa_intz</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node35"><a xlink:href="../proc/roquet_pcm_dpa_intz.html" xlink:title="roquet_pcm_dpa_intz">
+<polygon fill="#d9534f" stroke="#d9534f" points="975.6,-576.27 851.58,-576.27 851.58,-552 975.6,-552 975.6,-576.27"/>
+<text xml:space="preserve" text-anchor="middle" x="913.59" y="-560.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_pcm_dpa_intz</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~roquet_pcm_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge26" class="edge">
+<title>proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~roquet_pcm_dpa_intz</title>
+<path fill="none" stroke="#ff5400" d="M334.9,-841.61C359.15,-821.64 409.68,-782.66 458.79,-761.13 525.15,-732.05 549.62,-748.97 617.31,-723.13 720.58,-683.72 833.07,-615.32 884.31,-582.61"/>
+<polygon fill="#ff5400" stroke="#ff5400" points="885.93,-585.73 892.45,-577.38 882.15,-579.84 885.93,-585.73"/>
+</g>
+<!-- proc~roquet_rho_pcm_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node38" class="node">
+<title>proc~roquet_rho_pcm_dpa_face</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node38"><a xlink:href="../proc/roquet_rho_pcm_dpa_face.html" xlink:title="roquet_rho_pcm_dpa_face">
+<polygon fill="#d9534f" stroke="#d9534f" points="613.93,-954.27 462.16,-954.27 462.16,-930 613.93,-930 613.93,-954.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-938.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_rho_pcm_dpa_face</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~roquet_rho_pcm_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge27" class="edge">
+<title>proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~roquet_rho_pcm_dpa_face</title>
+<path fill="none" stroke="#ff5400" d="M405.72,-866.68C411.69,-869.04 417.45,-871.83 422.79,-875.13 444.86,-888.8 437.14,-906.81 458.79,-921.13 460.76,-922.44 462.81,-923.66 464.92,-924.81"/>
+<polygon fill="#ff5400" stroke="#ff5400" points="463.24,-927.89 473.78,-929 466.24,-921.56 463.24,-927.89"/>
+</g>
+<!-- proc~roquet_rho_pcm_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node39" class="node">
+<title>proc~roquet_rho_pcm_dpa_intz</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node39"><a xlink:href="../proc/roquet_rho_pcm_dpa_intz.html" xlink:title="roquet_rho_pcm_dpa_intz">
+<polygon fill="#d9534f" stroke="#d9534f" points="1162.99,-871.27 1015.72,-871.27 1015.72,-847 1162.99,-847 1162.99,-871.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1089.36" y="-855.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_rho_pcm_dpa_intz</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~roquet_rho_pcm_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge28" class="edge">
+<title>proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~roquet_rho_pcm_dpa_intz</title>
+<path fill="none" stroke="#ff5400" d="M410.05,-866.7C414.58,-869.09 418.87,-871.88 422.79,-875.13 455.32,-902.1 423.71,-939.58 458.79,-963.13 540.69,-1018.12 855.24,-935.32 976.35,-902.13 1001.33,-895.29 1028.46,-884.95 1049.77,-876.13"/>
+<polygon fill="#ff5400" stroke="#ff5400" points="1051.08,-879.37 1058.94,-872.27 1048.37,-872.92 1051.08,-879.37"/>
+</g>
+<!-- proc~wright_pcm_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node42" class="node">
+<title>proc~wright_pcm_dpa_face</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node42"><a xlink:href="../proc/wright_pcm_dpa_face.html" xlink:title="wright_pcm_dpa_face">
+<polygon fill="#d9534f" stroke="#d9534f" points="601.56,-912.27 474.54,-912.27 474.54,-888 601.56,-888 601.56,-912.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-896.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wright_pcm_dpa_face</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~wright_pcm_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge29" class="edge">
+<title>proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~wright_pcm_dpa_face</title>
+<path fill="none" stroke="#ff5400" d="M382.33,-866.71C395.68,-869.46 409.71,-872.37 422.79,-875.13 437.82,-878.32 453.94,-881.8 469.2,-885.13"/>
+<polygon fill="#ff5400" stroke="#ff5400" points="468.13,-888.48 478.65,-887.2 469.63,-881.64 468.13,-888.48"/>
+</g>
+<!-- proc~wright_pcm_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node43" class="node">
+<title>proc~wright_pcm_dpa_intz</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node43"><a xlink:href="../proc/wright_pcm_dpa_intz.html" xlink:title="wright_pcm_dpa_intz">
+<polygon fill="#d9534f" stroke="#d9534f" points="795.33,-894.27 672.81,-894.27 672.81,-870 795.33,-870 795.33,-894.27"/>
+<text xml:space="preserve" text-anchor="middle" x="734.07" y="-878.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wright_pcm_dpa_intz</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~wright_pcm_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge30" class="edge">
+<title>proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;proc~wright_pcm_dpa_intz</title>
+<path fill="none" stroke="#ff5400" d="M421.69,-861.02C496.07,-866.06 595.19,-872.79 661.43,-877.28"/>
+<polygon fill="#ff5400" stroke="#ff5400" points="660.86,-880.75 671.07,-877.93 661.33,-873.76 660.86,-880.75"/>
+</g>
+<!-- rdb_vl_is_live -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node44" class="node">
+<title>rdb_vl_is_live</title>
+<polygon fill="#777777" stroke="#777777" points="774.7,-834.27 693.43,-834.27 693.43,-810 774.7,-810 774.7,-834.27"/>
+<text xml:space="preserve" text-anchor="middle" x="734.07" y="-818.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_is_live</text>
+</g>
+<!-- proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge31" class="edge">
+<title>proc~compute_fv_mom6_insitu_pcm_impl&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#ff5400" d="M421.69,-846.27C504.25,-839.87 617.3,-831.11 682.01,-826.09"/>
+<polygon fill="#ff5400" stroke="#ff5400" points="681.92,-829.61 691.62,-825.35 681.38,-822.63 681.92,-829.61"/>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;local -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge32" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ffaa00" d="M324.8,-516.49C340.82,-559.52 394.32,-707.07 422.79,-833.13 435.25,-888.31 421.27,-1042.8 458.79,-1085.13 468.95,-1096.6 484.63,-1102.11 499.29,-1104.66"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="498.84,-1108.13 509.2,-1105.93 499.73,-1101.18 498.84,-1108.13"/>
+</g>
+<!-- proc~boole_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node22" class="node">
+<title>proc~boole_dpa_face</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node22"><a xlink:href="../proc/boole_dpa_face.html" xlink:title="boole_dpa_face">
+<polygon fill="#d9534f" stroke="#d9534f" points="585.81,-516.27 490.29,-516.27 490.29,-492 585.81,-492 585.81,-516.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-500.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">boole_dpa_face</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~boole_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge33" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~boole_dpa_face</title>
+<path fill="none" stroke="#ffaa00" d="M423.2,-504.13C442.21,-504.13 461.43,-504.13 478.54,-504.13"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="478.5,-507.64 488.5,-504.14 478.5,-500.64 478.5,-507.64"/>
+</g>
+<!-- proc~boole_dpa_face_wright -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node23" class="node">
+<title>proc~boole_dpa_face_wright</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node23"><a xlink:href="../proc/boole_dpa_face_wright.html" xlink:title="boole_dpa_face_wright">
+<polygon fill="#d9534f" stroke="#d9534f" points="604.93,-272.27 471.16,-272.27 471.16,-248 604.93,-248 604.93,-272.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-256.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">boole_dpa_face_wright</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~boole_dpa_face_wright -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge34" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~boole_dpa_face_wright</title>
+<path fill="none" stroke="#ffaa00" d="M412.27,-491.63C416.07,-489.2 419.61,-486.38 422.79,-483.13 485.06,-419.54 400.41,-353.32 458.79,-286.13 461.23,-283.33 463.98,-280.82 466.96,-278.58"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="468.55,-281.71 475.18,-273.45 464.85,-275.77 468.55,-281.71"/>
+</g>
+<!-- proc~boole_dpa_intz_layer -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node24" class="node">
+<title>proc~boole_dpa_intz_layer</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node24"><a xlink:href="../proc/boole_dpa_intz_layer.html" xlink:title="boole_dpa_intz_layer">
+<polygon fill="#d9534f" stroke="#d9534f" points="795.7,-534.27 672.43,-534.27 672.43,-510 795.7,-510 795.7,-534.27"/>
+<text xml:space="preserve" text-anchor="middle" x="734.07" y="-518.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">boole_dpa_intz_layer</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~boole_dpa_intz_layer -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge35" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~boole_dpa_intz_layer</title>
+<path fill="none" stroke="#ffaa00" d="M389.74,-516.77C411.75,-520.2 436.21,-523.43 458.79,-525.13 529.04,-530.43 546.86,-526.05 617.31,-525.13 631.35,-524.95 646.34,-524.65 660.72,-524.3"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="660.68,-527.8 670.58,-524.05 660.5,-520.8 660.68,-527.8"/>
+</g>
+<!-- proc~boole_dpa_intz_layer_wright -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node25" class="node">
+<title>proc~boole_dpa_intz_layer_wright</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node25"><a xlink:href="../proc/boole_dpa_intz_layer_wright.html" xlink:title="boole_dpa_intz_layer_wright">
+<polygon fill="#d9534f" stroke="#d9534f" points="814.83,-270.27 653.31,-270.27 653.31,-246 814.83,-246 814.83,-270.27"/>
+<text xml:space="preserve" text-anchor="middle" x="734.07" y="-254.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">boole_dpa_intz_layer_wright</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~boole_dpa_intz_layer_wright -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge36" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~boole_dpa_intz_layer_wright</title>
+<path fill="none" stroke="#ffaa00" d="M411.67,-491.78C415.68,-489.32 419.42,-486.45 422.79,-483.13 475.93,-430.75 406.1,-371.97 458.79,-319.13 462.44,-315.48 581.53,-289.91 661.58,-273.06"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="662.05,-276.54 671.11,-271.06 660.61,-269.69 662.05,-276.54"/>
+</g>
+<!-- proc~plm_edges_layer -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node30" class="node">
+<title>proc~plm_edges_layer</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node30"><a xlink:href="../proc/plm_edges_layer.html" xlink:title="plm_edges_layer">
+<polygon fill="#d9534f" stroke="#d9534f" points="588.81,-352.27 487.29,-352.27 487.29,-328 588.81,-328 588.81,-352.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-336.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">plm_edges_layer</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~plm_edges_layer -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge37" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~plm_edges_layer</title>
+<path fill="none" stroke="#ffaa00" d="M410.92,-491.76C415.18,-489.31 419.17,-486.46 422.79,-483.13 464.43,-444.9 418.32,-400.61 458.79,-361.13 463.88,-356.17 470.01,-352.35 476.57,-349.41"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="477.57,-352.77 485.72,-346.01 475.13,-346.21 477.57,-352.77"/>
+</g>
+<!-- proc~ppm_edges_layer -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node32" class="node">
+<title>proc~ppm_edges_layer</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node32"><a xlink:href="../proc/ppm_edges_layer.html" xlink:title="ppm_edges_layer">
+<polygon fill="#d9534f" stroke="#d9534f" points="590.68,-394.27 485.41,-394.27 485.41,-370 590.68,-370 590.68,-394.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-378.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_edges_layer</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~ppm_edges_layer -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge38" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~ppm_edges_layer</title>
+<path fill="none" stroke="#ffaa00" d="M409.33,-491.54C414.1,-489.16 418.63,-486.38 422.79,-483.13 451.94,-460.39 431.04,-432.57 458.79,-408.13 463.49,-404 468.87,-400.51 474.56,-397.58"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="475.98,-400.78 483.67,-393.5 473.12,-394.39 475.98,-400.78"/>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~recon_rho_surf -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge39" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~recon_rho_surf</title>
+<path fill="none" stroke="#ffaa00" d="M326.78,-516.56C344.15,-547.98 394.19,-631.31 458.79,-676.13 465.82,-681.02 473.84,-685.03 482,-688.33"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="480.72,-691.59 491.31,-691.73 483.12,-685.01 480.72,-691.59"/>
+</g>
+<!-- proc~roquet_recon_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node36" class="node">
+<title>proc~roquet_recon_dpa_face</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node36"><a xlink:href="../proc/roquet_recon_dpa_face.html" xlink:title="roquet_recon_dpa_face">
+<polygon fill="#d9534f" stroke="#d9534f" points="605.68,-474.27 470.41,-474.27 470.41,-450 605.68,-450 605.68,-474.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-458.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_recon_dpa_face</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~roquet_recon_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge40" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~roquet_recon_dpa_face</title>
+<path fill="none" stroke="#ffaa00" d="M385.23,-491.53C409.04,-486.92 436.18,-481.67 460.87,-476.89"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="461.38,-480.35 470.53,-475.02 460.05,-473.48 461.38,-480.35"/>
+</g>
+<!-- proc~roquet_recon_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node37" class="node">
+<title>proc~roquet_recon_dpa_intz</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node37"><a xlink:href="../proc/roquet_recon_dpa_intz.html" xlink:title="roquet_recon_dpa_intz">
+<polygon fill="#d9534f" stroke="#d9534f" points="1154.74,-456.27 1023.97,-456.27 1023.97,-432 1154.74,-432 1154.74,-456.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1089.36" y="-440.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_recon_dpa_intz</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~roquet_recon_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge41" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~roquet_recon_dpa_intz</title>
+<path fill="none" stroke="#ffaa00" d="M405.03,-491.52C411.23,-489.18 417.23,-486.41 422.79,-483.13 443.98,-470.66 436.45,-451.41 458.79,-441.13 555.05,-396.86 866.59,-421.37 1012.13,-435.87"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="1011.78,-439.35 1022.08,-436.87 1012.48,-432.39 1011.78,-439.35"/>
+</g>
+<!-- proc~roquet_rho_recon_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node40" class="node">
+<title>proc~roquet_rho_recon_dpa_face</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node40"><a xlink:href="../proc/roquet_rho_recon_dpa_face.html" xlink:title="roquet_rho_recon_dpa_face">
+<polygon fill="#d9534f" stroke="#d9534f" points="617.31,-634.27 458.79,-634.27 458.79,-610 617.31,-610 617.31,-634.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-618.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_rho_recon_dpa_face</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~roquet_rho_recon_dpa_face -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge42" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~roquet_rho_recon_dpa_face</title>
+<path fill="none" stroke="#ffaa00" d="M335.95,-516.66C360.84,-535.92 411.27,-572.98 458.79,-596.13 466.05,-599.67 473.9,-602.91 481.74,-605.81"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="480.34,-609.03 490.93,-609.05 482.67,-602.43 480.34,-609.03"/>
+</g>
+<!-- proc~roquet_rho_recon_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node41" class="node">
+<title>proc~roquet_rho_recon_dpa_intz</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node41"><a xlink:href="../proc/roquet_rho_recon_dpa_intz.html" xlink:title="roquet_rho_recon_dpa_intz">
+<polygon fill="#d9534f" stroke="#d9534f" points="1166.37,-756.27 1012.35,-756.27 1012.35,-732 1166.37,-732 1166.37,-756.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1089.36" y="-740.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_rho_recon_dpa_intz</text>
+</a>
+</g>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~roquet_rho_recon_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge43" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;proc~roquet_rho_recon_dpa_intz</title>
+<path fill="none" stroke="#ffaa00" d="M367.42,-516.7C513.42,-555.61 949.06,-672.43 976.35,-688.13 995.69,-699.27 992.99,-712.04 1012.35,-723.13 1014.84,-724.56 1017.44,-725.9 1020.11,-727.15"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="1018.68,-730.35 1029.26,-730.96 1021.37,-723.89 1018.68,-730.35"/>
+</g>
+<!-- proc~compute_fv_mom6_reconstruct_impl&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge44" class="edge">
+<title>proc~compute_fv_mom6_reconstruct_impl&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#ffaa00" d="M328.62,-516.39C348.16,-543.71 399.33,-609.8 458.79,-643.13 521.98,-678.57 561.17,-635.33 617.31,-681.13 646.58,-705.02 629.97,-728.43 653.31,-758.13 667.25,-775.87 687,-791.77 703.36,-803.28"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="701.05,-805.94 711.28,-808.68 704.99,-800.16 701.05,-805.94"/>
+</g>
+<!-- proc~compute_gprime_impl&#45;&gt;local -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge45" class="edge">
+<title>proc~compute_gprime_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ffff00" d="M384.94,-1135.59C422.4,-1128.34 468.22,-1119.46 499.71,-1113.36"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="499.99,-1116.88 509.14,-1111.54 498.66,-1110 499.99,-1116.88"/>
+</g>
+<!-- proc~density_salinity_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node26" class="node">
+<title>proc~density_salinity_impl</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node26"><a xlink:href="../proc/density_salinity_impl.html" xlink:title="density_salinity_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="598.56,-230.27 477.54,-230.27 477.54,-206 598.56,-206 598.56,-230.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-214.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">density_salinity_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~density_salinity&#45;&gt;proc~density_salinity_impl -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge46" class="edge">
+<title>proc~density_salinity&#45;&gt;proc~density_salinity_impl</title>
+<path fill="none" stroke="#aaff00" d="M365.72,-463.69C385.8,-461.92 408.13,-456.18 422.79,-441.13 486.45,-375.84 397.13,-306.32 458.79,-239.13 461.36,-236.34 464.26,-233.89 467.38,-231.77"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="468.96,-234.89 476.04,-227 465.59,-228.76 468.96,-234.89"/>
+</g>
+<!-- proc~ensure_shape -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node27" class="node">
+<title>proc~ensure_shape</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node27"><a xlink:href="../proc/ensure_shape.html" xlink:title="ensure_shape">
+<polygon fill="#d9534f" stroke="#d9534f" points="580.56,-188.27 495.54,-188.27 495.54,-164 580.56,-164 580.56,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ensure_shape</text>
+</a>
+</g>
+</g>
+<!-- proc~density_salinity&#45;&gt;proc~ensure_shape -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge47" class="edge">
+<title>proc~density_salinity&#45;&gt;proc~ensure_shape</title>
+<path fill="none" stroke="#aaff00" d="M365.66,-463.91C385.86,-462.21 408.29,-456.46 422.79,-441.13 498.13,-361.51 385.89,-279 458.79,-197.13 465.52,-189.58 474.65,-184.61 484.29,-181.37"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="485.09,-184.78 493.84,-178.8 483.27,-178.02 485.09,-184.78"/>
+</g>
+<!-- proc~eos_wright_pgf_column_sweep_impl&#45;&gt;local -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge48" class="edge">
+<title>proc~eos_wright_pgf_column_sweep_impl&#45;&gt;local</title>
+<path fill="none" stroke="#54ff00" d="M421.3,-1106.13C449.26,-1106.13 477.86,-1106.13 499.64,-1106.13"/>
+<polygon fill="#54ff00" stroke="#54ff00" points="499.48,-1109.64 509.48,-1106.14 499.48,-1102.64 499.48,-1109.64"/>
+</g>
+<!-- error -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node20" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="565.05,-146.27 511.05,-146.27 511.05,-122 565.05,-122 565.05,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~field_pool_acquire&#45;&gt;error -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge49" class="edge">
+<title>proc~field_pool_acquire&#45;&gt;error</title>
+<path fill="none" stroke="#00ff00" d="M373.53,-376C391.46,-372.61 410.11,-365.7 422.79,-352.13 483.57,-287.12 398.47,-220.58 458.79,-155.13 469.17,-143.87 484.88,-138.39 499.51,-135.81"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="499.93,-139.29 509.38,-134.51 499.01,-132.35 499.93,-139.29"/>
+</g>
+<!-- proc~poison_from_environment~2 -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node31" class="node">
+<title>proc~poison_from_environment~2</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node31"><a xlink:href="../proc/poison_from_environment~2.html" xlink:title="poison_from_environment">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="612.81,-66.27 463.29,-66.27 463.29,-42 612.81,-42 612.81,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="538.05" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">poison_from_environment</text>
+</a>
+</g>
+</g>
+<!-- proc~field_pool_acquire&#45;&gt;proc~poison_from_environment~2 -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge50" class="edge">
+<title>proc~field_pool_acquire&#45;&gt;proc~poison_from_environment~2</title>
+<path fill="none" stroke="#00ff00" d="M373.63,-376.39C391.69,-373.05 410.39,-366.07 422.79,-352.13 503.85,-261.03 381.09,-174.12 458.79,-80.14 461.04,-77.41 463.59,-74.97 466.35,-72.78"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="468.08,-75.84 474.55,-67.45 464.26,-69.97 468.08,-75.84"/>
+</g>
+<!-- warning -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node45" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="761.2,-86.27 706.93,-86.27 706.93,-62 761.2,-62 761.2,-86.27"/>
+<text xml:space="preserve" text-anchor="middle" x="734.07" y="-70.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~field_pool_acquire&#45;&gt;warning -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge51" class="edge">
+<title>proc~field_pool_acquire&#45;&gt;warning</title>
+<path fill="none" stroke="#00ff00" d="M373.76,-376.21C391.72,-372.84 410.33,-365.89 422.79,-352.13 494.91,-272.53 382.52,-188.78 458.79,-113.14 491.41,-80.78 628.07,-75 695.34,-74.14"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="695.19,-77.65 705.16,-74.05 695.12,-70.65 695.19,-77.65"/>
+</g>
+<!-- proc~field_pool_release&#45;&gt;error -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge52" class="edge">
+<title>proc~field_pool_release&#45;&gt;error</title>
+<path fill="none" stroke="#00ff55" d="M373.32,-421.07C391.34,-418.62 410.1,-412.54 422.79,-399.13 498.13,-319.51 385.89,-237 458.79,-155.13 468.98,-143.7 484.66,-138.19 499.31,-135.64"/>
+<polygon fill="#00ff55" stroke="#00ff55" points="499.75,-139.11 509.22,-134.36 498.86,-132.17 499.75,-139.11"/>
+</g>
+<!-- proc~pgf_fp_real&#45;&gt;proc~pgf_fp_offsets -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge53" class="edge">
+<title>proc~pgf_fp_real&#45;&gt;proc~pgf_fp_offsets</title>
+<path fill="none" stroke="#00ffff" d="M354.48,-300.48C377.06,-300.04 405.54,-295.37 422.79,-277.13 498.13,-197.51 385.89,-115 458.79,-33.13 465.52,-25.58 474.65,-20.61 484.29,-17.37"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="485.09,-20.78 493.84,-14.8 483.27,-14.02 485.09,-20.78"/>
+</g>
+<!-- proc~pgf_lite_faces_impl&#45;&gt;local -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge54" class="edge">
+<title>proc~pgf_lite_faces_impl&#45;&gt;local</title>
+<path fill="none" stroke="#0054ff" d="M376.01,-1074.95C414.92,-1082.48 465.74,-1092.33 499.79,-1098.92"/>
+<polygon fill="#0054ff" stroke="#0054ff" points="498.68,-1102.27 509.16,-1100.73 500.01,-1095.4 498.68,-1102.27"/>
+</g>
+<!-- proc~pgf_mont_impl&#45;&gt;local -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge55" class="edge">
+<title>proc~pgf_mont_impl&#45;&gt;local</title>
+<path fill="none" stroke="#0000ff" d="M364.64,-1024.82C383.59,-1027.54 405.31,-1032.85 422.79,-1043.13 443.98,-1055.61 437.99,-1072.03 458.79,-1085.13 471.06,-1092.87 486.15,-1097.78 499.79,-1100.89"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="498.84,-1104.26 509.33,-1102.8 500.21,-1097.4 498.84,-1104.26"/>
+</g>
+<!-- proc~pgf_wright_faces_impl&#45;&gt;local -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge56" class="edge">
+<title>proc~pgf_wright_faces_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff00ff" d="M384.06,-983.47C397.97,-986.72 411.79,-992.17 422.79,-1001.13 454.27,-1026.8 428.09,-1058.54 458.79,-1085.13 470.11,-1094.95 485.57,-1100.23 499.75,-1103.05"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="498.82,-1106.45 509.25,-1104.59 499.94,-1099.54 498.82,-1106.45"/>
+</g>
+<!-- proc~pgf_z_centre_impl&#45;&gt;local -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge57" class="edge">
+<title>proc~pgf_z_centre_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff00aa" d="M372.91,-938.22C390.68,-940.81 409.38,-946.71 422.79,-959.13 465.52,-998.71 417.28,-1044.29 458.79,-1085.13 469.55,-1095.72 485.04,-1101.12 499.41,-1103.83"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="498.67,-1107.26 509.08,-1105.24 499.69,-1100.33 498.67,-1107.26"/>
+</g>
+<!-- proc~boole_dpa_face&#45;&gt;proc~boole_dpa_intz_layer -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge58" class="edge">
+<title>proc~boole_dpa_face&#45;&gt;proc~boole_dpa_intz_layer</title>
+<path fill="none" stroke="#ff7500" d="M586.02,-508.49C608.48,-510.58 635.88,-513.12 660.91,-515.44"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="660.43,-518.91 670.71,-516.35 661.08,-511.94 660.43,-518.91"/>
+</g>
+<!-- proc~boole_dpa_face_wright&#45;&gt;proc~boole_dpa_intz_layer_wright -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge59" class="edge">
+<title>proc~boole_dpa_face_wright&#45;&gt;proc~boole_dpa_intz_layer_wright</title>
+<path fill="none" stroke="#ffb000" d="M605.28,-259.45C617.04,-259.33 629.49,-259.2 641.8,-259.08"/>
+<polygon fill="#ffb000" stroke="#ffb000" points="641.58,-262.58 651.54,-258.98 641.51,-255.58 641.58,-262.58"/>
+</g>
+<!-- proc~eos_density_point -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node50" class="node">
+<title>proc~eos_density_point</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node50"><a xlink:href="../proc/eos_density_point.html" xlink:title="eos_density_point">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="966.6,-534.27 860.58,-534.27 860.58,-510 966.6,-510 966.6,-534.27"/>
+<text xml:space="preserve" text-anchor="middle" x="913.59" y="-518.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">eos_density_point</text>
+</a>
+</g>
+</g>
+<!-- proc~boole_dpa_intz_layer&#45;&gt;proc~eos_density_point -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge60" class="edge">
+<title>proc~boole_dpa_intz_layer&#45;&gt;proc~eos_density_point</title>
+<path fill="none" stroke="#ffeb00" d="M796.16,-522.13C813.27,-522.13 831.91,-522.13 849.16,-522.13"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="848.74,-525.64 858.74,-522.14 848.74,-518.64 848.74,-525.64"/>
+</g>
+<!-- proc~boole_layer_combine -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node46" class="node">
+<title>proc~boole_layer_combine</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node46"><a xlink:href="../proc/boole_layer_combine.html" xlink:title="boole_layer_combine">
+<polygon fill="#d9534f" stroke="#d9534f" points="976.35,-228.27 850.83,-228.27 850.83,-204 976.35,-204 976.35,-228.27"/>
+<text xml:space="preserve" text-anchor="middle" x="913.59" y="-212.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">boole_layer_combine</text>
+</a>
+</g>
+</g>
+<!-- proc~boole_dpa_intz_layer_wright&#45;&gt;proc~boole_layer_combine -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge61" class="edge">
+<title>proc~boole_dpa_intz_layer_wright&#45;&gt;proc~boole_layer_combine</title>
+<path fill="none" stroke="#d7ff00" d="M788.33,-245.53C807.2,-241.07 828.63,-236 848.32,-231.34"/>
+<polygon fill="#d7ff00" stroke="#d7ff00" points="848.97,-234.78 857.89,-229.08 847.36,-227.97 848.97,-234.78"/>
+</g>
+<!-- proc~boole_layer_points -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node47" class="node">
+<title>proc~boole_layer_points</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node47"><a xlink:href="../proc/boole_layer_points.html" xlink:title="boole_layer_points">
+<polygon fill="#d9534f" stroke="#d9534f" points="969.22,-312.27 857.95,-312.27 857.95,-288 969.22,-288 969.22,-312.27"/>
+<text xml:space="preserve" text-anchor="middle" x="913.59" y="-296.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">boole_layer_points</text>
+</a>
+</g>
+</g>
+<!-- proc~boole_dpa_intz_layer_wright&#45;&gt;proc~boole_layer_points -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge62" class="edge">
+<title>proc~boole_dpa_intz_layer_wright&#45;&gt;proc~boole_layer_points</title>
+<path fill="none" stroke="#d7ff00" d="M788.33,-270.74C807.2,-275.2 828.63,-280.27 848.32,-284.93"/>
+<polygon fill="#d7ff00" stroke="#d7ff00" points="847.36,-288.3 857.89,-287.19 848.97,-281.49 847.36,-288.3"/>
+</g>
+<!-- proc~wright_rho -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node53" class="node">
+<title>proc~wright_rho</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node53"><a xlink:href="../proc/wright_rho.html" xlink:title="wright_rho">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="947.47,-270.27 879.7,-270.27 879.7,-246 947.47,-246 947.47,-270.27"/>
+<text xml:space="preserve" text-anchor="middle" x="913.59" y="-254.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wright_rho</text>
+</a>
+</g>
+</g>
+<!-- proc~boole_dpa_intz_layer_wright&#45;&gt;proc~wright_rho -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge63" class="edge">
+<title>proc~boole_dpa_intz_layer_wright&#45;&gt;proc~wright_rho</title>
+<path fill="none" stroke="#d7ff00" d="M815.26,-258.13C833.45,-258.13 852.12,-258.13 868.19,-258.13"/>
+<polygon fill="#d7ff00" stroke="#d7ff00" points="867.86,-261.64 877.86,-258.14 867.86,-254.64 867.86,-261.64"/>
+</g>
+<!-- proc~density_salinity_cleanup -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node49" class="node">
+<title>proc~density_salinity_cleanup</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node49"><a xlink:href="../proc/density_salinity_cleanup.html" xlink:title="density_salinity_cleanup">
+<polygon fill="#d9534f" stroke="#d9534f" points="804.33,-188.27 663.81,-188.27 663.81,-164 804.33,-164 804.33,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="734.07" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">density_salinity_cleanup</text>
+</a>
+</g>
+</g>
+<!-- proc~ensure_shape&#45;&gt;proc~density_salinity_cleanup -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge64" class="edge">
+<title>proc~ensure_shape&#45;&gt;proc~density_salinity_cleanup</title>
+<path fill="none" stroke="#62ff00" d="M580.67,-176.13C601.63,-176.13 627.76,-176.13 652.44,-176.13"/>
+<polygon fill="#62ff00" stroke="#62ff00" points="652.14,-179.64 662.14,-176.14 652.14,-172.64 652.14,-179.64"/>
+</g>
+<!-- proc~linear_dpa_face&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge65" class="edge">
+<title>proc~linear_dpa_face&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#00ff13" d="M586.63,-1060.12C598.04,-1056.99 609.24,-1051.77 617.31,-1043.13 673.63,-982.91 603.04,-926.49 653.31,-861.13 660.94,-851.22 671.74,-843.67 682.95,-837.99"/>
+<polygon fill="#00ff13" stroke="#00ff13" points="684.25,-841.24 691.89,-833.9 681.34,-834.87 684.25,-841.24"/>
+</g>
+<!-- proc~boundary_edges_linear -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node48" class="node">
+<title>proc~boundary_edges_linear</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node48"><a xlink:href="../proc/boundary_edges_linear.html" xlink:title="boundary_edges_linear">
+<polygon fill="#d9534f" stroke="#d9534f" points="802.08,-312.27 666.06,-312.27 666.06,-288 802.08,-288 802.08,-312.27"/>
+<text xml:space="preserve" text-anchor="middle" x="734.07" y="-296.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">boundary_edges_linear</text>
+</a>
+</g>
+</g>
+<!-- proc~plm_edges_layer&#45;&gt;proc~boundary_edges_linear -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge66" class="edge">
+<title>proc~plm_edges_layer&#45;&gt;proc~boundary_edges_linear</title>
+<path fill="none" stroke="#00ff4e" d="M589.27,-329.78C611.08,-325.29 637.03,-319.93 660.85,-315.02"/>
+<polygon fill="#00ff4e" stroke="#00ff4e" points="661.42,-318.48 670.5,-313.03 660,-311.63 661.42,-318.48"/>
+</g>
+<!-- proc~poison_from_environment~2&#45;&gt;warning -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge67" class="edge">
+<title>proc~poison_from_environment~2&#45;&gt;warning</title>
+<path fill="none" stroke="#00ff89" d="M613.23,-61.78C641.42,-64.69 672.33,-67.87 695.7,-70.28"/>
+<polygon fill="#00ff89" stroke="#00ff89" points="695.04,-73.73 705.34,-71.28 695.75,-66.77 695.04,-73.73"/>
+</g>
+<!-- proc~ppm_edges_layer&#45;&gt;proc~boundary_edges_linear -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge68" class="edge">
+<title>proc~ppm_edges_layer&#45;&gt;proc~boundary_edges_linear</title>
+<path fill="none" stroke="#00ffc4" d="M590.9,-372.75C600.09,-369.85 609.28,-366.06 617.31,-361.13 637.7,-348.63 632.89,-333.59 653.31,-321.13 655.58,-319.75 657.94,-318.46 660.36,-317.25"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="661.5,-320.57 669.25,-313.35 658.69,-314.16 661.5,-320.57"/>
+</g>
+<!-- proc~ppm_interface_values -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node51" class="node">
+<title>proc~ppm_interface_values</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node51"><a xlink:href="../proc/ppm_interface_values.html" xlink:title="ppm_interface_values">
+<polygon fill="#d9534f" stroke="#d9534f" points="798.33,-354.27 669.81,-354.27 669.81,-330 798.33,-330 798.33,-354.27"/>
+<text xml:space="preserve" text-anchor="middle" x="734.07" y="-338.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_interface_values</text>
+</a>
+</g>
+</g>
+<!-- proc~ppm_edges_layer&#45;&gt;proc~ppm_interface_values -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge69" class="edge">
+<title>proc~ppm_edges_layer&#45;&gt;proc~ppm_interface_values</title>
+<path fill="none" stroke="#00ffc4" d="M591.04,-371.42C612.46,-367 637.63,-361.81 660.79,-357.04"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="661.41,-360.48 670.49,-355.04 659.99,-353.63 661.41,-360.48"/>
+</g>
+<!-- proc~ppm_limit_edges -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node52" class="node">
+<title>proc~ppm_limit_edges</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node52"><a xlink:href="../proc/ppm_limit_edges.html" xlink:title="ppm_limit_edges">
+<polygon fill="#d9534f" stroke="#d9534f" points="784.83,-396.27 683.31,-396.27 683.31,-372 784.83,-372 784.83,-396.27"/>
+<text xml:space="preserve" text-anchor="middle" x="734.07" y="-380.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ppm_limit_edges</text>
+</a>
+</g>
+</g>
+<!-- proc~ppm_edges_layer&#45;&gt;proc~ppm_limit_edges -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge70" class="edge">
+<title>proc~ppm_edges_layer&#45;&gt;proc~ppm_limit_edges</title>
+<path fill="none" stroke="#00ffc4" d="M591.04,-382.67C615.88,-382.93 645.77,-383.24 671.72,-383.5"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="671.39,-387 681.43,-383.6 671.47,-380 671.39,-387"/>
+</g>
+<!-- proc~roquet_pcm_dpa_face&#45;&gt;proc~roquet_pcm_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge71" class="edge">
+<title>proc~roquet_pcm_dpa_face&#45;&gt;proc~roquet_pcm_dpa_intz</title>
+<path fill="none" stroke="#00c4ff" d="M602.67,-781.46C662.47,-777.89 751.95,-764.65 814.83,-720.13 862.41,-686.45 891.81,-621.58 904.79,-587.06"/>
+<polygon fill="#00c4ff" stroke="#00c4ff" points="907.95,-588.62 908.05,-578.03 901.36,-586.25 907.95,-588.62"/>
+</g>
+<!-- rdb_roq_spv_p -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node56" class="node">
+<title>rdb_roq_spv_p</title>
+<polygon fill="#777777" stroke="#777777" points="1309.51,-495.27 1222.24,-495.27 1222.24,-471 1309.51,-471 1309.51,-495.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1265.88" y="-479.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_roq_spv_p</text>
+</g>
+<!-- proc~roquet_pcm_dpa_intz&#45;&gt;rdb_roq_spv_p -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge72" class="edge">
+<title>proc~roquet_pcm_dpa_intz&#45;&gt;rdb_roq_spv_p</title>
+<path fill="none" stroke="#0089ff" d="M960.37,-551.56C965.97,-549.17 971.43,-546.38 976.35,-543.13 996.32,-529.97 990.9,-513.72 1012.35,-503.13 1075.18,-472.12 1157.6,-471.96 1210.91,-476.27"/>
+<polygon fill="#0089ff" stroke="#0089ff" points="1210.37,-479.73 1220.64,-477.14 1211,-472.76 1210.37,-479.73"/>
+</g>
+<!-- rdb_roq_ts_coeffs -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node57" class="node">
+<title>rdb_roq_ts_coeffs</title>
+<polygon fill="#777777" stroke="#777777" points="1317.76,-537.27 1213.99,-537.27 1213.99,-513 1317.76,-513 1317.76,-537.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1265.88" y="-521.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_roq_ts_coeffs</text>
+</g>
+<!-- proc~roquet_pcm_dpa_intz&#45;&gt;rdb_roq_ts_coeffs -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge73" class="edge">
+<title>proc~roquet_pcm_dpa_intz&#45;&gt;rdb_roq_ts_coeffs</title>
+<path fill="none" stroke="#0089ff" d="M975.87,-561.65C1026.99,-559.07 1101.67,-554.11 1166.37,-545.13 1178.09,-543.51 1190.52,-541.34 1202.45,-539.03"/>
+<polygon fill="#0089ff" stroke="#0089ff" points="1203.1,-542.47 1212.22,-537.08 1201.73,-535.61 1203.1,-542.47"/>
+</g>
+<!-- proc~roquet_recon_dpa_face&#45;&gt;proc~roquet_recon_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge74" class="edge">
+<title>proc~roquet_recon_dpa_face&#45;&gt;proc~roquet_recon_dpa_intz</title>
+<path fill="none" stroke="#004eff" d="M606.13,-459.94C708.86,-456.57 904.54,-450.16 1012.37,-446.63"/>
+<polygon fill="#004eff" stroke="#004eff" points="1012.4,-450.13 1022.28,-446.3 1012.17,-443.13 1012.4,-450.13"/>
+</g>
+<!-- proc~roquet_recon_dpa_intz&#45;&gt;rdb_roq_spv_p -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge75" class="edge">
+<title>proc~roquet_recon_dpa_intz&#45;&gt;rdb_roq_spv_p</title>
+<path fill="none" stroke="#0013ff" d="M1146.54,-456.69C1167.14,-461.29 1190.39,-466.49 1210.8,-471.05"/>
+<polygon fill="#0013ff" stroke="#0013ff" points="1209.82,-474.42 1220.34,-473.18 1211.34,-467.58 1209.82,-474.42"/>
+</g>
+<!-- proc~roquet_recon_dpa_intz&#45;&gt;rdb_roq_ts_coeffs -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge76" class="edge">
+<title>proc~roquet_recon_dpa_intz&#45;&gt;rdb_roq_ts_coeffs</title>
+<path fill="none" stroke="#0013ff" d="M1111.31,-456.73C1133.42,-469.7 1169.56,-489.96 1202.37,-504.13 1205.95,-505.68 1209.68,-507.19 1213.46,-508.64"/>
+<polygon fill="#0013ff" stroke="#0013ff" points="1212.14,-511.88 1222.73,-512.04 1214.55,-505.31 1212.14,-511.88"/>
+</g>
+<!-- proc~roquet_rho_pcm_dpa_face&#45;&gt;proc~roquet_rho_pcm_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge77" class="edge">
+<title>proc~roquet_rho_pcm_dpa_face&#45;&gt;proc~roquet_rho_pcm_dpa_intz</title>
+<path fill="none" stroke="#2700ff" d="M614.31,-931.88C669.78,-924.23 747.06,-913.38 814.83,-903.13 878.32,-893.54 949.98,-881.99 1004.02,-873.13"/>
+<polygon fill="#2700ff" stroke="#2700ff" points="1004.48,-876.6 1013.78,-871.52 1003.35,-869.69 1004.48,-876.6"/>
+</g>
+<!-- rdb_roq_rho_p -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node54" class="node">
+<title>rdb_roq_rho_p</title>
+<polygon fill="#777777" stroke="#777777" points="1309.51,-735.27 1222.24,-735.27 1222.24,-711 1309.51,-711 1309.51,-735.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1265.88" y="-719.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_roq_rho_p</text>
+</g>
+<!-- proc~roquet_rho_pcm_dpa_intz&#45;&gt;rdb_roq_rho_p -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge78" class="edge">
+<title>proc~roquet_rho_pcm_dpa_intz&#45;&gt;rdb_roq_rho_p</title>
+<path fill="none" stroke="#6200ff" d="M1099.37,-846.51C1116.71,-823.07 1157.07,-772.62 1202.37,-744.13 1205.28,-742.3 1208.37,-740.62 1211.55,-739.06"/>
+<polygon fill="#6200ff" stroke="#6200ff" points="1212.79,-742.34 1220.56,-735.13 1209.99,-735.92 1212.79,-742.34"/>
+</g>
+<!-- rdb_roq_rho_ts_coeffs -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node55" class="node">
+<title>rdb_roq_rho_ts_coeffs</title>
+<polygon fill="#777777" stroke="#777777" points="1329.39,-777.27 1202.37,-777.27 1202.37,-753 1329.39,-753 1329.39,-777.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1265.88" y="-761.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_roq_rho_ts_coeffs</text>
+</g>
+<!-- proc~roquet_rho_pcm_dpa_intz&#45;&gt;rdb_roq_rho_ts_coeffs -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge79" class="edge">
+<title>proc~roquet_rho_pcm_dpa_intz&#45;&gt;rdb_roq_rho_ts_coeffs</title>
+<path fill="none" stroke="#6200ff" d="M1113.53,-846.65C1143.78,-830.36 1196.93,-801.73 1231.52,-783.1"/>
+<polygon fill="#6200ff" stroke="#6200ff" points="1233.13,-786.21 1240.28,-778.39 1229.81,-780.05 1233.13,-786.21"/>
+</g>
+<!-- proc~roquet_rho_recon_dpa_face&#45;&gt;proc~roquet_rho_recon_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge80" class="edge">
+<title>proc~roquet_rho_recon_dpa_face&#45;&gt;proc~roquet_rho_recon_dpa_intz</title>
+<path fill="none" stroke="#9c00ff" d="M597.18,-634.73C603.97,-636.21 610.79,-637.7 617.31,-639.13 761.26,-670.81 929.8,-708.53 1021.16,-729.04"/>
+<polygon fill="#9c00ff" stroke="#9c00ff" points="1020.19,-732.4 1030.71,-731.18 1021.72,-725.57 1020.19,-732.4"/>
+</g>
+<!-- proc~roquet_rho_recon_dpa_intz&#45;&gt;rdb_roq_rho_p -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge81" class="edge">
+<title>proc~roquet_rho_recon_dpa_intz&#45;&gt;rdb_roq_rho_p</title>
+<path fill="none" stroke="#d700ff" d="M1166.65,-734.95C1181.41,-733.18 1196.6,-731.35 1210.49,-729.68"/>
+<polygon fill="#d700ff" stroke="#d700ff" points="1210.79,-733.17 1220.3,-728.5 1209.96,-726.22 1210.79,-733.17"/>
+</g>
+<!-- proc~roquet_rho_recon_dpa_intz&#45;&gt;rdb_roq_rho_ts_coeffs -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge82" class="edge">
+<title>proc~roquet_rho_recon_dpa_intz&#45;&gt;rdb_roq_rho_ts_coeffs</title>
+<path fill="none" stroke="#d700ff" d="M1166.65,-753.32C1174.7,-754.28 1182.86,-755.27 1190.88,-756.23"/>
+<polygon fill="#d700ff" stroke="#d700ff" points="1190.23,-759.68 1200.58,-757.4 1191.07,-752.73 1190.23,-759.68"/>
+</g>
+<!-- proc~wright_pcm_dpa_face&#45;&gt;proc~wright_pcm_dpa_intz -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge83" class="edge">
+<title>proc~wright_pcm_dpa_face&#45;&gt;proc~wright_pcm_dpa_intz</title>
+<path fill="none" stroke="#ff00eb" d="M602.04,-894.29C620.91,-892.54 641.75,-890.61 661.15,-888.81"/>
+<polygon fill="#ff00eb" stroke="#ff00eb" points="661.23,-892.31 670.87,-887.91 660.59,-885.34 661.23,-892.31"/>
+</g>
+<!-- proc~roquet_rho_value -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node58" class="node">
+<title>proc~roquet_rho_value</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node58"><a xlink:href="../proc/roquet_rho_value.html" xlink:title="roquet_rho_value">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1141.24,-714.27 1037.47,-714.27 1037.47,-690 1141.24,-690 1141.24,-714.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1089.36" y="-698.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_rho_value</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_density_point&#45;&gt;proc~roquet_rho_value -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge84" class="edge">
+<title>proc~eos_density_point&#45;&gt;proc~roquet_rho_value</title>
+<path fill="none" stroke="#00ff00" d="M962.03,-534.75C967.11,-537.1 972,-539.88 976.35,-543.13 1025.66,-580.03 1061.56,-645.06 1078.13,-679.41"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1074.95,-680.85 1082.36,-688.42 1081.28,-677.88 1074.95,-680.85"/>
+</g>
+<!-- proc~roquet_spv_value -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_node59" class="node">
+<title>proc~roquet_spv_value</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CallsGraph_node59"><a xlink:href="../proc/roquet_spv_value.html" xlink:title="roquet_spv_value">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1141.24,-536.27 1037.47,-536.27 1037.47,-512 1141.24,-512 1141.24,-536.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1089.36" y="-520.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_spv_value</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_density_point&#45;&gt;proc~roquet_spv_value -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge85" class="edge">
+<title>proc~eos_density_point&#45;&gt;proc~roquet_spv_value</title>
+<path fill="none" stroke="#00ff00" d="M966.73,-522.74C985.28,-522.95 1006.35,-523.19 1025.69,-523.41"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1025.6,-526.91 1035.64,-523.53 1025.69,-519.91 1025.6,-526.91"/>
+</g>
+<!-- proc~roquet_rho_value&#45;&gt;rdb_roq_rho_p -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge86" class="edge">
+<title>proc~roquet_rho_value&#45;&gt;rdb_roq_rho_p</title>
+<path fill="none" stroke="#ff0000" d="M1141.31,-708.27C1163.07,-710.88 1188.5,-713.94 1210.61,-716.6"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1209.99,-720.05 1220.33,-717.77 1210.82,-713.11 1209.99,-720.05"/>
+</g>
+<!-- proc~roquet_rho_value&#45;&gt;rdb_roq_rho_ts_coeffs -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge87" class="edge">
+<title>proc~roquet_rho_value&#45;&gt;rdb_roq_rho_ts_coeffs</title>
+<path fill="none" stroke="#ff0000" d="M1141.68,-714.36C1150.06,-716.91 1158.55,-719.84 1166.37,-723.13 1183.44,-730.33 1185.5,-736.48 1202.37,-744.13 1205.71,-745.65 1209.18,-747.11 1212.72,-748.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1211.39,-751.75 1221.98,-751.99 1213.85,-745.2 1211.39,-751.75"/>
+</g>
+<!-- proc~roquet_spv_value&#45;&gt;rdb_roq_spv_p -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge88" class="edge">
+<title>proc~roquet_spv_value&#45;&gt;rdb_roq_spv_p</title>
+<path fill="none" stroke="#00ffff" d="M1141.31,-512.17C1163.17,-507.03 1188.73,-501.02 1210.92,-495.81"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1211.43,-499.29 1220.36,-493.59 1209.83,-492.47 1211.43,-499.29"/>
+</g>
+<!-- proc~roquet_spv_value&#45;&gt;rdb_roq_ts_coeffs -->
+<g id="proc~~ocean_pressure_force_compute~~CallsGraph_edge89" class="edge">
+<title>proc~roquet_spv_value&#45;&gt;rdb_roq_ts_coeffs</title>
+<path fill="none" stroke="#00ffff" d="M1141.31,-524.43C1160.31,-524.54 1182.12,-524.66 1202.07,-524.78"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1202.03,-528.27 1212.05,-524.83 1202.07,-521.27 1202.03,-528.27"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_pressure_force_computeCallsGraph = svgPanZoom('#prococean_pressure_force_computeCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_pressure_force_compute~~CalledByGraph Pages: 1 -->
+<svg id="prococean_pressure_force_computeCalledByGraph" width="641pt" height="96pt"
+ viewBox="0.00 0.00 641.00 96.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph" class="graph" transform="scale(0.59031 0.59031) rotate(0) translate(4 159.27)">
+<title>proc~~ocean_pressure_force_compute~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-159.27 1081.87,-159.27 1081.87,4 -4,4"/>
+<!-- proc~ocean_pressure_force_compute -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node1" class="node">
+<title>proc~ocean_pressure_force_compute</title>
+<polygon fill="none" stroke="black" points="1077.87,-79.27 898.35,-79.27 898.35,-55 1077.87,-55 1077.87,-79.27"/>
+<text xml:space="preserve" text-anchor="middle" x="988.11" y="-63.54" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_pressure_force_compute</text>
+</g>
+<!-- proc~ocean_balance_velocity -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node2" class="node">
+<title>proc~ocean_balance_velocity</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node2"><a xlink:href="../proc/ocean_balance_velocity.html" xlink:title="ocean_balance_velocity">
+<polygon fill="#d9534f" stroke="#d9534f" points="862.35,-121.27 723.33,-121.27 723.33,-97 862.35,-97 862.35,-121.27"/>
+<text xml:space="preserve" text-anchor="middle" x="792.84" y="-105.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_balance_velocity</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_balance_velocity&#45;&gt;proc~ocean_pressure_force_compute -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge1" class="edge">
+<title>proc~ocean_balance_velocity&#45;&gt;proc~ocean_pressure_force_compute</title>
+<path fill="none" stroke="#ff0000" d="M851.83,-96.53C872.66,-92.01 896.36,-86.86 918.04,-82.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="918.66,-85.59 927.68,-80.05 917.17,-78.75 918.66,-85.59"/>
+</g>
+<!-- proc~run_stage -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node3" class="node">
+<title>proc~run_stage</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node3"><a xlink:href="../proc/run_stage.html" xlink:title="run_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="824.85,-79.27 760.83,-79.27 760.83,-55 824.85,-55 824.85,-79.27"/>
+<text xml:space="preserve" text-anchor="middle" x="792.84" y="-63.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~ocean_pressure_force_compute -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge2" class="edge">
+<title>proc~run_stage&#45;&gt;proc~ocean_pressure_force_compute</title>
+<path fill="none" stroke="#ff0000" d="M825.32,-67.14C842.34,-67.14 864.41,-67.14 886.74,-67.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="886.55,-70.64 896.55,-67.14 886.55,-63.64 886.55,-70.64"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node4" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node4"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="838.35,-37.27 747.33,-37.27 747.33,-13 838.35,-13 838.35,-37.27"/>
+<text xml:space="preserve" text-anchor="middle" x="792.84" y="-21.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ocean_pressure_force_compute -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge3" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ocean_pressure_force_compute</title>
+<path fill="none" stroke="#ff0000" d="M838.67,-34.88C862.28,-40.01 891.75,-46.41 918.2,-52.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="917.32,-55.55 927.84,-54.25 918.81,-48.71 917.32,-55.55"/>
+</g>
+<!-- proc~ocean_balance_apply -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node5" class="node">
+<title>proc~ocean_balance_apply</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node5"><a xlink:href="../proc/ocean_balance_apply.html" xlink:title="ocean_balance_apply">
+<polygon fill="#d9534f" stroke="#d9534f" points="687.33,-121.27 560.31,-121.27 560.31,-97 687.33,-97 687.33,-121.27"/>
+<text xml:space="preserve" text-anchor="middle" x="623.82" y="-105.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_balance_apply</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_balance_apply&#45;&gt;proc~ocean_balance_velocity -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge4" class="edge">
+<title>proc~ocean_balance_apply&#45;&gt;proc~ocean_balance_velocity</title>
+<path fill="none" stroke="#ff0000" d="M687.49,-109.14C695.35,-109.14 703.48,-109.14 711.57,-109.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="711.43,-112.64 721.43,-109.14 711.43,-105.64 711.43,-112.64"/>
+</g>
+<!-- proc~ocean_dyn_step -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node6" class="node">
+<title>proc~ocean_dyn_step</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node6"><a xlink:href="../proc/ocean_dyn_step.html" xlink:title="ocean_dyn_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="672.33,-79.27 575.31,-79.27 575.31,-55 672.33,-55 672.33,-79.27"/>
+<text xml:space="preserve" text-anchor="middle" x="623.82" y="-63.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step&#45;&gt;proc~run_stage -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge5" class="edge">
+<title>proc~ocean_dyn_step&#45;&gt;proc~run_stage</title>
+<path fill="none" stroke="#00ff00" d="M672.68,-67.14C696.76,-67.14 725.71,-67.14 749.04,-67.14"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="748.82,-70.64 758.82,-67.14 748.82,-63.64 748.82,-70.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node7" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node7"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="685.83,-37.27 561.81,-37.27 561.81,-13 685.83,-13 685.83,-37.27"/>
+<text xml:space="preserve" text-anchor="middle" x="623.82" y="-21.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge6" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#0000ff" d="M686.06,-25.13C702.32,-25.13 719.79,-25.13 735.76,-25.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="735.57,-28.64 745.57,-25.14 735.57,-21.64 735.57,-28.64"/>
+</g>
+<!-- proc~balance_and_rebaseline -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node8" class="node">
+<title>proc~balance_and_rebaseline</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node8"><a xlink:href="../proc/balance_and_rebaseline.html" xlink:title="balance_and_rebaseline">
+<polygon fill="#d9534f" stroke="#d9534f" points="524.31,-121.27 383.79,-121.27 383.79,-97 524.31,-97 524.31,-121.27"/>
+<text xml:space="preserve" text-anchor="middle" x="454.05" y="-105.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">balance_and_rebaseline</text>
+</a>
+</g>
+</g>
+<!-- proc~balance_and_rebaseline&#45;&gt;proc~ocean_balance_apply -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge7" class="edge">
+<title>proc~balance_and_rebaseline&#45;&gt;proc~ocean_balance_apply</title>
+<path fill="none" stroke="#ff0000" d="M524.74,-109.14C532.61,-109.14 540.64,-109.14 548.56,-109.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="548.53,-112.64 558.53,-109.14 548.53,-105.64 548.53,-112.64"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node9" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node9"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="492.06,-58.27 416.04,-58.27 416.04,-34 492.06,-34 492.06,-58.27"/>
+<text xml:space="preserve" text-anchor="middle" x="454.05" y="-42.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge8" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step</title>
+<path fill="none" stroke="#00ff00" d="M492.28,-50.8C513.19,-53.41 539.76,-56.74 563.47,-59.71"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="562.98,-63.17 573.34,-60.94 563.85,-56.23 562.98,-63.17"/>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge9" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#0000ff" d="M492.28,-41.47C509.39,-39.33 530.29,-36.72 550.31,-34.21"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="550.65,-37.7 560.14,-32.98 549.78,-30.75 550.65,-37.7"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node10" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node10"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="333.17,-66.27 222.65,-66.27 222.65,-42 333.17,-42 333.17,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.91" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge12" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#00ffff" d="M333.53,-51.63C356.19,-50.58 382.27,-49.39 404.28,-48.38"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="404.36,-51.88 414.19,-47.92 404.04,-44.88 404.36,-51.88"/>
+</g>
+<!-- proc~complete_ocean_create -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node11" class="node">
+<title>proc~complete_ocean_create</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node11"><a xlink:href="../proc/complete_ocean_create.html" xlink:title="complete_ocean_create">
+<polygon fill="#d9534f" stroke="#d9534f" points="347.42,-153.27 208.4,-153.27 208.4,-129 347.42,-129 347.42,-153.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.91" y="-137.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">complete_ocean_create</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~balance_and_rebaseline -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge10" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~balance_and_rebaseline</title>
+<path fill="none" stroke="#ff0000" d="M347.23,-128.58C355.71,-127.02 364.44,-125.42 373.08,-123.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="373.66,-127.28 382.86,-122.03 372.39,-120.4 373.66,-127.28"/>
+</g>
+<!-- proc~rdb_ocean_balance_live -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node12" class="node">
+<title>proc~rdb_ocean_balance_live</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node12"><a xlink:href="../proc/rdb_ocean_balance_live.html" xlink:title="rdb_ocean_balance_live">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="347.79,-111.27 208.02,-111.27 208.02,-87 347.79,-87 347.79,-111.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.91" y="-95.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_live</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_balance_live&#45;&gt;proc~balance_and_rebaseline -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge11" class="edge">
+<title>proc~rdb_ocean_balance_live&#45;&gt;proc~balance_and_rebaseline</title>
+<path fill="none" stroke="#ff0000" d="M348.23,-103.12C356.1,-103.57 364.16,-104.03 372.16,-104.49"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="371.7,-107.97 381.88,-105.05 372.1,-100.98 371.7,-107.97"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node13" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node13"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="325.67,-24.27 230.15,-24.27 230.15,0 325.67,0 325.67,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.91" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge13" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#00ffff" d="M326.03,-21.34C350.38,-26.09 380.05,-31.88 404.59,-36.67"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="403.85,-40.09 414.33,-38.58 405.19,-33.22 403.85,-40.09"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node14" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node14"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="138.27,-66.27 33.75,-66.27 33.75,-42 138.27,-42 138.27,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~advance_one_step -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge14" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~advance_one_step</title>
+<path fill="none" stroke="#ff0000" d="M138.4,-54.13C160.68,-54.13 187.04,-54.13 210.75,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="210.64,-57.64 220.64,-54.14 210.64,-50.64 210.64,-57.64"/>
+</g>
+<!-- proc~rdb_ocean_create_finalize -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node15" class="node">
+<title>proc~rdb_ocean_create_finalize</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node15"><a xlink:href="../proc/rdb_ocean_create_finalize.html" xlink:title="rdb_ocean_create_finalize">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="161.15,-155.27 10.88,-155.27 10.88,-131 161.15,-131 161.15,-155.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-139.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge15" class="edge">
+<title>proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#7fff00" d="M161.52,-142.35C173.17,-142.23 185.26,-142.1 197.02,-141.98"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="196.71,-145.48 206.67,-141.87 196.64,-138.48 196.71,-145.48"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_node16" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~ocean_pressure_force_compute~~CalledByGraph_node16"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-113.27 0,-113.27 0,-89 172.02,-89 172.02,-113.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-97.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~ocean_pressure_force_compute~~CalledByGraph_edge16" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#7fff00" d="M146.83,-113.74C165.55,-117.68 186.4,-122.07 205.81,-126.16"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="205.07,-129.58 215.58,-128.22 206.51,-122.73 205.07,-129.58"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_pressure_force_computeCalledByGraph = svgPanZoom('#prococean_pressure_force_computeCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-exact_face"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>exact_face</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fn~3"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fn</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fo~2"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fo</strong>(PGF_POOL_NFIELDS)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-g_over_rho0"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>g_over_rho0</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-inv_rho0~4"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>inv_rho0</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~557"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~551"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~386"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-s_rho~9"></span>
+              real(kind=wp),
+            </td>
+              <td>private,</td>
+            <td>
+              pointer, contiguous
+            </td>
+            <td>::</td>
+            <td><strong>s_rho</strong>(:,:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-vtol"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>vtol</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_pressure_force_compute</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">)</span>
+<span class="w">       </span><span class="c">!! Hydrostatic pressure-gradient acceleration at every C-grid face. Variants (see</span>
+<span class="w">       </span><span class="c">!! the OPGF_VARIANT_* constants): MONT, FV_LITE, FV_WRIGHT, GPRIME, FV_MOM6.</span>
+<span class="w">       </span><span class="c">!!</span>
+<span class="w">       </span><span class="c">!! Pass layout: (1b) z_centre from h_layer; then either the Montgomery recursion</span>
+<span class="w">       </span><span class="c">!! and its face passes (MONT), or the column pressure sweep and FV face</span>
+<span class="w">       </span><span class="c">!! accelerations; finally (4) the grounded-layer gate.</span>
+<span class="w">       </span><span class="c">!!</span>
+<span class="w">       </span><span class="c">!! `ms%rho_layer` must be up to date (call the EOS kernel first). FV_WRIGHT needs</span>
+<span class="w">       </span><span class="c">!! `EOS_VARIANT_WRIGHT_97` for a good Picard seed. The branches that evaluate the EOS read</span>
+<span class="w">       </span><span class="c">!! `density_salinity`, as `rho_layer` does.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_metrics_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">metrics</span>
+<span class="w">         </span><span class="c">!! Curvilinear horizontal metrics. The u-face gradient divides by</span>
+<span class="w">         </span><span class="c">!! `idxCu(i,j)`, the v-face by `idyCv(i,j)`. On uniform Cartesian</span>
+<span class="w">         </span><span class="c">!! `idxCu == 1/dx` bitwise (byte-identical to scalar inv_dx/inv_dy).</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_pressure_force_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">pgf</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">target</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">eos_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">eos</span>
+<span class="w">         </span><span class="c">!! EOS handle — REQUIRED when `pgf%reconstruct_for_pressure` is</span>
+<span class="w">         </span><span class="c">!! on (the in-layer Boole quadrature evaluates the EOS at each</span>
+<span class="w">         </span><span class="c">!! sub-point).  Optional so the legacy PCM call sites (and the</span>
+<span class="w">         </span><span class="c">!! non-reconstruct variant tests) need not thread it through.</span>
+
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fo</span><span class="p">(</span><span class="n">PGF_POOL_NFIELDS</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fn</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">inv_rho0</span><span class="p">,</span><span class="w"> </span><span class="n">g_over_rho0</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">vtol</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">exact_face</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">pointer</span><span class="p">,</span><span class="w"> </span><span class="k">contiguous</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">s_rho</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span>
+
+<span class="w">      </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span>
+<span class="w">      </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span>
+<span class="w">      </span><span class="n">nz</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">nz_ml</span>
+<span class="w">      </span><span class="n">inv_rho0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.0_wp</span><span class="o">/</span><span class="n">pgf</span><span class="p">%</span><span class="n">rho0</span>
+
+<span class="w">      </span><span class="c">! ---- gprime / reduced-gravity branch (Tier-1: NK = 2 only) ----</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">pgf</span><span class="p">%</span><span class="n">variant</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">OPGF_VARIANT_GPRIME</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">compute_gprime_impl</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdx_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdy_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">pgf</span><span class="p">%</span><span class="n">gprime_gfs</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">gprime_gint</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">metrics</span><span class="p">%</span><span class="n">idxCu</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">%</span><span class="n">idyCv</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+
+<span class="w">      </span><span class="c">! ---- Pass 1b: per-column z_centre from h_layer ----</span>
+<span class="w">      </span><span class="c">! z_centre(:, :, k) is the physical z of the layer-k mid-depth, measured down from the</span>
+<span class="w">      </span><span class="c">! free surface (z=0 at surface), summed top-down so the surface is the reference for any</span>
+<span class="w">      </span><span class="c">! bathymetry. A bed-relative z_centre would inject a spurious -g*rho*dH/dx residual at</span>
+<span class="w">      </span><span class="c">! every shelf-break face, and the FV_LITE/FV_WRIGHT Jacobian would not cancel it.</span>
+<span class="w">      </span><span class="c">!</span>
+<span class="w">      </span><span class="c">! Hoisted ahead of the variant branches (depends only on `h_layer`). FV_LITE/FV_WRIGHT</span>
+<span class="w">      </span><span class="c">! use it in Passes 2/3; MONT derives the layer-top height `z_centre + h/2` from it.</span>
+<span class="w">      </span><span class="c">! FV_MOM6 fills it only to feed the Pass-4 gate.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">pgf</span><span class="p">%</span><span class="n">variant</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">OPGF_VARIANT_MONT</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="n">pgf</span><span class="p">%</span><span class="n">variant</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">OPGF_VARIANT_FV_LITE</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="n">pgf</span><span class="p">%</span><span class="n">variant</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">OPGF_VARIANT_FV_WRIGHT</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="p">(</span><span class="n">pgf</span><span class="p">%</span><span class="n">variant</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">OPGF_VARIANT_FV_MOM6</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">skip_nonoverlap</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">pgf_z_centre_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">z_centre</span><span class="p">%</span><span class="k">data</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">! ---- MONT branch — Boussinesq Montgomery potential ----------------</span>
+<span class="w">      </span><span class="c">! Pass M1 (per column): the vertical recursion that builds `M`.  Pass</span>
+<span class="w">      </span><span class="c">! M2/M3 (per face): ONE horizontal difference of `M`, plus the</span>
+<span class="w">      </span><span class="c">! horizontal-density term.  No pressure stack is built on this path.</span>
+<span class="w">      </span><span class="c">! See the OPGF_VARIANT_MONT docstring for the derivation.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">pgf</span><span class="p">%</span><span class="n">variant</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">OPGF_VARIANT_MONT</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">g_over_rho0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">GRAVITY</span><span class="o">*</span><span class="n">inv_rho0</span>
+<span class="w">         </span><span class="k">call </span><span class="n">pgf_mont_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">g_over_rho0</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">rho_layer</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">%</span><span class="n">idxCu</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="n">metrics</span><span class="p">%</span><span class="n">idyCv</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">z_centre</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">mont_M</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdx_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdy_face</span><span class="p">%</span><span class="k">data</span><span class="p">)</span>
+
+<span class="w">         </span><span class="c">! ---- FV_MOM6 branch — faithful port of MOM6 PressureForce_FV_Bouss ----</span>
+<span class="w">         </span><span class="c">! Layer-integrated pressure differences with face-thickness</span>
+<span class="w">         </span><span class="c">! divisor.  See OPGF_VARIANT_FV_MOM6 doc above.</span>
+<span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">pgf</span><span class="p">%</span><span class="n">variant</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">OPGF_VARIANT_FV_MOM6</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">         </span><span class="c">! Call scratch: the FV_MOM6 layout of the shared field pool, held to the branch end.</span>
+<span class="w">         </span><span class="k">call </span><span class="n">field_pool_acquire</span><span class="p">(</span><span class="n">pgf_fp_real</span><span class="p">(</span><span class="n">pgf</span><span class="p">),</span><span class="w"> </span><span class="mi">0_int64</span><span class="p">,</span><span class="w"> </span><span class="s2">"pressure_force"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">pgf_fp_offsets</span><span class="p">(</span><span class="n">pgf</span><span class="p">,</span><span class="w"> </span><span class="n">fo</span><span class="p">,</span><span class="w"> </span><span class="n">fn</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">pgf</span><span class="p">%</span><span class="n">reconstruct_for_pressure</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="nb">present</span><span class="p">(</span><span class="n">eos</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">             </span><span class="n">ms</span><span class="p">%</span><span class="n">idx_salinity</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">idx_temperature</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">            </span><span class="c">! In-layer PLM/PPM reconstruction: build per-layer Boole</span>
+<span class="w">            </span><span class="c">! `dpa`/`intz_dpa` from a monotone sub-layer T/S profile, then</span>
+<span class="w">            </span><span class="c">! reuse the unchanged FV_MOM6 face assembly.</span>
+<span class="w">            </span><span class="k">call </span><span class="n">density_salinity</span><span class="p">(</span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">s_rho</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">compute_fv_mom6_reconstruct_impl</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">s_rho</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_temperature</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">pgf</span><span class="p">%</span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">7</span><span class="p">)),</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">8</span><span class="p">)),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">9</span><span class="p">)),</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">10</span><span class="p">)),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">5</span><span class="p">)),</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">6</span><span class="p">)),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">pgf</span><span class="p">%</span><span class="n">e_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">pa</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">pgf</span><span class="p">%</span><span class="n">intz_dpa</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">1</span><span class="p">)),</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">2</span><span class="p">)),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">3</span><span class="p">)),</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">4</span><span class="p">)),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdx_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdy_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">pgf</span><span class="p">%</span><span class="n">rho0</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">rho_ref</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">h_neglect</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">pgf</span><span class="p">%</span><span class="n">gfs_scale</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">recon_scheme</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">ms</span><span class="p">%</span><span class="n">p_top</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">p_top_in_bc</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                  </span><span class="n">metrics</span><span class="p">%</span><span class="n">idxCu</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">%</span><span class="n">idyCv</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">use_insitu_pcm</span><span class="p">(</span><span class="n">pgf</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="w">            </span><span class="c">! Constant-by-layer T/S, density at the in-situ pressure</span>
+<span class="w">            </span><span class="c">! (MOM6 `int_density_dz_generic_pcm`).  See `insitu_density`.</span>
+<span class="w">            </span><span class="k">call </span><span class="n">density_salinity</span><span class="p">(</span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">s_rho</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">compute_fv_mom6_insitu_pcm_impl</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">s_rho</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_temperature</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">pgf</span><span class="p">%</span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">5</span><span class="p">)),</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">6</span><span class="p">)),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">pgf</span><span class="p">%</span><span class="n">e_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">pa</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">pgf</span><span class="p">%</span><span class="n">intz_dpa</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">1</span><span class="p">)),</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">2</span><span class="p">)),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">3</span><span class="p">)),</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">4</span><span class="p">)),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdx_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdy_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">pgf</span><span class="p">%</span><span class="n">rho0</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">rho_ref</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">h_neglect</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">pgf</span><span class="p">%</span><span class="n">gfs_scale</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">mass_weight</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">eos</span><span class="p">%</span><span class="n">variant</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">eos</span><span class="p">%</span><span class="n">ts_convention</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">TS_CONS_ABS</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">ms</span><span class="p">%</span><span class="n">p_top</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">p_top_in_bc</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                                 </span><span class="n">metrics</span><span class="p">%</span><span class="n">idxCu</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">%</span><span class="n">idyCv</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else</span>
+<span class="w">            </span><span class="c">! A nonlinear EOS with `insitu_density = .false.` lands here too: no effect there.</span>
+<span class="w">            </span><span class="n">exact_face</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">linear_eos_exact_face</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">eos</span><span class="p">))</span><span class="w"> </span><span class="n">exact_face</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">exact_face</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">eos</span><span class="p">%</span><span class="n">variant</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">EOS_VARIANT_LINEAR</span>
+<span class="w">            </span><span class="k">call </span><span class="n">compute_fv_mom6_impl</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">rho_layer</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="n">pgf</span><span class="p">%</span><span class="n">e_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">pa</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="n">pgf</span><span class="p">%</span><span class="n">intz_dpa</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">1</span><span class="p">)),</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">2</span><span class="p">)),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">3</span><span class="p">)),</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">fo</span><span class="p">(</span><span class="mi">4</span><span class="p">)),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdx_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdy_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="n">pgf</span><span class="p">%</span><span class="n">rho0</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">rho_ref</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">h_neglect</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="n">pgf</span><span class="p">%</span><span class="n">gfs_scale</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">mass_weight</span><span class="p">,</span><span class="w"> </span><span class="n">exact_face</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="n">ms</span><span class="p">%</span><span class="n">p_top</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">p_top_in_bc</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                      </span><span class="n">metrics</span><span class="p">%</span><span class="n">idxCu</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">%</span><span class="n">idyCv</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         call </span><span class="n">field_pool_release</span><span class="p">(</span><span class="s2">"pressure_force"</span><span class="p">)</span>
+<span class="w">      </span><span class="k">else</span>
+
+<span class="w">         </span><span class="c">! ---- Pass 1: hydrostatic integration per column ----</span>
+<span class="w">         </span><span class="c">! Surface boundary condition: p_edge at the top of the</span>
+<span class="w">         </span><span class="c">! water column is zero (atmospheric absorbed into Boussinesq).</span>
+<span class="w">         </span><span class="c">! March down: each layer adds rho*g*h_layer to the pressure</span>
+<span class="w">         </span><span class="c">! at the layer below.  FV_WRIGHT also computes rho_insitu</span>
+<span class="w">         </span><span class="c">! per layer with a single Picard step.</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">pgf</span><span class="p">%</span><span class="n">variant</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">OPGF_VARIANT_FV_WRIGHT</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_salinity</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">idx_temperature</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               call </span><span class="n">density_salinity</span><span class="p">(</span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">s_rho</span><span class="p">)</span>
+<span class="w">               </span><span class="k">call </span><span class="n">eos_wright_pgf_column_sweep_impl</span><span class="p">(</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                  </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                  </span><span class="n">s_rho</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                  </span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_temperature</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                  </span><span class="n">ms</span><span class="p">%</span><span class="n">rho_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                  </span><span class="n">ms</span><span class="p">%</span><span class="n">p_top</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                  </span><span class="n">pgf</span><span class="p">%</span><span class="n">p_edge</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                  </span><span class="n">pgf</span><span class="p">%</span><span class="n">rho_insitu</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                  </span><span class="n">GRAVITY</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">rho0</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                  </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">            </span><span class="k">else</span>
+<span class="w">               </span><span class="c">! No S, T registered: fall through to rho_layer.  Keeps</span>
+<span class="w">               </span><span class="c">! the test scaffolding (which sets rho_layer directly</span>
+<span class="w">               </span><span class="c">! without registering tracers) workable.</span>
+<span class="w">               </span><span class="k">call </span><span class="n">pgf_p_edge_rho_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">rho_layer</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">p_edge</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                        </span><span class="n">pgf</span><span class="p">%</span><span class="n">rho_insitu</span><span class="p">%</span><span class="k">data</span><span class="p">)</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         else</span>
+<span class="k">            call </span><span class="n">pgf_p_edge_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">rho_layer</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">p_edge</span><span class="p">%</span><span class="k">data</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+
+<span class="w">         </span><span class="c">! ---- Passes 2-3: east- and north-face acceleration ----</span>
+<span class="w">         </span><span class="c">! `idxCu(i,j)` / `idyCv(i,j)` replace the scalar `inv_dx` / `inv_dy` (D4) — bit-identical</span>
+<span class="w">         </span><span class="c">! on uniform Cartesian.  FV_LITE is the only other variant that still reaches these passes</span>
+<span class="w">         </span><span class="c">! (GPRIME returned, MONT and FV_MOM6 branched above).</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">pgf</span><span class="p">%</span><span class="n">variant</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">OPGF_VARIANT_FV_WRIGHT</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">pgf_wright_faces_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">inv_rho0</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">p_edge</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">rho_insitu</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">pgf</span><span class="p">%</span><span class="n">z_centre</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">%</span><span class="n">idxCu</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">%</span><span class="n">idyCv</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdx_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdy_face</span><span class="p">%</span><span class="k">data</span><span class="p">)</span>
+<span class="w">         </span><span class="k">else</span>
+<span class="k">            call </span><span class="n">pgf_lite_faces_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">inv_rho0</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">p_edge</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">rho_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                     </span><span class="n">pgf</span><span class="p">%</span><span class="n">z_centre</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">%</span><span class="n">idxCu</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">%</span><span class="n">idyCv</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                     </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdx_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdy_face</span><span class="p">%</span><span class="k">data</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end if</span>
+
+<span class="w">      </span><span class="c">! ---- Pass 4: grounded-layer gate (VCOORD_LAGRANGIAN only) ----</span>
+<span class="w">      </span><span class="c">! Passes 2/3 form a two-point Jacobian that cancels at rest only while both layer</span>
+<span class="w">      </span><span class="c">! centres share a z-interval of density rho_layer. Where an isopycnal layer has</span>
+<span class="w">      </span><span class="c">! grounded on one side, the surviving g*(rho_layer - rho_ambient)*dz/dx is a PGF on a</span>
+<span class="w">      </span><span class="c">! motionless ocean with no common depth to difference across: zero the face. Continuity</span>
+<span class="w">      </span><span class="c">! and the barotropic correction may re-wet it. FV_MOM6 and MONT are gated by the same</span>
+<span class="w">      </span><span class="c">! test (the 1/(h_L+h_R+h_neglect) divisor does not suppress it). GROUNDED, not merely</span>
+<span class="w">      </span><span class="c">! non-overlapping: zero only where the layer is vanished (&lt;= nonoverlap_vanish_tol) on</span>
+<span class="w">      </span><span class="c">! one side. Separate guarded pass, so gate-off issues no extra load.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">pgf</span><span class="p">%</span><span class="n">skip_nonoverlap</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">vtol</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">nonoverlap_vanish_tol</span>
+<span class="w">         </span><span class="k">call </span><span class="n">pgf_gate_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">vtol</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">z_centre</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdx_face</span><span class="p">%</span><span class="k">data</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                            </span><span class="n">pgf</span><span class="p">%</span><span class="n">dpdy_face</span><span class="p">%</span><span class="k">data</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">   end subroutine </span><span class="n">ocean_pressure_force_compute</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

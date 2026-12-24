@@ -1,0 +1,672 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>redi_kernel_nwork &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>redi_kernel_nwork
+      <small>Function</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">5 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_redi.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_redi.f90.html'>rdb_ocean_redi.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_redi.html'>rdb_ocean_redi</a></li>
+            <li class="breadcrumb-item active" aria-current="page">redi_kernel_nwork</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/redi_kernel_nwork.html#src">redi_kernel_nwork</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private pure function redi_kernel_nwork(nwork_ws, ncol) result(nwork)  
+</h2>
+    
+
+    <p>Workers of one Redi kernel over <code>ncol</code> faces or cells: the
+<code>ws_balanced_nwork</code> split (whole waves, no idle tail) within the
+<code>nwork_ws</code> the workspace holds.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nwork_ws~4"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nwork_ws</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ncol~15"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ncol</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+      <h3>Return Value
+        <small>
+          <span class="anchor" id="variable-nwork~35"></span>
+          integer
+        </small>
+      </h3>
+      
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~redi_kernel_nwork~~CallsGraph Pages: 1 -->
+<svg id="procredi_kernel_nworkCallsGraph" width="270pt" height="32pt"
+ viewBox="0.00 0.00 270.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~redi_kernel_nwork~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~redi_kernel_nwork~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 265.54,-28.27 265.54,4 -4,4"/>
+<!-- proc~redi_kernel_nwork -->
+<g id="proc~~redi_kernel_nwork~~CallsGraph_node1" class="node">
+<title>proc~redi_kernel_nwork</title>
+<polygon fill="none" stroke="black" points="108.27,-24.27 0,-24.27 0,0 108.27,0 108.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="54.13" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">redi_kernel_nwork</text>
+</g>
+<!-- proc~ws_balanced_nwork -->
+<g id="proc~~redi_kernel_nwork~~CallsGraph_node2" class="node">
+<title>proc~ws_balanced_nwork</title>
+<g id="a_proc~~redi_kernel_nwork~~CallsGraph_node2"><a xlink:href="../proc/ws_balanced_nwork.html" xlink:title="ws_balanced_nwork">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="261.54,-24.27 144.27,-24.27 144.27,0 261.54,0 261.54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="202.9" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ws_balanced_nwork</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_kernel_nwork&#45;&gt;proc~ws_balanced_nwork -->
+<g id="proc~~redi_kernel_nwork~~CallsGraph_edge1" class="edge">
+<title>proc~redi_kernel_nwork&#45;&gt;proc~ws_balanced_nwork</title>
+<path fill="none" stroke="#ff0000" d="M108.54,-12.13C116.34,-12.13 124.46,-12.13 132.52,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="132.32,-15.64 142.32,-12.14 132.32,-8.64 132.32,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~redi_kernel_nwork~~CalledByGraph Pages: 1 -->
+<svg id="procredi_kernel_nworkCalledByGraph" width="641pt" height="63pt"
+ viewBox="0.00 0.00 641.00 63.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~redi_kernel_nwork~~CalledByGraph" class="graph" transform="scale(0.555864 0.555864) rotate(0) translate(4 109.27)">
+<title>proc~~redi_kernel_nwork~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-109.27 1149.16,-109.27 1149.16,4 -4,4"/>
+<!-- proc~redi_kernel_nwork -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_node1" class="node">
+<title>proc~redi_kernel_nwork</title>
+<polygon fill="none" stroke="black" points="1145.16,-85.27 1036.89,-85.27 1036.89,-61 1145.16,-61 1145.16,-85.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1091.02" y="-69.53" font-family="Helvetica,sans-Serif" font-size="10.50">redi_kernel_nwork</text>
+</g>
+<!-- proc~redi_apply_flux -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_node2" class="node">
+<title>proc~redi_apply_flux</title>
+<g id="a_proc~~redi_kernel_nwork~~CalledByGraph_node2"><a xlink:href="../proc/redi_apply_flux.html" xlink:title="redi_apply_flux">
+<polygon fill="#d9534f" stroke="#d9534f" points="1000.89,-65.27 909.87,-65.27 909.87,-41 1000.89,-41 1000.89,-65.27"/>
+<text xml:space="preserve" text-anchor="middle" x="955.38" y="-49.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_apply_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_apply_flux&#45;&gt;proc~redi_kernel_nwork -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge1" class="edge">
+<title>proc~redi_apply_flux&#45;&gt;proc~redi_kernel_nwork</title>
+<path fill="none" stroke="#ff0000" d="M1001.25,-59.85C1009.07,-61.02 1017.34,-62.26 1025.57,-63.49"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1024.8,-66.91 1035.21,-64.93 1025.84,-59.99 1024.8,-66.91"/>
+</g>
+<!-- proc~redi_calc_coeffs -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_node3" class="node">
+<title>proc~redi_calc_coeffs</title>
+<g id="a_proc~~redi_kernel_nwork~~CalledByGraph_node3"><a xlink:href="../proc/redi_calc_coeffs.html" xlink:title="redi_calc_coeffs">
+<polygon fill="#d9534f" stroke="#d9534f" points="861.12,-105.27 764.85,-105.27 764.85,-81 861.12,-81 861.12,-105.27"/>
+<text xml:space="preserve" text-anchor="middle" x="812.98" y="-89.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_calc_coeffs</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_calc_coeffs&#45;&gt;proc~redi_kernel_nwork -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge2" class="edge">
+<title>proc~redi_calc_coeffs&#45;&gt;proc~redi_kernel_nwork</title>
+<path fill="none" stroke="#ff0000" d="M861.44,-89.7C906.63,-86.42 975.01,-81.47 1025.21,-77.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1025.36,-81.33 1035.08,-77.12 1024.86,-74.35 1025.36,-81.33"/>
+</g>
+<!-- proc~apply_deferred_tracer_step -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_node4" class="node">
+<title>proc~apply_deferred_tracer_step</title>
+<g id="a_proc~~redi_kernel_nwork~~CalledByGraph_node4"><a xlink:href="../proc/apply_deferred_tracer_step.html" xlink:title="apply_deferred_tracer_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="716.1,-66.27 559.08,-66.27 559.08,-42 716.1,-42 716.1,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="637.59" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_tracer_step</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_tracer_step&#45;&gt;proc~redi_apply_flux -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge3" class="edge">
+<title>proc~apply_deferred_tracer_step&#45;&gt;proc~redi_apply_flux</title>
+<path fill="none" stroke="#ff0000" d="M716.25,-53.89C772.66,-53.71 847.7,-53.47 898.34,-53.31"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="898.21,-56.81 908.2,-53.28 898.19,-49.81 898.21,-56.81"/>
+</g>
+<!-- proc~apply_deferred_tracer_step&#45;&gt;proc~redi_calc_coeffs -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge5" class="edge">
+<title>proc~apply_deferred_tracer_step&#45;&gt;proc~redi_calc_coeffs</title>
+<path fill="none" stroke="#00ffff" d="M694.41,-66.69C713.19,-70.91 734.19,-75.64 753.2,-79.91"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="752.42,-83.33 762.95,-82.11 753.96,-76.5 752.42,-83.33"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_node5" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~redi_kernel_nwork~~CalledByGraph_node5"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="523.08,-66.27 399.06,-66.27 399.06,-42 523.08,-42 523.08,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="461.07" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~redi_calc_coeffs -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge6" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~redi_calc_coeffs</title>
+<path fill="none" stroke="#00ffff" d="M513.68,-66.73C528.28,-69.91 544.24,-73.01 559.08,-75.13 625.31,-84.61 702.06,-89.18 753.48,-91.33"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="753.05,-94.81 763.18,-91.72 753.33,-87.82 753.05,-94.81"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_tracer_step -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge7" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_tracer_step</title>
+<path fill="none" stroke="#ff0000" d="M523.11,-54.13C530.93,-54.13 539.05,-54.13 547.2,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="547.2,-57.64 557.2,-54.14 547.2,-50.64 547.2,-57.64"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_node8" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~redi_kernel_nwork~~CalledByGraph_node8"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="683.1,-24.27 592.08,-24.27 592.08,0 683.1,0 683.1,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="637.59" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge12" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#00ffff" d="M514.43,-41.53C535.28,-36.52 559.32,-30.73 580.52,-25.63"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="581.27,-29.05 590.17,-23.31 579.63,-22.24 581.27,-29.05"/>
+</g>
+<!-- proc~run_continuity_chain -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_node6" class="node">
+<title>proc~run_continuity_chain</title>
+<g id="a_proc~~redi_kernel_nwork~~CalledByGraph_node6"><a xlink:href="../proc/run_continuity_chain.html" xlink:title="run_continuity_chain">
+<polygon fill="#d9534f" stroke="#d9534f" points="873.87,-25.27 752.1,-25.27 752.1,-1 873.87,-1 873.87,-25.27"/>
+<text xml:space="preserve" text-anchor="middle" x="812.98" y="-9.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_continuity_chain</text>
+</a>
+</g>
+</g>
+<!-- proc~run_continuity_chain&#45;&gt;proc~redi_apply_flux -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge4" class="edge">
+<title>proc~run_continuity_chain&#45;&gt;proc~redi_apply_flux</title>
+<path fill="none" stroke="#ff0000" d="M858.02,-25.68C871.22,-29.44 885.86,-33.61 899.66,-37.54"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="898.47,-40.84 909.04,-40.22 900.39,-34.11 898.47,-40.84"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_node7" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~redi_kernel_nwork~~CalledByGraph_node7"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="363.06,-66.27 287.04,-66.27 287.04,-42 363.06,-42 363.06,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="325.05" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge8" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#00ff00" d="M363.38,-54.13C370.94,-54.13 379.14,-54.13 387.45,-54.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="387.29,-57.64 397.29,-54.14 387.29,-50.64 387.29,-57.64"/>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~run_continuity_chain -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge9" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~run_continuity_chain</title>
+<path fill="none" stroke="#0000ff" d="M683.24,-12.39C700.69,-12.49 721.14,-12.61 740.53,-12.72"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="740.26,-16.22 750.28,-12.78 740.3,-9.22 740.26,-16.22"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_node9" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~redi_kernel_nwork~~CalledByGraph_node9"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="251.04,-87.27 140.52,-87.27 140.52,-63 251.04,-63 251.04,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.78" y="-71.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge10" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M251.49,-66.11C259.46,-64.79 267.62,-63.45 275.45,-62.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="275.85,-65.64 285.15,-60.55 274.71,-58.73 275.85,-65.64"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_node10" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~redi_kernel_nwork~~CalledByGraph_node10"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="243.54,-45.27 148.02,-45.27 148.02,-21 243.54,-21 243.54,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.78" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge11" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M243.81,-40.89C254.21,-42.61 265.25,-44.43 275.7,-46.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="274.82,-49.56 285.26,-47.73 275.96,-42.65 274.82,-49.56"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_node11" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~redi_kernel_nwork~~CalledByGraph_node11"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="104.52,-87.27 0,-87.27 0,-63 104.52,-63 104.52,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="52.26" y="-71.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~advance_one_step -->
+<g id="proc~~redi_kernel_nwork~~CalledByGraph_edge13" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~advance_one_step</title>
+<path fill="none" stroke="#ff0000" d="M104.75,-75.13C112.59,-75.13 120.78,-75.13 128.88,-75.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="128.71,-78.64 138.71,-75.14 128.71,-71.64 128.71,-78.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocredi_kernel_nworkCalledByGraph = svgPanZoom('#procredi_kernel_nworkCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure function </span><span class="n">redi_kernel_nwork</span><span class="p">(</span><span class="n">nwork_ws</span><span class="p">,</span><span class="w"> </span><span class="n">ncol</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">nwork</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Workers of one Redi kernel over `ncol` faces or cells: the</span>
+<span class="w">      </span><span class="c">!! `ws_balanced_nwork` split (whole waves, no idle tail) within the</span>
+<span class="w">      </span><span class="c">!! `nwork_ws` the workspace holds.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nwork_ws</span><span class="p">,</span><span class="w"> </span><span class="n">ncol</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nwork</span>
+<span class="w">      </span><span class="n">nwork</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">nwork_ws</span><span class="p">,</span><span class="w"> </span><span class="n">ws_balanced_nwork</span><span class="p">(</span><span class="n">ncol</span><span class="p">,</span><span class="w"> </span><span class="n">REDI_NWORK_CAP</span><span class="p">)))</span>
+<span class="w">   </span><span class="k">end function </span><span class="n">redi_kernel_nwork</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

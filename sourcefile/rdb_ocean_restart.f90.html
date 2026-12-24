@@ -1,0 +1,1356 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ocean_restart.F90 &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ocean_restart.F90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for source files.">138 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_restart.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">rdb_ocean_restart.F90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_restart.html">rdb_ocean_restart</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/rdb_ocean_restart.f90.html#src">rdb_ocean_restart.F90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      <p>Ocean restart / checkpoint manager + per-slot field registry.</p>
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">This file depends on</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ocean_restart.f90~~EfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ocean_restartf90EfferentGraph" width="282pt" height="32pt"
+ viewBox="0.00 0.00 282.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ocean_restart.f90~~EfferentGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>sourcefile~~rdb_ocean_restart.f90~~EfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 278.29,-28.27 278.29,4 -4,4"/>
+<!-- sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~EfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ocean_restart.f90</title>
+<polygon fill="none" stroke="black" points="274.29,-24.27 144.27,-24.27 144.27,0 274.29,0 274.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="209.28" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_restart.F90</text>
+</g>
+<!-- sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~EfferentGraph_node2" class="node">
+<title>sourcefile~rdb_constants.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~EfferentGraph_node2"><a xlink:href="../sourcefile/rdb_constants.f90.html" xlink:title="rdb_constants.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="108.27,-24.27 0,-24.27 0,0 108.27,0 108.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="54.13" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_restart.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~EfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ocean_restart.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M143.78,-12.13C135.87,-12.13 127.78,-12.13 119.87,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="119.96,-8.64 109.96,-12.14 119.96,-15.64 119.96,-8.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#EfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="EfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ocean_restart.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ocean_restartf90AfferentGraph" width="641pt" height="166pt"
+ viewBox="0.00 0.00 641.00 166.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph" class="graph" transform="scale(0.290014 0.290014) rotate(0) translate(4 568.65)">
+<title>sourcefile~~rdb_ocean_restart.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-568.65 2206.24,-568.65 2206.24,4 -4,4"/>
+<!-- sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ocean_restart.f90</title>
+<polygon fill="none" stroke="black" points="130.02,-380.65 0,-380.65 0,-356.38 130.02,-356.38 130.02,-380.65"/>
+<text xml:space="preserve" text-anchor="middle" x="65.01" y="-364.92" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_restart.F90</text>
+</g>
+<!-- sourcefile~rdb_ice_cice_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~rdb_ice_cice_restart.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/rdb_ice_cice_restart.f90.html" xlink:title="rdb_ice_cice_restart.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="683.58,-518.65 543.81,-518.65 543.81,-494.38 683.58,-494.38 683.58,-518.65"/>
+<text xml:space="preserve" text-anchor="middle" x="613.7" y="-502.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_restart.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_restart.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ice_cice_restart.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M543.54,-514.79C452.44,-522.61 289.35,-525.85 166.02,-468.52 129,-451.31 97.89,-414.28 80.62,-390.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="83.56,-388.53 74.96,-382.35 77.83,-392.55 83.56,-388.53"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node3" class="node">
+<title>sourcefile~rdb_ice_cice_run.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node3"><a xlink:href="../sourcefile/rdb_ice_cice_run.f90.html" xlink:title="rdb_ice_cice_run.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="675.33,-362.65 552.06,-362.65 552.06,-338.38 675.33,-338.38 675.33,-362.65"/>
+<text xml:space="preserve" text-anchor="middle" x="613.7" y="-346.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_run.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M428.3,-350.52C343.73,-344.8 326.02,-393.48 241.41,-388.52"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M239.41,-388.52C207.35,-386.64 172.12,-382.89 141.84,-379.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="142.36,-375.68 132,-377.9 141.48,-382.62 142.36,-375.68"/>
+</g>
+<!-- sourcefile~rdb_ice_fast_ind.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node4" class="node">
+<title>sourcefile~rdb_ice_fast_ind.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node4"><a xlink:href="../sourcefile/rdb_ice_fast_ind.f90.html" xlink:title="rdb_ice_fast_ind.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="489.06,-280.65 369.54,-280.65 369.54,-256.38 489.06,-256.38 489.06,-280.65"/>
+<text xml:space="preserve" text-anchor="middle" x="429.3" y="-264.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_fast_ind.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_fast_ind.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_fast_ind.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M594.52,-337.95C574.18,-324.38 539.88,-302.92 507.81,-289.52 503.54,-287.74 499.08,-286.06 494.54,-284.5"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="495.9,-281.26 485.31,-281.52 493.75,-287.92 495.9,-281.26"/>
+</g>
+<!-- sourcefile~rdb_ice_flux_avg.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ice_flux_avg.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ice_flux_avg.f90.html" xlink:title="rdb_ice_flux_avg.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="301.67,-249.65 179.15,-249.65 179.15,-225.38 301.67,-225.38 301.67,-249.65"/>
+<text xml:space="preserve" text-anchor="middle" x="240.41" y="-233.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_flux_avg.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_flux_avg.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_flux_avg.f90</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M551.83,-352.57C516.34,-353.25 470.74,-353.25 430.3,-350.52"/>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M428.3,-350.52C392.91,-348.13 382.33,-347.74 350.79,-331.52 314.55,-312.88 280.18,-279.95 259.95,-258.43"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="262.55,-256.09 253.2,-251.1 257.4,-260.82 262.55,-256.09"/>
+</g>
+<!-- sourcefile~rdb_ice_ledger_terms.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node6" class="node">
+<title>sourcefile~rdb_ice_ledger_terms.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node6"><a xlink:href="../sourcefile/rdb_ice_ledger_terms.f90.html" xlink:title="rdb_ice_ledger_terms.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="314.79,-360.65 166.02,-360.65 166.02,-336.38 314.79,-336.38 314.79,-360.65"/>
+<text xml:space="preserve" text-anchor="middle" x="240.41" y="-344.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_ledger_terms.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_ledger_terms.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_ledger_terms.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M428.3,-350.52C395,-348.27 358.28,-347.5 326.27,-347.39"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="326.67,-343.89 316.67,-347.38 326.67,-350.89 326.67,-343.89"/>
+</g>
+<!-- sourcefile~rdb_ice_restart_register.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node7" class="node">
+<title>sourcefile~rdb_ice_restart_register.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node7"><a xlink:href="../sourcefile/rdb_ice_restart_register.f90.html" xlink:title="rdb_ice_restart_register.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="507.81,-440.65 350.79,-440.65 350.79,-416.38 507.81,-416.38 507.81,-440.65"/>
+<text xml:space="preserve" text-anchor="middle" x="429.3" y="-424.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_restart_register.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_restart_register.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_restart_register.f90</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M583.39,-363.05C552.77,-376.15 504.52,-396.78 470.38,-411.38"/>
+<polygon fill="#003fff" stroke="#003fff" points="469.04,-408.14 461.23,-415.29 471.8,-414.58 469.04,-408.14"/>
+</g>
+<!-- sourcefile~rdb_ice_import_ocean.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node13" class="node">
+<title>sourcefile~rdb_ice_import_ocean.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node13"><a xlink:href="../sourcefile/rdb_ice_import_ocean.f90.html" xlink:title="rdb_ice_import_ocean.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="505.19,-238.65 353.42,-238.65 353.42,-214.38 505.19,-214.38 505.19,-238.65"/>
+<text xml:space="preserve" text-anchor="middle" x="429.3" y="-222.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_import_ocean.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_import_ocean.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge43" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_import_ocean.f90</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M603.5,-337.98C586.88,-316.22 549.66,-271.51 507.81,-247.52 505.32,-246.09 502.74,-244.76 500.08,-243.52"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="501.54,-240.33 490.96,-239.72 498.85,-246.8 501.54,-240.33"/>
+</g>
+<!-- sourcefile~rdb_ice_step_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node14" class="node">
+<title>sourcefile~rdb_ice_step_cice.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node14"><a xlink:href="../sourcefile/rdb_ice_step_cice.f90.html" xlink:title="rdb_ice_step_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="493.19,-322.65 365.42,-322.65 365.42,-298.38 493.19,-298.38 493.19,-322.65"/>
+<text xml:space="preserve" text-anchor="middle" x="429.3" y="-306.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_step_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge45" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M555.48,-337.97C537.49,-334.03 517.44,-329.63 498.75,-325.53"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="499.62,-322.14 489.1,-323.41 498.12,-328.97 499.62,-322.14"/>
+</g>
+<!-- sourcefile~rdb_ice_fast_ind.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ice_fast_ind.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M369.22,-278.87C315.56,-288.96 234.57,-305.92 166.02,-327.52 144.92,-334.16 122.05,-343.38 103.51,-351.39"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="102.28,-348.11 94.53,-355.34 105.09,-354.52 102.28,-348.11"/>
+</g>
+<!-- sourcefile~rdb_ice_flux_avg.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ice_flux_avg.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M218.37,-249.99C203.43,-259.09 183.08,-271.97 166.02,-284.52 138.14,-305.02 107.96,-330.94 88.12,-348.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="86.04,-345.68 80.92,-354.96 90.71,-350.91 86.04,-345.68"/>
+</g>
+<!-- sourcefile~rdb_ice_ledger_terms.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_ice_ledger_terms.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M165.62,-357.03C157.66,-357.95 149.56,-358.88 141.58,-359.8"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="141.45,-356.29 131.92,-360.92 142.25,-363.25 141.45,-356.29"/>
+</g>
+<!-- sourcefile~rdb_ice_restart_register.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_ice_restart_register.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M387.23,-415.95C349.69,-405.38 292.42,-391.51 241.41,-388.52"/>
+</g>
+<!-- sourcefile~rdb_ocean_restart_io.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node8" class="node">
+<title>sourcefile~rdb_ocean_restart_io.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node8"><a xlink:href="../sourcefile/rdb_ocean_restart_io.f90.html" xlink:title="rdb_ocean_restart_io.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="312.54,-459.65 168.27,-459.65 168.27,-435.38 312.54,-435.38 312.54,-459.65"/>
+<text xml:space="preserve" text-anchor="middle" x="240.41" y="-443.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_restart_io.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_restart_io.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_ocean_restart_io.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M211.93,-435C182.72,-421.69 136.33,-400.56 103.71,-385.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="105.57,-382.7 95.02,-381.74 102.67,-389.07 105.57,-382.7"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node9" class="node">
+<title>sourcefile~rdb_ocean_state.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node9"><a xlink:href="../sourcefile/rdb_ocean_state.f90.html" xlink:title="rdb_ocean_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="856.73,-402.65 734.96,-402.65 734.96,-378.38 856.73,-378.38 856.73,-402.65"/>
+<text xml:space="preserve" text-anchor="middle" x="795.84" y="-386.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_restart.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M734.86,-397.56C699.85,-401.49 654.82,-406.24 614.7,-409.52"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M612.7,-409.52C571.51,-412.89 282.65,-390.94 241.41,-388.52"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ice_cice_run.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ice_cice_run.f90</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M738.34,-377.97C720.56,-374.03 700.76,-369.63 682.3,-365.53"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="683.31,-362.17 672.79,-363.42 681.79,-369 683.31,-362.17"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_restart_io.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_restart_io.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M612.7,-409.52C563.07,-414.66 556.87,-440.48 507.81,-449.52 439.18,-462.16 420.57,-450.16 350.79,-449.52 342.18,-449.44 333.18,-449.33 324.21,-449.19"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="324.46,-445.7 314.41,-449.04 324.35,-452.7 324.46,-445.7"/>
+</g>
+<!-- sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node10" class="node">
+<title>sourcefile~rdb_handle.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node10"><a xlink:href="../sourcefile/rdb_handle.f90.html" xlink:title="rdb_handle.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2028.72,-401.65 1934.7,-401.65 1934.7,-377.38 2028.72,-377.38 2028.72,-401.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1981.71" y="-385.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1934.46,-388.9C1847.15,-388.26 1652.18,-389.37 1489.41,-408.52 1441.71,-414.13 1431.42,-428.31 1383.4,-429.52"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node20" class="node">
+<title>sourcefile~rdb_ocean_engine.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node20"><a xlink:href="../sourcefile/rdb_ocean_engine.f90.html" xlink:title="rdb_ocean_engine.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1857.08,-361.65 1724.81,-361.65 1724.81,-337.38 1857.08,-337.38 1857.08,-361.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1790.94" y="-345.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge57" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M1934.53,-379.73C1912.95,-375.16 1886.78,-369.62 1862.78,-364.53"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="1863.55,-361.12 1853.04,-362.47 1862.1,-367.96 1863.55,-361.12"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_adapters.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node11" class="node">
+<title>sourcefile~rdb_ice_cice_adapters.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node11"><a xlink:href="../sourcefile/rdb_ice_cice_adapters.f90.html" xlink:title="rdb_ice_cice_adapters.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="872.1,-200.65 719.58,-200.65 719.58,-176.38 872.1,-176.38 872.1,-200.65"/>
+<text xml:space="preserve" text-anchor="middle" x="795.84" y="-184.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_adapters.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_adapters.f90&#45;&gt;sourcefile~rdb_ice_flux_avg.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_ice_cice_adapters.f90&#45;&gt;sourcefile~rdb_ice_flux_avg.f90</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M719.42,-185.66C687.15,-184.96 649.06,-184.83 614.7,-186.52"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node12" class="node">
+<title>sourcefile~rdb_ice_cice_hooks.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node12"><a xlink:href="../sourcefile/rdb_ice_cice_hooks.f90.html" xlink:title="rdb_ice_cice_hooks.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1059.87,-203.65 923.1,-203.65 923.1,-179.38 1059.87,-179.38 1059.87,-203.65"/>
+<text xml:space="preserve" text-anchor="middle" x="991.49" y="-187.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_fast_ind.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_fast_ind.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M612.7,-234.52C572.42,-237.68 527.82,-245.9 492.81,-253.47"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="492.29,-250 483.28,-255.57 493.8,-256.84 492.29,-250"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_flux_avg.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_flux_avg.f90</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M939.84,-178.93C919,-174.36 894.53,-169.77 872.1,-167.52 804.65,-160.75 787.09,-161.45 719.58,-167.52 672.4,-171.76 662.01,-184.19 614.7,-186.52"/>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M612.7,-186.52C496.03,-189.62 465.64,-184.8 350.79,-205.52 329.95,-209.28 307.43,-215.49 288.26,-221.44"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="287.31,-218.07 278.85,-224.43 289.44,-224.74 287.31,-218.07"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M927.93,-204.13C920.63,-207.57 913.77,-211.95 908.1,-217.52 872.29,-252.66 899.92,-282.76 872.1,-324.52 859.81,-342.96 841.09,-359.41 825.39,-371.27"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="823.34,-368.44 817.32,-377.15 827.46,-374.09 823.34,-368.44"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_cice_adapters.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge39" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_cice_adapters.f90</title>
+<path fill="none" stroke="#ff5400" stroke-dasharray="5,2" d="M922.76,-190.47C910.19,-190.28 896.9,-190.07 883.85,-189.87"/>
+<polygon fill="#ff5400" stroke="#ff5400" points="884.03,-186.37 873.98,-189.71 883.92,-193.37 884.03,-186.37"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_import_ocean.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge42" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_import_ocean.f90</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M922.84,-202.51C847.79,-213.95 722.98,-230.71 614.7,-234.52"/>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M612.7,-234.52C581.45,-236.97 547.14,-236.33 516.78,-234.63"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="517.06,-231.14 506.87,-234.02 516.63,-238.13 517.06,-231.14"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge44" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M948.33,-204.03C935.35,-208.09 921.06,-212.78 908.1,-217.52 891.82,-223.47 888.74,-227.65 872.1,-232.52 745.71,-269.52 593.54,-291.67 504.78,-302.45"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="504.5,-298.95 494.99,-303.62 505.33,-305.91 504.5,-298.95"/>
+</g>
+<!-- sourcefile~rdb_ice_import_ocean.f90&#45;&gt;sourcefile~rdb_ice_flux_avg.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_ice_import_ocean.f90&#45;&gt;sourcefile~rdb_ice_flux_avg.f90</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M353.09,-230.95C339.99,-231.72 326.39,-232.52 313.38,-233.28"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="313.41,-229.77 303.63,-233.86 313.82,-236.76 313.41,-229.77"/>
+</g>
+<!-- sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_ledger_terms.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_ledger_terms.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M366.33,-323.12C349.77,-326.49 331.71,-330.16 314.61,-333.64"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="314.12,-330.16 305.01,-335.59 315.51,-337.02 314.12,-330.16"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node15" class="node">
+<title>sourcefile~rdb_ocean_balance_velocity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node15"><a xlink:href="../sourcefile/rdb_ocean_balance_velocity.f90.html" xlink:title="rdb_ocean_balance_velocity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1672.68,-441.65 1489.41,-441.65 1489.41,-417.38 1672.68,-417.38 1672.68,-441.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1581.05" y="-425.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_velocity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge25" class="edge">
+<title>sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1488.95,-427.72C1455.72,-427.54 1417.84,-427.88 1383.4,-429.52"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node16" class="node">
+<title>sourcefile~rdb_ocean_diag_derived.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node16"><a xlink:href="../sourcefile/rdb_ocean_diag_derived.f90.html" xlink:title="rdb_ocean_diag_derived.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1663.31,-361.65 1498.79,-361.65 1498.79,-337.38 1663.31,-337.38 1663.31,-361.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1581.05" y="-345.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge26" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1529.61,-362.13C1516.36,-365.95 1502.2,-370.48 1489.41,-375.52 1440.21,-394.9 1436.22,-427.01 1383.4,-429.52"/>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1381.4,-429.52C1375.06,-429.82 1022.71,-405.91 868.18,-395.38"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="868.69,-391.91 858.47,-394.72 868.21,-398.89 868.69,-391.91"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node17" class="node">
+<title>sourcefile~rdb_ocean_diag_fills.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node17"><a xlink:href="../sourcefile/rdb_ocean_diag_fills.f90.html" xlink:title="rdb_ocean_diag_fills.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1453.41,-321.65 1311.39,-321.65 1311.39,-297.38 1453.41,-297.38 1453.41,-321.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1382.4" y="-305.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge51" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#00ff55" stroke-dasharray="5,2" d="M1518.1,-336.92C1498.53,-332.94 1476.72,-328.5 1456.45,-324.38"/>
+<polygon fill="#00ff55" stroke="#00ff55" points="1457.36,-320.99 1446.86,-322.43 1455.96,-327.85 1457.36,-320.99"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge27" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1311.1,-307.69C1275.94,-307.24 1232.76,-307.39 1194.13,-309.52"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node18" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node18"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_cice.f90.html" xlink:title="rdb_ocean_diag_ice_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1074.87,-362.65 908.1,-362.65 908.1,-338.38 1074.87,-338.38 1074.87,-362.65"/>
+<text xml:space="preserve" text-anchor="middle" x="991.49" y="-346.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge53" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<path fill="none" stroke="#00ffa9" stroke-dasharray="5,2" d="M1365.7,-322.13C1345.98,-337.08 1310.47,-361.15 1275.39,-370.52 1199.69,-390.74 1108.78,-378.1 1050.82,-365.63"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="1051.69,-362.23 1041.16,-363.48 1050.16,-369.07 1051.69,-362.23"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_fast.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node19" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_fast.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node19"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_fast.f90.html" xlink:title="rdb_ocean_diag_ice_fast.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1275.39,-361.65 1110.87,-361.65 1110.87,-337.38 1275.39,-337.38 1275.39,-361.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1193.13" y="-345.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_fast.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_fast.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge55" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_fast.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1322.4,-322.12C1303.94,-326.06 1283.39,-330.45 1264.24,-334.54"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1263.68,-331.08 1254.63,-336.6 1265.14,-337.93 1263.68,-331.08"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge28" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M929.48,-363.12C910.11,-367.12 888.52,-371.58 868.48,-375.72"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="867.77,-372.29 858.69,-377.74 869.19,-379.15 867.77,-372.29"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ice_fast_ind.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ice_fast_ind.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1170.97,-336.96C1148.15,-324.14 1110.29,-304.96 1074.87,-296.52 870.89,-247.91 620.54,-255.42 500.72,-262.97"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="500.8,-259.45 491.05,-263.6 501.26,-266.44 500.8,-259.45"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge29" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1146.65,-336.97C1097.27,-324 1021.57,-306.21 992.49,-310.52"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge54" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<path fill="none" stroke="#00ffa9" stroke-dasharray="5,2" d="M1110.64,-349.93C1102.72,-349.97 1094.65,-350.01 1086.63,-350.05"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="1086.83,-346.55 1076.85,-350.1 1086.87,-353.55 1086.83,-346.55"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge30" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1192.13,-231.52C1103.7,-224.27 1075.23,-199.47 992.49,-231.52"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge41" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M1739.63,-336.9C1729.07,-333.3 1718.24,-328.87 1708.68,-323.52 1690.26,-313.21 1691.51,-302.07 1672.68,-292.52 1635.8,-273.82 1622.72,-278.94 1582.05,-271.52"/>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M1580.05,-271.52C1410.41,-240.58 1366.36,-240.04 1194.13,-231.52"/>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M1192.13,-231.52C1143.77,-227.56 1089.87,-216.34 1050.27,-206.79"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="1051.26,-203.43 1040.71,-204.45 1049.59,-210.23 1051.26,-203.43"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge49" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1724.45,-349.52C1708.78,-349.52 1691.76,-349.52 1675.11,-349.52"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1675.18,-346.02 1665.18,-349.52 1675.18,-353.02 1675.18,-346.02"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge52" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#00ff55" stroke-dasharray="5,2" d="M1580.05,-271.52C1553.63,-266.7 1487.49,-281.53 1439.19,-294.05"/>
+<polygon fill="#00ff55" stroke="#00ff55" points="1438.5,-290.62 1429.72,-296.54 1440.28,-297.39 1438.5,-290.62"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node21" class="node">
+<title>sourcefile~rdb_ocean_ic_inject.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node21"><a xlink:href="../sourcefile/rdb_ocean_ic_inject.f90.html" xlink:title="rdb_ocean_ic_inject.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1650.56,-521.65 1511.54,-521.65 1511.54,-497.38 1650.56,-497.38 1650.56,-521.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1581.05" y="-505.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge62" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#0054ff" stroke-dasharray="5,2" d="M1772.6,-362.13C1755.78,-374.6 1729.76,-394.53 1708.68,-413.52 1691.63,-428.87 1690.4,-435.95 1672.68,-450.52 1654.29,-465.64 1631.88,-480.26 1613.94,-491.16"/>
+<polygon fill="#0054ff" stroke="#0054ff" points="1612.31,-488.06 1605.53,-496.19 1615.9,-494.06 1612.31,-488.06"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node23" class="node">
+<title>sourcefile~rdb_ocean_setup.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node23"><a xlink:href="../sourcefile/rdb_ocean_setup.f90.html" xlink:title="rdb_ocean_setup.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1643.43,-201.65 1518.66,-201.65 1518.66,-177.38 1643.43,-177.38 1643.43,-201.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1581.05" y="-185.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge65" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#5400ff" stroke-dasharray="5,2" d="M1771.42,-336.97C1754.66,-325.41 1729.47,-307.5 1708.68,-290.52 1691.87,-276.79 1689.38,-271.38 1672.68,-257.52 1651.89,-240.27 1627.33,-221.96 1609.02,-208.69"/>
+<polygon fill="#5400ff" stroke="#5400ff" points="1611.2,-205.95 1601.04,-202.94 1607.11,-211.63 1611.2,-205.95"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge31" class="edge">
+<title>sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1511.15,-514.76C1361.85,-525.03 1013.43,-542.72 908.1,-493.52 886.13,-483.26 889.51,-469.39 872.1,-452.52 856.39,-437.3 837.37,-421.65 822.38,-409.88"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="824.88,-407.39 814.83,-404.02 820.59,-412.92 824.88,-407.39"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node22" class="node">
+<title>sourcefile~rdb_ocean_reinit.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node22"><a xlink:href="../sourcefile/rdb_ocean_reinit.f90.html" xlink:title="rdb_ocean_reinit.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1852.2,-479.65 1729.68,-479.65 1729.68,-455.38 1852.2,-455.38 1852.2,-479.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1790.94" y="-463.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge32" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1729.27,-466.56C1668.41,-465.02 1572.1,-461 1489.41,-450.52 1441.76,-444.48 1431.42,-428.67 1383.4,-429.52"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge47" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90</title>
+<path fill="none" stroke="#54ff00" stroke-dasharray="5,2" d="M1729.25,-456.43C1708.23,-452.58 1684.34,-448.22 1662.01,-444.14"/>
+<polygon fill="#54ff00" stroke="#54ff00" points="1662.81,-440.72 1652.34,-442.37 1661.55,-447.61 1662.81,-440.72"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge63" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#0054ff" stroke-dasharray="5,2" d="M1729.25,-479.78C1706.18,-484.44 1679.64,-489.8 1655.51,-494.68"/>
+<polygon fill="#0054ff" stroke="#0054ff" points="1654.85,-491.24 1645.74,-496.65 1656.23,-498.1 1654.85,-491.24"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge33" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1518.24,-191.76C1377.22,-197.18 1040.2,-212.01 992.49,-231.52"/>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M990.49,-231.52C914.15,-261.09 845.4,-333.1 814.34,-369.18"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="811.7,-366.89 807.91,-376.78 817.04,-371.41 811.7,-366.89"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node24" class="node">
+<title>sourcefile~rdb_ocean_state_restart.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node24"><a xlink:href="../sourcefile/rdb_ocean_state_restart.f90.html" xlink:title="rdb_ocean_state_restart.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1072.25,-564.65 910.73,-564.65 910.73,-540.38 1072.25,-540.38 1072.25,-564.65"/>
+<text xml:space="preserve" text-anchor="middle" x="991.49" y="-548.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ice_cice_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ice_cice_restart.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M794.84,-466.52C770.46,-462.78 710.26,-478 666.13,-490.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="665.36,-487.31 656.74,-493.48 667.32,-494.03 665.36,-487.31"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ice_restart_register.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ice_restart_register.f90</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M945.46,-540C933.18,-536.13 919.98,-531.54 908.1,-526.52 856.36,-504.63 852.37,-475.05 796.84,-466.52"/>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M794.84,-466.52C701.22,-452.14 593.22,-441.63 519.21,-435.36"/>
+<polygon fill="#003fff" stroke="#003fff" points="519.86,-431.9 509.6,-434.55 519.27,-438.88 519.86,-431.9"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge34" class="edge">
+<title>sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M930.27,-539.94C922.25,-536.49 914.57,-532.1 908.1,-526.52 880.41,-502.63 894.73,-481.25 872.1,-452.52 859,-435.89 840.74,-420.71 825.49,-409.54"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="827.87,-406.93 817.69,-404 823.81,-412.64 827.87,-406.93"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node25" class="node">
+<title>sourcefile~rdb_ocean_state_seed.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node25"><a xlink:href="../sourcefile/rdb_ocean_state_seed.f90.html" xlink:title="rdb_ocean_state_seed.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1067.75,-484.65 915.23,-484.65 915.23,-460.38 1067.75,-460.38 1067.75,-484.65"/>
+<text xml:space="preserve" text-anchor="middle" x="991.49" y="-468.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge35" class="edge">
+<title>sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M933.16,-459.9C924.65,-457.45 916.06,-454.66 908.1,-451.52 878.91,-440.01 847.76,-422.42 825.86,-409.09"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="827.84,-406.19 817.49,-403.91 824.15,-412.14 827.84,-406.19"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node26" class="node">
+<title>sourcefile~rdb_ocean_state_topo.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node26"><a xlink:href="../sourcefile/rdb_ocean_state_topo.f90.html" xlink:title="rdb_ocean_state_topo.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1066.62,-442.65 916.35,-442.65 916.35,-418.38 1066.62,-418.38 1066.62,-442.65"/>
+<text xml:space="preserve" text-anchor="middle" x="991.49" y="-426.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge36" class="edge">
+<title>sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M929.48,-417.92C910.11,-413.92 888.52,-409.46 868.48,-405.32"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="869.19,-401.89 858.69,-403.29 867.77,-408.75 869.19,-401.89"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node27" class="node">
+<title>sourcefile~rdb_restart_schedule.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node27"><a xlink:href="../sourcefile/rdb_restart_schedule.f90.html" xlink:title="rdb_restart_schedule.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2054.22,-321.65 1909.2,-321.65 1909.2,-297.38 2054.22,-297.38 2054.22,-321.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1981.71" y="-305.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge37" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1908.95,-317.09C1852.28,-320.17 1772.4,-317.9 1708.68,-290.52 1688.74,-281.95 1692.91,-265.39 1672.68,-257.52 1522.48,-199.09 1470.1,-260.49 1311.39,-288.52 1259.25,-297.73 1246.99,-306.6 1194.13,-309.52"/>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M1192.13,-309.52C1103.53,-314.33 1080.26,-297.51 992.49,-310.52"/>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M990.49,-310.52C953.31,-316.03 943.21,-316.14 908.1,-329.52 878.6,-340.76 847.26,-358.53 825.39,-372"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="823.66,-368.95 817.04,-377.23 827.37,-374.89 823.66,-368.95"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge60" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M1921.24,-322.12C1902.63,-326.06 1881.91,-330.45 1862.61,-334.54"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="1861.97,-331.1 1852.91,-336.6 1863.42,-337.95 1861.97,-331.1"/>
+</g>
+<!-- sourcefile~rdb_driver.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node28" class="node">
+<title>sourcefile~rdb_driver.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node28"><a xlink:href="../sourcefile/rdb_driver.f90.html" xlink:title="rdb_driver.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2189.87,-321.65 2102.59,-321.65 2102.59,-297.38 2189.87,-297.38 2189.87,-321.65"/>
+<text xml:space="preserve" text-anchor="middle" x="2146.23" y="-305.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge56" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M2111.88,-322.14C2079.43,-333.36 2028.46,-348.2 1982.71,-349.52"/>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M1980.71,-349.52C1943.92,-350.58 1903.08,-350.71 1868.82,-350.52"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="1869.01,-347.02 1858.99,-350.46 1868.96,-354.02 1869.01,-347.02"/>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge72" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90</title>
+<path fill="none" stroke="#ff0055" stroke-dasharray="5,2" d="M2102.1,-309.52C2090.94,-309.52 2078.54,-309.52 2066.08,-309.52"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="2066.16,-306.02 2056.16,-309.52 2066.16,-313.02 2066.16,-306.02"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node30" class="node">
+<title>sourcefile~rdb_ocean_console.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node30"><a xlink:href="../sourcefile/rdb_ocean_console.f90.html" xlink:title="rdb_ocean_console.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2050.1,-279.65 1913.33,-279.65 1913.33,-255.38 2050.1,-255.38 2050.1,-279.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1981.71" y="-263.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge73" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M2102.1,-298.37C2083.86,-293.66 2062.3,-288.09 2042.56,-282.99"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="2043.52,-279.62 2032.96,-280.51 2041.77,-286.4 2043.52,-279.62"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node29" class="node">
+<title>sourcefile~rdb_ocean_api.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node29"><a xlink:href="../sourcefile/rdb_ocean_api.f90.html" xlink:title="rdb_ocean_api.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2202.24,-382.65 2090.22,-382.65 2090.22,-358.38 2202.24,-358.38 2202.24,-382.65"/>
+<text xml:space="preserve" text-anchor="middle" x="2146.23" y="-366.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge38" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M2089.75,-377C2073.85,-378.86 2056.47,-380.9 2040.43,-382.77"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="2040.05,-379.29 2030.53,-383.93 2040.86,-386.24 2040.05,-379.29"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge46" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90</title>
+<path fill="none" stroke="#54ff00" stroke-dasharray="5,2" d="M1789.94,-427.52C1756.27,-418.82 1718.49,-416.95 1684.47,-418.01"/>
+<polygon fill="#54ff00" stroke="#54ff00" points="1684.45,-414.51 1674.6,-418.41 1684.73,-421.5 1684.45,-414.51"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge48" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1789.94,-427.52C1728.95,-411.77 1661.12,-384.35 1620.03,-366.57"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1621.63,-363.45 1611.07,-362.66 1618.83,-369.86 1621.63,-363.45"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge50" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#00ff55" stroke-dasharray="5,2" d="M2130.85,-383C2103.99,-405.37 2043.38,-451.46 1982.71,-467.52"/>
+<path fill="none" stroke="#00ff55" stroke-dasharray="5,2" d="M1980.71,-467.52C1975.53,-468.89 1797.13,-428.86 1791.94,-427.52"/>
+<path fill="none" stroke="#00ff55" stroke-dasharray="5,2" d="M1789.94,-427.52C1747.23,-416.49 1741.35,-400.17 1708.68,-370.52 1690.47,-354 1694.67,-339.52 1672.68,-328.52 1608.3,-296.31 1525.56,-294.16 1465.07,-298.54"/>
+<polygon fill="#00ff55" stroke="#00ff55" points="1464.85,-295.04 1455.17,-299.34 1465.42,-302.02 1464.85,-295.04"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge58" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M2089.79,-358.97C2058.47,-353.56 2018.54,-348.49 1982.71,-349.52"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge61" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#0054ff" stroke-dasharray="5,2" d="M1980.71,-467.52C1872.98,-496.91 1743.68,-505.96 1662.17,-508.62"/>
+<polygon fill="#0054ff" stroke="#0054ff" points="1662.4,-505.11 1652.51,-508.91 1662.61,-512.11 1662.4,-505.11"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge64" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1980.71,-467.52C1943.05,-477.79 1899.57,-478.51 1863.84,-476.33"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1864.26,-472.85 1854.04,-475.64 1863.77,-479.84 1864.26,-472.85"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge40" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M1979.21,-255.05C1973.7,-215.34 1950.67,-91.35 1873.2,-38.52 1766.06,34.54 1711.72,-19.52 1582.05,-19.52 1582.05,-19.52 1582.05,-19.52 1381.4,-19.52 1231.74,-19.52 1075.23,-127.37 1016.57,-172.27"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="1014.65,-169.33 1008.89,-178.22 1018.94,-174.86 1014.65,-169.33"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge59" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M1932.96,-280.14C1924.93,-282.66 1916.76,-285.48 1909.2,-288.52 1878.92,-300.7 1846.1,-318.18 1822.9,-331.3"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="1821.21,-328.23 1814.27,-336.24 1824.69,-334.31 1821.21,-328.23"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node31" class="node">
+<title>sourcefile~rdb_ocean_setup_bc.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node31"><a xlink:href="../sourcefile/rdb_ocean_setup_bc.f90.html" xlink:title="rdb_ocean_setup_bc.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1862.33,-197.65 1719.56,-197.65 1719.56,-173.38 1862.33,-173.38 1862.33,-197.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1790.94" y="-181.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge66" class="edge">
+<title>sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#5400ff" stroke-dasharray="5,2" d="M1719.27,-186.88C1698.61,-187.28 1675.99,-187.71 1655.18,-188.11"/>
+<polygon fill="#5400ff" stroke="#5400ff" points="1655.28,-184.61 1645.34,-188.3 1655.41,-191.61 1655.28,-184.61"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node32" class="node">
+<title>sourcefile~rdb_ocean_setup_bt.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node32"><a xlink:href="../sourcefile/rdb_ocean_setup_bt.f90.html" xlink:title="rdb_ocean_setup_bt.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1861.2,-155.65 1720.68,-155.65 1720.68,-131.38 1861.2,-131.38 1861.2,-155.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1790.94" y="-139.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge67" class="edge">
+<title>sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#5400ff" stroke-dasharray="5,2" d="M1732.86,-156.15C1707.3,-161.8 1676.96,-168.52 1650.22,-174.43"/>
+<polygon fill="#5400ff" stroke="#5400ff" points="1649.49,-171.01 1640.48,-176.59 1651,-177.85 1649.49,-171.01"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node33" class="node">
+<title>sourcefile~rdb_ocean_setup_cavity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node33"><a xlink:href="../sourcefile/rdb_ocean_setup_cavity.f90.html" xlink:title="rdb_ocean_setup_cavity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1870.95,-113.65 1710.93,-113.65 1710.93,-89.38 1870.95,-89.38 1870.95,-113.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1790.94" y="-97.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge68" class="edge">
+<title>sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#5400ff" stroke-dasharray="5,2" d="M1734.31,-114.04C1725.63,-116.53 1716.83,-119.36 1708.68,-122.52 1674.03,-135.95 1636.69,-156.53 1611.6,-171.33"/>
+<polygon fill="#5400ff" stroke="#5400ff" points="1610.06,-168.18 1603.27,-176.31 1613.65,-174.19 1610.06,-168.18"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node34" class="node">
+<title>sourcefile~rdb_ocean_setup_grid.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node34"><a xlink:href="../sourcefile/rdb_ocean_setup_grid.f90.html" xlink:title="rdb_ocean_setup_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1866.45,-71.65 1715.43,-71.65 1715.43,-47.38 1866.45,-47.38 1866.45,-71.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1790.94" y="-55.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge69" class="edge">
+<title>sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#5400ff" stroke-dasharray="5,2" d="M1728.88,-72.02C1721.89,-74.4 1715.01,-77.21 1708.68,-80.52 1664.95,-103.38 1623.42,-143.99 1600.48,-168.66"/>
+<polygon fill="#5400ff" stroke="#5400ff" points="1598.07,-166.11 1593.92,-175.85 1603.24,-170.83 1598.07,-166.11"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node35" class="node">
+<title>sourcefile~rdb_ocean_setup_lateral.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node35"><a xlink:href="../sourcefile/rdb_ocean_setup_lateral.f90.html" xlink:title="rdb_ocean_setup_lateral.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1873.2,-281.65 1708.68,-281.65 1708.68,-257.38 1873.2,-257.38 1873.2,-281.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1790.94" y="-265.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge70" class="edge">
+<title>sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#5400ff" stroke-dasharray="5,2" d="M1729.42,-256.96C1722.26,-254.58 1715.19,-251.79 1708.68,-248.52 1690.32,-239.3 1690.72,-229.35 1672.68,-219.52 1662.96,-214.23 1652.15,-209.65 1641.48,-205.79"/>
+<polygon fill="#5400ff" stroke="#5400ff" points="1642.92,-202.58 1632.33,-202.64 1640.65,-209.2 1642.92,-202.58"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node36" class="node">
+<title>sourcefile~rdb_ocean_setup_vmix.f90</title>
+<g id="a_sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_node36"><a xlink:href="../sourcefile/rdb_ocean_setup_vmix.f90.html" xlink:title="rdb_ocean_setup_vmix.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1868.7,-239.65 1713.18,-239.65 1713.18,-215.38 1868.7,-215.38 1868.7,-239.65"/>
+<text xml:space="preserve" text-anchor="middle" x="1790.94" y="-223.92" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_restart.f90~~AfferentGraph_edge71" class="edge">
+<title>sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#5400ff" stroke-dasharray="5,2" d="M1721,-214.92C1699.77,-211.04 1676.32,-206.75 1654.83,-202.82"/>
+<polygon fill="#5400ff" stroke="#5400ff" points="1655.75,-199.43 1645.29,-201.08 1654.49,-206.32 1655.75,-199.43"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ocean_restartf90AfferentGraph = svgPanZoom('#sourcefilerdb_ocean_restartf90AfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!! Ocean restart / checkpoint manager + per-slot field registry.</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="k">module </span><span class="n">rdb_ocean_restart</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="w">   </span><span class="c">!! Restart cadence + per-slot checkpoint registry for the ocean dyn-core.  Each</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="w">   </span><span class="c">!! prognostic-owning slot registers its arrays at birth; the manager walks the registry to do</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="w">   </span><span class="c">!! the I/O, so new state-carrying slots join by registering rather than editing here.</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="w">   </span><span class="c">!! Contract (MPI-native):</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a><span class="w">   </span><span class="c">!!   1. FULL local arrays: every registered array is written/read at its TOTAL local extent</span>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="w">   </span><span class="c">!!      (interior + ghosts).  Physical wall ghosts are genuine owned boundary state (nothing</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="w">   </span><span class="c">!!      rebuilds them), so an interior-only write breaks the bit-exact gate; periodic/fold/halo</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="w">   </span><span class="c">!!      seam ghosts are redundant but harmless to save.</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="w">   </span><span class="c">!!   2. Decomposition + grid metadata (px, py, dims, i/j_start, nz, nghost, vcoord, tracer set)</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a><span class="w">   </span><span class="c">!!      live in the file; resume requires the SAME decomposition and error-stops on mismatch.</span>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="w">   </span><span class="c">!!      Cross-rank redistribution is an offline tool, never in-Fortran.</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="w">   </span><span class="c">!!   3. Global scalars (time, step, outer_step_count) are rank-0's.</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a><span class="w">   </span><span class="c">!!   4. A registered field is REQUIRED by default (missing on read is FATAL); mark genuinely</span>
+<a id="ln-17" name="ln-17" href="#ln-17"></a><span class="w">   </span><span class="c">!!      optional entries `optional=.true.`.</span>
+<a id="ln-18" name="ln-18" href="#ln-18"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="w">   </span><span class="c">!! Device sync: `device_mapped` arrays (default) are pulled with `!$acc update self` before the</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a><span class="w">   </span><span class="c">!! host NetCDF write; host-only state (`device_mapped=.false.`) is skipped so `update self` is</span>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="w">   </span><span class="c">!! never issued on an unmapped array.  The read path runs BEFORE `ocean_state_enter_data`,</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="w">   </span><span class="c">!! writing the host interior so the subsequent enter_data carries values up to the device.</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a><span class="w">   </span><span class="k">use </span><span class="n">pic_logger</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">logger</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">global_logger</span>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="w">   </span><span class="k">use </span><span class="n">pic_strings</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">to_string</span>
+<a id="ln-25" name="ln-25" href="#ln-25"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_constants</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">wp</span>
+<a id="ln-26" name="ln-26" href="#ln-26"></a><span class="w">   </span><span class="k">implicit none</span>
+<a id="ln-27" name="ln-27" href="#ln-27"></a><span class="k">   private</span>
+<a id="ln-28" name="ln-28" href="#ln-28"></a>
+<a id="ln-29" name="ln-29" href="#ln-29"></a><span class="k">   public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ocean_restart_t</span>
+<a id="ln-30" name="ln-30" href="#ln-30"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">restart_registry_t</span>
+<a id="ln-31" name="ln-31" href="#ln-31"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">restart_entry_t</span>
+<a id="ln-32" name="ln-32" href="#ln-32"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">RESTART_SCHEMA_VERSION</span>
+<a id="ln-33" name="ln-33" href="#ln-33"></a>
+<a id="ln-34" name="ln-34" href="#ln-34"></a><span class="w">   </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">RESTART_SCHEMA_VERSION</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-35" name="ln-35" href="#ln-35"></a><span class="w">      </span><span class="c">!! Bumped on any non-back-compatible on-disk field-set/layout change; written as a global</span>
+<a id="ln-36" name="ln-36" href="#ln-36"></a><span class="w">      </span><span class="c">!! attribute, validated on read.</span>
+<a id="ln-37" name="ln-37" href="#ln-37"></a>
+<a id="ln-38" name="ln-38" href="#ln-38"></a><span class="w">   </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">MAX_RESTART_ENTRIES</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">256</span>
+<a id="ln-39" name="ln-39" href="#ln-39"></a><span class="w">      </span><span class="c">!! Fixed cap on registered fields; bump if a slot family exceeds it.</span>
+<a id="ln-40" name="ln-40" href="#ln-40"></a>
+<a id="ln-41" name="ln-41" href="#ln-41"></a><span class="w">   </span><span class="k">type</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">restart_entry_t</span>
+<a id="ln-42" name="ln-42" href="#ln-42"></a><span class="w">      </span><span class="c">!! One registered checkpoint field: a pointer to the slot's host array (or host scalar) plus</span>
+<a id="ln-43" name="ln-43" href="#ln-43"></a><span class="w">      </span><span class="c">!! the interior extents needed to slice owned cells.  Exactly one of `p0 / p2 / p3` is</span>
+<a id="ln-44" name="ln-44" href="#ln-44"></a><span class="w">      </span><span class="c">!! associated (per `rank`: 0 = host scalar, 2/3 = array).</span>
+<a id="ln-45" name="ln-45" href="#ln-45"></a><span class="w">      </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=</span><span class="mi">64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tag</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">""</span>
+<a id="ln-46" name="ln-46" href="#ln-46"></a><span class="w">         </span><span class="c">!! NetCDF variable name (unique within the file).</span>
+<a id="ln-47" name="ln-47" href="#ln-47"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rank</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-48" name="ln-48" href="#ln-48"></a><span class="w">         </span><span class="c">!! 0 (host scalar), 2, or 3.</span>
+<a id="ln-49" name="ln-49" href="#ln-49"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">pointer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">p0</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="nb">null</span><span class="p">()</span>
+<a id="ln-50" name="ln-50" href="#ln-50"></a><span class="w">         </span><span class="c">!! Host scalar (e.g. Chapman eta_old: a global value, identical on every rank).</span>
+<a id="ln-51" name="ln-51" href="#ln-51"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">pointer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">p2</span><span class="p">(:,</span><span class="w"> </span><span class="p">:)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="nb">null</span><span class="p">()</span>
+<a id="ln-52" name="ln-52" href="#ln-52"></a><span class="w">         </span><span class="c">!! Host array for rank-2 fields (incl. ghosts).</span>
+<a id="ln-53" name="ln-53" href="#ln-53"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">pointer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">p3</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="nb">null</span><span class="p">()</span>
+<a id="ln-54" name="ln-54" href="#ln-54"></a><span class="w">         </span><span class="c">!! Host array for rank-3 fields (incl. ghosts).</span>
+<a id="ln-55" name="ln-55" href="#ln-55"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-56" name="ln-56" href="#ln-56"></a><span class="w">         </span><span class="c">!! Ghost width (interior starts at ng+1 in x and y).</span>
+<a id="ln-57" name="ln-57" href="#ln-57"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx_phys</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">ny_phys</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-58" name="ln-58" href="#ln-58"></a><span class="w">         </span><span class="c">!! Owned-cell extents in x, y.</span>
+<a id="ln-59" name="ln-59" href="#ln-59"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-60" name="ln-60" href="#ln-60"></a><span class="w">         </span><span class="c">!! Third-dim extent for rank-3 fields (no vertical ghosts —</span>
+<a id="ln-61" name="ln-61" href="#ln-61"></a><span class="w">         </span><span class="c">!! layers/interfaces are all owned).</span>
+<a id="ln-62" name="ln-62" href="#ln-62"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-63" name="ln-63" href="#ln-63"></a><span class="w">         </span><span class="c">!! .true. =&gt; read path warns-and-seeds if absent.  Default</span>
+<a id="ln-64" name="ln-64" href="#ln-64"></a><span class="w">         </span><span class="c">!! .false. =&gt; a missing field is FATAL.</span>
+<a id="ln-65" name="ln-65" href="#ln-65"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">device_mapped</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<a id="ln-66" name="ln-66" href="#ln-66"></a><span class="w">         </span><span class="c">!! .true. =&gt; write path pulls host-ward via `!$acc update self` first.  Host-only state</span>
+<a id="ln-67" name="ln-67" href="#ln-67"></a><span class="w">         </span><span class="c">!! sets .false. so `update self` is never issued on an unmapped array (crashes on GPU).</span>
+<a id="ln-68" name="ln-68" href="#ln-68"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">legacy_content</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-69" name="ln-69" href="#ln-69"></a><span class="w">         </span><span class="c">!! Set by the read path when a `tracer_c_&lt;n&gt;` entry was satisfied from the legacy</span>
+<a id="ln-70" name="ln-70" href="#ln-70"></a><span class="w">         </span><span class="c">!! `tracer_hTr_&lt;n&gt;` variable (a restart holding CONTENT `h*c`).  The caller converts it</span>
+<a id="ln-71" name="ln-71" href="#ln-71"></a><span class="w">         </span><span class="c">!! to `c` once, after `h_layer` is read.  Never set on a write.</span>
+<a id="ln-72" name="ln-72" href="#ln-72"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">found</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-73" name="ln-73" href="#ln-73"></a><span class="w">         </span><span class="c">!! Set by `ocean_restart_read_local` when THIS entry's variable was present in the file</span>
+<a id="ln-74" name="ln-74" href="#ln-74"></a><span class="w">         </span><span class="c">!! being read (`.false.` before a read; never consulted on a write).  Lets a caller tell</span>
+<a id="ln-75" name="ln-75" href="#ln-75"></a><span class="w">         </span><span class="c">!! "optional field restored" from "optional field missing, left at its seeded value" for</span>
+<a id="ln-76" name="ln-76" href="#ln-76"></a><span class="w">         </span><span class="c">!! an entry whose setup must differ between the two (see `registry_entry_found`,</span>
+<a id="ln-77" name="ln-77" href="#ln-77"></a><span class="w">         </span><span class="c">!! `ocean_vmix_t%kv_from_restart`); `optional` alone only says whether a MISSING entry is</span>
+<a id="ln-78" name="ln-78" href="#ln-78"></a><span class="w">         </span><span class="c">!! fatal.</span>
+<a id="ln-79" name="ln-79" href="#ln-79"></a><span class="w">   </span><span class="k">end type </span><span class="n">restart_entry_t</span>
+<a id="ln-80" name="ln-80" href="#ln-80"></a>
+<a id="ln-81" name="ln-81" href="#ln-81"></a><span class="w">   </span><span class="k">type</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">restart_registry_t</span>
+<a id="ln-82" name="ln-82" href="#ln-82"></a><span class="w">      </span><span class="c">!! Append-only registry of checkpoint fields.  Slots call `register_2d` / `register_3d`</span>
+<a id="ln-83" name="ln-83" href="#ln-83"></a><span class="w">      </span><span class="c">!! from their (or the state's) init.  Entries point at `target` dummies, so a registry used</span>
+<a id="ln-84" name="ln-84" href="#ln-84"></a><span class="w">      </span><span class="c">!! after the registering call returns needs the registered object to be TARGET (or POINTER)</span>
+<a id="ln-85" name="ln-85" href="#ln-85"></a><span class="w">      </span><span class="c">!! in the caller (F2018 15.5.2.4).</span>
+<a id="ln-86" name="ln-86" href="#ln-86"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-87" name="ln-87" href="#ln-87"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">restart_entry_t</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">entries</span><span class="p">(</span><span class="n">MAX_RESTART_ENTRIES</span><span class="p">)</span>
+<a id="ln-88" name="ln-88" href="#ln-88"></a><span class="w">   </span><span class="k">contains</span>
+<a id="ln-89" name="ln-89" href="#ln-89"></a><span class="k">      procedure</span><span class="p">,</span><span class="w"> </span><span class="k">non_overridable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">register_scalar</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">registry_register_scalar</span>
+<a id="ln-90" name="ln-90" href="#ln-90"></a><span class="w">      </span><span class="k">procedure</span><span class="p">,</span><span class="w"> </span><span class="k">non_overridable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">register_2d</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">registry_register_2d</span>
+<a id="ln-91" name="ln-91" href="#ln-91"></a><span class="w">      </span><span class="k">procedure</span><span class="p">,</span><span class="w"> </span><span class="k">non_overridable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">register_3d</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">registry_register_3d</span>
+<a id="ln-92" name="ln-92" href="#ln-92"></a><span class="w">      </span><span class="k">procedure</span><span class="p">,</span><span class="w"> </span><span class="k">non_overridable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">clear</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">registry_clear</span>
+<a id="ln-93" name="ln-93" href="#ln-93"></a><span class="w">      </span><span class="k">procedure</span><span class="p">,</span><span class="w"> </span><span class="k">non_overridable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">entry_found</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">registry_entry_found</span>
+<a id="ln-94" name="ln-94" href="#ln-94"></a><span class="w">   </span><span class="k">end type </span><span class="n">restart_registry_t</span>
+<a id="ln-95" name="ln-95" href="#ln-95"></a>
+<a id="ln-96" name="ln-96" href="#ln-96"></a><span class="w">   </span><span class="k">type</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ocean_restart_t</span>
+<a id="ln-97" name="ln-97" href="#ln-97"></a><span class="w">      </span><span class="c">!! Restart-manager lifecycle marker.  The registry is built per run by</span>
+<a id="ln-98" name="ln-98" href="#ln-98"></a><span class="w">      </span><span class="c">!! `ocean_state_build_restart_registry` (it holds live pointers into the freshly allocated</span>
+<a id="ln-99" name="ln-99" href="#ln-99"></a><span class="w">      </span><span class="c">!! slots).  Cadence is driven by the driver off `cfg%restart_interval`/`cfg%output_dir`.</span>
+<a id="ln-100" name="ln-100" href="#ln-100"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">is_init</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-101" name="ln-101" href="#ln-101"></a><span class="w">         </span><span class="c">!! True between `init` and `destroy`.</span>
+<a id="ln-102" name="ln-102" href="#ln-102"></a><span class="w">   </span><span class="k">contains</span>
+<a id="ln-103" name="ln-103" href="#ln-103"></a><span class="k">      procedure</span><span class="p">,</span><span class="w"> </span><span class="k">non_overridable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">init</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">ocean_restart_init</span>
+<a id="ln-104" name="ln-104" href="#ln-104"></a><span class="w">      </span><span class="k">procedure</span><span class="p">,</span><span class="w"> </span><span class="k">non_overridable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">destroy</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">ocean_restart_destroy</span>
+<a id="ln-105" name="ln-105" href="#ln-105"></a><span class="w">   </span><span class="k">end type </span><span class="n">ocean_restart_t</span>
+<a id="ln-106" name="ln-106" href="#ln-106"></a>
+<a id="ln-107" name="ln-107" href="#ln-107"></a><span class="k">contains</span>
+<a id="ln-108" name="ln-108" href="#ln-108"></a>
+<a id="ln-109" name="ln-109" href="#ln-109"></a><span class="k">   subroutine </span><span class="n">ocean_restart_init</span><span class="p">(</span><span class="n">this</span><span class="p">)</span>
+<a id="ln-110" name="ln-110" href="#ln-110"></a><span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">ocean_restart_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<a id="ln-111" name="ln-111" href="#ln-111"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">is_init</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<a id="ln-112" name="ln-112" href="#ln-112"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ocean_restart_init</span>
+<a id="ln-113" name="ln-113" href="#ln-113"></a>
+<a id="ln-114" name="ln-114" href="#ln-114"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_restart_destroy</span><span class="p">(</span><span class="n">this</span><span class="p">)</span>
+<a id="ln-115" name="ln-115" href="#ln-115"></a><span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">ocean_restart_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<a id="ln-116" name="ln-116" href="#ln-116"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">is_init</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-117" name="ln-117" href="#ln-117"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ocean_restart_destroy</span>
+<a id="ln-118" name="ln-118" href="#ln-118"></a>
+<a id="ln-119" name="ln-119" href="#ln-119"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">registry_clear</span><span class="p">(</span><span class="n">this</span><span class="p">)</span>
+<a id="ln-120" name="ln-120" href="#ln-120"></a><span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">restart_registry_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<a id="ln-121" name="ln-121" href="#ln-121"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span>
+<a id="ln-122" name="ln-122" href="#ln-122"></a><span class="w">      </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">n</span>
+<a id="ln-123" name="ln-123" href="#ln-123"></a><span class="w">         </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">p0</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="nb">null</span><span class="p">()</span>
+<a id="ln-124" name="ln-124" href="#ln-124"></a><span class="w">         </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">p2</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="nb">null</span><span class="p">()</span>
+<a id="ln-125" name="ln-125" href="#ln-125"></a><span class="w">         </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">p3</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="nb">null</span><span class="p">()</span>
+<a id="ln-126" name="ln-126" href="#ln-126"></a><span class="w">         </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">tag</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">""</span>
+<a id="ln-127" name="ln-127" href="#ln-127"></a><span class="w">         </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">rank</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-128" name="ln-128" href="#ln-128"></a><span class="w">         </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="k">optional</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-129" name="ln-129" href="#ln-129"></a><span class="w">         </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">device_mapped</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<a id="ln-130" name="ln-130" href="#ln-130"></a><span class="w">         </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">found</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-131" name="ln-131" href="#ln-131"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-132" name="ln-132" href="#ln-132"></a><span class="k">      </span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-133" name="ln-133" href="#ln-133"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">registry_clear</span>
+<a id="ln-134" name="ln-134" href="#ln-134"></a>
+<a id="ln-135" name="ln-135" href="#ln-135"></a><span class="w">   </span><span class="k">pure function </span><span class="n">registry_entry_found</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">tag</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">found</span><span class="p">)</span>
+<a id="ln-136" name="ln-136" href="#ln-136"></a><span class="w">      </span><span class="c">!! Was `tag` present in the file the last time this registry was passed to</span>
+<a id="ln-137" name="ln-137" href="#ln-137"></a><span class="w">      </span><span class="c">!! `ocean_restart_read_local`?  `.false.` before any read and for an unknown tag (a caller</span>
+<a id="ln-138" name="ln-138" href="#ln-138"></a><span class="w">      </span><span class="c">!! typo is a silent cold-seed, not a crash; assert the tag exists via a successful</span>
+<a id="ln-139" name="ln-139" href="#ln-139"></a><span class="w">      </span><span class="c">!! `register_*` if that matters).  See `restart_entry_t%found` for why this differs from</span>
+<a id="ln-140" name="ln-140" href="#ln-140"></a><span class="w">      </span><span class="c">!! `optional`.</span>
+<a id="ln-141" name="ln-141" href="#ln-141"></a><span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">restart_registry_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<a id="ln-142" name="ln-142" href="#ln-142"></a><span class="w">      </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=*</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tag</span>
+<a id="ln-143" name="ln-143" href="#ln-143"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">found</span>
+<a id="ln-144" name="ln-144" href="#ln-144"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span>
+<a id="ln-145" name="ln-145" href="#ln-145"></a>
+<a id="ln-146" name="ln-146" href="#ln-146"></a><span class="w">      </span><span class="n">found</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-147" name="ln-147" href="#ln-147"></a><span class="w">      </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">n</span>
+<a id="ln-148" name="ln-148" href="#ln-148"></a><span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">tag</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nb">trim</span><span class="p">(</span><span class="n">tag</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-149" name="ln-149" href="#ln-149"></a><span class="k">            </span><span class="n">found</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">i</span><span class="p">)%</span><span class="n">found</span>
+<a id="ln-150" name="ln-150" href="#ln-150"></a><span class="w">            </span><span class="k">return</span>
+<a id="ln-151" name="ln-151" href="#ln-151"></a><span class="k">         end if</span>
+<a id="ln-152" name="ln-152" href="#ln-152"></a><span class="k">      end do</span>
+<a id="ln-153" name="ln-153" href="#ln-153"></a><span class="k">   end function </span><span class="n">registry_entry_found</span>
+<a id="ln-154" name="ln-154" href="#ln-154"></a>
+<a id="ln-155" name="ln-155" href="#ln-155"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">registry_register_scalar</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">tag</span><span class="p">,</span><span class="w"> </span><span class="n">scal</span><span class="p">,</span><span class="w"> </span><span class="k">optional</span><span class="p">)</span>
+<a id="ln-156" name="ln-156" href="#ln-156"></a><span class="w">      </span><span class="c">!! Register a host scalar (scalar persistent state, e.g. the Chapman `eta_old_chapman_*` edge</span>
+<a id="ln-157" name="ln-157" href="#ln-157"></a><span class="w">      </span><span class="c">!! means, global and identical on every rank).  Host-only, never device-mapped, so the write</span>
+<a id="ln-158" name="ln-158" href="#ln-158"></a><span class="w">      </span><span class="c">!! path skips `update self` for it.</span>
+<a id="ln-159" name="ln-159" href="#ln-159"></a><span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">restart_registry_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<a id="ln-160" name="ln-160" href="#ln-160"></a><span class="w">      </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=*</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tag</span>
+<a id="ln-161" name="ln-161" href="#ln-161"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">target</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">scal</span>
+<a id="ln-162" name="ln-162" href="#ln-162"></a><span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="k">optional</span>
+<a id="ln-163" name="ln-163" href="#ln-163"></a>
+<a id="ln-164" name="ln-164" href="#ln-164"></a><span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">MAX_RESTART_ENTRIES</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-165" name="ln-165" href="#ln-165"></a><span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"restart registry full ("</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">MAX_RESTART_ENTRIES</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-166" name="ln-166" href="#ln-166"></a><span class="w">                           </span><span class="s2">" entries); bump MAX_RESTART_ENTRIES"</span><span class="p">)</span>
+<a id="ln-167" name="ln-167" href="#ln-167"></a><span class="w">         </span><span class="k">error stop</span><span class="w"> </span><span class="s2">"restart registry overflow"</span>
+<a id="ln-168" name="ln-168" href="#ln-168"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-169" name="ln-169" href="#ln-169"></a><span class="k">      </span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-170" name="ln-170" href="#ln-170"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">tag</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tag</span>
+<a id="ln-171" name="ln-171" href="#ln-171"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">rank</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-172" name="ln-172" href="#ln-172"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">p0</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">scal</span>
+<a id="ln-173" name="ln-173" href="#ln-173"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">device_mapped</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-174" name="ln-174" href="#ln-174"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="k">optional</span><span class="p">))</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="k">optional</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">optional</span>
+<a id="ln-175" name="ln-175" href="#ln-175"></a><span class="k">   end subroutine </span><span class="n">registry_register_scalar</span>
+<a id="ln-176" name="ln-176" href="#ln-176"></a>
+<a id="ln-177" name="ln-177" href="#ln-177"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">registry_register_2d</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">tag</span><span class="p">,</span><span class="w"> </span><span class="n">arr</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="k">optional</span><span class="p">,</span><span class="w"> </span><span class="n">device_mapped</span><span class="p">)</span>
+<a id="ln-178" name="ln-178" href="#ln-178"></a><span class="w">      </span><span class="c">!! Register a rank-2 owned field.  `arr` is the full (ghosted) host array; the owned slice is</span>
+<a id="ln-179" name="ln-179" href="#ln-179"></a><span class="w">      </span><span class="c">!! `(ng+1:ng+nx_phys, ng+1:ng+ny_phys)`.</span>
+<a id="ln-180" name="ln-180" href="#ln-180"></a><span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">restart_registry_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<a id="ln-181" name="ln-181" href="#ln-181"></a><span class="w">      </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=*</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tag</span>
+<a id="ln-182" name="ln-182" href="#ln-182"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">target</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">arr</span><span class="p">(:,</span><span class="w"> </span><span class="p">:)</span>
+<a id="ln-183" name="ln-183" href="#ln-183"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">ny_phys</span>
+<a id="ln-184" name="ln-184" href="#ln-184"></a><span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="k">optional</span><span class="p">,</span><span class="w"> </span><span class="n">device_mapped</span>
+<a id="ln-185" name="ln-185" href="#ln-185"></a>
+<a id="ln-186" name="ln-186" href="#ln-186"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">MAX_RESTART_ENTRIES</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-187" name="ln-187" href="#ln-187"></a><span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"restart registry full ("</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">MAX_RESTART_ENTRIES</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-188" name="ln-188" href="#ln-188"></a><span class="w">                           </span><span class="s2">" entries); bump MAX_RESTART_ENTRIES"</span><span class="p">)</span>
+<a id="ln-189" name="ln-189" href="#ln-189"></a><span class="w">         </span><span class="k">error stop</span><span class="w"> </span><span class="s2">"restart registry overflow"</span>
+<a id="ln-190" name="ln-190" href="#ln-190"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-191" name="ln-191" href="#ln-191"></a><span class="k">      </span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-192" name="ln-192" href="#ln-192"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">tag</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tag</span>
+<a id="ln-193" name="ln-193" href="#ln-193"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">rank</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span>
+<a id="ln-194" name="ln-194" href="#ln-194"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">p2</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">arr</span>
+<a id="ln-195" name="ln-195" href="#ln-195"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">ng</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ng</span>
+<a id="ln-196" name="ln-196" href="#ln-196"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">nx_phys</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nx_phys</span>
+<a id="ln-197" name="ln-197" href="#ln-197"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">ny_phys</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ny_phys</span>
+<a id="ln-198" name="ln-198" href="#ln-198"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">nk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-199" name="ln-199" href="#ln-199"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="k">optional</span><span class="p">))</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="k">optional</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">optional</span>
+<a id="ln-200" name="ln-200" href="#ln-200"></a><span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">device_mapped</span><span class="p">))</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">device_mapped</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">device_mapped</span>
+<a id="ln-201" name="ln-201" href="#ln-201"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">registry_register_2d</span>
+<a id="ln-202" name="ln-202" href="#ln-202"></a>
+<a id="ln-203" name="ln-203" href="#ln-203"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">registry_register_3d</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">tag</span><span class="p">,</span><span class="w"> </span><span class="n">arr</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">ny_phys</span><span class="p">,</span><span class="w"> </span><span class="k">optional</span><span class="p">,</span><span class="w"> </span><span class="n">device_mapped</span><span class="p">)</span>
+<a id="ln-204" name="ln-204" href="#ln-204"></a><span class="w">      </span><span class="c">!! Register a rank-3 owned field.  The vertical extent is `size(arr,3)` (layers or</span>
+<a id="ln-205" name="ln-205" href="#ln-205"></a><span class="w">      </span><span class="c">!! interfaces, both fully owned).</span>
+<a id="ln-206" name="ln-206" href="#ln-206"></a><span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">restart_registry_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<a id="ln-207" name="ln-207" href="#ln-207"></a><span class="w">      </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=*</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tag</span>
+<a id="ln-208" name="ln-208" href="#ln-208"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">target</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">arr</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span>
+<a id="ln-209" name="ln-209" href="#ln-209"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="n">nx_phys</span><span class="p">,</span><span class="w"> </span><span class="n">ny_phys</span>
+<a id="ln-210" name="ln-210" href="#ln-210"></a><span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="k">optional</span><span class="p">,</span><span class="w"> </span><span class="n">device_mapped</span>
+<a id="ln-211" name="ln-211" href="#ln-211"></a>
+<a id="ln-212" name="ln-212" href="#ln-212"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">MAX_RESTART_ENTRIES</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-213" name="ln-213" href="#ln-213"></a><span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"restart registry full ("</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">MAX_RESTART_ENTRIES</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-214" name="ln-214" href="#ln-214"></a><span class="w">                           </span><span class="s2">" entries); bump MAX_RESTART_ENTRIES"</span><span class="p">)</span>
+<a id="ln-215" name="ln-215" href="#ln-215"></a><span class="w">         </span><span class="k">error stop</span><span class="w"> </span><span class="s2">"restart registry overflow"</span>
+<a id="ln-216" name="ln-216" href="#ln-216"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-217" name="ln-217" href="#ln-217"></a><span class="k">      </span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-218" name="ln-218" href="#ln-218"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">tag</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tag</span>
+<a id="ln-219" name="ln-219" href="#ln-219"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">rank</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+<a id="ln-220" name="ln-220" href="#ln-220"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">p3</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">arr</span>
+<a id="ln-221" name="ln-221" href="#ln-221"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">ng</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ng</span>
+<a id="ln-222" name="ln-222" href="#ln-222"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">nx_phys</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nx_phys</span>
+<a id="ln-223" name="ln-223" href="#ln-223"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">ny_phys</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ny_phys</span>
+<a id="ln-224" name="ln-224" href="#ln-224"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">nk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span>
+<a id="ln-225" name="ln-225" href="#ln-225"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="k">optional</span><span class="p">))</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="k">optional</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">optional</span>
+<a id="ln-226" name="ln-226" href="#ln-226"></a><span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">device_mapped</span><span class="p">))</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">entries</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">n</span><span class="p">)%</span><span class="n">device_mapped</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">device_mapped</span>
+<a id="ln-227" name="ln-227" href="#ln-227"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">registry_register_3d</span>
+<a id="ln-228" name="ln-228" href="#ln-228"></a>
+<a id="ln-229" name="ln-229" href="#ln-229"></a><span class="k">end module </span><span class="n">rdb_ocean_restart</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

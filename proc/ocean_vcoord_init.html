@@ -1,0 +1,796 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ocean_vcoord_init &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ocean_vcoord_init
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">39 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_vcoord.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_vcoord.f90.html'>rdb_ocean_vcoord.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_vcoord.html'>rdb_ocean_vcoord</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ocean_vcoord_init</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ocean_vcoord_init.html#variable-k~453">k</a>
+            <a class="list-group-item" href="../proc/ocean_vcoord_init.html#variable-nz_local">nz_local</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ocean_vcoord_init.html#src">ocean_vcoord_init</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine ocean_vcoord_init(this, grid, nz_ml)  
+</h2>
+    
+
+    <p>Allocate every per-column array the slot owns: <code>dsig</code>,
+<code>z_ref_global</code>, <code>target_h</code>, <code>z_ref</code>.  All sized once at init —
+grids don&rsquo;t resize.  Host allocations only; <code>enter_data</code> ships
+them to the device.</p>
+
+    <h3>Type Bound</h3>
+    <p><a href='../type/ocean_vcoord_t.html'>ocean_vcoord_t</a></p>
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~614"></span>
+              class(<a href='../type/ocean_vcoord_t.html'>ocean_vcoord_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~315"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz_ml~39"></span>
+              integer,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz_ml</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_vcoord_init~~CallsGraph Pages: 1 -->
+<svg id="prococean_vcoord_initCallsGraph" width="641pt" height="386pt"
+ viewBox="0.00 0.00 641.00 386.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_vcoord_init~~CallsGraph" class="graph" transform="scale(0.967796 0.967796) rotate(0) translate(4 395.27)">
+<title>proc~~ocean_vcoord_init~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-395.27 658.33,-395.27 658.33,4 -4,4"/>
+<!-- proc~ocean_vcoord_init -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node1" class="node">
+<title>proc~ocean_vcoord_init</title>
+<polygon fill="none" stroke="black" points="202.02,-129.27 0,-129.27 0,-105 202.02,-105 202.02,-129.27"/>
+<text xml:space="preserve" text-anchor="middle" x="101.01" y="-113.54" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_vcoord_t%ocean_vcoord_init</text>
+</g>
+<!-- interface~alloc_fill -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node2" class="node">
+<title>interface~alloc_fill</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node2"><a xlink:href="../interface/alloc_fill.html" xlink:title="alloc_fill">
+<polygon fill="#a7506f" stroke="#a7506f" points="350.79,-244.27 295.77,-244.27 295.77,-220 350.79,-220 350.79,-244.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-228.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">alloc_fill</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_vcoord_init&#45;&gt;interface~alloc_fill -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge1" class="edge">
+<title>proc~ocean_vcoord_init&#45;&gt;interface~alloc_fill</title>
+<path fill="none" stroke="#ff0000" d="M119.82,-129.76C145.2,-147.35 193.6,-179.52 238.02,-201.13 252.87,-208.36 269.87,-214.92 284.69,-220.12"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="283.5,-223.41 294.09,-223.34 285.76,-216.79 283.5,-223.41"/>
+</g>
+<!-- proc~column_pool_reserve -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node3" class="node">
+<title>proc~column_pool_reserve</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node3"><a xlink:href="../proc/column_pool_reserve.html" xlink:title="column_pool_reserve">
+<polygon fill="#d9534f" stroke="#d9534f" points="385.67,-192.27 260.9,-192.27 260.9,-168 385.67,-168 385.67,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">column_pool_reserve</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_vcoord_init&#45;&gt;proc~column_pool_reserve -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge2" class="edge">
+<title>proc~ocean_vcoord_init&#45;&gt;proc~column_pool_reserve</title>
+<path fill="none" stroke="#ff0000" d="M140.83,-129.75C167.94,-138.4 205.05,-149.94 238.02,-159.13 244.79,-161.02 251.88,-162.92 258.96,-164.76"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="258,-168.12 268.56,-167.21 259.74,-161.34 258,-168.12"/>
+</g>
+<!-- proc~field_pool_reserve -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node4" class="node">
+<title>proc~field_pool_reserve</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node4"><a xlink:href="../proc/field_pool_reserve.html" xlink:title="field_pool_reserve">
+<polygon fill="#d9534f" stroke="#d9534f" points="377.42,-150.27 269.15,-150.27 269.15,-126 377.42,-126 377.42,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">field_pool_reserve</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_vcoord_init&#45;&gt;proc~field_pool_reserve -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge3" class="edge">
+<title>proc~ocean_vcoord_init&#45;&gt;proc~field_pool_reserve</title>
+<path fill="none" stroke="#ff0000" d="M202.48,-126.71C221.28,-128.51 240.46,-130.33 257.8,-131.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="257.12,-135.44 267.41,-132.9 257.78,-128.47 257.12,-135.44"/>
+</g>
+<!-- proc~ocean_remap_nwork -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node5" class="node">
+<title>proc~ocean_remap_nwork</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node5"><a xlink:href="../proc/ocean_remap_nwork.html" xlink:title="ocean_remap_nwork">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="384.17,-108.27 262.4,-108.27 262.4,-84 384.17,-84 384.17,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_remap_nwork</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_vcoord_init&#45;&gt;proc~ocean_remap_nwork -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge4" class="edge">
+<title>proc~ocean_vcoord_init&#45;&gt;proc~ocean_remap_nwork</title>
+<path fill="none" stroke="#ff0000" d="M202.48,-107.56C218.82,-106 235.45,-104.41 250.91,-102.94"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="250.81,-106.46 260.43,-102.03 250.15,-99.5 250.81,-106.46"/>
+</g>
+<!-- proc~ocean_vcoord_fp_real -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node6" class="node">
+<title>proc~ocean_vcoord_fp_real</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node6"><a xlink:href="../proc/ocean_vcoord_fp_real.html" xlink:title="ocean_vcoord_fp_real">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="387.17,-66.27 259.4,-66.27 259.4,-42 387.17,-42 387.17,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-50.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_vcoord_fp_real</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_vcoord_init&#45;&gt;proc~ocean_vcoord_fp_real -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge5" class="edge">
+<title>proc~ocean_vcoord_init&#45;&gt;proc~ocean_vcoord_fp_real</title>
+<path fill="none" stroke="#ff0000" d="M140.83,-104.52C167.94,-95.87 205.05,-84.33 238.02,-75.14 244.79,-73.25 251.88,-71.35 258.96,-69.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="259.74,-72.93 268.56,-67.06 258,-66.15 259.74,-72.93"/>
+</g>
+<!-- proc~ocean_vcoord_remap_ws_size -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node7" class="node">
+<title>proc~ocean_vcoord_remap_ws_size</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node7"><a xlink:href="../proc/ocean_vcoord_remap_ws_size.html" xlink:title="ocean_vcoord_remap_ws_size">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="408.54,-24.27 238.02,-24.27 238.02,0 408.54,0 408.54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="323.28" y="-8.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_vcoord_remap_ws_size</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_vcoord_init&#45;&gt;proc~ocean_vcoord_remap_ws_size -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge6" class="edge">
+<title>proc~ocean_vcoord_init&#45;&gt;proc~ocean_vcoord_remap_ws_size</title>
+<path fill="none" stroke="#ff0000" d="M118.27,-104.75C142.91,-86.55 191.73,-52.64 238.02,-33.14 242.32,-31.32 246.81,-29.64 251.38,-28.09"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="252.22,-31.49 260.71,-25.15 250.12,-24.82 252.22,-31.49"/>
+</g>
+<!-- proc~alloc_fill_i1 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node8" class="node">
+<title>proc~alloc_fill_i1</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node8"><a xlink:href="../proc/alloc_fill_i1.html" xlink:title="alloc_fill_i1">
+<polygon fill="#d9534f" stroke="#d9534f" points="538.19,-391.27 468.17,-391.27 468.17,-367 538.19,-367 538.19,-391.27"/>
+<text xml:space="preserve" text-anchor="middle" x="503.18" y="-375.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">alloc_fill_i1</text>
+</a>
+</g>
+</g>
+<!-- interface~alloc_fill&#45;&gt;proc~alloc_fill_i1 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge7" class="edge">
+<title>interface~alloc_fill&#45;&gt;proc~alloc_fill_i1</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M333.1,-244.69C351.24,-269.65 395.19,-325.87 444.54,-358.13 448.5,-360.72 452.82,-363.05 457.26,-365.12"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="455.75,-368.28 466.32,-368.92 458.45,-361.82 455.75,-368.28"/>
+</g>
+<!-- proc~alloc_fill_i2 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node9" class="node">
+<title>proc~alloc_fill_i2</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node9"><a xlink:href="../proc/alloc_fill_i2.html" xlink:title="alloc_fill_i2">
+<polygon fill="#d9534f" stroke="#d9534f" points="538.19,-349.27 468.17,-349.27 468.17,-325 538.19,-325 538.19,-349.27"/>
+<text xml:space="preserve" text-anchor="middle" x="503.18" y="-333.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">alloc_fill_i2</text>
+</a>
+</g>
+</g>
+<!-- interface~alloc_fill&#45;&gt;proc~alloc_fill_i2 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge8" class="edge">
+<title>interface~alloc_fill&#45;&gt;proc~alloc_fill_i2</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M339.4,-244.65C361.41,-262.41 404.1,-295.1 444.54,-316.13 448.52,-318.2 452.75,-320.16 457.04,-321.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="455.73,-325.23 466.31,-325.68 458.32,-318.73 455.73,-325.23"/>
+</g>
+<!-- proc~alloc_fill_i3 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node10" class="node">
+<title>proc~alloc_fill_i3</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node10"><a xlink:href="../proc/alloc_fill_i3.html" xlink:title="alloc_fill_i3">
+<polygon fill="#d9534f" stroke="#d9534f" points="538.19,-307.27 468.17,-307.27 468.17,-283 538.19,-283 538.19,-307.27"/>
+<text xml:space="preserve" text-anchor="middle" x="503.18" y="-291.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">alloc_fill_i3</text>
+</a>
+</g>
+</g>
+<!-- interface~alloc_fill&#45;&gt;proc~alloc_fill_i3 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge9" class="edge">
+<title>interface~alloc_fill&#45;&gt;proc~alloc_fill_i3</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M350.91,-241.57C378.99,-251.51 423.71,-267.35 457.26,-279.23"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="455.7,-282.39 466.29,-282.43 458.03,-275.79 455.7,-282.39"/>
+</g>
+<!-- proc~alloc_fill_r1 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node11" class="node">
+<title>proc~alloc_fill_r1</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node11"><a xlink:href="../proc/alloc_fill_r1.html" xlink:title="alloc_fill_r1">
+<polygon fill="#d9534f" stroke="#d9534f" points="538.94,-265.27 467.42,-265.27 467.42,-241 538.94,-241 538.94,-265.27"/>
+<text xml:space="preserve" text-anchor="middle" x="503.18" y="-249.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">alloc_fill_r1</text>
+</a>
+</g>
+</g>
+<!-- interface~alloc_fill&#45;&gt;proc~alloc_fill_r1 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge10" class="edge">
+<title>interface~alloc_fill&#45;&gt;proc~alloc_fill_r1</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M350.91,-235.28C378.57,-238.54 422.39,-243.72 455.76,-247.66"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="455.23,-251.12 465.58,-248.81 456.06,-244.17 455.23,-251.12"/>
+</g>
+<!-- proc~alloc_fill_r2 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node12" class="node">
+<title>proc~alloc_fill_r2</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node12"><a xlink:href="../proc/alloc_fill_r2.html" xlink:title="alloc_fill_r2">
+<polygon fill="#d9534f" stroke="#d9534f" points="538.94,-223.27 467.42,-223.27 467.42,-199 538.94,-199 538.94,-223.27"/>
+<text xml:space="preserve" text-anchor="middle" x="503.18" y="-207.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">alloc_fill_r2</text>
+</a>
+</g>
+</g>
+<!-- interface~alloc_fill&#45;&gt;proc~alloc_fill_r2 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge11" class="edge">
+<title>interface~alloc_fill&#45;&gt;proc~alloc_fill_r2</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M350.91,-228.99C378.57,-225.73 422.39,-220.55 455.76,-216.61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="456.06,-220.1 465.58,-215.46 455.23,-213.15 456.06,-220.1"/>
+</g>
+<!-- proc~alloc_fill_r3 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node13" class="node">
+<title>proc~alloc_fill_r3</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node13"><a xlink:href="../proc/alloc_fill_r3.html" xlink:title="alloc_fill_r3">
+<polygon fill="#d9534f" stroke="#d9534f" points="538.94,-181.27 467.42,-181.27 467.42,-157 538.94,-157 538.94,-181.27"/>
+<text xml:space="preserve" text-anchor="middle" x="503.18" y="-165.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">alloc_fill_r3</text>
+</a>
+</g>
+</g>
+<!-- interface~alloc_fill&#45;&gt;proc~alloc_fill_r3 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge12" class="edge">
+<title>interface~alloc_fill&#45;&gt;proc~alloc_fill_r3</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M350.91,-222.7C378.81,-212.82 423.15,-197.12 456.63,-185.27"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="457.39,-188.71 465.65,-182.07 455.06,-182.11 457.39,-188.71"/>
+</g>
+<!-- proc~alloc_fill_r4 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node14" class="node">
+<title>proc~alloc_fill_r4</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node14"><a xlink:href="../proc/alloc_fill_r4.html" xlink:title="alloc_fill_r4">
+<polygon fill="#d9534f" stroke="#d9534f" points="538.94,-139.27 467.42,-139.27 467.42,-115 538.94,-115 538.94,-139.27"/>
+<text xml:space="preserve" text-anchor="middle" x="503.18" y="-123.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">alloc_fill_r4</text>
+</a>
+</g>
+</g>
+<!-- interface~alloc_fill&#45;&gt;proc~alloc_fill_r4 -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge13" class="edge">
+<title>interface~alloc_fill&#45;&gt;proc~alloc_fill_r4</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M351.07,-226.79C368.77,-222.24 391.71,-214.28 408.54,-201.13 430.98,-183.6 422.08,-165.63 444.54,-148.13 448.27,-145.23 452.45,-142.7 456.8,-140.5"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="458,-143.79 465.75,-136.56 455.19,-137.38 458,-143.79"/>
+</g>
+<!-- proc~ws_balanced_nwork -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node15" class="node">
+<title>proc~ws_balanced_nwork</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node15"><a xlink:href="../proc/ws_balanced_nwork.html" xlink:title="ws_balanced_nwork">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="561.81,-97.27 444.54,-97.27 444.54,-73 561.81,-73 561.81,-97.27"/>
+<text xml:space="preserve" text-anchor="middle" x="503.18" y="-81.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ws_balanced_nwork</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_remap_nwork&#45;&gt;proc~ws_balanced_nwork -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge14" class="edge">
+<title>proc~ocean_remap_nwork&#45;&gt;proc~ws_balanced_nwork</title>
+<path fill="none" stroke="#00ffff" d="M384.51,-92.41C400,-91.45 416.79,-90.41 432.71,-89.43"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="432.84,-92.93 442.61,-88.82 432.41,-85.94 432.84,-92.93"/>
+</g>
+<!-- proc~fill_flat_i -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node16" class="node">
+<title>proc~fill_flat_i</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node16"><a xlink:href="../proc/fill_flat_i.html" xlink:title="fill_flat_i">
+<polygon fill="#d9534f" stroke="#d9534f" points="653.58,-349.27 598.56,-349.27 598.56,-325 653.58,-325 653.58,-349.27"/>
+<text xml:space="preserve" text-anchor="middle" x="626.07" y="-333.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fill_flat_i</text>
+</a>
+</g>
+</g>
+<!-- proc~alloc_fill_i1&#45;&gt;proc~fill_flat_i -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge15" class="edge">
+<title>proc~alloc_fill_i1&#45;&gt;proc~fill_flat_i</title>
+<path fill="none" stroke="#ff0000" d="M538.5,-367.21C553.92,-361.85 572.16,-355.52 587.91,-350.04"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="588.62,-353.5 596.92,-346.91 586.33,-346.89 588.62,-353.5"/>
+</g>
+<!-- proc~alloc_fill_i2&#45;&gt;proc~fill_flat_i -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge16" class="edge">
+<title>proc~alloc_fill_i2&#45;&gt;proc~fill_flat_i</title>
+<path fill="none" stroke="#ffbf00" d="M538.5,-337.13C553.63,-337.13 571.46,-337.13 587,-337.13"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="586.84,-340.64 596.84,-337.14 586.84,-333.64 586.84,-340.64"/>
+</g>
+<!-- proc~alloc_fill_i3&#45;&gt;proc~fill_flat_i -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge17" class="edge">
+<title>proc~alloc_fill_i3&#45;&gt;proc~fill_flat_i</title>
+<path fill="none" stroke="#7fff00" d="M538.5,-307.06C553.92,-312.42 572.16,-318.75 587.91,-324.23"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="586.33,-327.38 596.92,-327.36 588.62,-320.77 586.33,-327.38"/>
+</g>
+<!-- proc~fill_flat_r -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_node17" class="node">
+<title>proc~fill_flat_r</title>
+<g id="a_proc~~ocean_vcoord_init~~CallsGraph_node17"><a xlink:href="../proc/fill_flat_r.html" xlink:title="fill_flat_r">
+<polygon fill="#d9534f" stroke="#d9534f" points="654.33,-202.27 597.81,-202.27 597.81,-178 654.33,-178 654.33,-202.27"/>
+<text xml:space="preserve" text-anchor="middle" x="626.07" y="-186.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fill_flat_r</text>
+</a>
+</g>
+</g>
+<!-- proc~alloc_fill_r1&#45;&gt;proc~fill_flat_r -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge18" class="edge">
+<title>proc~alloc_fill_r1&#45;&gt;proc~fill_flat_r</title>
+<path fill="none" stroke="#00ff3f" d="M539.18,-241.89C546.78,-239.03 554.68,-235.74 561.81,-232.13 574.73,-225.61 588.21,-216.95 599.39,-209.19"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="601.19,-212.21 607.32,-203.56 597.14,-206.5 601.19,-212.21"/>
+</g>
+<!-- proc~alloc_fill_r2&#45;&gt;proc~fill_flat_r -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge19" class="edge">
+<title>proc~alloc_fill_r2&#45;&gt;proc~fill_flat_r</title>
+<path fill="none" stroke="#00ffff" d="M539.14,-205.06C553.92,-202.49 571.19,-199.49 586.36,-196.86"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="586.72,-200.35 595.98,-195.19 585.53,-193.45 586.72,-200.35"/>
+</g>
+<!-- proc~alloc_fill_r3&#45;&gt;proc~fill_flat_r -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge20" class="edge">
+<title>proc~alloc_fill_r3&#45;&gt;proc~fill_flat_r</title>
+<path fill="none" stroke="#003fff" d="M539.14,-175.21C553.92,-177.78 571.19,-180.78 586.36,-183.41"/>
+<polygon fill="#003fff" stroke="#003fff" points="585.53,-186.82 595.98,-185.08 586.72,-179.92 585.53,-186.82"/>
+</g>
+<!-- proc~alloc_fill_r4&#45;&gt;proc~fill_flat_r -->
+<g id="proc~~ocean_vcoord_init~~CallsGraph_edge21" class="edge">
+<title>proc~alloc_fill_r4&#45;&gt;proc~fill_flat_r</title>
+<path fill="none" stroke="#7f00ff" d="M539.18,-138.38C546.78,-141.24 554.68,-144.53 561.81,-148.13 574.73,-154.66 588.21,-163.32 599.39,-171.08"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="597.14,-173.77 607.32,-176.71 601.19,-168.06 597.14,-173.77"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_vcoord_initCallsGraph = svgPanZoom('#prococean_vcoord_initCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k~453"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz_local"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz_local</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_vcoord_init</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">nz_ml</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Allocate every per-column array the slot owns: `dsig`,</span>
+<span class="w">      </span><span class="c">!! `z_ref_global`, `target_h`, `z_ref`.  All sized once at init —</span>
+<span class="w">      </span><span class="c">!! grids don't resize.  Host allocations only; `enter_data` ships</span>
+<span class="w">      </span><span class="c">!! them to the device.</span>
+<span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">ocean_vcoord_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nz_ml</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nz_local</span><span class="p">,</span><span class="w"> </span><span class="n">k</span>
+<span class="w">      </span><span class="n">nz_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">nz_ml</span><span class="p">))</span><span class="w"> </span><span class="n">nz_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nz_ml</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nz_local</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="n">nz_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">nx_total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">ny_total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">nz_ml</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nz_local</span>
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">dsig</span><span class="p">(</span><span class="n">nz_local</span><span class="p">))</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nz_local</span>
+<span class="w">         </span><span class="n">this</span><span class="p">%</span><span class="n">dsig</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.0_wp</span><span class="o">/</span><span class="kt">real</span><span class="p">(</span><span class="n">nz_local</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="w">      </span><span class="c">! Default reference z-interfaces: uniform 0..1 normalised.  The</span>
+<span class="w">      </span><span class="c">! ZSIGMA / ZSTAR_SIGMA branches that consume this expect absolute</span>
+<span class="w">      </span><span class="c">! metre values from the input parser; the normalised default</span>
+<span class="w">      </span><span class="c">! is only useful for VCOORD_SIGMA (which ignores it)</span>
+<span class="w">      </span><span class="c">! and for unit tests that pre-populate before running.</span>
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">z_ref_global</span><span class="p">(</span><span class="mi">0</span><span class="p">:</span><span class="n">nz_local</span><span class="p">))</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">nz_local</span>
+<span class="w">         </span><span class="n">this</span><span class="p">%</span><span class="n">z_ref_global</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kt">real</span><span class="p">(</span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span><span class="o">/</span><span class="kt">real</span><span class="p">(</span><span class="n">nz_local</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">target_h</span><span class="p">(</span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">nz_local</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">      </span><span class="c">! Per-column z* reference table — sized but not populated.  Callers</span>
+<span class="w">      </span><span class="c">! invoke `build_zref_full(h_bed)` once at setup to fill it.  Until</span>
+<span class="w">      </span><span class="c">! then, ZSTAR_FULL's `compute_target_h` walks a column of zeros,</span>
+<span class="w">      </span><span class="c">! which the formula safely degrades to an all-h_min vanishing-</span>
+<span class="w">      </span><span class="c">! layer column (the dry / shallow degenerate case).</span>
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">z_ref</span><span class="p">(</span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">:</span><span class="n">nz_local</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! Geopotential depth of the column top.  Zero = the `z = 0` datum;</span>
+<span class="w">      </span><span class="c">! `configure_ocean_cavity` overwrites it with the static ice draft</span>
+<span class="w">      </span><span class="c">! when a cavity is configured.  Allocated unconditionally so the</span>
+<span class="w">      </span><span class="c">! Z_FIXED kernel never sees a placeholder-sized array.</span>
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">z_top</span><span class="p">(</span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! `VCOORD_Z_FIXED` stretched nominal profile — allocated</span>
+<span class="w">      </span><span class="c">! unconditionally (zeros) so the target kernel's explicit-shape</span>
+<span class="w">      </span><span class="c">! dummies never see a placeholder; filled by</span>
+<span class="w">      </span><span class="c">! `ocean_vcoord_set_z_fixed_profile` only when a profile is set.</span>
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">z_fixed_zi</span><span class="p">(</span><span class="mi">0</span><span class="p">:</span><span class="n">nz_local</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">z_fixed_dz</span><span class="p">(</span><span class="n">nz_local</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! Isopycnal target densities — sized `0:nz_ml`, populated by the</span>
+<span class="w">      </span><span class="c">! setup wiring only when `coord_type == VCOORD_RHO`.  Default is a</span>
+<span class="w">      </span><span class="c">! benign monotone ramp (1020..1030 kg/m³) so the slot is always</span>
+<span class="w">      </span><span class="c">! valid; the setup path overwrites it from the input.</span>
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">rho_target</span><span class="p">(</span><span class="mi">0</span><span class="p">:</span><span class="n">nz_local</span><span class="p">))</span>
+<span class="w">      </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">nz_local</span>
+<span class="w">         </span><span class="n">this</span><span class="p">%</span><span class="n">rho_target</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">102</span><span class="mf">0.0_wp</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="mf">0.0_wp</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span><span class="o">/</span><span class="kt">real</span><span class="p">(</span><span class="n">nz_local</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end do</span>
+
+<span class="w">      </span><span class="c">! ALE remap scratch — persistent so the remap step doesn't</span>
+<span class="w">      </span><span class="c">! allocate fresh host buffers per call (the DCs there were</span>
+<span class="w">      </span><span class="c">! reading device-resident `ms%h_layer` and writing into freshly-</span>
+<span class="w">      </span><span class="c">! allocated host arrays, forcing per-iteration H↔D transfers</span>
+<span class="w">      </span><span class="c">! that dominated wallclock in production runs).</span>
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">remap_total_h</span><span class="p">(</span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">))</span>
+<span class="w">      </span><span class="k">call </span><span class="n">alloc_fill</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">remap_total_h</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">remap_h_ref</span><span class="p">(</span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">remap_h_old</span><span class="p">(</span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">nz_local</span><span class="p">),</span><span class="w"> </span><span class="n">source</span><span class="o">=</span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">      </span><span class="c">! Column-remap workspace, sized for the larger face set (nx+1 or ny+1 faces).</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">remap_nwork</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ocean_remap_nwork</span><span class="p">((</span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="o">*</span><span class="p">(</span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">remap_nzw</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nz_local</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">remap_nblk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">remap_nwork</span><span class="o">/</span><span class="n">WS_LANES</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="k">call </span><span class="n">column_pool_reserve</span><span class="p">(</span><span class="n">ocean_vcoord_remap_ws_size</span><span class="p">(</span><span class="n">this</span><span class="p">))</span>
+<span class="w">      </span><span class="c">! The remap's per-call scratch: 8 cell-centre fields in the shared field pool.</span>
+<span class="w">      </span><span class="k">call </span><span class="n">field_pool_reserve</span><span class="p">(</span><span class="n">ocean_vcoord_fp_real</span><span class="p">(</span><span class="n">this</span><span class="p">),</span><span class="w"> </span><span class="mi">0_int64</span><span class="p">)</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">is_init</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">ocean_vcoord_init</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,896 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>wl_gasex_accumulate_impl &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>wl_gasex_accumulate_impl
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">13 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_wombatlite_gasex.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_wombatlite_gasex.f90.html'>rdb_wombatlite_gasex.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_wombatlite_gasex.html'>rdb_wombatlite_gasex</a></li>
+            <li class="breadcrumb-item active" aria-current="page">wl_gasex_accumulate_impl</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/wl_gasex_accumulate_impl.html#variable-i~478">i</a>
+            <a class="list-group-item" href="../proc/wl_gasex_accumulate_impl.html#variable-j~439">j</a>
+            <a class="list-group-item" href="../proc/wl_gasex_accumulate_impl.html#variable-wo">wo</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/wl_gasex_accumulate_impl.html#src">wl_gasex_accumulate_impl</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine wl_gasex_accumulate_impl(nx, ny, is, ie, js, je, w, u10sq, openw, patm, a_wo, a_wop)  
+</h2>
+    
+
+    <p>Fold one step&rsquo;s inputs into the window means of the owned cells, one launch: <code>a &lt;- a + (x - a) w</code> for
+<code>x = openw u10sq</code> and <code>x = openw u10sq patm</code>, <code>w = dt/(t_acc + dt)</code> (the caller advances <code>t_acc</code>). At
+<code>w = 1</code> into zeroed means the result is <code>x</code> itself, bitwise (thermo ratio 1). Non-finite inputs propagate.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~531"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~525"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is~76"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ie~78"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ie</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-js~74"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>js</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-je~73"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>je</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-w~51"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>w</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-u10sq~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>u10sq</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-openw~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>openw</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-patm~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>patm</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-a_wo"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>a_wo</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-a_wop"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>a_wop</strong>(nx,ny)</td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~wl_gasex_accumulate_impl~~CallsGraph Pages: 1 -->
+<svg id="procwl_gasex_accumulate_implCallsGraph" width="254pt" height="32pt"
+ viewBox="0.00 0.00 254.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~wl_gasex_accumulate_impl~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~wl_gasex_accumulate_impl~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 249.52,-28.27 249.52,4 -4,4"/>
+<!-- proc~wl_gasex_accumulate_impl -->
+<g id="proc~~wl_gasex_accumulate_impl~~CallsGraph_node1" class="node">
+<title>proc~wl_gasex_accumulate_impl</title>
+<polygon fill="none" stroke="black" points="155.52,-24.27 0,-24.27 0,0 155.52,0 155.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="77.76" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">wl_gasex_accumulate_impl</text>
+</g>
+<!-- local -->
+<g id="proc~~wl_gasex_accumulate_impl~~CallsGraph_node2" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="245.52,-24.27 191.52,-24.27 191.52,0 245.52,0 245.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="218.52" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~wl_gasex_accumulate_impl&#45;&gt;local -->
+<g id="proc~~wl_gasex_accumulate_impl~~CallsGraph_edge1" class="edge">
+<title>proc~wl_gasex_accumulate_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff0000" d="M155.85,-12.13C164.2,-12.13 172.4,-12.13 179.96,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="179.72,-15.64 189.72,-12.14 179.72,-8.64 179.72,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~wl_gasex_accumulate_impl~~CalledByGraph Pages: 1 -->
+<svg id="procwl_gasex_accumulate_implCalledByGraph" width="641pt" height="55pt"
+ viewBox="0.00 0.00 641.00 55.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph" class="graph" transform="scale(0.478926 0.478926) rotate(0) translate(4 111.27)">
+<title>proc~~wl_gasex_accumulate_impl~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-111.27 1334.41,-111.27 1334.41,4 -4,4"/>
+<!-- proc~wl_gasex_accumulate_impl -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_node1" class="node">
+<title>proc~wl_gasex_accumulate_impl</title>
+<polygon fill="none" stroke="black" points="1330.41,-85.27 1174.89,-85.27 1174.89,-61 1330.41,-61 1330.41,-85.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1252.65" y="-69.53" font-family="Helvetica,sans-Serif" font-size="10.50">wl_gasex_accumulate_impl</text>
+</g>
+<!-- proc~ocean_wombatlite_gas_accumulate -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_node2" class="node">
+<title>proc~ocean_wombatlite_gas_accumulate</title>
+<g id="a_proc~~wl_gasex_accumulate_impl~~CalledByGraph_node2"><a xlink:href="../proc/ocean_wombatlite_gas_accumulate.html" xlink:title="ocean_wombatlite_gas_accumulate">
+<polygon fill="#d9534f" stroke="#d9534f" points="1138.89,-85.27 937.62,-85.27 937.62,-61 1138.89,-61 1138.89,-85.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1038.26" y="-69.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_wombatlite_gas_accumulate</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_wombatlite_gas_accumulate&#45;&gt;proc~wl_gasex_accumulate_impl -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_edge1" class="edge">
+<title>proc~ocean_wombatlite_gas_accumulate&#45;&gt;proc~wl_gasex_accumulate_impl</title>
+<path fill="none" stroke="#ff0000" d="M1139.23,-73.13C1147.19,-73.13 1155.18,-73.13 1163.05,-73.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1162.95,-76.64 1172.95,-73.14 1162.95,-69.64 1162.95,-76.64"/>
+</g>
+<!-- proc~ocean_wombatlite_gas_inputs -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_node3" class="node">
+<title>proc~ocean_wombatlite_gas_inputs</title>
+<g id="a_proc~~wl_gasex_accumulate_impl~~CalledByGraph_node3"><a xlink:href="../proc/ocean_wombatlite_gas_inputs.html" xlink:title="ocean_wombatlite_gas_inputs">
+<polygon fill="#d9534f" stroke="#d9534f" points="901.62,-106.27 731.1,-106.27 731.1,-82 901.62,-82 901.62,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="816.36" y="-90.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_wombatlite_gas_inputs</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_wombatlite_gas_inputs&#45;&gt;proc~ocean_wombatlite_gas_accumulate -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_edge2" class="edge">
+<title>proc~ocean_wombatlite_gas_inputs&#45;&gt;proc~ocean_wombatlite_gas_accumulate</title>
+<path fill="none" stroke="#ff0000" d="M902.06,-86.05C909.87,-85.3 917.87,-84.54 925.87,-83.77"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="926.04,-87.27 935.66,-82.84 925.38,-80.3 926.04,-87.27"/>
+</g>
+<!-- proc~ocean_wombatlite_source -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_node4" class="node">
+<title>proc~ocean_wombatlite_source</title>
+<g id="a_proc~~wl_gasex_accumulate_impl~~CalledByGraph_node4"><a xlink:href="../proc/ocean_wombatlite_source.html" xlink:title="ocean_wombatlite_source">
+<polygon fill="#d9534f" stroke="#d9534f" points="891.12,-64.27 741.6,-64.27 741.6,-40 891.12,-40 891.12,-64.27"/>
+<text xml:space="preserve" text-anchor="middle" x="816.36" y="-48.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_wombatlite_source</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_wombatlite_source&#45;&gt;proc~ocean_wombatlite_gas_accumulate -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_edge3" class="edge">
+<title>proc~ocean_wombatlite_source&#45;&gt;proc~ocean_wombatlite_gas_accumulate</title>
+<path fill="none" stroke="#ff0000" d="M891.5,-59.22C902.65,-60.28 914.35,-61.4 926.07,-62.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="925.5,-65.98 935.79,-63.44 926.17,-59.01 925.5,-65.98"/>
+</g>
+<!-- proc~apply_deferred_thermo -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_node5" class="node">
+<title>proc~apply_deferred_thermo</title>
+<g id="a_proc~~wl_gasex_accumulate_impl~~CalledByGraph_node5"><a xlink:href="../proc/apply_deferred_thermo.html" xlink:title="apply_deferred_thermo">
+<polygon fill="#d9534f" stroke="#d9534f" points="695.1,-66.27 559.08,-66.27 559.08,-42 695.1,-42 695.1,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="627.09" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_thermo</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_thermo&#45;&gt;proc~ocean_wombatlite_source -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_edge5" class="edge">
+<title>proc~apply_deferred_thermo&#45;&gt;proc~ocean_wombatlite_source</title>
+<path fill="none" stroke="#00ffff" d="M695.43,-53.42C706.6,-53.3 718.31,-53.17 729.86,-53.05"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="729.84,-56.55 739.81,-52.94 729.77,-49.55 729.84,-56.55"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_node6" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~wl_gasex_accumulate_impl~~CalledByGraph_node6"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="363.06,-86.27 287.04,-86.27 287.04,-62 363.06,-62 363.06,-86.27"/>
+<text xml:space="preserve" text-anchor="middle" x="325.05" y="-70.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_wombatlite_gas_inputs -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_edge4" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_wombatlite_gas_inputs</title>
+<path fill="none" stroke="#ff0000" d="M363.23,-75.65C438.4,-78.73 610.56,-85.76 719.42,-90.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="719.08,-93.7 729.22,-90.61 719.37,-86.71 719.08,-93.7"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_node9" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~wl_gasex_accumulate_impl~~CalledByGraph_node9"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="523.08,-66.27 399.06,-66.27 399.06,-42 523.08,-42 523.08,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="461.07" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_edge12" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#00ff00" d="M363.38,-68.56C370.94,-67.44 379.14,-66.21 387.45,-64.97"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="387.93,-68.44 397.3,-63.5 386.9,-61.52 387.93,-68.44"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_node7" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~wl_gasex_accumulate_impl~~CalledByGraph_node7"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="672.6,-24.27 581.58,-24.27 581.58,0 672.6,0 672.6,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="627.09" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ocean_wombatlite_source -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_edge6" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ocean_wombatlite_source</title>
+<path fill="none" stroke="#00ffff" d="M672.95,-21.72C694.62,-26.35 721.14,-32.01 745.39,-37.19"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="744.35,-40.55 754.86,-39.21 745.81,-33.7 744.35,-40.55"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_node8" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~wl_gasex_accumulate_impl~~CalledByGraph_node8"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="251.04,-107.27 140.52,-107.27 140.52,-83 251.04,-83 251.04,-107.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.78" y="-91.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_edge8" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#00ff00" d="M251.49,-86.11C259.46,-84.79 267.62,-83.45 275.45,-82.15"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="275.85,-85.64 285.15,-80.55 274.71,-78.73 275.85,-85.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_edge7" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo</title>
+<path fill="none" stroke="#ff0000" d="M523.14,-54.13C531.01,-54.13 539.14,-54.13 547.24,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="547.11,-57.64 557.11,-54.14 547.11,-50.64 547.11,-57.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_edge10" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#0000ff" d="M511.28,-41.53C529.82,-36.79 551.03,-31.35 570.14,-26.46"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="570.82,-29.9 579.64,-24.03 569.09,-23.12 570.82,-29.9"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_node10" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~wl_gasex_accumulate_impl~~CalledByGraph_node10"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="243.54,-65.27 148.02,-65.27 148.02,-41 243.54,-41 243.54,-65.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.78" y="-49.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_edge9" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#00ff00" d="M243.81,-60.89C254.21,-62.61 265.25,-64.43 275.7,-66.16"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="274.82,-69.56 285.26,-67.73 275.96,-62.65 274.82,-69.56"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_node11" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~wl_gasex_accumulate_impl~~CalledByGraph_node11"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="104.52,-107.27 0,-107.27 0,-83 104.52,-83 104.52,-107.27"/>
+<text xml:space="preserve" text-anchor="middle" x="52.26" y="-91.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~advance_one_step -->
+<g id="proc~~wl_gasex_accumulate_impl~~CalledByGraph_edge11" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~advance_one_step</title>
+<path fill="none" stroke="#ff0000" d="M104.75,-95.13C112.59,-95.13 120.78,-95.13 128.88,-95.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="128.71,-98.64 138.71,-95.14 128.71,-91.64 128.71,-98.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocwl_gasex_accumulate_implCalledByGraph = svgPanZoom('#procwl_gasex_accumulate_implCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-i~478"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>i</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-j~439"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>j</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wo"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wo</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">wl_gasex_accumulate_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="n">u10sq</span><span class="p">,</span><span class="w"> </span><span class="n">openw</span><span class="p">,</span><span class="w"> </span><span class="n">patm</span><span class="p">,</span><span class="w"> </span><span class="n">a_wo</span><span class="p">,</span><span class="w"> </span><span class="n">a_wop</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Fold one step's inputs into the window means of the owned cells, one launch: `a &lt;- a + (x - a) w` for</span>
+<span class="w">      </span><span class="c">!! `x = openw u10sq` and `x = openw u10sq patm`, `w = dt/(t_acc + dt)` (the caller advances `t_acc`). At</span>
+<span class="w">      </span><span class="c">!! `w = 1` into zeroed means the result is `x` itself, bitwise (thermo ratio 1). Non-finite inputs propagate.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">js</span><span class="p">,</span><span class="w"> </span><span class="n">je</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">w</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">u10sq</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">openw</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">patm</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">a_wo</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">a_wop</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wo</span>
+
+<span class="w">      </span><span class="k">do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">j</span><span class="o">=</span><span class="n">js</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="o">=</span><span class="k">is</span><span class="p">:</span><span class="n">ie</span><span class="p">)</span><span class="w"> </span><span class="n">local</span><span class="p">(</span><span class="n">wo</span><span class="p">)</span>
+<span class="w">         </span><span class="n">wo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openw</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="o">*</span><span class="n">u10sq</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span>
+<span class="w">         </span><span class="n">a_wo</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">a_wo</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">wo</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">a_wo</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">))</span><span class="o">*</span><span class="n">w</span>
+<span class="w">         </span><span class="n">a_wop</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">a_wop</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">wo</span><span class="o">*</span><span class="n">patm</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">a_wop</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">))</span><span class="o">*</span><span class="n">w</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">   end subroutine </span><span class="n">wl_gasex_accumulate_impl</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

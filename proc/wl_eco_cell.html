@@ -1,0 +1,3304 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>wl_eco_cell &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>wl_eco_cell
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.2% of total for procedures.">252 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_wombatlite_eco.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_wombatlite_eco.f90.html'>rdb_wombatlite_eco.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_wombatlite_eco.html'>rdb_wombatlite_eco</a></li>
+            <li class="breadcrumb-item active" aria-current="page">wl_eco_cell</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-agg">agg</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-assidet">assidet</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-assidetfe">assidetfe</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-assiphy">assiphy</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-assiphyfe">assiphyfe</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-biodoc">biodoc</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-biof">biof</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-caco3_m">caco3_m</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-cm~10">cm</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-coag_off">coag_off</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-colloid">colloid</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-cu~2">cu</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-d~45">d</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-ddic">ddic</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-det_fe2c">det_fe2c</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-det_m">det_m</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-det_p">det_p</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-detremi~2">detremi</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-dfeupt">dfeupt</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-diss">diss</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-down">down</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-dr_ara">dr_ara</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-dr_cal">dr_cal</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-dr_poc">dr_poc</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-egesdet">egesdet</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-egesdetfe">egesdetfe</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-egesphy">egesphy</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-egesphyfe">egesphyfe</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-excrdet">excrdet</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-excrdetfe">excrdetfe</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-excrphy">excrphy</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-excrphyfe">excrphyfe</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-f1~7">f1</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-f2~2">f2</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-f3~3">f3</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-f4~2">f4</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-f5">f5</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-fbc">fbc</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-fcol">fcol</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-fe3sol">fe3sol</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-fe_sfe">fe_sfe</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-fe_u">fe_u</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-fecoag">fecoag</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-fedoreg">fedoreg</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-feiii">feiii</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-fescadet">fescadet</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-fescadet_u">fescadet_u</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-fescaven">fescaven</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-fescaven_u">fescaven_u</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-feupreg">feupreg</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-floor_regime">floor_regime</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-g_zoo">g_zoo</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-graz_on">graz_on</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-grazdet">grazdet</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-grazphy">grazphy</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-have_phy">have_phy</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-hco3~3">hco3</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-hm~42">hm</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-hp~3">hp</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-i_s">i_s</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-isub">isub</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-itk">itk</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-k_coag">k_coag</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-k_dfeupt">k_dfeupt</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-k_loss">k_loss</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-k_zoodiss">k_zoodiss</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-kd~5">kd</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-kfe">kfe</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-kni">kni</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-lfer">lfer</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-lh">lh</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-lig1">lig1</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-ligk">ligk</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-ligk_s">ligk_s</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-ligk_w">ligk_w</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-lnit">lnit</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-lpar">lpar</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-maxqfe">maxqfe</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-minqfe">minqfe</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-mu~5">mu</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-mumax">mumax</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-n~215">n</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-nitrfix">nitrfix</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-no3_m">no3_m</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-o2_m">o2_m</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-o2lim_r">o2lim_r</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-o2lim_z">o2lim_z</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-partic">partic</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-pchl_mu~2">pchl_mu</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-pchl_p">pchl_p</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-phi_d">phi_d</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-phi_p">phi_p</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-phy_chlc">phy_chlc</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-phy_fe2c">phy_fe2c</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-phy_m">phy_m</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-phy_p">phy_p</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-phyfe_p">phyfe_p</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-phygrow~2">phygrow</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-phymorl~2">phymorl</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-phymorq~2">phymorq</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-pic2poc~2">pic2poc</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-pisl">pisl</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-pp">pp</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-pref_d">pref_d</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-pref_p">pref_p</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-prod~3">prod</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-ratio~6">ratio</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-reminr">reminr</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-si~5">si</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-sizef">sizef</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-theta~3">theta</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-tk~6">tk</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-tri_lfer">tri_lfer</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-tri_lpar">tri_lpar</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-tri_mumax">tri_mumax</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-up~3">up</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-wzd">wzd</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-wzp">wzp</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-xzoo">xzoo</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-z~9">z</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-z1">z1</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-z2~2">z2</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-zc">zc</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-zcoag">zcoag</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-zoo_fe2c">zoo_fe2c</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-zoo_m">zoo_m</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-zoo_p">zoo_p</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-zoo_slmor">zoo_slmor</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-zoomorl">zoomorl</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-zoomorq">zoomorq</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-zq">zq</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-zv1">zv1</a>
+            <a class="list-group-item" href="../proc/wl_eco_cell.html#variable-zv2">zv2</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public pure subroutine wl_eco_cell(p, dtsb, nsub, temp, salt, in_ml, radbio, radmld, hp_in, co3, co2s, omc, oma, x, nfix_dt, fe_leak_dt)  
+</h2>
+    
+
+    <p>Advance the 13 pools <code>x</code> (mol kg-1, order <code>WL_NO3</code> &hellip; <code>WL_PCHL</code>) of one cell through <code>nsub</code>
+sub-steps of <code>dtsb</code> seconds. <code>in_ml</code> is true when the lower interface of the layer is at or
+above the boundary-layer depth. <code>radbio</code>, <code>radmld</code> are the PARs of the start-of-step light
+sweep, <code>hp_in</code>, <code>co3</code>, <code>co2s</code>, <code>omc</code>, <code>oma</code> the start-of-step carbonate system. <code>nfix_dt</code> is
+the nitrate added by nitrogen fixation over the call (mol kg-1) and <code>fe_leak_dt</code> the iron
+scavenged onto CaCO3 and so lost from the closed column (total iron is not conserved while CaCO3 &gt; 0, as in the reference): the two terms the
+conservation identities need (<code>dN = nfix_dt</code>, <code>dFe = -fe_leak_dt</code>). The diagnostic variant
+(<code>wl_eco_cell_diag</code>) also fills <code>dgc</code> (slab order) with the rates: the mean rate over the call, the sum
+of the sub-steps times <code>1/dt</code> as the reference does, for <code>npp3d</code>, <code>zsp3d</code>, <code>fesources</code>, <code>fesinks</code>, the
+last sub-step&rsquo;s value for the rest, NaN for a non-finite input (<code>rdb_wombatlite_diags</code>).</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-p~76"></span>
+              type(<a href='../type/wl_params_t.html'>wl_params_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>p</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dtsb~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dtsb</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nsub~2"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nsub</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-temp~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>temp</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-salt~9"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>salt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-in_ml"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>in_ml</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-radbio~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>radbio</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-radmld~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>radmld</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hp_in"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hp_in</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-co3~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>co3</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-co2s~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>co2s</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-omc"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>omc</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-oma"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>oma</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x~38"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x</strong>(WL_NTRACER)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nfix_dt"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nfix_dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fe_leak_dt"></span>
+              real(kind=wp),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fe_leak_dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~wl_eco_cell~~CallsGraph Pages: 1 -->
+<svg id="procwl_eco_cellCallsGraph" width="295pt" height="158pt"
+ viewBox="0.00 0.00 295.00 158.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~wl_eco_cell~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 154.27)">
+<title>proc~~wl_eco_cell~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-154.27 290.56,-154.27 290.56,4 -4,4"/>
+<!-- proc~wl_eco_cell -->
+<g id="proc~~wl_eco_cell~~CallsGraph_node1" class="node">
+<title>proc~wl_eco_cell</title>
+<polygon fill="none" stroke="black" points="71.52,-87.27 0,-87.27 0,-63 71.52,-63 71.52,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="35.76" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50">wl_eco_cell</text>
+</g>
+<!-- proc~safe_exp -->
+<g id="proc~~wl_eco_cell~~CallsGraph_node2" class="node">
+<title>proc~safe_exp</title>
+<g id="a_proc~~wl_eco_cell~~CallsGraph_node2"><a xlink:href="../proc/safe_exp.html" xlink:title="safe_exp">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="168.16,-150.27 110.15,-150.27 110.15,-126 168.16,-126 168.16,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.16" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">safe_exp</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_eco_cell&#45;&gt;proc~safe_exp -->
+<g id="proc~~wl_eco_cell~~CallsGraph_edge1" class="edge">
+<title>proc~wl_eco_cell&#45;&gt;proc~safe_exp</title>
+<path fill="none" stroke="#ff0000" d="M56.79,-87.58C71.65,-96.81 92.14,-109.55 108.84,-119.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="106.54,-122.61 116.88,-124.92 110.23,-116.66 106.54,-122.61"/>
+</g>
+<!-- proc~safe_log -->
+<g id="proc~~wl_eco_cell~~CallsGraph_node3" class="node">
+<title>proc~safe_log</title>
+<g id="a_proc~~wl_eco_cell~~CallsGraph_node3"><a xlink:href="../proc/safe_log.html" xlink:title="safe_log">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="167.04,-108.27 111.27,-108.27 111.27,-84 167.04,-84 167.04,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.16" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">safe_log</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_eco_cell&#45;&gt;proc~safe_log -->
+<g id="proc~~wl_eco_cell~~CallsGraph_edge2" class="edge">
+<title>proc~wl_eco_cell&#45;&gt;proc~safe_log</title>
+<path fill="none" stroke="#ff0000" d="M71.94,-82.42C80.95,-84.29 90.68,-86.3 99.84,-88.2"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="99.05,-91.61 109.55,-90.21 100.47,-84.76 99.05,-91.61"/>
+</g>
+<!-- proc~safe_pow -->
+<g id="proc~~wl_eco_cell~~CallsGraph_node4" class="node">
+<title>proc~safe_pow</title>
+<g id="a_proc~~wl_eco_cell~~CallsGraph_node4"><a xlink:href="../proc/safe_pow.html" xlink:title="safe_pow">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="169.66,-66.27 108.65,-66.27 108.65,-42 169.66,-42 169.66,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.16" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">safe_pow</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_eco_cell&#45;&gt;proc~safe_pow -->
+<g id="proc~~wl_eco_cell~~CallsGraph_edge3" class="edge">
+<title>proc~wl_eco_cell&#45;&gt;proc~safe_pow</title>
+<path fill="none" stroke="#ff0000" d="M71.94,-67.85C80.12,-66.16 88.89,-64.34 97.29,-62.6"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="97.86,-66.05 106.94,-60.6 96.44,-59.2 97.86,-66.05"/>
+</g>
+<!-- proc~safe_tanh -->
+<g id="proc~~wl_eco_cell~~CallsGraph_node5" class="node">
+<title>proc~safe_tanh</title>
+<g id="a_proc~~wl_eco_cell~~CallsGraph_node5"><a xlink:href="../proc/safe_tanh.html" xlink:title="safe_tanh">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="170.79,-24.27 107.52,-24.27 107.52,0 170.79,0 170.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.16" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">safe_tanh</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_eco_cell&#45;&gt;proc~safe_tanh -->
+<g id="proc~~wl_eco_cell~~CallsGraph_edge4" class="edge">
+<title>proc~wl_eco_cell&#45;&gt;proc~safe_tanh</title>
+<path fill="none" stroke="#ff0000" d="M56.79,-62.69C71.65,-53.46 92.14,-40.72 108.84,-30.35"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="110.23,-33.61 116.88,-25.35 106.54,-27.66 110.23,-33.61"/>
+</g>
+<!-- rdb_sm_exp -->
+<g id="proc~~wl_eco_cell~~CallsGraph_node6" class="node">
+<title>rdb_sm_exp</title>
+<polygon fill="#777777" stroke="#777777" points="283.94,-150.27 209.42,-150.27 209.42,-126 283.94,-126 283.94,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="246.68" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_exp</text>
+</g>
+<!-- proc~safe_exp&#45;&gt;rdb_sm_exp -->
+<g id="proc~~wl_eco_cell~~CallsGraph_edge5" class="edge">
+<title>proc~safe_exp&#45;&gt;rdb_sm_exp</title>
+<path fill="none" stroke="#ff0000" d="M168.43,-138.13C177.38,-138.13 187.54,-138.13 197.48,-138.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="197.45,-141.64 207.45,-138.14 197.45,-134.64 197.45,-141.64"/>
+</g>
+<!-- rdb_sm_log -->
+<g id="proc~~wl_eco_cell~~CallsGraph_node7" class="node">
+<title>rdb_sm_log</title>
+<polygon fill="#777777" stroke="#777777" points="282.81,-108.27 210.54,-108.27 210.54,-84 282.81,-84 282.81,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="246.68" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_log</text>
+</g>
+<!-- proc~safe_log&#45;&gt;rdb_sm_log -->
+<g id="proc~~wl_eco_cell~~CallsGraph_edge6" class="edge">
+<title>proc~safe_log&#45;&gt;rdb_sm_log</title>
+<path fill="none" stroke="#7fff00" d="M167.33,-96.14C176.93,-96.14 188.01,-96.14 198.77,-96.14"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="198.72,-99.64 208.72,-96.14 198.72,-92.64 198.72,-99.64"/>
+</g>
+<!-- rdb_sm_pow -->
+<g id="proc~~wl_eco_cell~~CallsGraph_node8" class="node">
+<title>rdb_sm_pow</title>
+<polygon fill="#777777" stroke="#777777" points="285.44,-66.27 207.92,-66.27 207.92,-42 285.44,-42 285.44,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="246.68" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_pow</text>
+</g>
+<!-- proc~safe_pow&#45;&gt;rdb_sm_pow -->
+<g id="proc~~wl_eco_cell~~CallsGraph_edge7" class="edge">
+<title>proc~safe_pow&#45;&gt;rdb_sm_pow</title>
+<path fill="none" stroke="#00ffff" d="M170.11,-54.13C178.34,-54.13 187.48,-54.13 196.48,-54.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="196.22,-57.64 206.22,-54.14 196.22,-50.64 196.22,-57.64"/>
+</g>
+<!-- rdb_sm_tanh -->
+<g id="proc~~wl_eco_cell~~CallsGraph_node9" class="node">
+<title>rdb_sm_tanh</title>
+<polygon fill="#777777" stroke="#777777" points="286.56,-24.27 206.79,-24.27 206.79,0 286.56,0 286.56,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="246.68" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_tanh</text>
+</g>
+<!-- proc~safe_tanh&#45;&gt;rdb_sm_tanh -->
+<g id="proc~~wl_eco_cell~~CallsGraph_edge8" class="edge">
+<title>proc~safe_tanh&#45;&gt;rdb_sm_tanh</title>
+<path fill="none" stroke="#7f00ff" d="M171.24,-12.13C178.76,-12.13 187,-12.13 195.15,-12.13"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="195.05,-15.64 205.05,-12.14 195.05,-8.64 195.05,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~wl_eco_cell~~CalledByGraph Pages: 1 -->
+<svg id="procwl_eco_cellCalledByGraph" width="641pt" height="58pt"
+ viewBox="0.00 0.00 641.00 58.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~wl_eco_cell~~CalledByGraph" class="graph" transform="scale(0.780641 0.780641) rotate(0) translate(4 70.27)">
+<title>proc~~wl_eco_cell~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 817.12,-70.27 817.12,4 -4,4"/>
+<!-- proc~wl_eco_cell -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_node1" class="node">
+<title>proc~wl_eco_cell</title>
+<polygon fill="none" stroke="black" points="813.12,-45.27 741.6,-45.27 741.6,-21 813.12,-21 813.12,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="777.36" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">wl_eco_cell</text>
+</g>
+<!-- proc~wl_eco_impl -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_node2" class="node">
+<title>proc~wl_eco_impl</title>
+<g id="a_proc~~wl_eco_cell~~CalledByGraph_node2"><a xlink:href="../proc/wl_eco_impl.html" xlink:title="wl_eco_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="705.6,-45.27 629.58,-45.27 629.58,-21 705.6,-21 705.6,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="667.59" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wl_eco_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~wl_eco_impl&#45;&gt;proc~wl_eco_cell -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_edge1" class="edge">
+<title>proc~wl_eco_impl&#45;&gt;proc~wl_eco_cell</title>
+<path fill="none" stroke="#ff0000" d="M705.98,-33.13C713.66,-33.13 721.83,-33.13 729.79,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="729.7,-36.64 739.7,-33.14 729.7,-29.64 729.7,-36.64"/>
+</g>
+<!-- proc~ocean_wombatlite_source -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_node3" class="node">
+<title>proc~ocean_wombatlite_source</title>
+<g id="a_proc~~wl_eco_cell~~CalledByGraph_node3"><a xlink:href="../proc/ocean_wombatlite_source.html" xlink:title="ocean_wombatlite_source">
+<polygon fill="#d9534f" stroke="#d9534f" points="593.58,-45.27 444.06,-45.27 444.06,-21 593.58,-21 593.58,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="518.82" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_wombatlite_source</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_wombatlite_source&#45;&gt;proc~wl_eco_impl -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_edge2" class="edge">
+<title>proc~ocean_wombatlite_source&#45;&gt;proc~wl_eco_impl</title>
+<path fill="none" stroke="#ff0000" d="M594.06,-33.13C602.19,-33.13 610.29,-33.13 617.99,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="617.79,-36.64 627.79,-33.14 617.79,-29.64 617.79,-36.64"/>
+</g>
+<!-- proc~apply_deferred_thermo -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_node4" class="node">
+<title>proc~apply_deferred_thermo</title>
+<g id="a_proc~~wl_eco_cell~~CalledByGraph_node4"><a xlink:href="../proc/apply_deferred_thermo.html" xlink:title="apply_deferred_thermo">
+<polygon fill="#d9534f" stroke="#d9534f" points="408.06,-66.27 272.04,-66.27 272.04,-42 408.06,-42 408.06,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="340.05" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_thermo</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_thermo&#45;&gt;proc~ocean_wombatlite_source -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_edge3" class="edge">
+<title>proc~apply_deferred_thermo&#45;&gt;proc~ocean_wombatlite_source</title>
+<path fill="none" stroke="#ff0000" d="M408.38,-46.14C416.21,-45.21 424.27,-44.25 432.3,-43.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="432.58,-46.79 442.09,-42.13 431.75,-39.84 432.58,-46.79"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_node5" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~wl_eco_cell~~CalledByGraph_node5"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="385.56,-24.27 294.54,-24.27 294.54,0 385.56,0 385.56,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="340.05" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~ocean_wombatlite_source -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_edge4" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~ocean_wombatlite_source</title>
+<path fill="none" stroke="#ff0000" d="M385.66,-17.43C399.95,-19.13 416.29,-21.07 432.49,-23"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="431.81,-26.44 442.15,-24.15 432.63,-19.49 431.81,-26.44"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_node6" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~wl_eco_cell~~CalledByGraph_node6"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="236.04,-45.27 112.02,-45.27 112.02,-21 236.04,-21 236.04,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="174.03" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_edge5" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo</title>
+<path fill="none" stroke="#ff0000" d="M236.1,-40.95C243.97,-41.96 252.1,-43 260.2,-44.04"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="259.72,-47.51 270.08,-45.31 260.61,-40.56 259.72,-47.51"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_edge6" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#00ffff" d="M236.1,-25.32C251.42,-23.35 267.78,-21.26 282.84,-19.33"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="283.1,-22.83 292.57,-18.09 282.21,-15.88 283.1,-22.83"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_node7" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~wl_eco_cell~~CalledByGraph_node7"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="76.02,-45.27 0,-45.27 0,-21 76.02,-21 76.02,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="38.01" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~wl_eco_cell~~CalledByGraph_edge7" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#ff0000" d="M76.34,-33.13C83.9,-33.13 92.1,-33.13 100.41,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="100.25,-36.64 110.25,-33.14 100.25,-29.64 100.25,-36.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocwl_eco_cellCalledByGraph = svgPanZoom('#procwl_eco_cellCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-agg"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>agg</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-assidet"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>assidet</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-assidetfe"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>assidetfe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-assiphy"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>assiphy</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-assiphyfe"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>assiphyfe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-biodoc"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>biodoc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-biof"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>biof</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-caco3_m"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>caco3_m</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cm~10"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cm</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-coag_off"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>coag_off</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-colloid"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>colloid</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cu~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cu</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-d~45"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>d</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ddic"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ddic</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-det_fe2c"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>det_fe2c</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-det_m"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>det_m</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-det_p"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>det_p</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-detremi~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>detremi</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dfeupt"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dfeupt</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-diss"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>diss</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-down"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>down</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dr_ara"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dr_ara</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dr_cal"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dr_cal</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dr_poc"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dr_poc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-egesdet"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>egesdet</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-egesdetfe"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>egesdetfe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-egesphy"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>egesphy</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-egesphyfe"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>egesphyfe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-excrdet"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>excrdet</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-excrdetfe"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>excrdetfe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-excrphy"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>excrphy</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-excrphyfe"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>excrphyfe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f1~7"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f1</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f2~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f2</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f3~3"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f3</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f4~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f4</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f5"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f5</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fbc"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fbc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fcol"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fcol</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fe3sol"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fe3sol</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fe_sfe"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fe_sfe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fe_u"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fe_u</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fecoag"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fecoag</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fedoreg"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fedoreg</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-feiii"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>feiii</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fescadet"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fescadet</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fescadet_u"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fescadet_u</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fescaven"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fescaven</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fescaven_u"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fescaven_u</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-feupreg"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>feupreg</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-floor_regime"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>floor_regime</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-g_zoo"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>g_zoo</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-graz_on"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>graz_on</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grazdet"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grazdet</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grazphy"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grazphy</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-have_phy"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>have_phy</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hco3~3"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hco3</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hm~42"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hm</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-hp~3"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hp</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-i_s"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>i_s</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-isub"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>isub</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-itk"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>itk</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k_coag"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k_coag</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k_dfeupt"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k_dfeupt</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k_loss"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k_loss</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k_zoodiss"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k_zoodiss</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kd~5"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kd</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kfe"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kfe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kni"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kni</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lfer"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lfer</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lh"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lh</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lig1"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lig1</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ligk"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ligk</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ligk_s"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ligk_s</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ligk_w"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ligk_w</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lnit"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lnit</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lpar"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lpar</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-maxqfe"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>maxqfe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-minqfe"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>minqfe</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-mu~5"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>mu</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-mumax"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>mumax</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n~215"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nitrfix"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nitrfix</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-no3_m"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>no3_m</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-o2_m"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>o2_m</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-o2lim_r"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>o2lim_r</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-o2lim_z"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>o2lim_z</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-partic"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>partic</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pchl_mu~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pchl_mu</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pchl_p"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pchl_p</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-phi_d"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>phi_d</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-phi_p"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>phi_p</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-phy_chlc"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>phy_chlc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-phy_fe2c"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>phy_fe2c</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-phy_m"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>phy_m</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-phy_p"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>phy_p</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-phyfe_p"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>phyfe_p</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-phygrow~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>phygrow</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-phymorl~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>phymorl</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-phymorq~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>phymorq</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pic2poc~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pic2poc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pisl"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pisl</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pp"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pp</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pref_d"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pref_d</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pref_p"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pref_p</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-prod~3"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>prod</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ratio~6"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ratio</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-reminr"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>reminr</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-si~5"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>si</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sizef"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sizef</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-theta~3"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>theta</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tk~6"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tk</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tri_lfer"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tri_lfer</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tri_lpar"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tri_lpar</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tri_mumax"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tri_mumax</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-up~3"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>up</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wzd"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wzd</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wzp"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wzp</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-xzoo"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>xzoo</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z~9"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z1"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z1</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-z2~2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>z2</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zc"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zcoag"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zcoag</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zoo_fe2c"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zoo_fe2c</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zoo_m"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zoo_m</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zoo_p"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zoo_p</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zoo_slmor"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zoo_slmor</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zoomorl"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zoomorl</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zoomorq"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zoomorq</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zq"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zq</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zv1"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zv1</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zv2"></span>
+              real(kind=wp),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>zv2</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

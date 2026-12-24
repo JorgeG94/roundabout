@@ -1,0 +1,655 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>parse_opgf_variant &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>parse_opgf_variant
+      <small>Function</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">18 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_pressure_force.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_pressure_force.f90.html'>rdb_ocean_pressure_force.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_pressure_force.html'>rdb_ocean_pressure_force</a></li>
+            <li class="breadcrumb-item active" aria-current="page">parse_opgf_variant</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/parse_opgf_variant.html#src">parse_opgf_variant</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public pure function parse_opgf_variant(name) result(code)  
+</h2>
+    
+
+    <p>Translate an input string into an <code>OPGF_VARIANT_*</code> code.
+Unrecognised values fall back to <code>OPGF_VARIANT_FV_LITE</code> (the
+production default).</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-name~76"></span>
+              character(len=*),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>name</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+      <h3>Return Value
+        <small>
+          <span class="anchor" id="variable-code~27"></span>
+          integer
+        </small>
+      </h3>
+      
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~parse_opgf_variant~~CalledByGraph Pages: 1 -->
+<svg id="procparse_opgf_variantCalledByGraph" width="641pt" height="94pt"
+ viewBox="0.00 0.00 641.00 94.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~parse_opgf_variant~~CalledByGraph" class="graph" transform="scale(0.532109 0.532109) rotate(0) translate(4 173.27)">
+<title>proc~~parse_opgf_variant~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-173.27 1200.64,-173.27 1200.64,4 -4,4"/>
+<!-- proc~parse_opgf_variant -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node1" class="node">
+<title>proc~parse_opgf_variant</title>
+<polygon fill="none" stroke="black" points="1196.64,-86.27 1083.12,-86.27 1083.12,-62 1196.64,-62 1196.64,-86.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1139.88" y="-70.53" font-family="Helvetica,sans-Serif" font-size="10.50">parse_opgf_variant</text>
+</g>
+<!-- proc~configure_ocean_pgf -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node2" class="node">
+<title>proc~configure_ocean_pgf</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node2"><a xlink:href="../proc/configure_ocean_pgf.html" xlink:title="configure_ocean_pgf">
+<polygon fill="#d9534f" stroke="#d9534f" points="1034.37,-147.27 911.85,-147.27 911.85,-123 1034.37,-123 1034.37,-147.27"/>
+<text xml:space="preserve" text-anchor="middle" x="973.11" y="-131.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_pgf</text>
+</a>
+</g>
+</g>
+<!-- proc~configure_ocean_pgf&#45;&gt;proc~parse_opgf_variant -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge1" class="edge">
+<title>proc~configure_ocean_pgf&#45;&gt;proc~parse_opgf_variant</title>
+<path fill="none" stroke="#ff0000" d="M1008.28,-122.5C1020.53,-117.97 1034.45,-112.83 1047.12,-108.13 1062.5,-102.44 1079.34,-96.2 1094.34,-90.65"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1095.31,-94.02 1103.47,-87.26 1092.88,-87.45 1095.31,-94.02"/>
+</g>
+<!-- proc~ocean_state_init_from_config -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node3" class="node">
+<title>proc~ocean_state_init_from_config</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node3"><a xlink:href="../proc/ocean_state_init_from_config.html" xlink:title="ocean_state_t%ocean_state_init_from_config">
+<polygon fill="#d9534f" stroke="#d9534f" points="863.1,-105.27 613.83,-105.27 613.83,-81 863.1,-81 863.1,-105.27"/>
+<text xml:space="preserve" text-anchor="middle" x="738.47" y="-89.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_state_t%ocean_state_init_from_config</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_state_init_from_config&#45;&gt;proc~parse_opgf_variant -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge2" class="edge">
+<title>proc~ocean_state_init_from_config&#45;&gt;proc~parse_opgf_variant</title>
+<path fill="none" stroke="#ff0000" d="M863.38,-87.24C931.95,-83.98 1014.53,-80.05 1071.28,-77.35"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1071.3,-80.85 1081.12,-76.88 1070.97,-73.86 1071.3,-80.85"/>
+</g>
+<!-- proc~validate_barotropic -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node4" class="node">
+<title>proc~validate_barotropic</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node4"><a xlink:href="../proc/validate_barotropic.html" xlink:title="validate_barotropic">
+<polygon fill="#d9534f" stroke="#d9534f" points="1029.87,-66.27 916.35,-66.27 916.35,-42 1029.87,-42 1029.87,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="973.11" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_barotropic</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_barotropic&#45;&gt;proc~parse_opgf_variant -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge3" class="edge">
+<title>proc~validate_barotropic&#45;&gt;proc~parse_opgf_variant</title>
+<path fill="none" stroke="#ff0000" d="M1030.35,-60.96C1043.61,-62.57 1057.87,-64.3 1071.56,-65.96"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1071.04,-69.43 1081.39,-67.16 1071.88,-62.48 1071.04,-69.43"/>
+</g>
+<!-- proc~validate_drag_pgf_mixing -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node5" class="node">
+<title>proc~validate_drag_pgf_mixing</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node5"><a xlink:href="../proc/validate_drag_pgf_mixing.html" xlink:title="validate_drag_pgf_mixing">
+<polygon fill="#d9534f" stroke="#d9534f" points="1047.12,-24.27 899.1,-24.27 899.1,0 1047.12,0 1047.12,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="973.11" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_drag_pgf_mixing</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_drag_pgf_mixing&#45;&gt;proc~parse_opgf_variant -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge4" class="edge">
+<title>proc~validate_drag_pgf_mixing&#45;&gt;proc~parse_opgf_variant</title>
+<path fill="none" stroke="#ff0000" d="M1021.55,-24.73C1030.13,-27.31 1038.94,-30.15 1047.12,-33.13 1066.12,-40.07 1086.73,-49.14 1103.6,-56.98"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1101.66,-59.93 1112.2,-61.03 1104.64,-53.6 1101.66,-59.93"/>
+</g>
+<!-- interface~configure_ocean_pgf -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node6" class="node">
+<title>interface~configure_ocean_pgf</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node6"><a xlink:href="../interface/configure_ocean_pgf.html" xlink:title="configure_ocean_pgf">
+<polygon fill="#a7506f" stroke="#a7506f" points="799.73,-147.27 677.21,-147.27 677.21,-123 799.73,-123 799.73,-147.27"/>
+<text xml:space="preserve" text-anchor="middle" x="738.47" y="-131.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">configure_ocean_pgf</text>
+</a>
+</g>
+</g>
+<!-- interface~configure_ocean_pgf&#45;&gt;proc~configure_ocean_pgf -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge5" class="edge">
+<title>interface~configure_ocean_pgf&#45;&gt;proc~configure_ocean_pgf</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M799.98,-135.13C830.69,-135.13 868.2,-135.13 900.36,-135.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="899.98,-138.64 909.98,-135.14 899.98,-131.64 899.98,-138.64"/>
+</g>
+<!-- proc~engine_setup -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node7" class="node">
+<title>proc~engine_setup</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node7"><a xlink:href="../proc/engine_setup.html" xlink:title="engine_setup">
+<polygon fill="#d9534f" stroke="#d9534f" points="572.96,-127.27 490.19,-127.27 490.19,-103 572.96,-103 572.96,-127.27"/>
+<text xml:space="preserve" text-anchor="middle" x="531.57" y="-111.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_setup</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;proc~ocean_state_init_from_config -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge6" class="edge">
+<title>proc~engine_setup&#45;&gt;proc~ocean_state_init_from_config</title>
+<path fill="none" stroke="#7fff00" d="M573.05,-110.79C583.78,-109.64 595.97,-108.33 608.75,-106.96"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="609.02,-110.45 618.59,-105.9 608.28,-103.49 609.02,-110.45"/>
+</g>
+<!-- proc~engine_setup&#45;&gt;interface~configure_ocean_pgf -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge9" class="edge">
+<title>proc~engine_setup&#45;&gt;interface~configure_ocean_pgf</title>
+<path fill="none" stroke="#ff0000" d="M573.05,-119.09C599.43,-121.66 634.6,-125.09 665.64,-128.12"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="665.06,-131.58 675.35,-129.07 665.74,-124.62 665.06,-131.58"/>
+</g>
+<!-- proc~validate_config -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node8" class="node">
+<title>proc~validate_config</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node8"><a xlink:href="../proc/validate_config.html" xlink:title="validate_config">
+<polygon fill="#d9534f" stroke="#d9534f" points="784.73,-43.27 692.21,-43.27 692.21,-19 784.73,-19 784.73,-43.27"/>
+<text xml:space="preserve" text-anchor="middle" x="738.47" y="-27.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_config&#45;&gt;proc~validate_barotropic -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge7" class="edge">
+<title>proc~validate_config&#45;&gt;proc~validate_barotropic</title>
+<path fill="none" stroke="#00ffff" d="M785.15,-35.65C819.36,-39.03 866.68,-43.71 905.15,-47.52"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="904.46,-50.96 914.76,-48.46 905.15,-44 904.46,-50.96"/>
+</g>
+<!-- proc~validate_config&#45;&gt;proc~validate_drag_pgf_mixing -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge8" class="edge">
+<title>proc~validate_config&#45;&gt;proc~validate_drag_pgf_mixing</title>
+<path fill="none" stroke="#7f00ff" d="M785.15,-27.4C814.29,-25.02 852.94,-21.87 887.53,-19.04"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="887.41,-22.56 897.09,-18.26 886.84,-15.59 887.41,-22.56"/>
+</g>
+<!-- interface~validate_config -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node9" class="node">
+<title>interface~validate_config</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node9"><a xlink:href="../interface/validate_config.html" xlink:title="validate_config">
+<polygon fill="#a7506f" stroke="#a7506f" points="577.83,-43.27 485.31,-43.27 485.31,-19 577.83,-19 577.83,-43.27"/>
+<text xml:space="preserve" text-anchor="middle" x="531.57" y="-27.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- interface~validate_config&#45;&gt;proc~validate_config -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge13" class="edge">
+<title>interface~validate_config&#45;&gt;proc~validate_config</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M578.3,-31.13C608.44,-31.13 648.16,-31.13 680.38,-31.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="680.36,-34.64 690.36,-31.14 680.36,-27.64 680.36,-34.64"/>
+</g>
+<!-- proc~complete_ocean_create -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node10" class="node">
+<title>proc~complete_ocean_create</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node10"><a xlink:href="../proc/complete_ocean_create.html" xlink:title="complete_ocean_create">
+<polygon fill="#d9534f" stroke="#d9534f" points="449.31,-127.27 310.29,-127.27 310.29,-103 449.31,-103 449.31,-127.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.8" y="-111.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">complete_ocean_create</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~engine_setup -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge10" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#00ff00" d="M449.55,-115.13C459.28,-115.13 469.15,-115.13 478.5,-115.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="478.5,-118.64 488.5,-115.14 478.5,-111.64 478.5,-118.64"/>
+</g>
+<!-- proc~driver_validate -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node11" class="node">
+<title>proc~driver_validate</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node11"><a xlink:href="../proc/driver_validate.html" xlink:title="driver_validate">
+<polygon fill="#d9534f" stroke="#d9534f" points="425.31,-85.27 334.29,-85.27 334.29,-61 425.31,-61 425.31,-85.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.8" y="-69.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_validate</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_validate&#45;&gt;proc~engine_setup -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge11" class="edge">
+<title>proc~driver_validate&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#00ff00" d="M425.74,-85.74C442.42,-90.41 461.47,-95.76 478.72,-100.59"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="477.72,-103.95 488.29,-103.28 479.61,-97.21 477.72,-103.95"/>
+</g>
+<!-- proc~setup_engine -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node12" class="node">
+<title>proc~setup_engine</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node12"><a xlink:href="../proc/setup_engine.html" xlink:title="setup_engine">
+<polygon fill="#d9534f" stroke="#d9534f" points="421.19,-169.27 338.42,-169.27 338.42,-145 421.19,-145 421.19,-169.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.8" y="-153.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">setup_engine</text>
+</a>
+</g>
+</g>
+<!-- proc~setup_engine&#45;&gt;proc~engine_setup -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge12" class="edge">
+<title>proc~setup_engine&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#00ff00" d="M421.33,-145.77C438.99,-140.82 459.9,-134.95 478.68,-129.69"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="479.61,-133.06 488.29,-126.99 477.72,-126.32 479.61,-133.06"/>
+</g>
+<!-- proc~build_pending_handle -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node13" class="node">
+<title>proc~build_pending_handle</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node13"><a xlink:href="../proc/build_pending_handle.html" xlink:title="build_pending_handle">
+<polygon fill="#d9534f" stroke="#d9534f" points="444.06,-43.27 315.54,-43.27 315.54,-19 444.06,-19 444.06,-43.27"/>
+<text xml:space="preserve" text-anchor="middle" x="379.8" y="-27.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">build_pending_handle</text>
+</a>
+</g>
+</g>
+<!-- proc~build_pending_handle&#45;&gt;interface~validate_config -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge14" class="edge">
+<title>proc~build_pending_handle&#45;&gt;interface~validate_config</title>
+<path fill="none" stroke="#ff0000" d="M444.32,-31.13C454.06,-31.13 464.08,-31.13 473.67,-31.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="473.61,-34.64 483.61,-31.14 473.61,-27.64 473.61,-34.64"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node14" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node14"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="240.54,-169.27 136.02,-169.27 136.02,-145 240.54,-145 240.54,-169.27"/>
+<text xml:space="preserve" text-anchor="middle" x="188.28" y="-153.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~setup_engine -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge17" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~setup_engine</title>
+<path fill="none" stroke="#7f00ff" d="M240.57,-157.13C267.21,-157.13 299.71,-157.13 326.49,-157.13"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="326.46,-160.64 336.46,-157.14 326.46,-153.64 326.46,-160.64"/>
+</g>
+<!-- proc~rdb_ocean_create_finalize -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node15" class="node">
+<title>proc~rdb_ocean_create_finalize</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node15"><a xlink:href="../proc/rdb_ocean_create_finalize.html" xlink:title="rdb_ocean_create_finalize">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="263.42,-127.27 113.15,-127.27 113.15,-103 263.42,-103 263.42,-127.27"/>
+<text xml:space="preserve" text-anchor="middle" x="188.28" y="-111.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge15" class="edge">
+<title>proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#7fff00" d="M263.91,-115.13C275.25,-115.13 287,-115.13 298.46,-115.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="298.28,-118.64 308.28,-115.14 298.28,-111.64 298.28,-118.64"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node16" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node16"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="274.29,-85.27 102.27,-85.27 102.27,-61 274.29,-61 274.29,-85.27"/>
+<text xml:space="preserve" text-anchor="middle" x="188.28" y="-69.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge16" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#7fff00" d="M246.14,-85.74C266.47,-90.24 289.59,-95.37 310.77,-100.06"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="309.98,-103.47 320.5,-102.22 311.49,-96.63 309.98,-103.47"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge18" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M246.14,-60.53C266.47,-56.03 289.59,-50.9 310.77,-46.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="311.49,-49.64 320.5,-44.05 309.98,-42.8 311.49,-49.64"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node17" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node17"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="66.27,-169.27 0,-169.27 0,-145 66.27,-145 66.27,-169.27"/>
+<text xml:space="preserve" text-anchor="middle" x="33.13" y="-153.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge20" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#7fff00" d="M66.61,-157.13C83.35,-157.13 104.34,-157.13 124.11,-157.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="124.05,-160.64 134.05,-157.14 124.05,-153.64 124.05,-160.64"/>
+</g>
+<!-- proc~rdb_ocean_create_pending -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_node18" class="node">
+<title>proc~rdb_ocean_create_pending</title>
+<g id="a_proc~~parse_opgf_variant~~CalledByGraph_node18"><a xlink:href="../proc/rdb_ocean_create_pending.html" xlink:title="rdb_ocean_create_pending">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="266.04,-43.27 110.52,-43.27 110.52,-19 266.04,-19 266.04,-43.27"/>
+<text xml:space="preserve" text-anchor="middle" x="188.28" y="-27.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_pending</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~parse_opgf_variant~~CalledByGraph_edge19" class="edge">
+<title>proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M266.37,-31.13C278.76,-31.13 291.58,-31.13 303.92,-31.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="303.59,-34.64 313.59,-31.14 303.59,-27.64 303.59,-34.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocparse_opgf_variantCalledByGraph = svgPanZoom('#procparse_opgf_variantCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure function </span><span class="n">parse_opgf_variant</span><span class="p">(</span><span class="n">name</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">code</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Translate an input string into an `OPGF_VARIANT_*` code.</span>
+<span class="w">      </span><span class="c">!! Unrecognised values fall back to `OPGF_VARIANT_FV_LITE` (the</span>
+<span class="w">      </span><span class="c">!! production default).</span>
+<span class="w">      </span><span class="kt">character</span><span class="p">(</span><span class="nb">len</span><span class="o">=*</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">name</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">code</span>
+<span class="w">      </span><span class="k">select case</span><span class="w"> </span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="nb">adjustl</span><span class="p">(</span><span class="n">name</span><span class="p">)))</span>
+<span class="w">      </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="s2">"mont"</span><span class="p">,</span><span class="w"> </span><span class="s2">"MONT"</span><span class="p">,</span><span class="w"> </span><span class="s2">"montgomery"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">OPGF_VARIANT_MONT</span>
+<span class="w">      </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="s2">"fv_lite"</span><span class="p">,</span><span class="w"> </span><span class="s2">"FV_LITE"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fv-lite"</span><span class="p">,</span><span class="w"> </span><span class="s2">""</span><span class="p">)</span>
+<span class="w">         </span><span class="n">code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">OPGF_VARIANT_FV_LITE</span>
+<span class="w">      </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="s2">"fv_wright"</span><span class="p">,</span><span class="w"> </span><span class="s2">"FV_WRIGHT"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fv-wright"</span><span class="p">,</span><span class="w"> </span><span class="s2">"wright"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">OPGF_VARIANT_FV_WRIGHT</span>
+<span class="w">      </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="s2">"gprime"</span><span class="p">,</span><span class="w"> </span><span class="s2">"GPRIME"</span><span class="p">,</span><span class="w"> </span><span class="s2">"reduced_gravity"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">OPGF_VARIANT_GPRIME</span>
+<span class="w">      </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="s2">"fv_mom6"</span><span class="p">,</span><span class="w"> </span><span class="s2">"FV_MOM6"</span><span class="p">,</span><span class="w"> </span><span class="s2">"fv-mom6"</span><span class="p">,</span><span class="w"> </span><span class="s2">"mom6_fv"</span><span class="p">,</span><span class="w"> </span><span class="s2">"MOM6_FV"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">OPGF_VARIANT_FV_MOM6</span>
+<span class="w">      </span><span class="k">case </span><span class="n">default</span>
+<span class="w">         </span><span class="n">code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">OPGF_VARIANT_FV_LITE</span>
+<span class="w">      </span><span class="k">end select</span>
+<span class="k">   end function </span><span class="n">parse_opgf_variant</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

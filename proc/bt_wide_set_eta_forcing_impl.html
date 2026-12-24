@@ -1,0 +1,1260 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>bt_wide_set_eta_forcing_impl &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>bt_wide_set_eta_forcing_impl
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">19 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_bt_wide.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_bt_wide.f90.html'>rdb_ocean_bt_wide.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_bt_wide.html'>rdb_ocean_bt_wide</a></li>
+            <li class="breadcrumb-item active" aria-current="page">bt_wide_set_eta_forcing_impl</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/bt_wide_set_eta_forcing_impl.html#variable-nx~414">nx</a>
+            <a class="list-group-item" href="../proc/bt_wide_set_eta_forcing_impl.html#variable-ny~408">ny</a>
+            <a class="list-group-item" href="../proc/bt_wide_set_eta_forcing_impl.html#variable-off~8">off</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/bt_wide_set_eta_forcing_impl.html#src">bt_wide_set_eta_forcing_impl</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine bt_wide_set_eta_forcing_impl(this, grid, eta_forcing)  
+</h2>
+    
+
+    <p>Non-polymorphic body of <code>bt_wide_set_eta_forcing</code>.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~231"></span>
+              type(<a href='../type/bt_wide_t.html'>bt_wide_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~153"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eta_forcing~8"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eta_forcing</strong>(grid%nx_total,grid%ny_total)</td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~bt_wide_set_eta_forcing_impl~~CallsGraph Pages: 1 -->
+<svg id="procbt_wide_set_eta_forcing_implCallsGraph" width="641pt" height="528pt"
+ viewBox="0.00 0.00 641.00 528.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph" class="graph" transform="scale(0.638542 0.638542) rotate(0) translate(4 822.27)">
+<title>proc~~bt_wide_set_eta_forcing_impl~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-822.27 999.85,-822.27 999.85,4 -4,4"/>
+<!-- proc~bt_wide_set_eta_forcing_impl -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node1" class="node">
+<title>proc~bt_wide_set_eta_forcing_impl</title>
+<polygon fill="none" stroke="black" points="166.02,-223.27 0,-223.27 0,-199 166.02,-199 166.02,-223.27"/>
+<text xml:space="preserve" text-anchor="middle" x="83.01" y="-207.53" font-family="Helvetica,sans-Serif" font-size="10.50">bt_wide_set_eta_forcing_impl</text>
+</g>
+<!-- proc~bw_eta_forcing_flat_impl -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node2" class="node">
+<title>proc~bw_eta_forcing_flat_impl</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node2"><a xlink:href="../proc/bw_eta_forcing_flat_impl.html" xlink:title="bw_eta_forcing_flat_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="353.41,-505.27 211.39,-505.27 211.39,-481 353.41,-481 353.41,-505.27"/>
+<text xml:space="preserve" text-anchor="middle" x="282.4" y="-489.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">bw_eta_forcing_flat_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~bt_wide_set_eta_forcing_impl&#45;&gt;proc~bw_eta_forcing_flat_impl -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge1" class="edge">
+<title>proc~bt_wide_set_eta_forcing_impl&#45;&gt;proc~bw_eta_forcing_flat_impl</title>
+<path fill="none" stroke="#ff0000" d="M92.75,-223.62C123.51,-267.57 227.08,-415.53 266.24,-471.47"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="263.3,-473.37 271.9,-479.56 269.03,-469.36 263.3,-473.37"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_wide -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node3" class="node">
+<title>proc~ocean_halo_centre_2d_wide</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node3"><a xlink:href="../proc/ocean_halo_centre_2d_wide.html" xlink:title="ocean_halo_centre_2d_wide">
+<polygon fill="#d9534f" stroke="#d9534f" points="362.79,-360.27 202.02,-360.27 202.02,-336 362.79,-336 362.79,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="282.4" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_2d_wide</text>
+</a>
+</g>
+</g>
+<!-- proc~bt_wide_set_eta_forcing_impl&#45;&gt;proc~ocean_halo_centre_2d_wide -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge2" class="edge">
+<title>proc~bt_wide_set_eta_forcing_impl&#45;&gt;proc~ocean_halo_centre_2d_wide</title>
+<path fill="none" stroke="#ff0000" d="M101.88,-223.53C136.51,-247.57 212.97,-300.64 254.04,-329.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="251.98,-331.98 262.19,-334.8 255.97,-326.22 251.98,-331.98"/>
+</g>
+<!-- proc~poison_ring_dev -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node4" class="node">
+<title>proc~poison_ring_dev</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node4"><a xlink:href="../proc/poison_ring_dev.html" xlink:title="poison_ring_dev">
+<polygon fill="#d9534f" stroke="#d9534f" points="331.29,-255.27 233.52,-255.27 233.52,-231 331.29,-231 331.29,-255.27"/>
+<text xml:space="preserve" text-anchor="middle" x="282.4" y="-239.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">poison_ring_dev</text>
+</a>
+</g>
+</g>
+<!-- proc~bt_wide_set_eta_forcing_impl&#45;&gt;proc~poison_ring_dev -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge3" class="edge">
+<title>proc~bt_wide_set_eta_forcing_impl&#45;&gt;proc~poison_ring_dev</title>
+<path fill="none" stroke="#ff0000" d="M161.74,-223.74C181.76,-226.98 202.98,-230.42 221.91,-233.49"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="221.14,-236.91 231.57,-235.06 222.26,-230 221.14,-236.91"/>
+</g>
+<!-- proc~profiler_start -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node5" class="node">
+<title>proc~profiler_start</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node5"><a xlink:href="../proc/profiler_start.html" xlink:title="profiler_start">
+<polygon fill="#d9534f" stroke="#d9534f" points="321.91,-192.27 242.89,-192.27 242.89,-168 321.91,-168 321.91,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="282.4" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">profiler_start</text>
+</a>
+</g>
+</g>
+<!-- proc~bt_wide_set_eta_forcing_impl&#45;&gt;proc~profiler_start -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge4" class="edge">
+<title>proc~bt_wide_set_eta_forcing_impl&#45;&gt;proc~profiler_start</title>
+<path fill="none" stroke="#ff0000" d="M164.3,-198.53C186.98,-194.96 211,-191.19 231.35,-188"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="231.72,-191.48 241.06,-186.47 230.64,-184.57 231.72,-191.48"/>
+</g>
+<!-- proc~profiler_stop -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node6" class="node">
+<title>proc~profiler_stop</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node6"><a xlink:href="../proc/profiler_stop.html" xlink:title="profiler_stop">
+<polygon fill="#d9534f" stroke="#d9534f" points="321.16,-108.27 243.64,-108.27 243.64,-84 321.16,-84 321.16,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="282.4" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">profiler_stop</text>
+</a>
+</g>
+</g>
+<!-- proc~bt_wide_set_eta_forcing_impl&#45;&gt;proc~profiler_stop -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge5" class="edge">
+<title>proc~bt_wide_set_eta_forcing_impl&#45;&gt;proc~profiler_stop</title>
+<path fill="none" stroke="#ff0000" d="M105.51,-198.61C140.44,-178.26 209.67,-137.93 250.08,-114.39"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="251.74,-117.47 258.62,-109.41 248.22,-111.42 251.74,-117.47"/>
+</g>
+<!-- proc~ring_mode -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node7" class="node">
+<title>proc~ring_mode</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node7"><a xlink:href="../proc/ring_mode.html" xlink:title="ring_mode">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="316.66,-66.27 248.14,-66.27 248.14,-42 316.66,-42 316.66,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="282.4" y="-50.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ring_mode</text>
+</a>
+</g>
+</g>
+<!-- proc~bt_wide_set_eta_forcing_impl&#45;&gt;proc~ring_mode -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge6" class="edge">
+<title>proc~bt_wide_set_eta_forcing_impl&#45;&gt;proc~ring_mode</title>
+<path fill="none" stroke="#ff0000" d="M91.1,-198.8C107.2,-171.97 149.23,-108.04 202.02,-75.14 212.47,-68.62 224.91,-64.11 236.8,-61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="237.53,-64.42 246.48,-58.76 235.95,-57.6 237.53,-64.42"/>
+</g>
+<!-- local -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node8" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="519.3,-608.27 465.3,-608.27 465.3,-584 519.3,-584 519.3,-608.27"/>
+<text xml:space="preserve" text-anchor="middle" x="492.3" y="-592.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~bw_eta_forcing_flat_impl&#45;&gt;local -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge7" class="edge">
+<title>proc~bw_eta_forcing_flat_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff0000" d="M297.2,-505.75C317.77,-523.87 358.41,-557.08 398.79,-575.13 416.01,-582.84 436.35,-587.85 453.56,-591.04"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="452.96,-594.49 463.41,-592.71 454.14,-587.59 452.96,-594.49"/>
+</g>
+<!-- proc~ocean_halo_buffers_ensure_wide -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node13" class="node">
+<title>proc~ocean_halo_buffers_ensure_wide</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node13"><a xlink:href="../proc/ocean_halo_buffers_ensure_wide.html" xlink:title="ocean_halo_buffers_ensure_wide">
+<polygon fill="#d9534f" stroke="#d9534f" points="585.81,-402.27 398.79,-402.27 398.79,-378 585.81,-378 585.81,-402.27"/>
+<text xml:space="preserve" text-anchor="middle" x="492.3" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_buffers_ensure_wide</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_wide&#45;&gt;proc~ocean_halo_buffers_ensure_wide -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge8" class="edge">
+<title>proc~ocean_halo_centre_2d_wide&#45;&gt;proc~ocean_halo_buffers_ensure_wide</title>
+<path fill="none" stroke="#ffff00" d="M345.78,-360.74C368.5,-365.33 394.38,-370.56 417.96,-375.32"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="416.99,-378.69 427.49,-377.24 418.38,-371.83 416.99,-378.69"/>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node14" class="node">
+<title>proc~ocean_halo_centre_2d_impl</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node14"><a xlink:href="../proc/ocean_halo_centre_2d_impl.html" xlink:title="ocean_halo_centre_2d_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="571.93,-566.27 412.66,-566.27 412.66,-542 571.93,-542 571.93,-566.27"/>
+<text xml:space="preserve" text-anchor="middle" x="492.3" y="-550.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_centre_2d_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_wide&#45;&gt;proc~ocean_halo_centre_2d_impl -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge9" class="edge">
+<title>proc~ocean_halo_centre_2d_wide&#45;&gt;proc~ocean_halo_centre_2d_impl</title>
+<path fill="none" stroke="#ffff00" d="M296.1,-360.71C330.9,-395.2 428.1,-491.51 470.77,-533.79"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="468.13,-536.11 477.7,-540.66 473.06,-531.13 468.13,-536.11"/>
+</g>
+<!-- proc~oh_count_centre_2d -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node15" class="node">
+<title>proc~oh_count_centre_2d</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node15"><a xlink:href="../proc/oh_count_centre_2d.html" xlink:title="oh_count_centre_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="551.31,-360.27 433.29,-360.27 433.29,-336 551.31,-336 551.31,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="492.3" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_centre_2d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_wide&#45;&gt;proc~oh_count_centre_2d -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge10" class="edge">
+<title>proc~ocean_halo_centre_2d_wide&#45;&gt;proc~oh_count_centre_2d</title>
+<path fill="none" stroke="#ffff00" d="M363.19,-348.13C382.44,-348.13 402.86,-348.13 421.6,-348.13"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="421.52,-351.64 431.52,-348.14 421.52,-344.64 421.52,-351.64"/>
+</g>
+<!-- proc~wide_halo_guards -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node19" class="node">
+<title>proc~wide_halo_guards</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node19"><a xlink:href="../proc/wide_halo_guards.html" xlink:title="wide_halo_guards">
+<polygon fill="#d9534f" stroke="#d9534f" points="545.68,-318.27 438.91,-318.27 438.91,-294 545.68,-294 545.68,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="492.3" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wide_halo_guards</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_wide&#45;&gt;proc~wide_halo_guards -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge11" class="edge">
+<title>proc~ocean_halo_centre_2d_wide&#45;&gt;proc~wide_halo_guards</title>
+<path fill="none" stroke="#ffff00" d="M345.78,-335.53C371.51,-330.33 401.32,-324.31 427.23,-319.08"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="427.85,-322.52 436.96,-317.11 426.47,-315.66 427.85,-322.52"/>
+</g>
+<!-- proc~ring_value -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node18" class="node">
+<title>proc~ring_value</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node18"><a xlink:href="../proc/ring_value.html" xlink:title="ring_value">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="525.81,-276.27 458.79,-276.27 458.79,-252 525.81,-252 525.81,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="492.3" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ring_value</text>
+</a>
+</g>
+</g>
+<!-- proc~poison_ring_dev&#45;&gt;proc~ring_value -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge12" class="edge">
+<title>proc~poison_ring_dev&#45;&gt;proc~ring_value</title>
+<path fill="none" stroke="#00ff00" d="M331.62,-248.01C366.49,-251.53 413.25,-256.25 447.15,-259.67"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="446.75,-263.15 457.05,-260.68 447.46,-256.19 446.75,-263.15"/>
+</g>
+<!-- proc~find_or_create_region -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node9" class="node">
+<title>proc~find_or_create_region</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node9"><a xlink:href="../proc/find_or_create_region.html" xlink:title="find_or_create_region">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="555.43,-234.27 429.16,-234.27 429.16,-210 555.43,-210 555.43,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="492.3" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">find_or_create_region</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_start&#45;&gt;proc~find_or_create_region -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge13" class="edge">
+<title>proc~profiler_start&#45;&gt;proc~find_or_create_region</title>
+<path fill="none" stroke="#00ffff" d="M322.02,-187.94C348.81,-193.35 385.32,-200.73 417.59,-207.24"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="416.82,-210.66 427.31,-209.21 418.21,-203.8 416.82,-210.66"/>
+</g>
+<!-- proc~get_wall_time -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node10" class="node">
+<title>proc~get_wall_time</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node10"><a xlink:href="../proc/get_wall_time.html" xlink:title="get_wall_time">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="534.43,-108.27 450.16,-108.27 450.16,-84 534.43,-84 534.43,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="492.3" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_wall_time</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_start&#45;&gt;proc~get_wall_time -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge14" class="edge">
+<title>proc~profiler_start&#45;&gt;proc~get_wall_time</title>
+<path fill="none" stroke="#00ffff" d="M302.22,-167.73C324.44,-153.59 362.92,-130.7 398.79,-117.14 411.55,-112.31 425.73,-108.41 439.08,-105.34"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="439.55,-108.82 448.58,-103.28 438.06,-101.98 439.55,-108.82"/>
+</g>
+<!-- proc~nvtx_range_push -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node12" class="node">
+<title>proc~nvtx_range_push</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node12"><a xlink:href="../proc/nvtx_range_push.html" xlink:title="nvtx_range_push">
+<polygon fill="#d9534f" stroke="#d9534f" points="543.06,-192.27 441.54,-192.27 441.54,-168 543.06,-168 543.06,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="492.3" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nvtx_range_push</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_start&#45;&gt;proc~nvtx_range_push -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge15" class="edge">
+<title>proc~profiler_start&#45;&gt;proc~nvtx_range_push</title>
+<path fill="none" stroke="#00ffff" d="M322.02,-180.13C352.19,-180.13 394.72,-180.13 429.59,-180.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="429.59,-183.64 439.59,-180.14 429.59,-176.64 429.59,-183.64"/>
+</g>
+<!-- proc~push_open_region -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node17" class="node">
+<title>proc~push_open_region</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node17"><a xlink:href="../proc/push_open_region.html" xlink:title="push_open_region">
+<polygon fill="#d9534f" stroke="#d9534f" points="546.43,-150.27 438.16,-150.27 438.16,-126 546.43,-126 546.43,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="492.3" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">push_open_region</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_start&#45;&gt;proc~push_open_region -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge16" class="edge">
+<title>proc~profiler_start&#45;&gt;proc~push_open_region</title>
+<path fill="none" stroke="#00ffff" d="M322.02,-172.33C351.48,-166.38 392.7,-158.05 427.1,-151.11"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="427.41,-154.61 436.52,-149.2 426.02,-147.75 427.41,-154.61"/>
+</g>
+<!-- proc~profiler_stop&#45;&gt;proc~get_wall_time -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge17" class="edge">
+<title>proc~profiler_stop&#45;&gt;proc~get_wall_time</title>
+<path fill="none" stroke="#0000ff" d="M321.54,-96.14C354.33,-96.14 401.96,-96.14 438.43,-96.14"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="438.33,-99.64 448.33,-96.14 438.33,-92.64 438.33,-99.64"/>
+</g>
+<!-- proc~nvtx_range_pop -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node11" class="node">
+<title>proc~nvtx_range_pop</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node11"><a xlink:href="../proc/nvtx_range_pop.html" xlink:title="nvtx_range_pop">
+<polygon fill="#d9534f" stroke="#d9534f" points="540.43,-66.27 444.16,-66.27 444.16,-42 540.43,-42 540.43,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="492.3" y="-50.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nvtx_range_pop</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_stop&#45;&gt;proc~nvtx_range_pop -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge18" class="edge">
+<title>proc~profiler_stop&#45;&gt;proc~nvtx_range_pop</title>
+<path fill="none" stroke="#0000ff" d="M321.54,-88.43C352.63,-82.15 397.08,-73.17 432.7,-65.97"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="433.33,-69.42 442.44,-64.01 431.94,-62.56 433.33,-69.42"/>
+</g>
+<!-- proc~pop_open_region -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node16" class="node">
+<title>proc~pop_open_region</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node16"><a xlink:href="../proc/pop_open_region.html" xlink:title="pop_open_region">
+<polygon fill="#d9534f" stroke="#d9534f" points="543.81,-24.27 440.79,-24.27 440.79,0 543.81,0 543.81,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="492.3" y="-8.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pop_open_region</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_stop&#45;&gt;proc~pop_open_region -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge19" class="edge">
+<title>proc~profiler_stop&#45;&gt;proc~pop_open_region</title>
+<path fill="none" stroke="#0000ff" d="M321.65,-90.87C335.37,-87.77 350.47,-82.86 362.79,-75.14 383.62,-62.07 377.74,-45.83 398.79,-33.14 408.11,-27.52 418.77,-23.4 429.47,-20.38"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="430.25,-23.8 439.11,-17.99 428.57,-17 430.25,-23.8"/>
+</g>
+<!-- get_elapsed_time -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node23" class="node">
+<title>get_elapsed_time</title>
+<polygon fill="#777777" stroke="#777777" points="765.7,-108.27 660.43,-108.27 660.43,-84 765.7,-84 765.7,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_elapsed_time</text>
+</g>
+<!-- proc~get_wall_time&#45;&gt;get_elapsed_time -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge20" class="edge">
+<title>proc~get_wall_time&#45;&gt;get_elapsed_time</title>
+<path fill="none" stroke="#ffff00" d="M534.71,-96.14C566.93,-96.14 612.18,-96.14 648.91,-96.14"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="648.5,-99.64 658.5,-96.14 648.5,-92.64 648.5,-99.64"/>
+</g>
+<!-- start -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node34" class="node">
+<title>start</title>
+<polygon fill="#777777" stroke="#777777" points="740.07,-66.27 686.07,-66.27 686.07,-42 740.07,-42 740.07,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-50.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">start</text>
+</g>
+<!-- proc~get_wall_time&#45;&gt;start -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge21" class="edge">
+<title>proc~get_wall_time&#45;&gt;start</title>
+<path fill="none" stroke="#ffff00" d="M534.71,-88.19C575.07,-80.44 635.89,-68.76 674.78,-61.29"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="674.97,-64.82 684.13,-59.5 673.65,-57.95 674.97,-64.82"/>
+</g>
+<!-- to_string -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node35" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="741.7,-318.27 684.43,-318.27 684.43,-294 741.7,-294 741.7,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~ocean_halo_buffers_ensure_wide&#45;&gt;to_string -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge22" class="edge">
+<title>proc~ocean_halo_buffers_ensure_wide&#45;&gt;to_string</title>
+<path fill="none" stroke="#00ff7f" d="M566.99,-377.57C573.54,-375.22 579.92,-372.44 585.81,-369.13 605.82,-357.91 602.13,-343.93 621.81,-332.13 637.38,-322.81 656.48,-316.67 673.09,-312.72"/>
+<polygon fill="#00ff7f" stroke="#00ff7f" points="673.61,-316.19 682.64,-310.64 672.12,-309.35 673.61,-316.19"/>
+</g>
+<!-- warning -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node37" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="945.23,-284.27 890.96,-284.27 890.96,-260 945.23,-260 945.23,-284.27"/>
+<text xml:space="preserve" text-anchor="middle" x="918.09" y="-268.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~ocean_halo_buffers_ensure_wide&#45;&gt;warning -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge23" class="edge">
+<title>proc~ocean_halo_buffers_ensure_wide&#45;&gt;warning</title>
+<path fill="none" stroke="#00ff7f" d="M557.62,-377.54C645.24,-360.32 792.66,-331.09 804.33,-327.13 833,-317.42 863.78,-302.04 885.92,-290.01"/>
+<polygon fill="#00ff7f" stroke="#00ff7f" points="887.36,-293.21 894.43,-285.32 883.98,-287.09 887.36,-293.21"/>
+</g>
+<!-- comm_irecv_real_sp_array_n -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node20" class="node">
+<title>comm_irecv_real_sp_array_n</title>
+<polygon fill="#777777" stroke="#777777" points="795.33,-482.27 630.81,-482.27 630.81,-458 795.33,-458 795.33,-482.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-466.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_irecv_real_sp_array_n</text>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;comm_irecv_real_sp_array_n -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge24" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;comm_irecv_real_sp_array_n</title>
+<path fill="none" stroke="#00ffff" d="M514.92,-541.63C539.94,-527.63 582.72,-505.06 621.81,-491.13 627.4,-489.14 633.25,-487.29 639.17,-485.58"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="639.69,-489.06 648.41,-483.04 637.84,-482.31 639.69,-489.06"/>
+</g>
+<!-- comm_isend_real_sp_array_n -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node21" class="node">
+<title>comm_isend_real_sp_array_n</title>
+<polygon fill="#777777" stroke="#777777" points="796.83,-440.27 629.31,-440.27 629.31,-416 796.83,-416 796.83,-440.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-424.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_isend_real_sp_array_n</text>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;comm_isend_real_sp_array_n -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge25" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;comm_isend_real_sp_array_n</title>
+<path fill="none" stroke="#00ffff" d="M504.72,-541.61C525.69,-519.42 572.68,-473.28 621.81,-449.13 625.13,-447.5 628.58,-445.99 632.12,-444.6"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="633.24,-447.92 641.49,-441.26 630.89,-441.32 633.24,-447.92"/>
+</g>
+<!-- proc~comm_env_compute_comm -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node24" class="node">
+<title>proc~comm_env_compute_comm</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node24"><a xlink:href="../proc/comm_env_compute_comm.html" xlink:title="comm_env_compute_comm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="793.83,-398.27 632.31,-398.27 632.31,-374 793.83,-374 793.83,-398.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-382.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_env_compute_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge26" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#00ffff" d="M500.46,-541.55C517.48,-512.82 563.39,-442.2 621.81,-407.13 624.14,-405.74 626.55,-404.43 629.03,-403.22"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="630.34,-406.46 638.13,-399.28 627.56,-400.04 630.34,-406.46"/>
+</g>
+<!-- proc~ew_rank_east -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node25" class="node">
+<title>proc~ew_rank_east</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node25"><a xlink:href="../proc/ew_rank_east.html" xlink:title="ew_rank_east">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="754.83,-776.27 671.31,-776.27 671.31,-752 754.83,-752 754.83,-776.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-760.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ew_rank_east</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ew_rank_east -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge27" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ew_rank_east</title>
+<path fill="none" stroke="#00ffff" d="M572.04,-564.9C577.09,-567.66 581.76,-571.03 585.81,-575.13 639.48,-629.46 568.29,-688.67 621.81,-743.13 631.86,-753.37 645.86,-759.02 659.84,-762.04"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="659.03,-765.45 669.48,-763.68 660.21,-758.55 659.03,-765.45"/>
+</g>
+<!-- proc~ew_rank_west -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node26" class="node">
+<title>proc~ew_rank_west</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node26"><a xlink:href="../proc/ew_rank_west.html" xlink:title="ew_rank_west">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="755.58,-692.27 670.56,-692.27 670.56,-668 755.58,-668 755.58,-692.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-676.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ew_rank_west</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ew_rank_west -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge28" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ew_rank_west</title>
+<path fill="none" stroke="#00ffff" d="M572.09,-566.26C577,-568.73 581.63,-571.66 585.81,-575.13 617.02,-601.13 590.67,-633.05 621.81,-659.13 632.31,-667.93 645.82,-673.2 659.16,-676.31"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="658.3,-679.71 668.78,-678.17 659.62,-672.84 658.3,-679.71"/>
+</g>
+<!-- proc~needs_flags -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node28" class="node">
+<title>proc~needs_flags</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node28"><a xlink:href="../proc/needs_flags.html" xlink:title="needs_flags">
+<polygon fill="#d9534f" stroke="#d9534f" points="750.33,-734.27 675.81,-734.27 675.81,-710 750.33,-710 750.33,-734.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-718.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">needs_flags</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~needs_flags -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge29" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~needs_flags</title>
+<path fill="none" stroke="#00ffff" d="M572.17,-565.44C577.12,-568.09 581.74,-571.29 585.81,-575.13 628.11,-615.17 579.62,-660.99 621.81,-701.13 633.25,-712.02 649.19,-717.65 664.5,-720.45"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="663.56,-723.85 673.96,-721.8 664.56,-716.92 663.56,-723.85"/>
+</g>
+<!-- proc~ns_rank_north -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node29" class="node">
+<title>proc~ns_rank_north</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node29"><a xlink:href="../proc/ns_rank_north.html" xlink:title="ns_rank_north">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="756.33,-650.27 669.81,-650.27 669.81,-626 756.33,-626 756.33,-650.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-634.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ns_rank_north</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ns_rank_north -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge30" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ns_rank_north</title>
+<path fill="none" stroke="#00ffff" d="M568.17,-566.67C574.34,-569.02 580.31,-571.82 585.81,-575.13 606.86,-587.83 600.79,-604.38 621.81,-617.13 632.87,-623.85 645.9,-628.42 658.55,-631.52"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="657.53,-634.88 668.05,-633.58 659.01,-628.04 657.53,-634.88"/>
+</g>
+<!-- proc~ns_rank_south -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node30" class="node">
+<title>proc~ns_rank_south</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node30"><a xlink:href="../proc/ns_rank_south.html" xlink:title="ns_rank_south">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="756.7,-818.27 669.43,-818.27 669.43,-794 756.7,-794 756.7,-818.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-802.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ns_rank_south</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ns_rank_south -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge31" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ns_rank_south</title>
+<path fill="none" stroke="#00ffff" d="M572.23,-564.71C577.23,-567.52 581.84,-570.95 585.81,-575.13 650.96,-643.86 556.85,-716.24 621.81,-785.13 631.29,-795.19 644.58,-800.87 658.05,-803.96"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="657.38,-807.4 667.84,-805.73 658.62,-800.51 657.38,-807.4"/>
+</g>
+<!-- proc~ocean_periodic_wrap_centre_2d -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node31" class="node">
+<title>proc~ocean_periodic_wrap_centre_2d</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node31"><a xlink:href="../proc/ocean_periodic_wrap_centre_2d.html" xlink:title="ocean_periodic_wrap_centre_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="804.33,-608.27 621.81,-608.27 621.81,-584 804.33,-584 804.33,-608.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-592.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_periodic_wrap_centre_2d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ocean_periodic_wrap_centre_2d -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge32" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~ocean_periodic_wrap_centre_2d</title>
+<path fill="none" stroke="#00ffff" d="M558.94,-566.74C582.95,-571.35 610.33,-576.6 635.23,-581.38"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="634.51,-584.81 644.99,-583.26 635.83,-577.93 634.51,-584.81"/>
+</g>
+<!-- proc~oh_count_msgs -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node32" class="node">
+<title>proc~oh_count_msgs</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node32"><a xlink:href="../proc/oh_count_msgs.html" xlink:title="oh_count_msgs">
+<polygon fill="#d9534f" stroke="#d9534f" points="759.7,-566.27 666.43,-566.27 666.43,-542 759.7,-542 759.7,-566.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-550.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_msgs</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;proc~oh_count_msgs -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge33" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;proc~oh_count_msgs</title>
+<path fill="none" stroke="#00ffff" d="M572.28,-554.13C599.56,-554.13 629.57,-554.13 654.78,-554.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="654.48,-557.64 664.48,-554.14 654.48,-550.64 654.48,-557.64"/>
+</g>
+<!-- waitall -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node36" class="node">
+<title>waitall</title>
+<polygon fill="#777777" stroke="#777777" points="740.07,-524.27 686.07,-524.27 686.07,-500 740.07,-500 740.07,-524.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-508.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">waitall</text>
+</g>
+<!-- proc~ocean_halo_centre_2d_impl&#45;&gt;waitall -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge34" class="edge">
+<title>proc~ocean_halo_centre_2d_impl&#45;&gt;waitall</title>
+<path fill="none" stroke="#00ffff" d="M558.94,-541.53C596.83,-534.26 643.1,-525.38 674.8,-519.29"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="675.13,-522.79 684.29,-517.47 673.81,-515.92 675.13,-522.79"/>
+</g>
+<!-- proc~find_or_create_node -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node27" class="node">
+<title>proc~find_or_create_node</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node27"><a xlink:href="../proc/find_or_create_node.html" xlink:title="find_or_create_node">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="772.83,-150.27 653.31,-150.27 653.31,-126 772.83,-126 772.83,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">find_or_create_node</text>
+</a>
+</g>
+</g>
+<!-- proc~push_open_region&#45;&gt;proc~find_or_create_node -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge35" class="edge">
+<title>proc~push_open_region&#45;&gt;proc~find_or_create_node</title>
+<path fill="none" stroke="#7f00ff" d="M546.82,-138.13C575.43,-138.13 611.02,-138.13 641.84,-138.13"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="641.44,-141.64 651.44,-138.14 641.44,-134.64 641.44,-141.64"/>
+</g>
+<!-- proc~warn_overflow -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node33" class="node">
+<title>proc~warn_overflow</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node33"><a xlink:href="../proc/warn_overflow.html" xlink:title="warn_overflow">
+<polygon fill="#d9534f" stroke="#d9534f" points="757.45,-213.27 668.68,-213.27 668.68,-189 757.45,-189 757.45,-213.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-197.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warn_overflow</text>
+</a>
+</g>
+</g>
+<!-- proc~push_open_region&#45;&gt;proc~warn_overflow -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge36" class="edge">
+<title>proc~push_open_region&#45;&gt;proc~warn_overflow</title>
+<path fill="none" stroke="#7f00ff" d="M546.85,-149.35C559.67,-152.3 573.28,-155.64 585.81,-159.13 612.8,-166.67 642.56,-176.49 666.4,-184.74"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="665.23,-188.04 675.82,-188.03 667.53,-181.43 665.23,-188.04"/>
+</g>
+<!-- error -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node22" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="740.07,-276.27 686.07,-276.27 686.07,-252 740.07,-252 740.07,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="713.07" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~wide_halo_guards&#45;&gt;error -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge37" class="edge">
+<title>proc~wide_halo_guards&#45;&gt;error</title>
+<path fill="none" stroke="#ff007f" d="M545.98,-296.02C585.62,-288.41 639,-278.16 674.42,-271.36"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="675.06,-274.8 684.22,-269.48 673.74,-267.93 675.06,-274.8"/>
+</g>
+<!-- proc~wide_halo_guards&#45;&gt;to_string -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge38" class="edge">
+<title>proc~wide_halo_guards&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff007f" d="M545.98,-306.13C585.06,-306.13 637.48,-306.13 672.89,-306.13"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="672.69,-309.64 682.69,-306.14 672.69,-302.64 672.69,-309.64"/>
+</g>
+<!-- comm_world -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node38" class="node">
+<title>comm_world</title>
+<polygon fill="#777777" stroke="#777777" points="957.98,-398.27 878.21,-398.27 878.21,-374 957.98,-374 957.98,-398.27"/>
+<text xml:space="preserve" text-anchor="middle" x="918.09" y="-382.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_world</text>
+</g>
+<!-- proc~comm_env_compute_comm&#45;&gt;comm_world -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge39" class="edge">
+<title>proc~comm_env_compute_comm&#45;&gt;comm_world</title>
+<path fill="none" stroke="#aaff00" d="M794.31,-386.13C818.64,-386.13 844.68,-386.13 866.49,-386.13"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="866.29,-389.64 876.29,-386.14 866.29,-382.64 866.29,-389.64"/>
+</g>
+<!-- proc~decomp_rank_from_coords -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node39" class="node">
+<title>proc~decomp_rank_from_coords</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_node39"><a xlink:href="../proc/decomp_rank_from_coords.html" xlink:title="decomp_rank_from_coords">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="995.85,-734.27 840.33,-734.27 840.33,-710 995.85,-710 995.85,-734.27"/>
+<text xml:space="preserve" text-anchor="middle" x="918.09" y="-718.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">decomp_rank_from_coords</text>
+</a>
+</g>
+</g>
+<!-- proc~ew_rank_east&#45;&gt;proc~decomp_rank_from_coords -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge40" class="edge">
+<title>proc~ew_rank_east&#45;&gt;proc~decomp_rank_from_coords</title>
+<path fill="none" stroke="#54ff00" d="M755.15,-755.64C780.95,-750.3 814.94,-743.27 845.11,-737.03"/>
+<polygon fill="#54ff00" stroke="#54ff00" points="845.47,-740.53 854.55,-735.07 844.05,-733.67 845.47,-740.53"/>
+</g>
+<!-- proc~ew_rank_west&#45;&gt;proc~decomp_rank_from_coords -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge41" class="edge">
+<title>proc~ew_rank_west&#45;&gt;proc~decomp_rank_from_coords</title>
+<path fill="none" stroke="#00ff00" d="M755.64,-688.74C781.47,-694.08 815.37,-701.09 845.43,-707.31"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="844.33,-710.66 854.83,-709.25 845.75,-703.8 844.33,-710.66"/>
+</g>
+<!-- proc~ns_rank_north&#45;&gt;proc~decomp_rank_from_coords -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge42" class="edge">
+<title>proc~ns_rank_north&#45;&gt;proc~decomp_rank_from_coords</title>
+<path fill="none" stroke="#00ffff" d="M756.6,-645.46C771.93,-648.77 789.17,-653.27 804.33,-659.13 834.8,-670.92 867.11,-689.7 889.3,-703.69"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="887.15,-706.47 897.46,-708.92 890.93,-700.58 887.15,-706.47"/>
+</g>
+<!-- proc~ns_rank_south&#45;&gt;proc~decomp_rank_from_coords -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge43" class="edge">
+<title>proc~ns_rank_south&#45;&gt;proc~decomp_rank_from_coords</title>
+<path fill="none" stroke="#00a9ff" d="M757.06,-798.71C772.27,-795.41 789.32,-790.94 804.33,-785.13 834.8,-773.35 867.11,-754.57 889.3,-740.58"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="890.93,-743.69 897.46,-735.35 887.15,-737.8 890.93,-743.69"/>
+</g>
+<!-- proc~warn_overflow&#45;&gt;warning -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CallsGraph_edge44" class="edge">
+<title>proc~warn_overflow&#45;&gt;warning</title>
+<path fill="none" stroke="#5400ff" d="M749.9,-213.66C786.42,-226.44 842.81,-246.16 879.84,-259.11"/>
+<polygon fill="#5400ff" stroke="#5400ff" points="878.64,-262.4 889.24,-262.39 880.95,-255.79 878.64,-262.4"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocbt_wide_set_eta_forcing_implCallsGraph = svgPanZoom('#procbt_wide_set_eta_forcing_implCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph Pages: 1 -->
+<svg id="procbt_wide_set_eta_forcing_implCalledByGraph" width="641pt" height="50pt"
+ viewBox="0.00 0.00 641.00 50.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph" class="graph" transform="scale(0.673058 0.673058) rotate(0) translate(4 70.27)">
+<title>proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 948.37,-70.27 948.37,4 -4,4"/>
+<!-- proc~bt_wide_set_eta_forcing_impl -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node1" class="node">
+<title>proc~bt_wide_set_eta_forcing_impl</title>
+<polygon fill="none" stroke="black" points="944.37,-45.27 778.35,-45.27 778.35,-21 944.37,-21 944.37,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="861.36" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">bt_wide_set_eta_forcing_impl</text>
+</g>
+<!-- proc~bt_wide_set_eta_forcing -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node2" class="node">
+<title>proc~bt_wide_set_eta_forcing</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node2"><a xlink:href="../proc/bt_wide_set_eta_forcing.html" xlink:title="bt_wide_t%bt_wide_set_eta_forcing">
+<polygon fill="#d9534f" stroke="#d9534f" points="742.35,-45.27 545.58,-45.27 545.58,-21 742.35,-21 742.35,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="643.96" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">bt_wide_t%bt_wide_set_eta_forcing</text>
+</a>
+</g>
+</g>
+<!-- proc~bt_wide_set_eta_forcing&#45;&gt;proc~bt_wide_set_eta_forcing_impl -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_edge1" class="edge">
+<title>proc~bt_wide_set_eta_forcing&#45;&gt;proc~bt_wide_set_eta_forcing_impl</title>
+<path fill="none" stroke="#ff0000" d="M742.58,-33.13C750.51,-33.13 758.51,-33.13 766.41,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="766.38,-36.64 776.38,-33.14 766.38,-29.64 766.38,-36.64"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node3" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node3"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="509.58,-45.27 418.56,-45.27 418.56,-21 509.58,-21 509.58,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="464.07" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~bt_wide_set_eta_forcing -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_edge2" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~bt_wide_set_eta_forcing</title>
+<path fill="none" stroke="#ff0000" d="M509.96,-33.13C517.46,-33.13 525.52,-33.13 533.83,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="533.77,-36.64 543.77,-33.14 533.77,-29.64 533.77,-36.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node4" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node4"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="382.56,-45.27 258.54,-45.27 258.54,-21 382.56,-21 382.56,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="320.55" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_edge3" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#ff0000" d="M382.8,-33.13C390.83,-33.13 399.03,-33.13 406.97,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="406.85,-36.64 416.85,-33.14 406.85,-29.64 406.85,-36.64"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node5" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node5"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="222.54,-45.27 146.52,-45.27 146.52,-21 222.54,-21 222.54,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="184.53" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_edge4" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#ff0000" d="M222.86,-33.13C230.42,-33.13 238.62,-33.13 246.93,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="246.77,-36.64 256.77,-33.14 246.77,-29.64 246.77,-36.64"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node6" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node6"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="110.52,-66.27 0,-66.27 0,-42 110.52,-42 110.52,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="55.26" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_edge5" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M110.97,-45.11C118.94,-43.79 127.1,-42.45 134.93,-41.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="135.33,-44.64 144.63,-39.55 134.19,-37.73 135.33,-44.64"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node7" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_node7"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="103.02,-24.27 7.5,-24.27 7.5,0 103.02,0 103.02,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="55.26" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~bt_wide_set_eta_forcing_impl~~CalledByGraph_edge6" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M103.29,-19.89C113.69,-21.61 124.73,-23.43 135.18,-25.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="134.3,-28.56 144.74,-26.73 135.44,-21.65 134.3,-28.56"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocbt_wide_set_eta_forcing_implCalledByGraph = svgPanZoom('#procbt_wide_set_eta_forcing_implCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~414"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~408"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-off~8"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>off</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">bt_wide_set_eta_forcing_impl</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">eta_forcing</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Non-polymorphic body of `bt_wide_set_eta_forcing`.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">bt_wide_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">eta_forcing</span><span class="p">(</span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">off</span>
+<span class="w">      </span><span class="n">off</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">bt_halo</span>
+<span class="w">      </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span>
+<span class="w">      </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">size</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">w_eta_forcing</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">nx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">2</span><span class="o">*</span><span class="n">off</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">w_eta_forcing</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">ny</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">2</span><span class="o">*</span><span class="n">off</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         error stop</span><span class="w"> </span><span class="s2">"bt_wide_set_eta_forcing: wide eta_forcing not allocated (init without eta_forcing_on)"</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      call </span><span class="n">bw_eta_forcing_flat_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">off</span><span class="p">,</span><span class="w"> </span><span class="n">eta_forcing</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">w_eta_forcing</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">ring_poison</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">poison_ring_dev</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">w_eta_forcing</span><span class="p">,</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">w_eta_forcing</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">size</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">w_eta_forcing</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">),</span><span class="w"> </span><span class="n">off</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nb">mod</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">ring_poison</span><span class="o">/</span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="mi">10</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="n">ring_mode</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">ring_poison</span><span class="p">))</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      call </span><span class="n">profiler_start</span><span class="p">(</span><span class="s2">"ocean_comms_bt"</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">ocean_halo_centre_2d_wide</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">w_eta_forcing</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ng_wide</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">profiler_stop</span><span class="p">(</span><span class="s2">"ocean_comms_bt"</span><span class="p">)</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">bt_wide_set_eta_forcing_impl</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

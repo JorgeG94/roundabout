@@ -1,0 +1,1237 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ocean_eos_compute.F90 &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ocean_eos_compute.F90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for source files.">26 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_eos_compute.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">rdb_ocean_eos_compute.F90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_eos_compute.html">rdb_ocean_eos_compute</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/rdb_ocean_eos_compute.f90.html#src">rdb_ocean_eos_compute.F90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      <p>Ocean-side EOS shim over the C-grid multilayer state.</p>
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">This file depends on</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ocean_eos_computef90EfferentGraph" width="641pt" height="240pt"
+ viewBox="0.00 0.00 641.00 240.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph" class="graph" transform="scale(0.612301 0.612301) rotate(0) translate(4 387.95)">
+<title>sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-387.95 1042.87,-387.95 1042.87,4 -4,4"/>
+<!-- sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ocean_eos_compute.f90</title>
+<polygon fill="none" stroke="black" points="1038.87,-219.43 872.1,-219.43 872.1,-195.16 1038.87,-195.16 1038.87,-219.43"/>
+<text xml:space="preserve" text-anchor="middle" x="955.49" y="-203.69" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_eos_compute.F90</text>
+</g>
+<!-- sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node2" class="node">
+<title>sourcefile~rdb_constants.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node2"><a xlink:href="../sourcefile/rdb_constants.f90.html" xlink:title="rdb_constants.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="108.27,-160.43 0,-160.43 0,-136.16 108.27,-136.16 108.27,-160.43"/>
+<text xml:space="preserve" text-anchor="middle" x="54.13" y="-144.69" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_eos_compute.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ocean_eos_compute.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M747.59,-347.29C510.7,-352.68 425.11,-437.42 214.78,-328.29"/>
+</g>
+<!-- sourcefile~rdb_eos.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node3" class="node">
+<title>sourcefile~rdb_eos.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node3"><a xlink:href="../sourcefile/rdb_eos.f90.html" xlink:title="rdb_eos.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="591.71,-300.43 515.69,-300.43 515.69,-276.16 591.71,-276.16 591.71,-300.43"/>
+<text xml:space="preserve" text-anchor="middle" x="553.7" y="-284.69" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_eos.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_eos_compute.f90&#45;&gt;sourcefile~rdb_eos.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ocean_eos_compute.f90&#45;&gt;sourcefile~rdb_eos.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M747.59,-347.29C689.67,-348.61 626.05,-323.58 588.28,-305.71"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="590.23,-302.77 579.71,-301.55 587.18,-309.06 590.23,-302.77"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node4" class="node">
+<title>sourcefile~rdb_multilayer_state.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node4"><a xlink:href="../sourcefile/rdb_multilayer_state.f90.html" xlink:title="rdb_multilayer_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="625.08,-60.43 482.31,-60.43 482.31,-36.16 625.08,-36.16 625.08,-60.43"/>
+<text xml:space="preserve" text-anchor="middle" x="553.7" y="-44.69" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_multilayer_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_eos_compute.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ocean_eos_compute.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M945.4,-219.51C919.21,-253.23 839.61,-345.25 749.59,-347.29"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M747.59,-347.29C681.92,-348.79 592.24,-141.47 563.76,-71.23"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="567.13,-70.21 560.15,-62.24 560.63,-72.82 567.13,-70.21"/>
+</g>
+<!-- sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ocean_density_salinity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ocean_density_salinity.f90.html" xlink:title="rdb_ocean_density_salinity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="836.1,-199.43 661.08,-199.43 661.08,-175.16 836.1,-175.16 836.1,-199.43"/>
+<text xml:space="preserve" text-anchor="middle" x="748.59" y="-183.69" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_density_salinity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_eos_compute.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ocean_eos_compute.f90&#45;&gt;sourcefile~rdb_ocean_density_salinity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M871.74,-199.22C863.81,-198.44 855.72,-197.65 847.67,-196.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="848.12,-193.39 837.83,-195.91 847.44,-200.36 848.12,-193.39"/>
+</g>
+<!-- sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M381.8,-328.29C307.57,-328.31 280.67,-362.48 214.78,-328.29"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M212.78,-328.29C142.67,-291.92 89.75,-210.29 67.15,-170.69"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="70.25,-169.06 62.33,-162.03 64.14,-172.47 70.25,-169.06"/>
+</g>
+<!-- sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node7" class="node">
+<title>sourcefile~rdb_error_ring.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node7"><a xlink:href="../sourcefile/rdb_error_ring.f90.html" xlink:title="rdb_error_ring.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="437.69,-220.43 327.92,-220.43 327.92,-196.16 437.69,-196.16 437.69,-220.43"/>
+<text xml:space="preserve" text-anchor="middle" x="382.8" y="-204.69" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M529.28,-275.77C507.89,-264.48 475.28,-247.65 446.31,-234.29 439.8,-231.29 432.83,-228.24 426.01,-225.34"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="427.45,-222.15 416.88,-221.51 424.75,-228.61 427.45,-222.15"/>
+</g>
+<!-- sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node8" class="node">
+<title>sourcefile~rdb_grid.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node8"><a xlink:href="../sourcefile/rdb_grid.f90.html" xlink:title="rdb_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="252.91,-180.43 174.65,-180.43 174.65,-156.16 252.91,-156.16 252.91,-180.43"/>
+<text xml:space="preserve" text-anchor="middle" x="213.78" y="-164.69" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M515.22,-280.17C458.75,-267.69 354.69,-243.76 319.29,-229.29 291.67,-218.01 262.54,-200.47 242.06,-187.09"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="244,-184.18 233.74,-181.56 240.13,-190.01 244,-184.18"/>
+</g>
+<!-- sourcefile~rdb_ocean_status.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node10" class="node">
+<title>sourcefile~rdb_ocean_status.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node10"><a xlink:href="../sourcefile/rdb_ocean_status.f90.html" xlink:title="rdb_ocean_status.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="446.31,-300.43 319.29,-300.43 319.29,-276.16 446.31,-276.16 446.31,-300.43"/>
+<text xml:space="preserve" text-anchor="middle" x="382.8" y="-284.69" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_status.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_ocean_status.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_ocean_status.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M515.21,-288.29C498.4,-288.29 477.94,-288.29 458.22,-288.29"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="458.24,-284.79 448.24,-288.29 458.24,-291.79 458.24,-284.79"/>
+</g>
+<!-- sourcefile~rdb_teos10_convert.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node11" class="node">
+<title>sourcefile~rdb_teos10_convert.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node11"><a xlink:href="../sourcefile/rdb_teos10_convert.f90.html" xlink:title="rdb_teos10_convert.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="283.29,-261.43 144.27,-261.43 144.27,-237.16 283.29,-237.16 283.29,-261.43"/>
+<text xml:space="preserve" text-anchor="middle" x="213.78" y="-245.69" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_teos10_convert.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_teos10_convert.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_eos.f90&#45;&gt;sourcefile~rdb_teos10_convert.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M519.91,-300.84C486.27,-312.56 432.16,-328.29 383.8,-328.29"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M381.8,-328.29C325.99,-328.3 268.89,-291.8 238.03,-268.42"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="240.56,-265.96 230.52,-262.57 236.26,-271.48 240.56,-265.96"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M516.02,-35.69C482.17,-25.01 430.28,-11 383.8,-8.29"/>
+</g>
+<!-- sourcefile~rdb_efp.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node6" class="node">
+<title>sourcefile~rdb_efp.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node6"><a xlink:href="../sourcefile/rdb_efp.f90.html" xlink:title="rdb_efp.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="420.06,-60.43 345.54,-60.43 345.54,-36.16 420.06,-36.16 420.06,-60.43"/>
+<text xml:space="preserve" text-anchor="middle" x="382.8" y="-44.69" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_efp.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_efp.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M482.05,-48.29C465.19,-48.29 447.58,-48.29 432,-48.29"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="432.05,-44.79 422.05,-48.29 432.05,-51.79 432.05,-44.79"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M545.79,-60.74C530.83,-86.68 493,-147.02 446.31,-182.29 442.08,-185.49 437.4,-188.37 432.55,-190.94"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="431.33,-187.64 423.85,-195.14 434.37,-193.95 431.33,-187.64"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M544.19,-60.68C528.08,-82.98 490.71,-129.43 446.31,-149.29 387.98,-175.39 313.17,-176.46 264.62,-173.49"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="264.9,-170 254.68,-172.79 264.41,-176.98 264.9,-170"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node9" class="node">
+<title>sourcefile~rdb_mem_report.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node9"><a xlink:href="../sourcefile/rdb_mem_report.f90.html" xlink:title="rdb_mem_report.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="275.04,-100.43 152.52,-100.43 152.52,-76.16 275.04,-76.16 275.04,-100.43"/>
+<text xml:space="preserve" text-anchor="middle" x="213.78" y="-84.69" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M495.2,-60.88C479.41,-63.99 462.25,-67.07 446.31,-69.29 393.1,-76.7 332.57,-81.55 286.75,-84.49"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="286.71,-80.98 276.95,-85.1 287.14,-87.97 286.71,-80.98"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node12" class="node">
+<title>sourcefile~rdb_tracer.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_node12"><a xlink:href="../sourcefile/rdb_tracer.f90.html" xlink:title="rdb_tracer.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="426.81,-140.43 338.79,-140.43 338.79,-116.16 426.81,-116.16 426.81,-140.43"/>
+<text xml:space="preserve" text-anchor="middle" x="382.8" y="-124.69" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_tracer.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_tracer.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_tracer.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M529.28,-60.82C507.89,-72.11 475.28,-88.94 446.31,-102.29 439.8,-105.3 432.83,-108.35 426.01,-111.25"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="424.75,-107.98 416.88,-115.07 427.45,-114.44 424.75,-107.98"/>
+</g>
+<!-- sourcefile~rdb_ocean_density_salinity.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_ocean_density_salinity.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M742.44,-174.85C728.75,-143.54 688.09,-61.55 625.08,-27.29 530.58,24.08 491.19,-14.56 383.8,-8.29"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M381.8,-8.29C273.26,-1.11 240.22,-16.05 144.27,-67.29 115.87,-82.46 89.38,-108.69 72.79,-127.18"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="70.2,-124.83 66.26,-134.66 75.47,-129.43 70.2,-124.83"/>
+</g>
+<!-- sourcefile~rdb_ocean_density_salinity.f90&#45;&gt;sourcefile~rdb_eos.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_ocean_density_salinity.f90&#45;&gt;sourcefile~rdb_eos.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M723.55,-199.88C689.53,-217.7 627.17,-250.35 588.5,-270.59"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="587.31,-267.26 580.08,-275 590.56,-273.47 587.31,-267.26"/>
+</g>
+<!-- sourcefile~rdb_ocean_density_salinity.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_ocean_density_salinity.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M730.13,-174.71C696.2,-150.26 621.19,-96.21 581.13,-67.34"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="583.36,-64.64 573.2,-61.63 579.27,-70.32 583.36,-64.64"/>
+</g>
+<!-- sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M174.22,-163.4C157.84,-161.32 138.28,-158.84 119.81,-156.5"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="120.34,-153.04 109.98,-155.25 119.46,-159.98 120.34,-153.04"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M179.67,-100.85C168.43,-105.11 155.8,-109.91 144.27,-114.29 129.47,-119.93 113.29,-126.09 98.82,-131.61"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="97.66,-128.31 89.56,-135.15 100.15,-134.85 97.66,-128.31"/>
+</g>
+<!-- sourcefile~rdb_teos10_convert.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_teos10_convert.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M193.13,-236.71C165.8,-219.19 116.09,-187.35 84.39,-167.04"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="86.36,-164.14 76.06,-161.7 82.59,-170.04 86.36,-164.14"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M338.42,-130.95C282.51,-134.37 184.8,-140.35 120.03,-144.32"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="120.02,-140.81 110.25,-144.92 120.45,-147.8 120.02,-140.81"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M338.35,-138.7C315.68,-144.13 287.84,-150.8 264.32,-156.43"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="263.55,-153.01 254.64,-158.75 265.18,-159.82 263.55,-153.01"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~EfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M338.35,-117.89C320,-113.49 298.27,-108.29 278.19,-103.48"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="279.25,-100.13 268.71,-101.21 277.62,-106.94 279.25,-100.13"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ocean_eos_computef90EfferentGraph = svgPanZoom('#sourcefilerdb_ocean_eos_computef90EfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#EfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="EfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ocean_eos_computef90AfferentGraph" width="641pt" height="259pt"
+ viewBox="0.00 0.00 641.00 259.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph" class="graph" transform="scale(0.360274 0.360274) rotate(0) translate(4 715.87)">
+<title>sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-715.87 1775.2,-715.87 1775.2,4 -4,4"/>
+<!-- sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ocean_eos_compute.f90</title>
+<polygon fill="none" stroke="black" points="166.77,-591.14 0,-591.14 0,-566.87 166.77,-566.87 166.77,-591.14"/>
+<text xml:space="preserve" text-anchor="middle" x="83.39" y="-575.4" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_eos_compute.F90</text>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~rdb_ocean_api.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/rdb_ocean_api.f90.html" xlink:title="rdb_ocean_api.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1771.2,-461.14 1659.18,-461.14 1659.18,-436.87 1771.2,-436.87 1771.2,-461.14"/>
+<text xml:space="preserve" text-anchor="middle" x="1715.19" y="-445.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M812.09,-709C678.47,-716.58 644.1,-708.59 511.56,-690 468.36,-683.94 459.29,-669.8 415.68,-669"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node3" class="node">
+<title>sourcefile~rdb_ocean_balance_velocity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node3"><a xlink:href="../sourcefile/rdb_ocean_balance_velocity.f90.html" xlink:title="rdb_ocean_balance_velocity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="694.83,-681.14 511.56,-681.14 511.56,-656.87 694.83,-656.87 694.83,-681.14"/>
+<text xml:space="preserve" text-anchor="middle" x="603.2" y="-665.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_velocity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1001.36,-669C918.84,-689.84 899.06,-704.18 814.09,-709"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M812.09,-709C784.2,-710.58 716.14,-696.18 665.44,-684.22"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="666.27,-680.82 655.73,-681.91 664.65,-687.63 666.27,-680.82"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node4" class="node">
+<title>sourcefile~rdb_ocean_dyn.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node4"><a xlink:href="../sourcefile/rdb_ocean_dyn.f90.html" xlink:title="rdb_ocean_dyn.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="317.79,-501.14 202.77,-501.14 202.77,-476.87 317.79,-476.87 317.79,-501.14"/>
+<text xml:space="preserve" text-anchor="middle" x="260.28" y="-485.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1375.03,-549C1201.96,-535.58 1171.66,-626.5 1003.36,-669"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1001.36,-669C911.98,-683.25 901.84,-611.17 814.09,-589"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M812.09,-589C640.43,-545.64 434.16,-513.35 329.46,-498.33"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="330.01,-494.88 319.62,-496.93 329.03,-501.81 330.01,-494.88"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ocean_ic_inject.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ocean_ic_inject.f90.html" xlink:title="rdb_ocean_ic_inject.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="672.71,-601.14 533.69,-601.14 533.69,-576.87 672.71,-576.87 672.71,-601.14"/>
+<text xml:space="preserve" text-anchor="middle" x="603.2" y="-585.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M812.09,-589C770.84,-578.58 723.51,-577.76 684.44,-579.9"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="684.39,-576.4 674.63,-580.52 684.83,-583.38 684.39,-576.4"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node6" class="node">
+<title>sourcefile~rdb_ocean_reinit.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node6"><a xlink:href="../sourcefile/rdb_ocean_reinit.f90.html" xlink:title="rdb_ocean_reinit.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="874.35,-681.14 751.83,-681.14 751.83,-656.87 874.35,-656.87 874.35,-681.14"/>
+<text xml:space="preserve" text-anchor="middle" x="813.09" y="-665.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M1001.36,-669C963.96,-678.45 920.99,-679.14 885.66,-677.16"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="886.19,-673.68 875.98,-676.53 885.74,-680.67 886.19,-673.68"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node8" class="node">
+<title>sourcefile~rdb_ocean_engine.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node8"><a xlink:href="../sourcefile/rdb_ocean_engine.f90.html" xlink:title="rdb_ocean_engine.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1442.16,-326.14 1309.89,-326.14 1309.89,-301.87 1442.16,-301.87 1442.16,-326.14"/>
+<text xml:space="preserve" text-anchor="middle" x="1376.03" y="-310.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1698.23,-436.53C1670.31,-415.47 1610.02,-373.26 1551.67,-354"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1549.67,-354C1518.71,-343.78 1483.79,-335.17 1453.5,-328.58"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1454.56,-325.23 1444.05,-326.56 1453.09,-332.07 1454.56,-325.23"/>
+</g>
+<!-- sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node13" class="node">
+<title>sourcefile~rdb_handle.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node13"><a xlink:href="../sourcefile/rdb_handle.f90.html" xlink:title="rdb_handle.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1597.68,-461.14 1503.66,-461.14 1503.66,-436.87 1597.68,-436.87 1597.68,-461.14"/>
+<text xml:space="preserve" text-anchor="middle" x="1550.67" y="-445.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge47" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90</title>
+<path fill="none" stroke="#ff5f00" stroke-dasharray="5,2" d="M1658.71,-449C1642.81,-449 1625.43,-449 1609.39,-449"/>
+<polygon fill="#ff5f00" stroke="#ff5f00" points="1609.5,-445.5 1599.5,-449 1609.5,-452.5 1609.5,-445.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node15" class="node">
+<title>sourcefile~rdb_ocean_diag_derived.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node15"><a xlink:href="../sourcefile/rdb_ocean_diag_derived.f90.html" xlink:title="rdb_ocean_diag_derived.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1273.89,-366.14 1109.37,-366.14 1109.37,-341.87 1273.89,-341.87 1273.89,-366.14"/>
+<text xml:space="preserve" text-anchor="middle" x="1191.63" y="-350.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge50" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1549.67,-354C1502.58,-338.46 1374.9,-342.34 1285.76,-347.44"/>
+<polygon fill="#dfff00" stroke="#dfff00" points="1285.55,-343.95 1275.78,-348.03 1285.96,-350.94 1285.55,-343.95"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node16" class="node">
+<title>sourcefile~rdb_ocean_diag_fills.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node16"><a xlink:href="../sourcefile/rdb_ocean_diag_fills.f90.html" xlink:title="rdb_ocean_diag_fills.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1073.37,-403.14 931.35,-403.14 931.35,-378.87 1073.37,-378.87 1073.37,-403.14"/>
+<text xml:space="preserve" text-anchor="middle" x="1002.36" y="-387.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge52" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1694.11,-461.55C1642.54,-492.32 1500.79,-567.69 1377.03,-549"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1375.03,-549C1279.72,-541.61 1287.7,-444.99 1192.63,-435"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M511.11,-669.67C480.76,-669.72 446.76,-669.57 415.68,-669"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node10" class="node">
+<title>sourcefile~rdb_ocean_state.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node10"><a xlink:href="../sourcefile/rdb_ocean_state.f90.html" xlink:title="rdb_ocean_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="475.56,-441.14 353.79,-441.14 353.79,-416.87 475.56,-416.87 475.56,-441.14"/>
+<text xml:space="preserve" text-anchor="middle" x="414.68" y="-425.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge33" class="edge">
+<title>sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M533.51,-656.41C525.55,-652.96 517.99,-648.58 511.56,-643 452.51,-591.79 428.1,-497.02 419.59,-452.84"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="423.04,-452.27 417.82,-443.05 416.15,-453.51 423.04,-452.27"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M234.96,-501.51C204.77,-517.05 153.06,-543.66 118.81,-561.29"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="117.41,-558.07 110.12,-565.76 120.62,-564.29 117.41,-558.07"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M550.66,-601.53C537.69,-605.29 523.94,-609.82 511.56,-615 466.44,-633.87 464.52,-666.42 415.68,-669"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M413.68,-669C303.08,-674.85 178.49,-624.2 119.26,-596.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="120.88,-593.32 110.35,-592.17 117.87,-599.64 120.88,-593.32"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge39" class="edge">
+<title>sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M582.39,-576.44C563.53,-564.15 534.68,-544.49 511.56,-525 483.13,-501.04 453.31,-470.13 434.62,-449.95"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="437.23,-447.62 427.89,-442.62 432.07,-452.35 437.23,-447.62"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_eos_compute.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M602.2,-629C562.81,-617.04 551.8,-639.38 511.56,-648 468.9,-657.14 459.29,-669.8 415.68,-669"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M751.4,-669C737.22,-669 721.74,-669 706.31,-669"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="706.62,-665.5 696.62,-669 706.62,-672.5 706.62,-665.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M787.84,-656.51C764.45,-644.78 727.82,-627.25 694.83,-615 684.92,-611.32 674.24,-607.85 663.82,-604.7"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="665.12,-601.44 654.54,-601.98 663.15,-608.15 665.12,-601.44"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge40" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M751.45,-658C695.23,-647.69 618.2,-633.25 604.2,-629"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M602.2,-629C562.81,-617.04 544.45,-634.75 511.56,-610 458.37,-569.97 431.7,-491.71 421.21,-452.53"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="424.63,-451.79 418.78,-442.96 417.84,-453.51 424.63,-451.79"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node7" class="node">
+<title>sourcefile~rdb_ocean_console.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node7"><a xlink:href="../sourcefile/rdb_ocean_console.f90.html" xlink:title="rdb_ocean_console.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1619.06,-208.14 1482.29,-208.14 1482.29,-183.87 1619.06,-183.87 1619.06,-208.14"/>
+<text xml:space="preserve" text-anchor="middle" x="1550.67" y="-192.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1481.93,-198.5C1450.05,-199.04 1411.53,-198.77 1377.03,-196"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1535.87,-208.62C1511.61,-230.64 1461.99,-274.9 1442.16,-287 1436.19,-290.64 1429.65,-294 1423.08,-297.02"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1421.98,-293.68 1414.21,-300.88 1424.77,-300.1 1421.98,-293.68"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node14" class="node">
+<title>sourcefile~rdb_ice_cice_hooks.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node14"><a xlink:href="../sourcefile/rdb_ice_cice_hooks.f90.html" xlink:title="rdb_ice_cice_hooks.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1260.02,-286.14 1123.25,-286.14 1123.25,-261.87 1260.02,-261.87 1260.02,-286.14"/>
+<text xml:space="preserve" text-anchor="middle" x="1191.63" y="-270.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge48" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M1529.11,-208.62C1508.09,-220.88 1474.07,-238.92 1442.16,-248 1386.48,-263.84 1321.37,-270.24 1271.62,-272.73"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="1271.62,-269.23 1261.79,-273.18 1271.94,-276.22 1271.62,-269.23"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1309.75,-318.34C1218.74,-323.62 1058.67,-329.89 1003.36,-313"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1001.36,-313C878.52,-272.54 993.11,-126.68 895.35,-42 867.31,-17.72 847.51,-39.09 814.09,-23"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M812.09,-23C728.84,17.09 696.5,-18.83 604.2,-23"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1369.53,-326.44C1356.89,-353.49 1323.05,-417.7 1273.89,-449 1224.31,-480.57 850.98,-547.03 684.23,-575.54"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="683.83,-572.06 674.56,-577.19 685.01,-578.96 683.83,-572.06"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node9" class="node">
+<title>sourcefile~rdb_ocean_setup.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node9"><a xlink:href="../sourcefile/rdb_ocean_setup.f90.html" xlink:title="rdb_ocean_setup.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="665.58,-75.14 540.81,-75.14 540.81,-50.87 665.58,-50.87 665.58,-75.14"/>
+<text xml:space="preserve" text-anchor="middle" x="603.2" y="-59.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M812.09,-23C798.82,-16.61 720.64,-33.91 664.05,-47.73"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="663.39,-44.29 654.52,-50.08 665.07,-51.09 663.39,-44.29"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge38" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1001.36,-313C920.13,-288.2 898.53,-360.11 814.09,-351"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M812.09,-351C678.9,-336.64 634.65,-275.13 511.56,-328 474.24,-344.03 444.61,-382.52 428.65,-407.08"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="425.8,-405.04 423.46,-415.37 431.73,-408.75 425.8,-405.04"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge49" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M1317.81,-301.45C1299.82,-297.51 1279.77,-293.11 1261.08,-289.01"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="1261.95,-285.62 1251.43,-286.9 1260.45,-292.46 1261.95,-285.62"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge51" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1317.81,-326.55C1299.82,-330.49 1279.77,-334.89 1261.08,-338.99"/>
+<polygon fill="#dfff00" stroke="#dfff00" points="1260.45,-335.54 1251.43,-341.11 1261.95,-342.38 1260.45,-335.54"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge54" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1366.13,-326.51C1341.83,-359.04 1270.86,-443.22 1192.63,-435"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1190.63,-435C1143.77,-430.08 1091.69,-417.22 1054.37,-406.66"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1055.8,-403.43 1045.22,-404.03 1053.87,-410.16 1055.8,-403.43"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M558.99,-50.41C507.73,-35.99 427.64,-15.29 415.68,-23"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge41" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M594.17,-75.33C577.71,-100.86 539.34,-161.57 511.56,-215 476.25,-282.91 441.09,-366.49 424.9,-406.1"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="421.69,-404.72 421.17,-415.3 428.17,-407.35 421.69,-404.72"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M381.73,-441.58C359.07,-450.5 328.43,-462.56 303.72,-472.29"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="302.62,-468.96 294.59,-475.88 305.18,-475.48 302.62,-468.96"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node11" class="node">
+<title>sourcefile~rdb_restart_schedule.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node11"><a xlink:href="../sourcefile/rdb_restart_schedule.f90.html" xlink:title="rdb_restart_schedule.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1623.18,-166.14 1478.16,-166.14 1478.16,-141.87 1623.18,-141.87 1623.18,-166.14"/>
+<text xml:space="preserve" text-anchor="middle" x="1550.67" y="-150.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1504.54,-166.53C1457.76,-179.28 1389.71,-197.02 1377.03,-196"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1375.03,-196C1146.94,-177.69 1120.23,-51.28 895.35,-9 768.03,14.94 733.61,-17.16 604.2,-23"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M602.2,-23C519.32,-24.81 485.35,21.91 415.68,-23"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M413.68,-23C335.43,-73.44 279.63,-377.91 265.05,-465.47"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="261.61,-464.83 263.45,-475.26 268.52,-465.96 261.61,-464.83"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1491.31,-166.51C1486.59,-168.87 1482.12,-171.67 1478.16,-175 1450.47,-198.28 1463.13,-218.53 1442.16,-248 1430.06,-265 1413.52,-281.7 1400.13,-294.05"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1398.08,-291.19 1392.99,-300.49 1402.77,-296.39 1398.08,-291.19"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge45" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1496.13,-166.57C1489.88,-168.95 1483.75,-171.74 1478.16,-175 1458.89,-186.25 1462.25,-200.3 1442.16,-210 1307.86,-274.86 1256.55,-228.94 1109.37,-253 1061.97,-260.75 1050.82,-266.62 1003.36,-274"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1001.36,-274C881.88,-290.16 839.21,-346.81 730.83,-294 707.49,-282.63 718.17,-259.37 694.83,-248 621.61,-212.32 581.35,-206 511.56,-248 453.85,-282.73 429.05,-365.15 420.05,-405.68"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="416.65,-404.83 418.05,-415.33 423.51,-406.25 416.65,-404.83"/>
+</g>
+<!-- sourcefile~rdb_driver.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node12" class="node">
+<title>sourcefile~rdb_driver.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node12"><a xlink:href="../sourcefile/rdb_driver.f90.html" xlink:title="rdb_driver.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1758.83,-208.14 1671.56,-208.14 1671.56,-183.87 1758.83,-183.87 1758.83,-208.14"/>
+<text xml:space="preserve" text-anchor="middle" x="1715.19" y="-192.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1671.06,-196C1658.6,-196 1644.58,-196 1630.66,-196"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1631.05,-192.5 1621.05,-196 1631.05,-199.5 1631.05,-192.5"/>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1678.11,-208.63C1616.72,-230.11 1491.99,-273.77 1423.92,-297.59"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1422.81,-294.27 1414.53,-300.87 1425.13,-300.87 1422.81,-294.27"/>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge46" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M1671.06,-184.86C1652.82,-180.14 1631.26,-174.57 1611.52,-169.47"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="1612.48,-166.1 1601.92,-166.99 1610.73,-172.88 1612.48,-166.1"/>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1533.74,-436.54C1503.55,-412.93 1437.81,-361.53 1401.81,-333.38"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1404.14,-330.76 1394.11,-327.36 1399.83,-336.28 1404.14,-330.76"/>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge31" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1505.84,-461.62C1438.92,-479.75 1306.98,-511 1192.63,-511 1192.63,-511 1192.63,-511 812.09,-511 678.25,-511 638.51,-534.38 511.56,-492 483.89,-482.76 456.49,-463.47 438.12,-448.66"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="440.47,-446.06 430.54,-442.36 435.99,-451.44 440.47,-446.06"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge32" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1123.07,-269.01C1087.29,-267.62 1042.71,-267.88 1003.36,-274"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge34" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1109.23,-357.68C1032.81,-360.11 915.4,-361.22 814.09,-351"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge53" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1126.71,-366.63C1111.04,-369.73 1094.13,-373.07 1078.01,-376.25"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1077.61,-372.76 1068.48,-378.13 1078.97,-379.63 1077.61,-372.76"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge35" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M956.01,-378.38C918.36,-368.62 863.21,-355.95 814.09,-351"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node17" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node17"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_cice.f90.html" xlink:title="rdb_ocean_diag_ice_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="686.58,-483.14 519.81,-483.14 519.81,-458.87 686.58,-458.87 686.58,-483.14"/>
+<text xml:space="preserve" text-anchor="middle" x="603.2" y="-467.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge55" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<path fill="none" stroke="#1fff00" stroke-dasharray="5,2" d="M938.87,-403.59C868.12,-417.84 752.96,-441.04 677.89,-456.16"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="677.25,-452.72 668.14,-458.12 678.63,-459.58 677.25,-452.72"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_fast.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node18" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_fast.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node18"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_fast.f90.html" xlink:title="rdb_ocean_diag_ice_fast.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="895.35,-403.14 730.83,-403.14 730.83,-378.87 895.35,-378.87 895.35,-403.14"/>
+<text xml:space="preserve" text-anchor="middle" x="813.09" y="-387.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_fast.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_fast.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge57" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_fast.f90</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M931.09,-391C923.26,-391 915.2,-391 907.14,-391"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="907.29,-387.5 897.29,-391 907.29,-394.5 907.29,-387.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge36" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M546.23,-458.4C526.22,-453.89 503.47,-448.77 482.62,-444.08"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="483.6,-440.71 473.07,-441.93 482.06,-447.54 483.6,-440.71"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge37" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M730.44,-392.11C669.8,-393.79 585.21,-397.92 511.56,-408 500.42,-409.53 488.65,-411.66 477.31,-413.99"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="476.69,-410.54 467.64,-416.05 478.15,-417.39 476.69,-410.54"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge56" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_fast.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<path fill="none" stroke="#1fff00" stroke-dasharray="5,2" d="M767.82,-403.63C755.46,-408 742.28,-413.47 730.83,-420 712.74,-430.33 713.48,-440.73 694.83,-450 691.5,-451.65 688.04,-453.18 684.5,-454.59"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="683.33,-451.29 675.1,-457.96 685.69,-457.88 683.33,-451.29"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node19" class="node">
+<title>sourcefile~rdb_ocean_setup_bc.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node19"><a xlink:href="../sourcefile/rdb_ocean_setup_bc.f90.html" xlink:title="rdb_ocean_setup_bc.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="884.48,-243.14 741.71,-243.14 741.71,-218.87 884.48,-218.87 884.48,-243.14"/>
+<text xml:space="preserve" text-anchor="middle" x="813.09" y="-227.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge25" class="edge">
+<title>sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M747.99,-218.45C741.98,-216.1 736.15,-213.31 730.83,-210 678.95,-177.74 637.02,-117.41 616.98,-84.97"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="620.2,-83.54 612.04,-76.79 614.21,-87.16 620.2,-83.54"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node20" class="node">
+<title>sourcefile~rdb_ocean_setup_bt.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node20"><a xlink:href="../sourcefile/rdb_ocean_setup_bt.f90.html" xlink:title="rdb_ocean_setup_bt.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="883.35,-201.14 742.83,-201.14 742.83,-176.87 883.35,-176.87 883.35,-201.14"/>
+<text xml:space="preserve" text-anchor="middle" x="813.09" y="-185.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge26" class="edge">
+<title>sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M751.09,-176.39C744.09,-174.03 737.19,-171.25 730.83,-168 687.8,-146 646.32,-107.21 623.15,-83.43"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="625.96,-81.31 616.52,-76.51 620.91,-86.15 625.96,-81.31"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node21" class="node">
+<title>sourcefile~rdb_ocean_setup_cavity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node21"><a xlink:href="../sourcefile/rdb_ocean_setup_cavity.f90.html" xlink:title="rdb_ocean_setup_cavity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="893.1,-159.14 733.08,-159.14 733.08,-134.87 893.1,-134.87 893.1,-159.14"/>
+<text xml:space="preserve" text-anchor="middle" x="813.09" y="-143.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge27" class="edge">
+<title>sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M756.97,-134.42C748.13,-131.93 739.16,-129.11 730.83,-126 697.42,-113.53 661.15,-94.93 636.03,-81.17"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="637.75,-78.12 627.31,-76.33 634.36,-84.24 637.75,-78.12"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node22" class="node">
+<title>sourcefile~rdb_ocean_setup_grid.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node22"><a xlink:href="../sourcefile/rdb_ocean_setup_grid.f90.html" xlink:title="rdb_ocean_setup_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="888.6,-117.14 737.58,-117.14 737.58,-92.87 888.6,-92.87 888.6,-117.14"/>
+<text xml:space="preserve" text-anchor="middle" x="813.09" y="-101.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge28" class="edge">
+<title>sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M749.71,-92.4C726.79,-87.77 700.64,-82.49 676.89,-77.69"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="677.79,-74.3 667.29,-75.75 676.4,-81.16 677.79,-74.3"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node23" class="node">
+<title>sourcefile~rdb_ocean_setup_lateral.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node23"><a xlink:href="../sourcefile/rdb_ocean_setup_lateral.f90.html" xlink:title="rdb_ocean_setup_lateral.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="895.35,-75.14 730.83,-75.14 730.83,-50.87 895.35,-50.87 895.35,-75.14"/>
+<text xml:space="preserve" text-anchor="middle" x="813.09" y="-59.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge29" class="edge">
+<title>sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M730.52,-63C712.88,-63 694.35,-63 677.07,-63"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="677.43,-59.5 667.43,-63 677.43,-66.5 677.43,-59.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node24" class="node">
+<title>sourcefile~rdb_ocean_setup_vmix.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node24"><a xlink:href="../sourcefile/rdb_ocean_setup_vmix.f90.html" xlink:title="rdb_ocean_setup_vmix.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="890.85,-285.14 735.33,-285.14 735.33,-260.87 890.85,-260.87 890.85,-285.14"/>
+<text xml:space="preserve" text-anchor="middle" x="813.09" y="-269.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge30" class="edge">
+<title>sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M745.91,-260.4C740.58,-258.06 735.47,-255.29 730.83,-252 699.2,-229.58 641.61,-130.4 616.48,-85.38"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="619.6,-83.79 611.69,-76.74 613.48,-87.18 619.6,-83.79"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node25" class="node">
+<title>sourcefile~rdb_ocean_state_restart.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node25"><a xlink:href="../sourcefile/rdb_ocean_state_restart.f90.html" xlink:title="rdb_ocean_state_restart.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="683.96,-441.14 522.44,-441.14 522.44,-416.87 683.96,-416.87 683.96,-441.14"/>
+<text xml:space="preserve" text-anchor="middle" x="603.2" y="-425.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge42" class="edge">
+<title>sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M522.01,-429C510.38,-429 498.48,-429 487.04,-429"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="487.3,-425.5 477.3,-429 487.3,-432.5 487.3,-425.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node26" class="node">
+<title>sourcefile~rdb_ocean_state_seed.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node26"><a xlink:href="../sourcefile/rdb_ocean_state_seed.f90.html" xlink:title="rdb_ocean_state_seed.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="679.46,-361.14 526.94,-361.14 526.94,-336.87 679.46,-336.87 679.46,-361.14"/>
+<text xml:space="preserve" text-anchor="middle" x="603.2" y="-345.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge43" class="edge">
+<title>sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M550.66,-361.53C537.69,-365.29 523.94,-369.82 511.56,-375 488.06,-384.83 463.04,-399.06 444.44,-410.45"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="442.75,-407.38 436.11,-415.64 446.45,-413.33 442.75,-407.38"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node27" class="node">
+<title>sourcefile~rdb_ocean_state_topo.f90</title>
+<g id="a_sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_node27"><a xlink:href="../sourcefile/rdb_ocean_state_topo.f90.html" xlink:title="rdb_ocean_state_topo.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="678.33,-281.14 528.06,-281.14 528.06,-256.87 678.33,-256.87 678.33,-281.14"/>
+<text xml:space="preserve" text-anchor="middle" x="603.2" y="-265.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_eos_compute.f90~~AfferentGraph_edge44" class="edge">
+<title>sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M537.8,-281.6C528.52,-285.05 519.45,-289.43 511.56,-295 470.52,-323.96 440.68,-376.22 425.97,-406.21"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="422.85,-404.61 421.73,-415.14 429.18,-407.61 422.85,-404.61"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ocean_eos_computef90AfferentGraph = svgPanZoom('#sourcefilerdb_ocean_eos_computef90AfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!! Ocean-side EOS shim over the C-grid multilayer state.</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="k">module </span><span class="n">rdb_ocean_eos_compute</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="w">   </span><span class="c">!! Hosts `ocean_eos_compute`, the outer shim that pulls the registered S, T tracer arrays off</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="w">   </span><span class="c">!! `multilayer_state_t` and forwards them as bare 3D arrays to the regime-agnostic</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="w">   </span><span class="c">!! `eos_compute_arrays` dispatch in `rdb_eos`.</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="w">   </span><span class="c">!!</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="w">   </span><span class="c">!! This shim is the ONLY EOS code that touches the ocean C-grid state; it lives here, not in</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a><span class="w">   </span><span class="c">!! `rdb_eos`, so the shared EOS module carries zero ocean dependencies and reaches</span>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="w">   </span><span class="c">!! `eos_compute_arrays` without transitively depending on `rdb_multilayer_state`.</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_constants</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">wp</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_eos</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">eos_t</span><span class="p">,</span><span class="w"> </span><span class="n">eos_compute_arrays</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_multilayer_state</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">multilayer_state_t</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_ocean_density_salinity</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">density_salinity</span>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="w">   </span><span class="k">implicit none</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="k">   private</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a>
+<a id="ln-17" name="ln-17" href="#ln-17"></a><span class="k">   public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ocean_eos_compute</span>
+<a id="ln-18" name="ln-18" href="#ln-18"></a>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="k">contains</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="k">   subroutine </span><span class="n">ocean_eos_compute</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">active</span><span class="p">)</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="w">      </span><span class="c">!! Compute `ms%rho_layer` from the registered (T, S) tracers. Pulls the tracer `c` arrays</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a><span class="w">      </span><span class="c">!! off the registry on the host (salinity as `density_salinity`) and forwards them to the flat impl chosen by `eos%variant`</span>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="w">      </span><span class="c">!! (LINEAR: `eos_linear_impl`; WRIGHT_97: `eos_wright_impl` at `eos%p_ref`).</span>
+<a id="ln-25" name="ln-25" href="#ln-25"></a><span class="w">      </span><span class="c">!!</span>
+<a id="ln-26" name="ln-26" href="#ln-26"></a><span class="w">      </span><span class="c">!! `ms%rho_layer` is a POTENTIAL density at the uniform `eos%p_ref`, NOT offset by</span>
+<a id="ln-27" name="ln-27" href="#ln-27"></a><span class="w">      </span><span class="c">!! `ms%p_top`: a per-column reference would fake an along-layer density gradient</span>
+<a id="ln-28" name="ln-28" href="#ln-28"></a><span class="w">      </span><span class="c">!! (see `eos_compute_arrays`). The in-situ Wright branch (FV-PGF sweep) uses `ms%p_top`.</span>
+<a id="ln-29" name="ln-29" href="#ln-29"></a><span class="w">      </span><span class="c">!!</span>
+<a id="ln-30" name="ln-30" href="#ln-30"></a><span class="w">      </span><span class="c">!! Optional `active`: when present and false, the kernel is a no-op.</span>
+<a id="ln-31" name="ln-31" href="#ln-31"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">eos_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">eos</span>
+<a id="ln-32" name="ln-32" href="#ln-32"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">),</span><span class="w"> </span><span class="k">target</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<a id="ln-33" name="ln-33" href="#ln-33"></a><span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">active</span>
+<a id="ln-34" name="ln-34" href="#ln-34"></a>
+<a id="ln-35" name="ln-35" href="#ln-35"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<a id="ln-36" name="ln-36" href="#ln-36"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">pointer</span><span class="p">,</span><span class="w"> </span><span class="k">contiguous</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">s_rho</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span>
+<a id="ln-37" name="ln-37" href="#ln-37"></a>
+<a id="ln-38" name="ln-38" href="#ln-38"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">active</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-39" name="ln-39" href="#ln-39"></a><span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">active</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-40" name="ln-40" href="#ln-40"></a><span class="k">      end if</span>
+<a id="ln-41" name="ln-41" href="#ln-41"></a>
+<a id="ln-42" name="ln-42" href="#ln-42"></a><span class="k">      </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<a id="ln-43" name="ln-43" href="#ln-43"></a><span class="w">      </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span>
+<a id="ln-44" name="ln-44" href="#ln-44"></a><span class="w">      </span><span class="n">nz</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">nz_ml</span>
+<a id="ln-45" name="ln-45" href="#ln-45"></a>
+<a id="ln-46" name="ln-46" href="#ln-46"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_salinity</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">idx_temperature</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-47" name="ln-47" href="#ln-47"></a><span class="k">      call </span><span class="n">density_salinity</span><span class="p">(</span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">s_rho</span><span class="p">)</span>
+<a id="ln-48" name="ln-48" href="#ln-48"></a>
+<a id="ln-49" name="ln-49" href="#ln-49"></a><span class="w">      </span><span class="k">call </span><span class="n">eos_compute_arrays</span><span class="p">(</span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">s_rho</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">idx_temperature</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-50" name="ln-50" href="#ln-50"></a><span class="w">                              </span><span class="n">ms</span><span class="p">%</span><span class="n">rho_layer</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<a id="ln-51" name="ln-51" href="#ln-51"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ocean_eos_compute</span>
+<a id="ln-52" name="ln-52" href="#ln-52"></a>
+<a id="ln-53" name="ln-53" href="#ln-53"></a><span class="k">end module </span><span class="n">rdb_ocean_eos_compute</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

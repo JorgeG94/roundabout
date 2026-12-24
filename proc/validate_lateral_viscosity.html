@@ -1,0 +1,1620 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>validate_lateral_viscosity &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>validate_lateral_viscosity
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">78 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_config_validate.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_config_validate.f90.html'>rdb_config_validate.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_config_validate.html'>rdb_config_validate</a></li>
+            <li class="breadcrumb-item active" aria-current="page">validate_lateral_viscosity</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/validate_lateral_viscosity.html#variable-lateral_closure_code">lateral_closure_code</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/validate_lateral_viscosity.html#src">validate_lateral_viscosity</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2> subroutine validate_lateral_viscosity(cfg, has_error)  
+</h2>
+        <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='../module/rdb_ocean_horizontal_viscosity.html'>rdb_ocean_horizontal_viscosity</a></li>
+                  <li class="list-inline-item"><a href='../module/rdb_ocean_lateral_mix.html'>rdb_ocean_lateral_mix</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_lateral_viscosity~~UsesGraph Pages: 1 -->
+<svg id="procvalidate_lateral_viscosityUsesGraph" width="641pt" height="500pt"
+ viewBox="0.00 0.00 641.00 500.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_lateral_viscosity~~UsesGraph" class="graph" transform="scale(0.534318 0.534318) rotate(0) translate(4 932.24)">
+<title>proc~~validate_lateral_viscosity~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-932.24 1195.66,-932.24 1195.66,4 -4,4"/>
+<!-- proc~validate_lateral_viscosity -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node1" class="node">
+<title>proc~validate_lateral_viscosity</title>
+<polygon fill="none" stroke="black" points="1191.66,-461.92 1047.39,-461.92 1047.39,-437.65 1191.66,-437.65 1191.66,-461.92"/>
+<text xml:space="preserve" text-anchor="middle" x="1119.52" y="-446.18" font-family="Helvetica,sans-Serif" font-size="10.50">validate_lateral_viscosity</text>
+</g>
+<!-- module~rdb_ocean_horizontal_viscosity -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node2" class="node">
+<title>module~rdb_ocean_horizontal_viscosity</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node2"><a xlink:href="../module/rdb_ocean_horizontal_viscosity.html" xlink:title="rdb_ocean_horizontal_viscosity">
+<polygon fill="#337ab7" stroke="#337ab7" points="1011.39,-481.92 834.87,-481.92 834.87,-457.65 1011.39,-457.65 1011.39,-481.92"/>
+<text xml:space="preserve" text-anchor="middle" x="923.13" y="-466.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_horizontal_viscosity</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_lateral_viscosity&#45;&gt;module~rdb_ocean_horizontal_viscosity -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge1" class="edge">
+<title>proc~validate_lateral_viscosity&#45;&gt;module~rdb_ocean_horizontal_viscosity</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1046.97,-457.15C1039.17,-457.95 1031.13,-458.78 1023.08,-459.6"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1022.8,-456.11 1013.21,-460.62 1023.52,-463.08 1022.8,-456.11"/>
+</g>
+<!-- module~rdb_ocean_lateral_mix -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node3" class="node">
+<title>module~rdb_ocean_lateral_mix</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node3"><a xlink:href="../module/rdb_ocean_lateral_mix.html" xlink:title="rdb_ocean_lateral_mix">
+<polygon fill="#337ab7" stroke="#337ab7" points="798.87,-461.92 666.6,-461.92 666.6,-437.65 798.87,-437.65 798.87,-461.92"/>
+<text xml:space="preserve" text-anchor="middle" x="732.73" y="-446.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_lateral_mix</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_lateral_viscosity&#45;&gt;module~rdb_ocean_lateral_mix -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge2" class="edge">
+<title>proc~validate_lateral_viscosity&#45;&gt;module~rdb_ocean_lateral_mix</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1047.07,-449.02C1035.15,-448.92 1022.92,-448.84 1011.39,-448.78 932.94,-448.42 913.32,-448.4 834.87,-448.78 827.05,-448.82 818.9,-448.88 810.75,-448.94"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="810.77,-445.44 800.8,-449.03 810.83,-452.44 810.77,-445.44"/>
+</g>
+<!-- module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_ocean_lateral_mix -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge9" class="edge">
+<title>module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_ocean_lateral_mix</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M834.55,-460.49C826.55,-459.64 818.48,-458.78 810.57,-457.94"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="810.97,-454.46 800.65,-456.89 810.23,-461.42 810.97,-454.46"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node4" class="node">
+<title>iso_fortran_env</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node4"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.04,-581.92 97.77,-581.92 97.77,-557.65 191.04,-557.65 191.04,-581.92"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-566.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_horizontal_viscosity&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge3" class="edge">
+<title>module~rdb_ocean_horizontal_viscosity&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M731.73,-509.78C599.79,-530.02 690.44,-703.27 571.46,-763.78"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M569.46,-763.78C525.12,-786.34 519.58,-725.47 474.33,-704.78 432.93,-685.86 319.58,-663.99 278.8,-643.78"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M276.8,-643.78C255.11,-632.93 249.07,-631.42 227.79,-619.78 209.85,-609.97 190.26,-598.13 174.68,-588.44"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="176.7,-585.57 166.37,-583.22 172.98,-591.5 176.7,-585.57"/>
+</g>
+<!-- module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node5" class="node">
+<title>module~rdb_constants</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node5"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="187.29,-363.92 101.52,-363.92 101.52,-339.65 187.29,-339.65 187.29,-363.92"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-348.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge4" class="edge">
+<title>module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M915.94,-457.42C886.82,-401.1 757.07,-170.12 571.46,-135.78"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M569.46,-135.78C516.15,-110.94 523.12,-76.63 474.33,-43.78 452.46,-29.06 445.53,-26.65 420.07,-19.78"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M418.07,-19.78C358.3,-3.66 332.47,13.06 278.8,-17.78"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M276.8,-17.78C256.55,-29.43 243.34,-19.35 227.79,-36.78 151.35,-122.47 144.35,-270.51 144.72,-328"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="141.21,-327.96 144.87,-337.91 148.21,-327.85 141.21,-327.96"/>
+</g>
+<!-- module~rdb_field_pool -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node6" class="node">
+<title>module~rdb_field_pool</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node6"><a xlink:href="../module/rdb_field_pool.html" xlink:title="rdb_field_pool">
+<polygon fill="#337ab7" stroke="#337ab7" points="321.06,-779.92 234.54,-779.92 234.54,-755.65 321.06,-755.65 321.06,-779.92"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-764.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_field_pool</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_field_pool -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge5" class="edge">
+<title>module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_field_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M569.46,-763.78C526.82,-787.14 521.34,-805.37 474.33,-817.78 426.84,-830.32 410.13,-834.12 363.81,-817.78 344.43,-810.95 345.42,-799.37 327.81,-788.78 325.91,-787.64 323.93,-786.52 321.91,-785.44"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="323.46,-782.31 312.94,-781.02 320.36,-788.58 323.46,-782.31"/>
+</g>
+<!-- module~rdb_grid -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node7" class="node">
+<title>module~rdb_grid</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node7"><a xlink:href="../module/rdb_grid.html" xlink:title="rdb_grid">
+<polygon fill="#337ab7" stroke="#337ab7" points="305.68,-69.92 249.91,-69.92 249.91,-45.65 305.68,-45.65 305.68,-69.92"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-54.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge6" class="edge">
+<title>module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M418.07,-19.78C399.07,-14.66 350.99,-30.11 316.65,-42.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="315.57,-39.5 307.45,-46.3 318.04,-46.05 315.57,-39.5"/>
+</g>
+<!-- module~rdb_mem_report -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node8" class="node">
+<title>module~rdb_mem_report</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node8"><a xlink:href="../module/rdb_mem_report.html" xlink:title="rdb_mem_report">
+<polygon fill="#337ab7" stroke="#337ab7" points="327.81,-383.92 227.79,-383.92 227.79,-359.65 327.81,-359.65 327.81,-383.92"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-368.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge7" class="edge">
+<title>module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M874.92,-482.37C837.06,-491.84 782.39,-504.12 733.73,-509.78"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M731.73,-509.78C698.22,-513.68 692.39,-492.54 666.6,-470.78 647.81,-454.93 647.25,-446.87 630.6,-428.78 563.69,-356.13 565.47,-308.83 474.33,-270.78 429,-251.86 405.38,-244.62 363.81,-270.78 332.52,-290.48 353.42,-319.12 327.81,-345.78 325.24,-348.46 322.34,-350.92 319.26,-353.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="317.48,-350.14 310.92,-358.46 321.24,-356.05 317.48,-350.14"/>
+</g>
+<!-- module~rdb_multilayer_state -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node9" class="node">
+<title>module~rdb_multilayer_state</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node9"><a xlink:href="../module/rdb_multilayer_state.html" xlink:title="rdb_multilayer_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="630.6,-461.92 510.33,-461.92 510.33,-437.65 630.6,-437.65 630.6,-461.92"/>
+<text xml:space="preserve" text-anchor="middle" x="570.46" y="-446.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_multilayer_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_multilayer_state -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge8" class="edge">
+<title>module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M731.73,-509.78C682.2,-515.55 628.73,-487.97 597.77,-468.28"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="600.09,-465.62 589.81,-463.05 596.25,-471.47 600.09,-465.62"/>
+</g>
+<!-- module~rdb_ocean_metrics -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node10" class="node">
+<title>module~rdb_ocean_metrics</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node10"><a xlink:href="../module/rdb_ocean_metrics.html" xlink:title="rdb_ocean_metrics">
+<polygon fill="#337ab7" stroke="#337ab7" points="626.85,-541.92 514.08,-541.92 514.08,-517.65 626.85,-517.65 626.85,-541.92"/>
+<text xml:space="preserve" text-anchor="middle" x="570.46" y="-526.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_metrics</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_ocean_metrics -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge10" class="edge">
+<title>module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_ocean_metrics</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M731.73,-509.78C701,-513.36 666.98,-517.57 638.22,-521.2"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="638.05,-517.7 628.57,-522.43 638.93,-524.64 638.05,-517.7"/>
+</g>
+<!-- module~rdb_scratch_3d -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node12" class="node">
+<title>module~rdb_scratch_3d</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node12"><a xlink:href="../module/rdb_scratch_3d.html" xlink:title="rdb_scratch_3d">
+<polygon fill="#337ab7" stroke="#337ab7" points="465.33,-147.92 372.81,-147.92 372.81,-123.65 465.33,-123.65 465.33,-147.92"/>
+<text xml:space="preserve" text-anchor="middle" x="419.07" y="-132.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_scratch_3d</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_scratch_3d -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge11" class="edge">
+<title>module~rdb_ocean_horizontal_viscosity&#45;&gt;module~rdb_scratch_3d</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M569.46,-135.78C539.2,-130.19 504.9,-129.78 476.8,-130.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="476.89,-127.44 467.08,-131.44 477.25,-134.43 476.89,-127.44"/>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge12" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M681.12,-437.16C665.07,-433.73 647.19,-430.49 630.6,-428.78 577.43,-423.32 563.43,-422.69 510.33,-428.78 469.41,-433.48 461.17,-447.08 420.07,-449.78"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M418.07,-449.78C356.22,-452.15 331.21,-416.85 278.8,-449.78"/>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge13" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M728.27,-437.33C715.49,-393.8 666.73,-247.15 571.46,-174.78"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M569.46,-174.78C546.74,-157.52 531.36,-169.07 510.33,-149.78 485.12,-126.68 499.35,-105.1 474.33,-81.78 455.04,-63.81 444.36,-68.04 420.07,-57.78"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M418.07,-57.78C403.24,-51.53 292.76,-9.76 278.8,-17.78"/>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge14" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M418.07,-57.78C386.06,-44.28 346.1,-45.93 317.21,-49.99"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="316.77,-46.51 307.44,-51.53 317.86,-53.43 316.77,-46.51"/>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge15" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M569.46,-174.78C532.4,-144.61 398.02,-204.4 363.81,-237.78 327.6,-273.12 360.5,-307.16 327.81,-345.78 325.58,-348.42 323.01,-350.83 320.25,-353.02"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="318.51,-349.97 312.17,-358.45 322.42,-355.78 318.51,-349.97"/>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_multilayer_state -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge16" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M666.55,-449.78C658.54,-449.78 650.32,-449.78 642.23,-449.78"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="642.43,-446.28 632.43,-449.78 642.43,-453.28 642.43,-446.28"/>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_ocean_metrics -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge17" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_ocean_metrics</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M709.49,-462.29C689.17,-473.57 658.17,-490.39 630.6,-503.78 624.53,-506.74 618.04,-509.74 611.66,-512.6"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="610.26,-509.4 602.53,-516.65 613.09,-515.8 610.26,-509.4"/>
+</g>
+<!-- module~rdb_safe_math -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node11" class="node">
+<title>module~rdb_safe_math</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node11"><a xlink:href="../module/rdb_safe_math.html" xlink:title="rdb_safe_math">
+<polygon fill="#337ab7" stroke="#337ab7" points="322.93,-501.92 232.66,-501.92 232.66,-477.65 322.93,-477.65 322.93,-501.92"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-486.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_safe_math</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_safe_math -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge18" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M678.45,-462.42C663.09,-465.63 646.25,-468.75 630.6,-470.78 526.6,-484.31 404.11,-488.24 334.54,-489.36"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="334.89,-485.86 324.94,-489.5 334.99,-492.86 334.89,-485.86"/>
+</g>
+<!-- module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_scratch_3d -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge19" class="edge">
+<title>module~rdb_ocean_lateral_mix&#45;&gt;module~rdb_scratch_3d</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M569.46,-174.78C555.1,-163.09 512.7,-152.66 476.73,-145.53"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="477.78,-142.17 467.3,-143.71 476.45,-149.04 477.78,-142.17"/>
+</g>
+<!-- pic_types -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node25" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-363.92 0,-363.92 0,-339.65 61.02,-339.65 61.02,-363.92"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-348.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge20" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#ffaa00" stroke-dasharray="5,2" d="M101.1,-351.78C91.79,-351.78 81.94,-351.78 72.67,-351.78"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="72.85,-348.28 62.85,-351.78 72.85,-355.28 72.85,-348.28"/>
+</g>
+<!-- module~rdb_field_pool&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge22" class="edge">
+<title>module~rdb_field_pool&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M239.62,-755.42C235.32,-752.99 231.25,-750.14 227.79,-746.78 182.97,-703.33 160,-630.78 150.64,-593.5"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="154.04,-592.69 148.32,-583.77 147.23,-594.31 154.04,-592.69"/>
+</g>
+<!-- module~rdb_field_pool&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge23" class="edge">
+<title>module~rdb_field_pool&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M237.22,-755.38C233.64,-752.99 230.39,-750.16 227.79,-746.78 161.88,-661.41 215.31,-612.05 191.79,-506.78 181.14,-459.11 163.55,-404.68 153.37,-374.67"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="156.78,-373.84 150.23,-365.51 150.16,-376.11 156.78,-373.84"/>
+</g>
+<!-- ieee_arithmetic -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node13" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node13"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.79,-779.92 97.02,-779.92 97.02,-755.65 191.79,-755.65 191.79,-779.92"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-764.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_field_pool&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge21" class="edge">
+<title>module~rdb_field_pool&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M234.14,-767.78C224.34,-767.78 213.76,-767.78 203.43,-767.78"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="203.45,-764.28 193.45,-767.78 203.45,-771.28 203.45,-764.28"/>
+</g>
+<!-- pic_logger -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node23" class="node">
+<title>pic_logger</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="177.91,-841.92 110.9,-841.92 110.9,-817.65 177.91,-817.65 177.91,-841.92"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-826.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_logger</text>
+</g>
+<!-- module~rdb_field_pool&#45;&gt;pic_logger -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge24" class="edge">
+<title>module~rdb_field_pool&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#aaff00" stroke-dasharray="5,2" d="M246.61,-780.4C240.36,-783.1 233.84,-785.99 227.79,-788.78 211.92,-796.13 194.56,-804.68 179.89,-812.07"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="178.43,-808.89 171.09,-816.53 181.59,-815.14 178.43,-808.89"/>
+</g>
+<!-- module~rdb_grid&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge25" class="edge">
+<title>module~rdb_grid&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M267.62,-70.2C257.06,-84.86 239.67,-110.23 227.79,-133.78 193.38,-202.03 164.89,-288.26 152.32,-328.77"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="149.04,-327.56 149.45,-338.14 155.73,-329.61 149.04,-327.56"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge26" class="edge">
+<title>module~rdb_mem_report&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ffa9" stroke-dasharray="5,2" d="M265.25,-384.12C254.29,-396.4 238.02,-416.18 227.79,-435.78 203.4,-482.51 226.82,-509.4 191.79,-548.78 191.33,-549.3 190.86,-549.8 190.37,-550.3"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="188.36,-547.43 182.66,-556.35 192.68,-552.93 188.36,-547.43"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge27" class="edge">
+<title>module~rdb_mem_report&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffa9" stroke-dasharray="5,2" d="M227.5,-364.28C218.18,-362.86 208.39,-361.37 198.95,-359.93"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="199.57,-356.49 189.16,-358.44 198.52,-363.41 199.57,-356.49"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_logger -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge28" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ffa9" stroke-dasharray="5,2" d="M268.6,-384.35C257.34,-402.28 237.39,-436.6 227.79,-468.78 186.87,-605.93 257.81,-661.8 191.79,-788.78 187.54,-796.96 180.93,-804.27 174.01,-810.36"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="172.03,-807.46 166.43,-816.46 176.42,-812.92 172.03,-807.46"/>
+</g>
+<!-- pic_strings -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node24" class="node">
+<title>pic_strings</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="178.29,-539.92 110.52,-539.92 110.52,-515.65 178.29,-515.65 178.29,-539.92"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-524.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_strings</text>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_strings -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge29" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#00ffa9" stroke-dasharray="5,2" d="M266.27,-384.29C243.78,-410.99 190.86,-473.82 163.1,-506.77"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="160.73,-504.16 156.96,-514.06 166.08,-508.67 160.73,-504.16"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge30" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M510.15,-448C482.71,-447.63 449.7,-447.84 420.07,-449.78"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge31" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M566.43,-437.2C557.9,-404.56 530.57,-316.54 474.33,-270.78 404.11,-213.66 356.63,-167.57 278.8,-213.78"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge34" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M566.64,-437.33C553.47,-379.56 497.64,-139.54 474.33,-114.78 456.81,-96.18 439.05,-112.89 420.07,-95.78"/>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M418.07,-95.78C403.24,-82.43 352.96,-70.98 317.08,-64.24"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="317.95,-60.84 307.49,-62.49 316.7,-67.73 317.95,-60.84"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge35" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M551.44,-437.28C532.96,-425.12 502.95,-407.15 474.33,-397.78 430.49,-383.44 378.65,-376.99 339.36,-374.1"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="339.84,-370.63 329.63,-373.45 339.37,-377.61 339.84,-370.63"/>
+</g>
+<!-- module~rdb_efp -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node14" class="node">
+<title>module~rdb_efp</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node14"><a xlink:href="../module/rdb_efp.html" xlink:title="rdb_efp">
+<polygon fill="#337ab7" stroke="#337ab7" points="304.8,-821.92 250.8,-821.92 250.8,-797.65 304.8,-797.65 304.8,-821.92"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-806.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_efp -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge32" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_efp</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M551.67,-462.42C538.02,-473.13 519.95,-489.76 510.33,-508.78 462.04,-604.25 542.6,-664.42 474.33,-746.78 458.03,-766.46 437.31,-746.93 420.07,-765.78"/>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M418.07,-765.78C410.99,-773.53 354.76,-789.68 315.95,-800.11"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="315.26,-796.67 306.49,-802.63 317.06,-803.43 315.26,-796.67"/>
+</g>
+<!-- module~rdb_error_ring -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node15" class="node">
+<title>module~rdb_error_ring</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node15"><a xlink:href="../module/rdb_error_ring.html" xlink:title="rdb_error_ring">
+<polygon fill="#337ab7" stroke="#337ab7" points="321.43,-901.92 234.16,-901.92 234.16,-877.65 321.43,-877.65 321.43,-901.92"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-886.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge33" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M418.07,-765.78C400.28,-785.25 382.79,-771.48 363.81,-789.78 337.48,-815.17 353.22,-837.47 327.81,-863.78 325.23,-866.45 322.32,-868.91 319.24,-871.15"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="317.47,-868.13 310.9,-876.44 321.22,-874.04 317.47,-868.13"/>
+</g>
+<!-- module~rdb_tracer -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node21" class="node">
+<title>module~rdb_tracer</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node21"><a xlink:href="../module/rdb_tracer.html" xlink:title="rdb_tracer">
+<polygon fill="#337ab7" stroke="#337ab7" points="452.58,-345.92 385.56,-345.92 385.56,-321.65 452.58,-321.65 452.58,-345.92"/>
+<text xml:space="preserve" text-anchor="middle" x="419.07" y="-330.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_tracer</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_tracer -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge36" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_tracer</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M558.76,-437.45C542.13,-418.83 508.43,-383.23 474.33,-359.78 470.1,-356.88 465.49,-354.13 460.81,-351.58"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="462.41,-348.47 451.91,-347.04 459.23,-354.7 462.41,-348.47"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;pic_logger -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge37" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00a9ff" stroke-dasharray="5,2" d="M418.07,-765.78C400.28,-785.25 385.07,-774.18 363.81,-789.78 344.26,-804.14 347.69,-816.89 327.81,-830.78 308.66,-844.17 301.48,-844.17 278.8,-849.78"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge38" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M562.28,-542.24C548.56,-564.62 516.22,-610.94 474.33,-628.78 429.14,-648.03 409.06,-647.89 363.81,-628.78 342.67,-619.86 348.37,-601.96 327.81,-591.78 288.95,-572.55 239.93,-567.54 202.49,-567.07"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="202.79,-563.57 192.78,-567.06 202.78,-570.57 202.79,-563.57"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge39" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M418.07,-411.78C361.09,-387.6 335.66,-436.24 278.8,-411.78"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M276.8,-411.78C255.34,-402.56 249.16,-402.22 227.79,-392.78 211.68,-385.67 194.17,-377.08 179.45,-369.6"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="181.12,-366.53 170.63,-365.09 177.93,-372.76 181.12,-366.53"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge41" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M551.41,-517.28C537.62,-506.63 519.48,-490.04 510.33,-470.78 476.2,-398.97 523.54,-177.24 474.33,-114.78 458.52,-94.72 439.05,-112.89 420.07,-95.78"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge43" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M557.01,-517.36C531.76,-492.19 476.69,-437.39 474.33,-435.78 452.54,-420.94 444.34,-422.09 420.07,-411.78"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M418.07,-411.78C395.14,-402.05 387.78,-404.54 363.81,-397.78 352.67,-394.64 340.76,-391.11 329.49,-387.69"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="330.51,-384.34 319.93,-384.76 328.47,-391.04 330.51,-384.34"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_safe_math -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge47" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M542.14,-542.31C512.55,-554.55 463.71,-570.92 420.07,-567.78"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M418.07,-567.78C392.58,-565.95 385.73,-561.91 363.81,-548.78 345.19,-537.64 345.54,-528.3 327.81,-515.78 323.92,-513.03 319.69,-510.38 315.42,-507.88"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="317.24,-504.88 306.8,-503.1 313.85,-511.01 317.24,-504.88"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge40" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M418.07,-803.78C376.93,-828.85 369.19,-839.13 327.81,-863.78 323.24,-866.51 318.36,-869.26 313.52,-871.91"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="312.24,-868.63 305.08,-876.44 315.55,-874.8 312.24,-868.63"/>
+</g>
+<!-- module~rdb_io_netcdf -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node16" class="node">
+<title>module~rdb_io_netcdf</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node16"><a xlink:href="../module/rdb_io_netcdf.html" xlink:title="rdb_io_netcdf">
+<polygon fill="#337ab7" stroke="#337ab7" points="460.83,-737.92 377.31,-737.92 377.31,-713.65 460.83,-713.65 460.83,-737.92"/>
+<text xml:space="preserve" text-anchor="middle" x="419.07" y="-722.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_io_netcdf</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_io_netcdf -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge42" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_io_netcdf</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M560.87,-542.4C544.55,-566.18 507.75,-619.07 474.33,-661.78 462.89,-676.41 449.38,-692.35 438.71,-704.65"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="436.11,-702.3 432.18,-712.14 441.39,-706.91 436.11,-702.3"/>
+</g>
+<!-- module~rdb_ocean_bipolar -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node18" class="node">
+<title>module~rdb_ocean_bipolar</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node18"><a xlink:href="../module/rdb_ocean_bipolar.html" xlink:title="rdb_ocean_bipolar">
+<polygon fill="#337ab7" stroke="#337ab7" points="474.33,-539.92 363.81,-539.92 363.81,-515.65 474.33,-515.65 474.33,-539.92"/>
+<text xml:space="preserve" text-anchor="middle" x="419.07" y="-524.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bipolar</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_bipolar -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge44" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_bipolar</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M513.84,-529.04C504.75,-528.92 495.27,-528.79 485.97,-528.67"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="486.31,-525.17 476.27,-528.54 486.22,-532.17 486.31,-525.17"/>
+</g>
+<!-- module~rdb_ocean_fold -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node19" class="node">
+<title>module~rdb_ocean_fold</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node19"><a xlink:href="../module/rdb_ocean_fold.html" xlink:title="rdb_ocean_fold">
+<polygon fill="#337ab7" stroke="#337ab7" points="465.7,-303.92 372.43,-303.92 372.43,-279.65 465.7,-279.65 465.7,-303.92"/>
+<text xml:space="preserve" text-anchor="middle" x="419.07" y="-288.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_fold</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_fold -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge45" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_fold</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M552.32,-517.17C538.86,-506.35 520.72,-489.57 510.33,-470.78 475.47,-407.76 521.43,-367.27 474.33,-312.78 473.97,-312.37 473.61,-311.97 473.24,-311.58"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="475.5,-308.91 465.53,-305.33 471.1,-314.35 475.5,-308.91"/>
+</g>
+<!-- module~rdb_ocean_status -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node20" class="node">
+<title>module~rdb_ocean_status</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node20"><a xlink:href="../module/rdb_ocean_status.html" xlink:title="rdb_ocean_status">
+<polygon fill="#337ab7" stroke="#337ab7" points="471.33,-619.92 366.81,-619.92 366.81,-595.65 471.33,-595.65 471.33,-619.92"/>
+<text xml:space="preserve" text-anchor="middle" x="419.07" y="-604.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_status</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_status -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge46" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;module~rdb_ocean_status</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M547.35,-542.31C528.18,-553.06 499.62,-568.82 474.33,-581.78 468.81,-584.61 462.93,-587.53 457.16,-590.34"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="455.84,-587.09 448.34,-594.58 458.87,-593.4 455.84,-587.09"/>
+</g>
+<!-- netcdf -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node22" class="node">
+<title>netcdf</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="304.8,-737.92 250.8,-737.92 250.8,-713.65 304.8,-713.65 304.8,-737.92"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-722.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">netcdf</text>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;netcdf -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge48" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;netcdf</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M568.11,-542.22C563.15,-582.02 542.56,-707.85 474.33,-779.78 456.18,-798.92 442.59,-790.07 420.07,-803.78"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M418.07,-803.78C377.55,-828.47 367.67,-772.52 327.81,-746.78 323.87,-744.24 319.58,-741.88 315.22,-739.74"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="317,-736.7 306.45,-735.75 314.1,-743.07 317,-736.7"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;pic_logger -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge49" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M566.54,-542.22C554.81,-591.42 510.02,-772 474.33,-817.78 402.33,-910.15 336.17,-955.14 227.79,-910.78 198.73,-898.89 174.4,-871.25 159.89,-851.57"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="162.9,-849.77 154.27,-843.63 157.19,-853.82 162.9,-849.77"/>
+</g>
+<!-- module~rdb_ocean_metrics&#45;&gt;pic_strings -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge50" class="edge">
+<title>module~rdb_ocean_metrics&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M418.07,-567.78C377.58,-564.87 367.96,-559.76 327.81,-553.78 280.85,-546.8 227.02,-539.17 190.08,-534"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="190.59,-530.53 180.21,-532.62 189.63,-537.47 190.59,-530.53"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge52" class="edge">
+<title>module~rdb_safe_math&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M260.76,-502.23C244.09,-514.86 216.95,-534.52 191.79,-548.78 189.75,-549.94 187.63,-551.09 185.47,-552.21"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="184.03,-549.01 176.61,-556.57 187.13,-555.29 184.03,-549.01"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge53" class="edge">
+<title>module~rdb_safe_math&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M265.14,-477.54C242.6,-453.86 192.83,-401.6 165.08,-372.45"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="167.7,-370.13 158.27,-365.3 162.63,-374.95 167.7,-370.13"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge51" class="edge">
+<title>module~rdb_safe_math&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#aa00ff" stroke-dasharray="5,2" d="M270.72,-502.33C261.42,-521.55 243.11,-559.48 227.79,-591.78 201.68,-646.83 171.41,-711.8 155.84,-745.29"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="152.83,-743.47 151.79,-754.02 159.18,-746.42 152.83,-743.47"/>
+</g>
+<!-- module~rdb_scratch_3d&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge54" class="edge">
+<title>module~rdb_scratch_3d&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M383.58,-148.31C376.5,-151.93 369.49,-156.39 363.81,-161.78 339.57,-184.78 346.43,-200.04 327.81,-227.78 288.55,-286.29 257.24,-286.78 227.79,-350.78 190.4,-432.04 246.82,-478.28 191.79,-548.78 191.46,-549.2 191.13,-549.61 190.78,-550.01"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="188.74,-547.15 183.48,-556.35 193.33,-552.44 188.74,-547.15"/>
+</g>
+<!-- module~rdb_scratch_3d&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge55" class="edge">
+<title>module~rdb_scratch_3d&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M390.47,-148.34C381.84,-152.44 372.35,-157.14 363.81,-161.78 324.9,-182.94 316.88,-191.17 278.8,-213.78"/>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M276.8,-213.78C225.94,-243.98 182.03,-299.31 160.17,-329.94"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="157.35,-327.86 154.49,-338.07 163.09,-331.87 157.35,-327.86"/>
+</g>
+<!-- module~rdb_scratch_3d&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge57" class="edge">
+<title>module~rdb_scratch_3d&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M380.02,-148.32C373.85,-151.83 368.09,-156.25 363.81,-161.78 312.81,-227.69 377.45,-278.85 327.81,-345.78 325.9,-348.36 323.66,-350.7 321.2,-352.83"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="319.53,-349.73 313.44,-358.4 323.61,-355.42 319.53,-349.73"/>
+</g>
+<!-- module~rdb_lazy_fill -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node17" class="node">
+<title>module~rdb_lazy_fill</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node17"><a xlink:href="../module/rdb_lazy_fill.html" xlink:title="rdb_lazy_fill">
+<polygon fill="#337ab7" stroke="#337ab7" points="314.68,-166.92 240.91,-166.92 240.91,-142.65 314.68,-142.65 314.68,-166.92"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-151.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_lazy_fill</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_scratch_3d&#45;&gt;module~rdb_lazy_fill -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge56" class="edge">
+<title>module~rdb_scratch_3d&#45;&gt;module~rdb_lazy_fill</title>
+<path fill="none" stroke="#ff00aa" stroke-dasharray="5,2" d="M372.47,-142.01C357.55,-144.04 340.95,-146.31 325.92,-148.36"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="325.72,-144.85 316.29,-149.67 326.67,-151.79 325.72,-144.85"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge59" class="edge">
+<title>module~rdb_efp&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff7500" stroke-dasharray="5,2" d="M250.49,-802.96C242.36,-799.77 233.93,-795.21 227.79,-788.78 173.89,-732.41 154.5,-637.41 148.17,-593.43"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="151.67,-593.18 146.89,-583.72 144.73,-594.1 151.67,-593.18"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;ieee_arithmetic -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge58" class="edge">
+<title>module~rdb_efp&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff7500" stroke-dasharray="5,2" d="M250.53,-801.39C234.81,-796.36 214.32,-789.81 195.61,-783.83"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="196.88,-780.56 186.29,-780.85 194.75,-787.23 196.88,-780.56"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;pic_logger -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge60" class="edge">
+<title>module~rdb_efp&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff7500" stroke-dasharray="5,2" d="M250.53,-813.78C233.04,-816.45 209.64,-820.01 189.36,-823.09"/>
+<polygon fill="#ff7500" stroke="#ff7500" points="189.02,-819.61 179.66,-824.57 190.07,-826.53 189.02,-819.61"/>
+</g>
+<!-- module~rdb_error_ring&#45;&gt;pic_logger -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge61" class="edge">
+<title>module~rdb_error_ring&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ffeb00" stroke-dasharray="5,2" d="M249.26,-877.21C230.07,-868.45 204.25,-856.65 183.15,-847.02"/>
+<polygon fill="#ffeb00" stroke="#ffeb00" points="184.84,-843.94 174.29,-842.97 181.93,-850.31 184.84,-843.94"/>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge63" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M387.15,-713.28C379.23,-709.46 370.94,-704.9 363.81,-699.78 345.18,-686.4 346.95,-675.44 327.81,-662.78 308.33,-649.89 299.73,-654.16 278.8,-643.78"/>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge64" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M407.28,-713.23C387.42,-690.3 345.48,-642.83 327.81,-629.78 308.3,-615.38 295.71,-623.17 278.8,-605.78"/>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M276.8,-605.78C208.65,-535.75 167.62,-423.27 152.3,-375"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="155.7,-374.15 149.4,-365.63 149.01,-376.21 155.7,-374.15"/>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge65" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M381.38,-738.29C374.85,-741.83 368.62,-746.27 363.81,-751.78 329.43,-791.18 361.37,-823.69 327.81,-863.78 325.69,-866.31 323.27,-868.63 320.65,-870.74"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="318.75,-867.81 312.46,-876.33 322.69,-873.59 318.75,-867.81"/>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;netcdf -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge66" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;netcdf</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M377.04,-725.78C357.86,-725.78 335.18,-725.78 316.44,-725.78"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="316.58,-722.28 306.58,-725.78 316.58,-729.28 316.58,-722.28"/>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;pic_logger -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge67" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M382.72,-738.3C375.86,-741.89 369.15,-746.34 363.81,-751.78 336.79,-779.33 355.87,-804.3 327.81,-830.78 310.82,-846.82 301.48,-844.17 278.8,-849.78"/>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M276.8,-849.78C248.02,-856.91 215.03,-851.85 189.31,-845.03"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="190.44,-841.72 179.86,-842.34 188.52,-848.45 190.44,-841.72"/>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;pic_strings -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge68" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M276.8,-605.78C251.04,-579.32 214.44,-558.57 186.41,-545.15"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="188.04,-542.05 177.5,-541 185.09,-548.39 188.04,-542.05"/>
+</g>
+<!-- iso_c_binding -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_node26" class="node">
+<title>iso_c_binding</title>
+<g id="a_proc~~validate_lateral_viscosity~~UsesGraph_node26"><a xlink:href="http://fortranwiki.org/fortran/show/iso_c_binding" xlink:title="iso_c_binding">
+<polygon fill="#337ab7" stroke="#337ab7" points="319.18,-695.92 236.41,-695.92 236.41,-671.65 319.18,-671.65 319.18,-695.92"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-680.18" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_c_binding</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_io_netcdf&#45;&gt;iso_c_binding -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge62" class="edge">
+<title>module~rdb_io_netcdf&#45;&gt;iso_c_binding</title>
+<path fill="none" stroke="#9cff00" stroke-dasharray="5,2" d="M377.04,-713.41C362.45,-709.01 345.83,-704 330.46,-699.36"/>
+<polygon fill="#9cff00" stroke="#9cff00" points="331.57,-696.04 320.99,-696.51 329.55,-702.75 331.57,-696.04"/>
+</g>
+<!-- module~rdb_lazy_fill&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge69" class="edge">
+<title>module~rdb_lazy_fill&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#27ff00" stroke-dasharray="5,2" d="M260.5,-167.39C250.29,-175.82 237.31,-187.58 227.79,-199.78 195.22,-241.55 168.41,-297.96 154.89,-328.98"/>
+<polygon fill="#27ff00" stroke="#27ff00" points="151.68,-327.58 150.97,-338.15 158.12,-330.33 151.68,-327.58"/>
+</g>
+<!-- module~rdb_ocean_bipolar&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge70" class="edge">
+<title>module~rdb_ocean_bipolar&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff4e" stroke-dasharray="5,2" d="M408.34,-515.45C392.87,-496.46 361.01,-459.75 327.81,-435.78 308.14,-421.59 301.08,-421.37 278.8,-411.78"/>
+</g>
+<!-- module~rdb_ocean_bipolar&#45;&gt;module~rdb_safe_math -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge71" class="edge">
+<title>module~rdb_ocean_bipolar&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#00ff4e" stroke-dasharray="5,2" d="M372.08,-515.24C359.95,-511.93 346.73,-508.32 334.16,-504.89"/>
+<polygon fill="#00ff4e" stroke="#00ff4e" points="335.35,-501.59 324.78,-502.33 333.51,-508.34 335.35,-501.59"/>
+</g>
+<!-- module~rdb_ocean_fold&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge72" class="edge">
+<title>module~rdb_ocean_fold&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffc4" stroke-dasharray="5,2" d="M384.3,-304.34C356.45,-313.99 315.66,-326.54 278.8,-331.78"/>
+<path fill="none" stroke="#00ffc4" stroke-dasharray="5,2" d="M276.8,-331.78C251.18,-335.43 222.79,-339.72 198.98,-343.39"/>
+<polygon fill="#00ffc4" stroke="#00ffc4" points="198.53,-339.92 189.18,-344.9 199.6,-346.83 198.53,-339.92"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;iso_fortran_env -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge73" class="edge">
+<title>module~rdb_tracer&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#004eff" stroke-dasharray="5,2" d="M408.34,-346.11C392.87,-365.11 361.01,-401.82 327.81,-425.78 308.14,-439.98 299.34,-436.88 278.8,-449.78"/>
+<path fill="none" stroke="#004eff" stroke-dasharray="5,2" d="M276.8,-449.78C257.02,-462.22 244.74,-452.71 227.79,-468.78 199.5,-495.61 219.33,-521.18 191.79,-548.78 191.18,-549.39 190.55,-549.99 189.9,-550.57"/>
+<polygon fill="#004eff" stroke="#004eff" points="187.94,-547.67 181.87,-556.35 192.03,-553.35 187.94,-547.67"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_constants -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge74" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#004eff" stroke-dasharray="5,2" d="M385.25,-330.46C356.91,-328.26 314.95,-326.64 278.8,-331.78"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_grid -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge75" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#004eff" stroke-dasharray="5,2" d="M385.19,-326.98C377.18,-323.87 369.34,-319.35 363.81,-312.78 311.53,-250.72 358.33,-208.97 327.81,-133.78 319.85,-114.16 306.67,-94.12 295.98,-79.55"/>
+<polygon fill="#004eff" stroke="#004eff" points="298.81,-77.48 289.99,-71.61 293.22,-81.7 298.81,-77.48"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_mem_report -->
+<g id="proc~~validate_lateral_viscosity~~UsesGraph_edge76" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#004eff" stroke-dasharray="5,2" d="M385.06,-342.79C370.35,-346.8 352.59,-351.65 335.83,-356.22"/>
+<polygon fill="#004eff" stroke="#004eff" points="335.19,-352.77 326.46,-358.78 337.03,-359.52 335.19,-352.77"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_lateral_viscosityUsesGraph = svgPanZoom('#procvalidate_lateral_viscosityUsesGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+
+    <p>Lateral closures and the horizontal-viscosity bounds.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cfg~10"></span>
+              type(<a href='../type/config_t.html'>config_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cfg</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-has_error~10"></span>
+              logical,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>has_error</strong></td>
+            <td>
+                <p>Set on a failure, never cleared.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_lateral_viscosity~~CallsGraph Pages: 1 -->
+<svg id="procvalidate_lateral_viscosityCallsGraph" width="381pt" height="284pt"
+ viewBox="0.00 0.00 381.00 284.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_lateral_viscosity~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 280.27)">
+<title>proc~~validate_lateral_viscosity~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-280.27 376.54,-280.27 376.54,4 -4,4"/>
+<!-- proc~validate_lateral_viscosity -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_node1" class="node">
+<title>proc~validate_lateral_viscosity</title>
+<polygon fill="none" stroke="black" points="144.27,-150.27 0,-150.27 0,-126 144.27,-126 144.27,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="72.13" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50">validate_lateral_viscosity</text>
+</g>
+<!-- error -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_node2" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="303.41,-276.27 249.41,-276.27 249.41,-252 303.41,-252 303.41,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="276.41" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~validate_lateral_viscosity&#45;&gt;error -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_edge1" class="edge">
+<title>proc~validate_lateral_viscosity&#45;&gt;error</title>
+<path fill="none" stroke="#ff0000" d="M81.89,-150.42C98.42,-172.66 136.53,-219.45 180.27,-243.13 197.84,-252.65 219.45,-257.85 237.63,-260.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="237.13,-264.16 247.51,-262.05 238.07,-257.23 237.13,-264.16"/>
+</g>
+<!-- proc~aniso_mode_is_implemented -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_node3" class="node">
+<title>proc~aniso_mode_is_implemented</title>
+<g id="a_proc~~validate_lateral_viscosity~~CallsGraph_node3"><a xlink:href="../proc/aniso_mode_is_implemented.html" xlink:title="aniso_mode_is_implemented">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="359.42,-234.27 193.4,-234.27 193.4,-210 359.42,-210 359.42,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="276.41" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">aniso_mode_is_implemented</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_lateral_viscosity&#45;&gt;proc~aniso_mode_is_implemented -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_edge2" class="edge">
+<title>proc~validate_lateral_viscosity&#45;&gt;proc~aniso_mode_is_implemented</title>
+<path fill="none" stroke="#ff0000" d="M90.45,-150.65C110.94,-164.89 146.53,-187.88 180.27,-201.13 185.13,-203.04 190.2,-204.8 195.36,-206.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="194.01,-209.66 204.59,-209.09 195.96,-202.94 194.01,-209.66"/>
+</g>
+<!-- proc~lateral_closure_conflicts_smag_ah -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_node4" class="node">
+<title>proc~lateral_closure_conflicts_smag_ah</title>
+<g id="a_proc~~validate_lateral_viscosity~~CallsGraph_node4"><a xlink:href="../proc/lateral_closure_conflicts_smag_ah.html" xlink:title="lateral_closure_conflicts_smag_ah">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="372.54,-192.27 180.27,-192.27 180.27,-168 372.54,-168 372.54,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="276.41" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">lateral_closure_conflicts_smag_ah</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_lateral_viscosity&#45;&gt;proc~lateral_closure_conflicts_smag_ah -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_edge3" class="edge">
+<title>proc~validate_lateral_viscosity&#45;&gt;proc~lateral_closure_conflicts_smag_ah</title>
+<path fill="none" stroke="#ff0000" d="M133.82,-150.74C155.82,-155.3 180.88,-160.51 203.74,-165.25"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="202.78,-168.63 213.28,-167.23 204.2,-161.77 202.78,-168.63"/>
+</g>
+<!-- proc~lateral_closure_is_implemented -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_node5" class="node">
+<title>proc~lateral_closure_is_implemented</title>
+<g id="a_proc~~validate_lateral_viscosity~~CallsGraph_node5"><a xlink:href="../proc/lateral_closure_is_implemented.html" xlink:title="lateral_closure_is_implemented">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="366.17,-150.27 186.65,-150.27 186.65,-126 366.17,-126 366.17,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="276.41" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">lateral_closure_is_implemented</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_lateral_viscosity&#45;&gt;proc~lateral_closure_is_implemented -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_edge4" class="edge">
+<title>proc~validate_lateral_viscosity&#45;&gt;proc~lateral_closure_is_implemented</title>
+<path fill="none" stroke="#ff0000" d="M144.73,-138.13C154.48,-138.13 164.62,-138.13 174.76,-138.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="174.67,-141.64 184.67,-138.14 174.67,-134.64 174.67,-141.64"/>
+</g>
+<!-- proc~parse_lateral_closure -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_node6" class="node">
+<title>proc~parse_lateral_closure</title>
+<g id="a_proc~~validate_lateral_viscosity~~CallsGraph_node6"><a xlink:href="../proc/parse_lateral_closure.html" xlink:title="parse_lateral_closure">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="338.79,-108.27 214.02,-108.27 214.02,-84 338.79,-84 338.79,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="276.41" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">parse_lateral_closure</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_lateral_viscosity&#45;&gt;proc~parse_lateral_closure -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_edge5" class="edge">
+<title>proc~validate_lateral_viscosity&#45;&gt;proc~parse_lateral_closure</title>
+<path fill="none" stroke="#ff0000" d="M133.82,-125.53C155.82,-120.97 180.88,-115.76 203.74,-111.02"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="204.2,-114.5 213.28,-109.04 202.78,-107.64 204.2,-114.5"/>
+</g>
+<!-- to_string -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_node7" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="305.04,-66.27 247.77,-66.27 247.77,-42 305.04,-42 305.04,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="276.41" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~validate_lateral_viscosity&#45;&gt;to_string -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_edge6" class="edge">
+<title>proc~validate_lateral_viscosity&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff0000" d="M90.45,-125.62C110.94,-111.38 146.53,-88.39 180.27,-75.14 198.13,-68.12 218.85,-63.19 236.39,-59.89"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="236.94,-63.34 246.18,-58.16 235.72,-56.45 236.94,-63.34"/>
+</g>
+<!-- warning -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_node8" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="303.54,-24.27 249.27,-24.27 249.27,0 303.54,0 303.54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="276.41" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~validate_lateral_viscosity&#45;&gt;warning -->
+<g id="proc~~validate_lateral_viscosity~~CallsGraph_edge7" class="edge">
+<title>proc~validate_lateral_viscosity&#45;&gt;warning</title>
+<path fill="none" stroke="#ff0000" d="M81.89,-125.85C98.42,-103.61 136.53,-56.82 180.27,-33.13 197.84,-23.62 219.45,-18.42 237.63,-15.57"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="238.07,-19.04 247.51,-14.22 237.13,-12.11 238.07,-19.04"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~validate_lateral_viscosity~~CalledByGraph Pages: 1 -->
+<svg id="procvalidate_lateral_viscosityCalledByGraph" width="641pt" height="61pt"
+ viewBox="0.00 0.00 641.00 61.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~validate_lateral_viscosity~~CalledByGraph" class="graph" transform="scale(0.81985 0.81985) rotate(0) translate(4 70.27)">
+<title>proc~~validate_lateral_viscosity~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 777.85,-70.27 777.85,4 -4,4"/>
+<!-- proc~validate_lateral_viscosity -->
+<g id="proc~~validate_lateral_viscosity~~CalledByGraph_node1" class="node">
+<title>proc~validate_lateral_viscosity</title>
+<polygon fill="none" stroke="black" points="773.85,-45.27 629.58,-45.27 629.58,-21 773.85,-21 773.85,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="701.72" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">validate_lateral_viscosity</text>
+</g>
+<!-- proc~validate_config -->
+<g id="proc~~validate_lateral_viscosity~~CalledByGraph_node2" class="node">
+<title>proc~validate_config</title>
+<g id="a_proc~~validate_lateral_viscosity~~CalledByGraph_node2"><a xlink:href="../proc/validate_config.html" xlink:title="validate_config">
+<polygon fill="#d9534f" stroke="#d9534f" points="593.58,-45.27 501.06,-45.27 501.06,-21 593.58,-21 593.58,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="547.32" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_config&#45;&gt;proc~validate_lateral_viscosity -->
+<g id="proc~~validate_lateral_viscosity~~CalledByGraph_edge1" class="edge">
+<title>proc~validate_config&#45;&gt;proc~validate_lateral_viscosity</title>
+<path fill="none" stroke="#ff0000" d="M594.04,-33.13C601.55,-33.13 609.53,-33.13 617.62,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="617.57,-36.64 627.57,-33.14 617.57,-29.64 617.57,-36.64"/>
+</g>
+<!-- interface~validate_config -->
+<g id="proc~~validate_lateral_viscosity~~CalledByGraph_node3" class="node">
+<title>interface~validate_config</title>
+<g id="a_proc~~validate_lateral_viscosity~~CalledByGraph_node3"><a xlink:href="../interface/validate_config.html" xlink:title="validate_config">
+<polygon fill="#a7506f" stroke="#a7506f" points="465.06,-45.27 372.54,-45.27 372.54,-21 465.06,-21 465.06,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="418.8" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- interface~validate_config&#45;&gt;proc~validate_config -->
+<g id="proc~~validate_lateral_viscosity~~CalledByGraph_edge2" class="edge">
+<title>interface~validate_config&#45;&gt;proc~validate_config</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M465.48,-33.13C473.18,-33.13 481.26,-33.13 489.21,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="489.2,-36.64 499.2,-33.14 489.2,-29.64 489.2,-36.64"/>
+</g>
+<!-- proc~build_pending_handle -->
+<g id="proc~~validate_lateral_viscosity~~CalledByGraph_node4" class="node">
+<title>proc~build_pending_handle</title>
+<g id="a_proc~~validate_lateral_viscosity~~CalledByGraph_node4"><a xlink:href="../proc/build_pending_handle.html" xlink:title="build_pending_handle">
+<polygon fill="#d9534f" stroke="#d9534f" points="336.54,-45.27 208.02,-45.27 208.02,-21 336.54,-21 336.54,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="272.28" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">build_pending_handle</text>
+</a>
+</g>
+</g>
+<!-- proc~build_pending_handle&#45;&gt;interface~validate_config -->
+<g id="proc~~validate_lateral_viscosity~~CalledByGraph_edge3" class="edge">
+<title>proc~build_pending_handle&#45;&gt;interface~validate_config</title>
+<path fill="none" stroke="#ff0000" d="M336.67,-33.13C344.72,-33.13 352.92,-33.13 360.86,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="360.75,-36.64 370.75,-33.14 360.75,-29.64 360.75,-36.64"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~validate_lateral_viscosity~~CalledByGraph_node5" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~validate_lateral_viscosity~~CalledByGraph_node5"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-66.27 0,-66.27 0,-42 172.02,-42 172.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~validate_lateral_viscosity~~CalledByGraph_edge4" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M172.4,-44.4C180.37,-43.5 188.41,-42.58 196.27,-41.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="196.6,-45.17 206.14,-40.56 195.81,-38.21 196.6,-45.17"/>
+</g>
+<!-- proc~rdb_ocean_create_pending -->
+<g id="proc~~validate_lateral_viscosity~~CalledByGraph_node6" class="node">
+<title>proc~rdb_ocean_create_pending</title>
+<g id="a_proc~~validate_lateral_viscosity~~CalledByGraph_node6"><a xlink:href="../proc/rdb_ocean_create_pending.html" xlink:title="rdb_ocean_create_pending">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="163.77,-24.27 8.25,-24.27 8.25,0 163.77,0 163.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_pending</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~validate_lateral_viscosity~~CalledByGraph_edge5" class="edge">
+<title>proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M164.09,-20.92C174.74,-22.13 185.66,-23.38 196.27,-24.59"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="195.79,-28.05 206.12,-25.71 196.58,-21.1 195.79,-28.05"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvalidate_lateral_viscosityCalledByGraph = svgPanZoom('#procvalidate_lateral_viscosityCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lateral_closure_code"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>lateral_closure_code</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">validate_lateral_viscosity</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="n">has_error</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Lateral closures and the horizontal-viscosity bounds.</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_ocean_horizontal_viscosity</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">aniso_mode_is_implemented</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_ocean_lateral_mix</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">parse_lateral_closure</span><span class="p">,</span><span class="w"> </span><span class="n">lateral_closure_is_implemented</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                       </span><span class="n">lateral_closure_conflicts_smag_ah</span><span class="p">,</span><span class="w"> </span><span class="n">LMIX_LEITH_BIHARM</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">config_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cfg</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">has_error</span>
+<span class="w">         </span><span class="c">!! Set on a failure, never cleared.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">lateral_closure_code</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">sim_type</span><span class="p">)</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="s2">"ocean"</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+
+<span class="w">      </span><span class="c">! ---- Lateral-mixing closure: fail loud on unimplemented tags ----</span>
+<span class="w">      </span><span class="c">! `parse_lateral_closure` maps the [ocean.hvisc] string to an</span>
+<span class="w">      </span><span class="c">! LMIX_* code; a mistyped/garbage string yields LMIX_INVALID and a</span>
+<span class="w">      </span><span class="c">! tag with no dispatcher path is not implemented.  Either case must</span>
+<span class="w">      </span><span class="c">! ABORT here — never silently fall through to background-only</span>
+<span class="w">      </span><span class="c">! viscosity (the original silent-wrong-answer foot-gun).</span>
+<span class="w">      </span><span class="n">lateral_closure_code</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">parse_lateral_closure</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">lateral_closure</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">lateral_closure_is_implemented</span><span class="p">(</span><span class="n">lateral_closure_code</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"Invalid/unimplemented [ocean.hvisc] lateral_closure = '"</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">lateral_closure</span><span class="p">)</span><span class="o">//</span><span class="s2">"': must be one of "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"'none', 'leith', 'smagorinsky'/'smag', 'biharmonic', "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"'leith_biharm' — a closure with no kernel must not "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"silently disable lateral viscosity"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span><span class="c">! `leith_biharm` and `smag_ah` are BOTH flow-aware biharmonic</span>
+<span class="w">      </span><span class="c">! closures that fill the same `nu4_face_*` arrays; the dispatcher</span>
+<span class="w">      </span><span class="c">! runs the closure first, then `compute_smag_ah` unconditionally,</span>
+<span class="w">      </span><span class="c">! so an enabled `smag_ah` would silently OVERWRITE the</span>
+<span class="w">      </span><span class="c">! Leith-biharmonic fill.  Fail loud rather than let one closure</span>
+<span class="w">      </span><span class="c">! silently win (MOM6 max-combines them; we do not).</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lateral_closure_conflicts_smag_ah</span><span class="p">(</span><span class="n">lateral_closure_code</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                            </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">smag_ah</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] lateral_closure='leith_biharm' and "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"smag_ah=true are both flow-aware biharmonic closures "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"filling nu4_face — smag_ah would overwrite the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"Leith-biharmonic fill; enable only one"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span><span class="c">! `nu_4` floors the per-face biharmonic: a floor at the cap leaves a constant.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">((</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">smag_ah</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">lateral_closure_code</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">LMIX_LEITH_BIHARM</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">biharm_stress</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="nb">max</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">nu_4_bg</span><span class="p">,</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">nu_4</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">nu_4_max</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">warning</span><span class="p">(</span><span class="s2">"[ocean.hvisc] max(nu_4_bg, nu_4) &gt;= nu_4_max: the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"flow-aware biharmonic (smag_ah / leith_biharm) is a "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="s2">"constant nu_4_max everywhere"</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span><span class="c">! OM3 viscosity floors + Coriolis bound (all default off).  The</span>
+<span class="w">      </span><span class="c">! biharmonic knobs live inside the Smagorinsky biharmonic kernel, so</span>
+<span class="w">      </span><span class="c">! without `smag_ah` they would be silently ignored.  The latitude</span>
+<span class="w">      </span><span class="c">! floor needs real latitudes: `geolat` is identically zero on a</span>
+<span class="w">      </span><span class="c">! cartesian grid (same stance as `bkgnd_henyey`).</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">bound_coriolis_biharm</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">smag_ah</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] bound_coriolis_biharm=true requires "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"smag_ah=true - the Coriolis bound is a term of the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"Smagorinsky biharmonic and would be silently ignored"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">ah_vel_scale</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">smag_ah</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] ah_vel_scale &gt; 0 requires smag_ah=true - "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"it is the background floor of the Smagorinsky biharmonic "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"and would be silently ignored"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">ah_vel_scale</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">kh_sin_lat</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] ah_vel_scale and kh_sin_lat must be &gt;= 0"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">bound_coriolis_biharm</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">bound_coriolis_vel</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] bound_coriolis_vel must be &gt; 0 "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"when bound_coriolis_biharm=true"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">kh_sin_lat</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="nb">trim</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">grid</span><span class="p">%</span><span class="n">grid_config</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s2">"cartesian"</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] kh_sin_lat &gt; 0 requires a non-cartesian "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"grid_config - geolat is identically zero on cartesian, so "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"the |sin(lat)| floor would vanish everywhere"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">bound_thin_layer</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">stress_tensor</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] bound_thin_layer=true requires "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"stress_tensor=true - the thin-layer ratio and harmonic "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"corner thickness act only in the stress-form assembly"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">biharm_stress</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">nghost</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">4</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] biharm_stress=true needs nghost &gt;= 4 "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"(got "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">nghost</span><span class="p">)</span><span class="o">//</span><span class="s2">"): the stress-form biharmonic "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"chains strain -&gt; Laplacian -&gt; strain -&gt; divergence, a stencil "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"four cells deep; with fewer ghost rows a decomposed run reads "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"stale halo data and the answer depends on the process grid"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">stress_tensor</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] biharm_stress=true requires "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"stress_tensor=true - the biharmonic is folded into "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"the stress tensor assembly"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">no_slip</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] biharm_stress=true is incompatible "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"with no_slip=true (the biharmonic is free-slip only)"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">lateral_closure_code</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">LMIX_LEITH_BIHARM</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] biharm_stress=true is incompatible "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"with lateral_closure='leith_biharm' (its nu4 field "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"is not consumed by the stress-form biharmonic)"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">nu_4</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                    </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">smag_ah</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">smag_bi_const</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] biharm_stress=true needs a biharmonic "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="s2">"coefficient: nu_4&gt;0 or smag_ah=true with smag_bi_const&gt;0"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">kh_bg_at_points</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">stress_tensor</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] kh_bg_at_points=true requires "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"stress_tensor=true - the point statics seed the "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"T/corner coefficients that only the stress path reads"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">kh_bg_at_points</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">kh_vel_scale</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] kh_vel_scale must be &gt;= 0"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span><span class="c">! Only anisotropy mode 0 (grid-relative `aniso_dir`) has an</span>
+<span class="w">      </span><span class="c">! implemented direction tensor; a requested-but-unimplemented mode</span>
+<span class="w">      </span><span class="c">! must abort, not silently fall back to the grid-i default.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">aniso_mode_is_implemented</span><span class="p">(</span><span class="n">cfg</span><span class="p">%</span><span class="n">ocean</span><span class="p">%</span><span class="n">hvisc</span><span class="p">%</span><span class="n">aniso_mode</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">error</span><span class="p">(</span><span class="s2">"[ocean.hvisc] aniso_mode must be 0 "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"(grid-relative aniso_dir) — other modes are not "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="s2">"implemented and must not silently fall back to grid-i"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">has_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">   end subroutine </span><span class="n">validate_lateral_viscosity</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

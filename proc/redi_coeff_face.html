@@ -1,0 +1,1422 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>redi_coeff_face &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>redi_coeff_face
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">56 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_redi.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_redi.f90.html'>rdb_ocean_redi.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_redi.html'>rdb_ocean_redi</a></li>
+            <li class="breadcrumb-item active" aria-current="page">redi_coeff_face</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/redi_coeff_face.html#variable-a~66">a</a>
+            <a class="list-group-item" href="../proc/redi_coeff_face.html#variable-b~56">b</a>
+            <a class="list-group-item" href="../proc/redi_coeff_face.html#variable-il~6">il</a>
+            <a class="list-group-item" href="../proc/redi_coeff_face.html#variable-jl~7">jl</a>
+            <a class="list-group-item" href="../proc/redi_coeff_face.html#variable-k~394">k</a>
+            <a class="list-group-item" href="../proc/redi_coeff_face.html#variable-kb_f">kb_f</a>
+            <a class="list-group-item" href="../proc/redi_coeff_face.html#variable-kt_f">kt_f</a>
+            <a class="list-group-item" href="../proc/redi_coeff_face.html#variable-s~59">s</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/redi_coeff_face.html#src">redi_coeff_face</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private pure subroutine redi_coeff_face(dir, f, nx, ny, nz, ns, nfx, nfy, eos, h_layer, t_htr, s_htr, wet, Kb, Kt, PoL, PoR, KoL, KoR, hEff, nzw, wsl, wssl, iwsl)  
+</h2>
+    
+
+    <p>Interior face <code>f</code> of <code>redi_calc_coeffs_dir</code>: reset its coefficients to
+the inert values, then (wet, non-empty window) gather the two native
+columns, build them, sweep and store.  <code>wsl</code>/<code>wssl</code>/<code>iwsl</code> are the
+worker&rsquo;s lane of the workspaces (<code>ws(lane, 1, 1, blk)</code>, &hellip;), indexed
+<code>(1, slot, k)</code>.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dir~8"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dir</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f~27"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~709"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~701"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~468"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ns~20"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ns</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nfx~7"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nfx</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nfy~7"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nfy</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eos~63"></span>
+              type(<a href='../type/eos_t.html'>eos_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eos</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_layer~126"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_layer</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-t_htr~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>t_htr</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-s_htr~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>s_htr</strong>(nx,ny,nz)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wet~22"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wet</strong>(nfx,nfy)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kb~2"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Kb</strong>(nfx,nfy)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kt~2"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>Kt</strong>(nfx,nfy)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pol~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>PoL</strong>(nfx,nfy,ns)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-por~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>PoR</strong>(nfx,nfy,ns)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kol~5"></span>
+              integer,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>KoL</strong>(nfx,nfy,ns)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kor~5"></span>
+              integer,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>KoR</strong>(nfx,nfy,ns)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-heff~5"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>hEff</strong>(nfx,nfy,ns-1)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nzw~28"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nzw</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wsl~15"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wsl</strong>(WS_LANES,REDI_NSLOT,nzw)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-wssl"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>wssl</strong>(WS_LANES,REDI_NSSLOT,2*nzw)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-iwsl"></span>
+              integer,
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>iwsl</strong>(WS_LANES,REDI_NISLOT,2*nzw)</td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~redi_coeff_face~~CallsGraph Pages: 1 -->
+<svg id="procredi_coeff_faceCallsGraph" width="641pt" height="191pt"
+ viewBox="0.00 0.00 641.00 191.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~redi_coeff_face~~CallsGraph" class="graph" transform="scale(0.789555 0.789555) rotate(0) translate(4 238.27)">
+<title>proc~~redi_coeff_face~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-238.27 807.85,-238.27 807.85,4 -4,4"/>
+<!-- proc~redi_coeff_face -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node1" class="node">
+<title>proc~redi_coeff_face</title>
+<polygon fill="none" stroke="black" points="92.52,-108.27 0,-108.27 0,-84 92.52,-84 92.52,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="46.26" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50">redi_coeff_face</text>
+</g>
+<!-- proc~redi_build_column_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node2" class="node">
+<title>proc~redi_build_column_l</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node2"><a xlink:href="../proc/redi_build_column_l.html" xlink:title="redi_build_column_l">
+<polygon fill="#d9534f" stroke="#d9534f" points="245.04,-150.27 128.52,-150.27 128.52,-126 245.04,-126 245.04,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="186.78" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_build_column_l</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_coeff_face&#45;&gt;proc~redi_build_column_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge1" class="edge">
+<title>proc~redi_coeff_face&#45;&gt;proc~redi_build_column_l</title>
+<path fill="none" stroke="#ff0000" d="M88.82,-108.74C102.79,-112.97 118.56,-117.75 133.26,-122.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="132.21,-125.55 142.8,-125.1 134.25,-118.85 132.21,-125.55"/>
+</g>
+<!-- proc~redi_face_store_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node3" class="node">
+<title>proc~redi_face_store_l</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node3"><a xlink:href="../proc/redi_face_store_l.html" xlink:title="redi_face_store_l">
+<polygon fill="#d9534f" stroke="#d9534f" points="236.79,-108.27 136.77,-108.27 136.77,-84 236.79,-84 236.79,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="186.78" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_face_store_l</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_coeff_face&#45;&gt;proc~redi_face_store_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge2" class="edge">
+<title>proc~redi_coeff_face&#45;&gt;proc~redi_face_store_l</title>
+<path fill="none" stroke="#ff0000" d="M93,-96.14C103.19,-96.14 114.14,-96.14 124.83,-96.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="124.76,-99.64 134.76,-96.14 124.76,-92.64 124.76,-99.64"/>
+</g>
+<!-- proc~redi_face_sweep_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node4" class="node">
+<title>proc~redi_face_sweep_l</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node4"><a xlink:href="../proc/redi_face_sweep_l.html" xlink:title="redi_face_sweep_l">
+<polygon fill="#d9534f" stroke="#d9534f" points="240.54,-66.27 133.02,-66.27 133.02,-42 240.54,-42 240.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="186.78" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_face_sweep_l</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_coeff_face&#45;&gt;proc~redi_face_sweep_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge3" class="edge">
+<title>proc~redi_coeff_face&#45;&gt;proc~redi_face_sweep_l</title>
+<path fill="none" stroke="#ff0000" d="M88.82,-83.53C102.79,-79.3 118.56,-74.52 133.26,-70.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="134.25,-73.42 142.8,-67.17 132.21,-66.72 134.25,-73.42"/>
+</g>
+<!-- proc~eos_density_specvol_derivs -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node5" class="node">
+<title>proc~eos_density_specvol_derivs</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node5"><a xlink:href="../proc/eos_density_specvol_derivs.html" xlink:title="eos_density_specvol_derivs">
+<polygon fill="#d9534f" stroke="#d9534f" points="459.43,-192.27 302.41,-192.27 302.41,-168 459.43,-168 459.43,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="380.92" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">eos_density_specvol_derivs</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_build_column_l&#45;&gt;proc~eos_density_specvol_derivs -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge4" class="edge">
+<title>proc~redi_build_column_l&#45;&gt;proc~eos_density_specvol_derivs</title>
+<path fill="none" stroke="#ff0000" d="M242.99,-150.68C255.49,-153.49 268.72,-156.44 281.04,-159.13 290.1,-161.12 299.63,-163.17 309.05,-165.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="308.04,-168.56 318.55,-167.22 309.5,-161.71 308.04,-168.56"/>
+</g>
+<!-- proc~redi_interface_scalar_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node6" class="node">
+<title>proc~redi_interface_scalar_l</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node6"><a xlink:href="../proc/redi_interface_scalar_l.html" xlink:title="redi_interface_scalar_l">
+<polygon fill="#d9534f" stroke="#d9534f" points="446.31,-150.27 315.54,-150.27 315.54,-126 446.31,-126 446.31,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="380.92" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_interface_scalar_l</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_build_column_l&#45;&gt;proc~redi_interface_scalar_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge5" class="edge">
+<title>proc~redi_build_column_l&#45;&gt;proc~redi_interface_scalar_l</title>
+<path fill="none" stroke="#ff0000" d="M245.43,-138.13C263.82,-138.13 284.46,-138.13 303.94,-138.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="303.74,-141.64 313.74,-138.14 303.74,-134.64 303.74,-141.64"/>
+</g>
+<!-- rdb_vl_column_conc_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node8" class="node">
+<title>rdb_vl_column_conc_l</title>
+<polygon fill="#777777" stroke="#777777" points="444.81,-108.27 317.04,-108.27 317.04,-84 444.81,-84 444.81,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="380.92" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_column_conc_l</text>
+</g>
+<!-- proc~redi_build_column_l&#45;&gt;rdb_vl_column_conc_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge6" class="edge">
+<title>proc~redi_build_column_l&#45;&gt;rdb_vl_column_conc_l</title>
+<path fill="none" stroke="#ff0000" d="M242.99,-125.59C255.49,-122.78 268.72,-119.83 281.04,-117.14 290.1,-115.15 299.63,-113.1 309.05,-111.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="309.5,-114.56 318.55,-109.05 308.04,-107.71 309.5,-114.56"/>
+</g>
+<!-- proc~redi_neutral_positions_continuous_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node7" class="node">
+<title>proc~redi_neutral_positions_continuous_l</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node7"><a xlink:href="../proc/redi_neutral_positions_continuous_l.html" xlink:title="redi_neutral_positions_continuous_l">
+<polygon fill="#d9534f" stroke="#d9534f" points="480.81,-66.27 281.04,-66.27 281.04,-42 480.81,-42 480.81,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="380.92" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_neutral_positions_continuous_l</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_face_sweep_l&#45;&gt;proc~redi_neutral_positions_continuous_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge7" class="edge">
+<title>proc~redi_face_sweep_l&#45;&gt;proc~redi_neutral_positions_continuous_l</title>
+<path fill="none" stroke="#0000ff" d="M240.79,-54.13C249.83,-54.13 259.51,-54.13 269.4,-54.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="269.12,-57.64 279.12,-54.14 269.12,-50.64 269.12,-57.64"/>
+</g>
+<!-- proc~roquet_rho_point -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node13" class="node">
+<title>proc~roquet_rho_point</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node13"><a xlink:href="../proc/roquet_rho_point.html" xlink:title="roquet_rho_point">
+<polygon fill="#d9534f" stroke="#d9534f" points="638.96,-234.27 537.44,-234.27 537.44,-210 638.96,-210 638.96,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="588.2" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_rho_point</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_density_specvol_derivs&#45;&gt;proc~roquet_rho_point -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge8" class="edge">
+<title>proc~eos_density_specvol_derivs&#45;&gt;proc~roquet_rho_point</title>
+<path fill="none" stroke="#ff0000" d="M443.51,-192.74C469.54,-198.06 499.78,-204.25 525.79,-209.57"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="525.05,-212.99 535.54,-211.57 526.45,-206.13 525.05,-212.99"/>
+</g>
+<!-- proc~roquet_spv_point -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node14" class="node">
+<title>proc~roquet_spv_point</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node14"><a xlink:href="../proc/roquet_spv_point.html" xlink:title="roquet_spv_point">
+<polygon fill="#d9534f" stroke="#d9534f" points="638.96,-192.27 537.44,-192.27 537.44,-168 638.96,-168 638.96,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="588.2" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_spv_point</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_density_specvol_derivs&#45;&gt;proc~roquet_spv_point -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge9" class="edge">
+<title>proc~eos_density_specvol_derivs&#45;&gt;proc~roquet_spv_point</title>
+<path fill="none" stroke="#ff0000" d="M459.82,-180.13C481.54,-180.13 504.83,-180.13 525.48,-180.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="525.46,-183.64 535.46,-180.14 525.46,-176.64 525.46,-183.64"/>
+</g>
+<!-- proc~redi_plm_diff_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node11" class="node">
+<title>proc~redi_plm_diff_l</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node11"><a xlink:href="../proc/redi_plm_diff_l.html" xlink:title="redi_plm_diff_l">
+<polygon fill="#d9534f" stroke="#d9534f" points="632.21,-150.27 544.19,-150.27 544.19,-126 632.21,-126 632.21,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="588.2" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_plm_diff_l</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_interface_scalar_l&#45;&gt;proc~redi_plm_diff_l -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge10" class="edge">
+<title>proc~redi_interface_scalar_l&#45;&gt;proc~redi_plm_diff_l</title>
+<path fill="none" stroke="#7fff00" d="M446.59,-138.13C474.23,-138.13 506.15,-138.13 532.58,-138.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="532.41,-141.64 542.41,-138.14 532.41,-134.64 532.41,-141.64"/>
+</g>
+<!-- proc~redi_ppm_edge -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node12" class="node">
+<title>proc~redi_ppm_edge</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node12"><a xlink:href="../proc/redi_ppm_edge.html" xlink:title="redi_ppm_edge">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="634.83,-108.27 541.56,-108.27 541.56,-84 634.83,-84 634.83,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="588.2" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_ppm_edge</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_interface_scalar_l&#45;&gt;proc~redi_ppm_edge -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge11" class="edge">
+<title>proc~redi_interface_scalar_l&#45;&gt;proc~redi_ppm_edge</title>
+<path fill="none" stroke="#7fff00" d="M443.51,-125.53C471,-119.91 503.19,-113.32 530.12,-107.81"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="530.74,-111.26 539.83,-105.83 529.33,-104.4 530.74,-111.26"/>
+</g>
+<!-- proc~redi_absolute_position -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node9" class="node">
+<title>proc~redi_absolute_position</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node9"><a xlink:href="../proc/redi_absolute_position.html" xlink:title="redi_absolute_position">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="653.21,-66.27 523.19,-66.27 523.19,-42 653.21,-42 653.21,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="588.2" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_absolute_position</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_neutral_positions_continuous_l&#45;&gt;proc~redi_absolute_position -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge12" class="edge">
+<title>proc~redi_neutral_positions_continuous_l&#45;&gt;proc~redi_absolute_position</title>
+<path fill="none" stroke="#00ffff" d="M481.25,-54.13C491.4,-54.13 501.6,-54.13 511.44,-54.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="511.29,-57.64 521.29,-54.14 511.29,-50.64 511.29,-57.64"/>
+</g>
+<!-- proc~redi_interpolate_position -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node10" class="node">
+<title>proc~redi_interpolate_position</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node10"><a xlink:href="../proc/redi_interpolate_position.html" xlink:title="redi_interpolate_position">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="659.58,-24.27 516.81,-24.27 516.81,0 659.58,0 659.58,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="588.2" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_interpolate_position</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_neutral_positions_continuous_l&#45;&gt;proc~redi_interpolate_position -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge13" class="edge">
+<title>proc~redi_neutral_positions_continuous_l&#45;&gt;proc~redi_interpolate_position</title>
+<path fill="none" stroke="#00ffff" d="M443.51,-41.53C465.84,-36.97 491.27,-31.76 514.47,-27.02"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="515.07,-30.46 524.17,-25.03 513.67,-23.61 515.07,-30.46"/>
+</g>
+<!-- proc~redi_fv_diff -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node15" class="node">
+<title>proc~redi_fv_diff</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node15"><a xlink:href="../proc/redi_fv_diff.html" xlink:title="redi_fv_diff">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="784.35,-150.27 715.08,-150.27 715.08,-126 784.35,-126 784.35,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="749.72" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_fv_diff</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_plm_diff_l&#45;&gt;proc~redi_fv_diff -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge14" class="edge">
+<title>proc~redi_plm_diff_l&#45;&gt;proc~redi_fv_diff</title>
+<path fill="none" stroke="#00ff00" d="M632.36,-138.13C654.26,-138.13 680.86,-138.13 703.1,-138.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="703.1,-141.64 713.1,-138.14 703.1,-134.64 703.1,-141.64"/>
+</g>
+<!-- proc~redi_signum -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node16" class="node">
+<title>proc~redi_signum</title>
+<g id="a_proc~~redi_coeff_face~~CallsGraph_node16"><a xlink:href="../proc/redi_signum.html" xlink:title="redi_signum">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="787.73,-108.27 711.71,-108.27 711.71,-84 787.73,-84 787.73,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="749.72" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_signum</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_plm_diff_l&#45;&gt;proc~redi_signum -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge15" class="edge">
+<title>proc~redi_plm_diff_l&#45;&gt;proc~redi_signum</title>
+<path fill="none" stroke="#00ff00" d="M632.36,-126.77C653.34,-121.25 678.63,-114.59 700.27,-108.89"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="700.97,-112.33 709.75,-106.4 699.18,-105.56 700.97,-112.33"/>
+</g>
+<!-- rdb_svd_rho_point -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node17" class="node">
+<title>rdb_svd_rho_point</title>
+<polygon fill="#777777" stroke="#777777" points="803.85,-234.27 695.58,-234.27 695.58,-210 803.85,-210 803.85,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="749.72" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_svd_rho_point</text>
+</g>
+<!-- proc~roquet_rho_point&#45;&gt;rdb_svd_rho_point -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge16" class="edge">
+<title>proc~roquet_rho_point&#45;&gt;rdb_svd_rho_point</title>
+<path fill="none" stroke="#0000ff" d="M639.23,-222.13C653.43,-222.13 669.09,-222.13 684.03,-222.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="683.75,-225.64 693.75,-222.14 683.75,-218.64 683.75,-225.64"/>
+</g>
+<!-- rdb_svd_spv_point -->
+<g id="proc~~redi_coeff_face~~CallsGraph_node18" class="node">
+<title>rdb_svd_spv_point</title>
+<polygon fill="#777777" stroke="#777777" points="803.85,-192.27 695.58,-192.27 695.58,-168 803.85,-168 803.85,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="749.72" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_svd_spv_point</text>
+</g>
+<!-- proc~roquet_spv_point&#45;&gt;rdb_svd_spv_point -->
+<g id="proc~~redi_coeff_face~~CallsGraph_edge17" class="edge">
+<title>proc~roquet_spv_point&#45;&gt;rdb_svd_spv_point</title>
+<path fill="none" stroke="#ff00ff" d="M639.23,-180.13C653.43,-180.13 669.09,-180.13 684.03,-180.13"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="683.75,-183.64 693.75,-180.14 683.75,-176.64 683.75,-183.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocredi_coeff_faceCallsGraph = svgPanZoom('#procredi_coeff_faceCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~redi_coeff_face~~CalledByGraph Pages: 1 -->
+<svg id="procredi_coeff_faceCalledByGraph" width="641pt" height="48pt"
+ viewBox="0.00 0.00 641.00 48.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~redi_coeff_face~~CalledByGraph" class="graph" transform="scale(0.643484 0.643484) rotate(0) translate(4 70.27)">
+<title>proc~~redi_coeff_face~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 992.14,-70.27 992.14,4 -4,4"/>
+<!-- proc~redi_coeff_face -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_node1" class="node">
+<title>proc~redi_coeff_face</title>
+<polygon fill="none" stroke="black" points="988.14,-45.27 895.62,-45.27 895.62,-21 988.14,-21 988.14,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="941.88" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">redi_coeff_face</text>
+</g>
+<!-- proc~redi_calc_coeffs_dir -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_node2" class="node">
+<title>proc~redi_calc_coeffs_dir</title>
+<g id="a_proc~~redi_coeff_face~~CalledByGraph_node2"><a xlink:href="../proc/redi_calc_coeffs_dir.html" xlink:title="redi_calc_coeffs_dir">
+<polygon fill="#d9534f" stroke="#d9534f" points="859.62,-45.27 743.85,-45.27 743.85,-21 859.62,-21 859.62,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="801.73" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_calc_coeffs_dir</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_calc_coeffs_dir&#45;&gt;proc~redi_coeff_face -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_edge1" class="edge">
+<title>proc~redi_calc_coeffs_dir&#45;&gt;proc~redi_coeff_face</title>
+<path fill="none" stroke="#ff0000" d="M859.72,-33.13C867.71,-33.13 875.92,-33.13 883.91,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="883.89,-36.64 893.89,-33.14 883.89,-29.64 883.89,-36.64"/>
+</g>
+<!-- proc~redi_calc_coeffs -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_node3" class="node">
+<title>proc~redi_calc_coeffs</title>
+<g id="a_proc~~redi_coeff_face~~CalledByGraph_node3"><a xlink:href="../proc/redi_calc_coeffs.html" xlink:title="redi_calc_coeffs">
+<polygon fill="#d9534f" stroke="#d9534f" points="707.85,-45.27 611.58,-45.27 611.58,-21 707.85,-21 707.85,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="659.71" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">redi_calc_coeffs</text>
+</a>
+</g>
+</g>
+<!-- proc~redi_calc_coeffs&#45;&gt;proc~redi_calc_coeffs_dir -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_edge2" class="edge">
+<title>proc~redi_calc_coeffs&#45;&gt;proc~redi_calc_coeffs_dir</title>
+<path fill="none" stroke="#ff0000" d="M708.12,-33.13C715.88,-33.13 724.07,-33.13 732.22,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="732.17,-36.64 742.17,-33.14 732.17,-29.64 732.17,-36.64"/>
+</g>
+<!-- proc~apply_deferred_tracer_step -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_node4" class="node">
+<title>proc~apply_deferred_tracer_step</title>
+<g id="a_proc~~redi_coeff_face~~CalledByGraph_node4"><a xlink:href="../proc/apply_deferred_tracer_step.html" xlink:title="apply_deferred_tracer_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="575.58,-25.27 418.56,-25.27 418.56,-1 575.58,-1 575.58,-25.27"/>
+<text xml:space="preserve" text-anchor="middle" x="497.07" y="-9.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_tracer_step</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_tracer_step&#45;&gt;proc~redi_calc_coeffs -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_edge3" class="edge">
+<title>proc~apply_deferred_tracer_step&#45;&gt;proc~redi_calc_coeffs</title>
+<path fill="none" stroke="#ff0000" d="M576.04,-22.84C584.1,-23.85 592.18,-24.85 599.98,-25.82"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="599.3,-29.26 609.65,-27.03 600.16,-22.32 599.3,-29.26"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_node5" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~redi_coeff_face~~CalledByGraph_node5"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="382.56,-45.27 258.54,-45.27 258.54,-21 382.56,-21 382.56,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="320.55" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~redi_calc_coeffs -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_edge4" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~redi_calc_coeffs</title>
+<path fill="none" stroke="#ff0000" d="M382.87,-33.86C394.71,-33.98 407.02,-34.08 418.56,-34.13 488.35,-34.49 505.79,-34.55 575.58,-34.13 583.43,-34.09 591.69,-34.02 599.84,-33.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="599.76,-37.43 609.72,-33.82 599.68,-30.43 599.76,-37.43"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_tracer_step -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_edge5" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_tracer_step</title>
+<path fill="none" stroke="#ff0000" d="M382.59,-26.14C390.5,-25.23 398.72,-24.29 406.96,-23.35"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="407.15,-26.85 416.69,-22.23 406.36,-19.89 407.15,-26.85"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_node6" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~redi_coeff_face~~CalledByGraph_node6"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="222.54,-45.27 146.52,-45.27 146.52,-21 222.54,-21 222.54,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="184.53" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_edge6" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#00ffff" d="M222.86,-33.13C230.42,-33.13 238.62,-33.13 246.93,-33.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="246.77,-36.64 256.77,-33.14 246.77,-29.64 246.77,-36.64"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_node7" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~redi_coeff_face~~CalledByGraph_node7"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="110.52,-66.27 0,-66.27 0,-42 110.52,-42 110.52,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="55.26" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_edge7" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M110.97,-45.11C118.94,-43.79 127.1,-42.45 134.93,-41.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="135.33,-44.64 144.63,-39.55 134.19,-37.73 135.33,-44.64"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_node8" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~redi_coeff_face~~CalledByGraph_node8"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="103.02,-24.27 7.5,-24.27 7.5,0 103.02,0 103.02,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="55.26" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~redi_coeff_face~~CalledByGraph_edge8" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M103.29,-19.89C113.69,-21.61 124.73,-23.43 135.18,-25.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="134.3,-28.56 144.74,-26.73 135.44,-21.65 134.3,-28.56"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocredi_coeff_faceCalledByGraph = svgPanZoom('#procredi_coeff_faceCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-a~66"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>a</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-b~56"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>b</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-il~6"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>il</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-jl~7"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>jl</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-k~394"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>k</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kb_f"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kb_f</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-kt_f"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>kt_f</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-s~59"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>s</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure subroutine </span><span class="n">redi_coeff_face</span><span class="p">(</span><span class="n">dir</span><span class="p">,</span><span class="w"> </span><span class="n">f</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ns</span><span class="p">,</span><span class="w"> </span><span class="n">nfx</span><span class="p">,</span><span class="w"> </span><span class="n">nfy</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">t_htr</span><span class="p">,</span><span class="w"> </span><span class="n">s_htr</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                   </span><span class="n">wet</span><span class="p">,</span><span class="w"> </span><span class="n">Kb</span><span class="p">,</span><span class="w"> </span><span class="n">Kt</span><span class="p">,</span><span class="w"> </span><span class="n">PoL</span><span class="p">,</span><span class="w"> </span><span class="n">PoR</span><span class="p">,</span><span class="w"> </span><span class="n">KoL</span><span class="p">,</span><span class="w"> </span><span class="n">KoR</span><span class="p">,</span><span class="w"> </span><span class="n">hEff</span><span class="p">,</span><span class="w"> </span><span class="n">nzw</span><span class="p">,</span><span class="w"> </span><span class="n">wsl</span><span class="p">,</span><span class="w"> </span><span class="n">wssl</span><span class="p">,</span><span class="w"> </span><span class="n">iwsl</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!$acc routine seq</span>
+<span class="w">      </span><span class="c">!! Interior face `f` of `redi_calc_coeffs_dir`: reset its coefficients to</span>
+<span class="w">      </span><span class="c">!! the inert values, then (wet, non-empty window) gather the two native</span>
+<span class="w">      </span><span class="c">!! columns, build them, sweep and store.  `wsl`/`wssl`/`iwsl` are the</span>
+<span class="w">      </span><span class="c">!! worker's lane of the workspaces (`ws(lane, 1, 1, blk)`, ...), indexed</span>
+<span class="w">      </span><span class="c">!! `(1, slot, k)`.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dir</span><span class="p">,</span><span class="w"> </span><span class="n">f</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ns</span><span class="p">,</span><span class="w"> </span><span class="n">nfx</span><span class="p">,</span><span class="w"> </span><span class="n">nfy</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">eos_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">eos</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">h_layer</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">t_htr</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">s_htr</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wet</span><span class="p">(</span><span class="n">nfx</span><span class="p">,</span><span class="w"> </span><span class="n">nfy</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">Kb</span><span class="p">(</span><span class="n">nfx</span><span class="p">,</span><span class="w"> </span><span class="n">nfy</span><span class="p">),</span><span class="w"> </span><span class="n">Kt</span><span class="p">(</span><span class="n">nfx</span><span class="p">,</span><span class="w"> </span><span class="n">nfy</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">PoL</span><span class="p">(</span><span class="n">nfx</span><span class="p">,</span><span class="w"> </span><span class="n">nfy</span><span class="p">,</span><span class="w"> </span><span class="n">ns</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">PoR</span><span class="p">(</span><span class="n">nfx</span><span class="p">,</span><span class="w"> </span><span class="n">nfy</span><span class="p">,</span><span class="w"> </span><span class="n">ns</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">KoL</span><span class="p">(</span><span class="n">nfx</span><span class="p">,</span><span class="w"> </span><span class="n">nfy</span><span class="p">,</span><span class="w"> </span><span class="n">ns</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">KoR</span><span class="p">(</span><span class="n">nfx</span><span class="p">,</span><span class="w"> </span><span class="n">nfy</span><span class="p">,</span><span class="w"> </span><span class="n">ns</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">hEff</span><span class="p">(</span><span class="n">nfx</span><span class="p">,</span><span class="w"> </span><span class="n">nfy</span><span class="p">,</span><span class="w"> </span><span class="n">ns</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nzw</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="n">WS_LANES</span><span class="p">,</span><span class="w"> </span><span class="n">REDI_NSLOT</span><span class="p">,</span><span class="w"> </span><span class="n">nzw</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wssl</span><span class="p">(</span><span class="n">WS_LANES</span><span class="p">,</span><span class="w"> </span><span class="n">REDI_NSSLOT</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="o">*</span><span class="n">nzw</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">iwsl</span><span class="p">(</span><span class="n">WS_LANES</span><span class="p">,</span><span class="w"> </span><span class="n">REDI_NISLOT</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="o">*</span><span class="n">nzw</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">il</span><span class="p">,</span><span class="w"> </span><span class="n">jl</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">,</span><span class="w"> </span><span class="n">kb_f</span><span class="p">,</span><span class="w"> </span><span class="n">kt_f</span>
+
+<span class="w">      </span><span class="c">! Face (a, b) sits between the cells (il, jl) (left: west / south) and (a, b).</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">dir</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">mod</span><span class="p">(</span><span class="n">f</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">2</span>
+<span class="w">         </span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">f</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="o">/</span><span class="p">(</span><span class="n">nx</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="n">il</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="n">jl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">b</span>
+<span class="w">      </span><span class="k">else</span>
+<span class="k">         </span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">mod</span><span class="p">(</span><span class="n">f</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">f</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="o">/</span><span class="n">nx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">2</span>
+<span class="w">         </span><span class="n">il</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">a</span>
+<span class="w">         </span><span class="n">jl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">b</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span><span class="c">!$acc loop seq</span>
+<span class="w">      </span><span class="k">do </span><span class="n">s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ns</span>
+<span class="w">         </span><span class="n">PoL</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">PoR</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">         </span><span class="n">KoL</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="n">KoR</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="w">      </span><span class="c">!$acc loop seq</span>
+<span class="w">      </span><span class="k">do </span><span class="n">s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ns</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">         </span><span class="n">hEff</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="k">end do</span>
+<span class="k">      </span><span class="n">kb_f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Kb</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">)</span>
+<span class="w">      </span><span class="n">kt_f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Kt</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">wet</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">kt_f</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">kb_f</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">         </span><span class="c">!$acc loop seq</span>
+<span class="w">         </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">            </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_HL</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">h_layer</span><span class="p">(</span><span class="n">il</span><span class="p">,</span><span class="w"> </span><span class="n">jl</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">            </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_TL</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">t_htr</span><span class="p">(</span><span class="n">il</span><span class="p">,</span><span class="w"> </span><span class="n">jl</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">            </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_SL</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">s_htr</span><span class="p">(</span><span class="n">il</span><span class="p">,</span><span class="w"> </span><span class="n">jl</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">            </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_HR</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">h_layer</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">            </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_TR</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">t_htr</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">            </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_SR</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">s_htr</span><span class="p">(</span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end do</span>
+<span class="k">         call </span><span class="n">redi_build_column_l</span><span class="p">(</span><span class="n">REDI_LD</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">kb_f</span><span class="p">,</span><span class="w"> </span><span class="n">kt_f</span><span class="p">,</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_HL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_TL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_SL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_PL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_TLI</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_SLI</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_DTL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_DSL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_HTD</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_TTD</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_STD</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_CT</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_CS</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_DIFF</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span>
+<span class="w">         </span><span class="k">call </span><span class="n">redi_build_column_l</span><span class="p">(</span><span class="n">REDI_LD</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">kb_f</span><span class="p">,</span><span class="w"> </span><span class="n">kt_f</span><span class="p">,</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_HR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_TR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_SR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_PR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_TRI</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_SRI</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_DTR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_DSR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_HTD</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_TTD</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_STD</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_CT</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_CS</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_DIFF</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span>
+<span class="w">         </span><span class="k">call </span><span class="n">redi_face_sweep_l</span><span class="p">(</span><span class="n">REDI_LD</span><span class="p">,</span><span class="w"> </span><span class="n">REDI_LDS</span><span class="p">,</span><span class="w"> </span><span class="n">REDI_LDI</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">ns</span><span class="p">,</span><span class="w"> </span><span class="n">kb_f</span><span class="p">,</span><span class="w"> </span><span class="n">kt_f</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_PL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_TLI</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_SLI</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_DTL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_DSL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_PR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_TRI</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_SRI</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_DTR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">A_DSR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">wssl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">S_POL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wssl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">S_POR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">iwsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">I_KOL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">iwsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">I_KOR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wssl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">S_HEF</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">))</span>
+<span class="w">         </span><span class="k">call </span><span class="n">redi_face_store_l</span><span class="p">(</span><span class="n">REDI_LDS</span><span class="p">,</span><span class="w"> </span><span class="n">REDI_LDI</span><span class="p">,</span><span class="w"> </span><span class="n">ns</span><span class="p">,</span><span class="w"> </span><span class="n">nfx</span><span class="p">,</span><span class="w"> </span><span class="n">nfy</span><span class="p">,</span><span class="w"> </span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">wssl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">S_POL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wssl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">S_POR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">iwsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">I_KOL</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">iwsl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">I_KOR</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">wssl</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">S_HEF</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">PoL</span><span class="p">,</span><span class="w"> </span><span class="n">PoR</span><span class="p">,</span><span class="w"> </span><span class="n">KoL</span><span class="p">,</span><span class="w"> </span><span class="n">KoR</span><span class="p">,</span><span class="w"> </span><span class="n">hEff</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">   end subroutine </span><span class="n">redi_coeff_face</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-24 12:38 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>
