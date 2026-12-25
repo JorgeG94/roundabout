@@ -401,6 +401,7 @@ program rdb_tests
    use test_cice_forcing, only: cice_forcing_collect => collect_cice_forcing_tests
    use test_cice_closure, only: cice_closure_collect => collect_cice_closure_tests
    use test_cice_ledger_cost, only: cice_ledger_cost_collect => collect_cice_ledger_cost_tests
+   use test_ice_ledger_reset, only: ice_ledger_reset_collect => collect_ice_ledger_reset_tests
    use test_cice_stefan_column, only: cice_stefan_column_collect => collect_cice_stefan_column_tests
    use test_cice_diags, only: cice_diags_collect => collect_cice_diags_tests
    use test_ocean_ice_restart, only: ocean_ice_restart_collect => collect_ocean_ice_restart_tests
@@ -807,6 +808,7 @@ program rdb_tests
                 new_testsuite("cice_forcing", cice_forcing_collect), &
                 new_testsuite("cice_closure", cice_closure_collect), &
                 new_testsuite("cice_ledger_cost", cice_ledger_cost_collect), &
+                new_testsuite("ice_ledger_reset", ice_ledger_reset_collect), &
                 new_testsuite("cice_stefan_column", cice_stefan_column_collect), &
                 new_testsuite("cice_diags", cice_diags_collect), &
                 new_testsuite("ocean_ice_restart", ocean_ice_restart_collect), &

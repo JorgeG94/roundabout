@@ -295,6 +295,7 @@ set(RDB_TESTS
     "test_cice_forcing|test_cice_forcing|collect_cice_forcing_tests|cice_forcing|ocean"
     "test_cice_closure|test_cice_closure|collect_cice_closure_tests|cice_closure|ocean"
     "test_cice_ledger_cost|test_cice_ledger_cost|collect_cice_ledger_cost_tests|cice_ledger_cost|ocean"
+    "test_ice_ledger_reset|test_ice_ledger_reset|collect_ice_ledger_reset_tests|ice_ledger_reset|ocean+core"
     "test_cice_stefan_column|test_cice_stefan_column|collect_cice_stefan_column_tests|cice_stefan_column|ocean"
     "test_cice_diags|test_cice_diags|collect_cice_diags_tests|cice_diags|ocean"
     "test_ocean_ice_evp_fold|test_ocean_ice_evp_fold|collect_ocean_ice_evp_fold_tests|ocean_ice_evp_fold|ocean"

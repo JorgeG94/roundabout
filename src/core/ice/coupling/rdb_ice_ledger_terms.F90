@@ -23,7 +23,7 @@ module rdb_ice_ledger_terms
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use rdb_constants, only: wp
-   use rdb_efp, only: efp_t, efp_carry, efp_to_real
+   use rdb_efp, only: efp_t, efp_carry, efp_to_real, efp_zero
    use rdb_efp, only: efp_decompose_impl, efp_summands_guard
    use rdb_ice_bl99, only: ICE_FERRMAX
    use rdb_ice_cice_state, only: ice_cice_state_t
@@ -121,6 +121,8 @@ module rdb_ice_ledger_terms
          !! Residual of each line in each stage.
       real(wp) :: scale(3) = 0.0_wp
          !! Sum of the absolute values of every term of each line.
+   contains
+      procedure, non_overridable :: reset => tab_reset
    end type ice_ledger_tab_t
 
    type :: ice_term_ledger_t
@@ -179,6 +181,7 @@ module rdb_ice_ledger_terms
       procedure, non_overridable :: destroy => tl_destroy
       procedure, non_overridable :: bytes => tl_bytes
       procedure, non_overridable :: begin => tl_begin
+      procedure, non_overridable :: clear_step => tl_clear_step
       procedure, non_overridable :: probe => tl_probe
       procedure, non_overridable :: book_clip => tl_book_clip
       procedure, non_overridable :: end_step => tl_end
@@ -377,8 +380,48 @@ contains
       this%cum_zap = 0.0_wp
       this%nsteps = 0.0_wp
       this%valid = .false.
-      this%tab = ice_ledger_tab_t()
+      call this%tab%reset()
    end subroutine tl_reset
+
+   pure subroutine tab_reset(this)
+      !! Zero every component, one assignment each.  Never `tab = ice_ledger_tab_t()`: nvfortran 26.9 leaves the
+      !! default-initialised ARRAY components (`dstate`, `fout`, `fsw`, `res`, `scale`) as they were
+      !! (`docs/codebase/GOTCHAS.md`).  A component added to the type must be added here:
+      !! `test_ice_ledger_reset` fills the whole table with nonzero bits and checks that this zeroes all of it.
+      class(ice_ledger_tab_t), intent(inout) :: this
+
+      this%dstate = 0.0_wp
+      this%fout = 0.0_wp
+      this%fsw = 0.0_wp
+      this%snow = 0.0_wp
+      this%rain = 0.0_wp
+      this%evap = 0.0_wp
+      this%lw_in = 0.0_wp
+      this%snow_enth = 0.0_wp
+      this%atm_rad = 0.0_wp
+      this%atm_lat = 0.0_wp
+      this%frz_lat = 0.0_wp
+      this%n_clip = 0.0_wp
+      this%clip_area = 0.0_wp
+      this%drop_vice = 0.0_wp
+      this%drop_vsno = 0.0_wp
+      this%drop_eice = 0.0_wp
+      this%drop_esno = 0.0_wp
+      this%clip_w = 0.0_wp
+      this%clip_s = 0.0_wp
+      this%clip_h = 0.0_wp
+      this%obc_vice = 0.0_wp
+      this%obc_vsno = 0.0_wp
+      this%obc_eice = 0.0_wp
+      this%obc_esno = 0.0_wp
+      this%obc_w = 0.0_wp
+      this%obc_s = 0.0_wp
+      this%obc_h = 0.0_wp
+      this%snow_reset = 0.0_wp
+      this%heat_bound = 0.0_wp
+      this%res = 0.0_wp
+      this%scale = 0.0_wp
+   end subroutine tab_reset
 
    subroutine tl_register_restart(this, reg)
       !! Register the accumulators (all `optional`).  No-op when the ledger is off.  They are GLOBAL values (module
@@ -648,10 +691,7 @@ contains
       this%is_open = .false.
       if (.not. this%is_init .or. .not. this%mapped) return
       this%dt = dt
-      this%tab = ice_ledger_tab_t()
-      this%lv = efp_t()
-      this%probed = .false.
-      this%have_clip = .false.
+      call this%clear_step()
       this%with_sources = with_sources
       this%rhoi = cice%p%c%rhoi
       this%rhos = cice%p%c%rhos
@@ -674,6 +714,18 @@ contains
       end if
       this%is_open = .true.
    end subroutine tl_begin
+
+   subroutine tl_clear_step(this)
+      !! Clear what one step accumulates: the table, this rank's EFP values and the probe and clip flags.  `begin`
+      !! calls it; `end_step` reads every value of `lv` and fills the table only for the probes that ran, so a value
+      !! left over from the previous step would be booked again.
+      class(ice_term_ledger_t), intent(inout) :: this
+
+      call this%tab%reset()
+      call efp_zero(this%lv)
+      this%probed = .false.
+      this%have_clip = .false.
+   end subroutine tl_clear_step
 
    subroutine tl_probe(this, stage, cice, flux)
       !! Close stage `stage` (`ICE_LT_*`): keep this rank's totals and flux accumulators after it (the differences
