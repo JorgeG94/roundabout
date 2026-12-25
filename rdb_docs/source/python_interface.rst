@@ -379,7 +379,7 @@ The modules, and what each covers:
    * - ``rdb.buoyancy``
      - ``LinearEquationOfState``, ``Wright1997``, ``RoquetSPV``, ``TEOS10``.
    * - ``rdb.tracers``
-     - ``IdealAge``, ``PseudoSalt``, ``TracerBounds``.
+     - ``PassiveTracer``, ``IdealAge``, ``PseudoSalt``, ``TracerBounds``.
    * - ``rdb.ice``
      - ``SeaIce``, ``InitialIce``, ``LandfastIce``, ``SuspendedFrazil``.
    * - ``rdb.cavity``
@@ -420,6 +420,18 @@ of their config group by its name, so ``SeaIce(hfreeze=10.0)`` works and
    biogeochemistry=WombatLite(gas_exchange=True,
                               initial=dict(no3=3e-5, dic=2.25e-3, alk=2.4e-3)),
    forcing=[SurfaceFluxComponents(), ShortwavePenetration(source="q_sw")],
+
+A tracer of your own needs a name. It starts from a number or an array, is
+read and written through ``model.tracer(name)``, and is a diagnostic of its
+name. Writing it between steps gives it a source:
+
+.. code-block:: python
+
+   with rdb.Model(..., tracers=PassiveTracer("dye", units="kg m-3")) as model:
+       dye = model.tracer("dye")
+       for _ in range(24):
+           dye[10, 5, 0] = dye[10, 5, 0] + 0.1    # a leak at the bed
+           model.step(6)
 
 What the curated layer adds over the raw knobs is the checks that need two
 objects in view at once, which no config can express and no single knob can
@@ -1659,13 +1671,6 @@ a script actually reads.
 ``step()``, and the C ABI has no way to force a write between two:
 ``model.write_diagnostics()`` raises :class:`~rdb.RdbUnsupportedError`. Set
 ``every=`` small enough to cover what you need.
-
-**No passive-tracer registration from Python.** The registry is locked by the
-device map, so a tracer must be registered before ``enter_data``, which is
-why tracers are a constructor argument rather than a method. The shipped
-packages — ``IdealAge``, ``PseudoSalt`` — are reachable;
-``PassiveTracer(...)`` for an arbitrary new name raises, since it needs a
-Fortran-side entry point that does not exist yet.
 
 **No vertical grid input, in any form.** Not a limitation of this layer —
 Roundabout itself has none. See `Grids, geometry and topology`_.

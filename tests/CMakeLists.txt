@@ -391,6 +391,7 @@ set(RDB_TESTS
     "test_ocean_hvisc_biharm_stress|test_ocean_hvisc_biharm_stress|collect_ocean_hvisc_biharm_stress_tests|ocean_hvisc_biharm_stress|ocean"
     "test_ocean_ideal_age|test_ocean_ideal_age|collect_ocean_ideal_age_tests|ocean_ideal_age|ocean"
     "test_ocean_fail_loud_dispatch|test_ocean_fail_loud_dispatch|collect_ocean_fail_loud_dispatch_tests|ocean_fail_loud_dispatch|ocean"
+    "test_ocean_passive_tracers|test_ocean_passive_tracers|collect_ocean_passive_tracers_tests|ocean_passive_tracers|ocean"
     "test_ocean_pseudo_salt|test_ocean_pseudo_salt|collect_ocean_pseudo_salt_tests|ocean_pseudo_salt|ocean"
     "test_ocean_wombatlite_registry|test_ocean_wombatlite_registry|collect_ocean_wombatlite_registry_tests|ocean_wombatlite_registry|ocean"
     "test_ocean_eady_ic|test_ocean_eady_ic|collect_ocean_eady_ic_tests|ocean_eady_ic|ocean"

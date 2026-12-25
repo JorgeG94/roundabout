@@ -5665,6 +5665,15 @@ class OceanTracers(Group):
         vmax=64,
     )
 
+    passive = Str(
+        'passive',
+        doc="Passive tracers to carry, comma-separated name[:units[:initial]], e.g. 'dye, cfc11: mol m-3: 0.5' (units default 1, initial concentration 0; at most 8). Each is also a diagnostic of its name",
+        units='',
+        required=False,
+        default='',
+        max_len=512,
+    )
+
 
 class OceanWombatlite(Group):
     """`[ocean.wombatlite]` -- WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, the particle sinking with the sediment pools and burial, air-sea gas exchange, runoff loads, virtual fluxes, a CO2 series and dust iron (no other external inputs yet)."""
@@ -9664,4 +9673,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 73
-N_KNOBS = 1059
+N_KNOBS = 1060

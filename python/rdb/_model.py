@@ -381,6 +381,8 @@ class Model:
                 if composed.periodic_x or composed.periodic_y:
                     self.stage_topology(composed.periodic_x,
                                          composed.periodic_y)
+                for name, conc in composed.tracer_stages:
+                    self.stage_tracer(name, conc)
                 self.finalize()
             except Exception:
                 self.close()
@@ -412,16 +414,10 @@ class Model:
         if overrides:
             composed = _compose.compose(config=Config(), **overrides)
             merge_explicit(file_cfg, composed.config)
-            needs_pending = composed.needs_pending
-            bathymetry_stage = composed.bathymetry_stage
-            periodic_x, periodic_y = composed.periodic_x, composed.periodic_y
+            composed.config = file_cfg
+            final = composed
         else:
-            needs_pending = False
-            bathymetry_stage = None
-            periodic_x = periodic_y = False
-
-        final = _compose.Composed(file_cfg, needs_pending, bathymetry_stage,
-                                   periodic_x, periodic_y)
+            final = _compose.Composed(file_cfg, False, None, False, False)
         self = cls.__new__(cls)
         self._bootstrap()
         self._adopt_composed(final, defer=defer)

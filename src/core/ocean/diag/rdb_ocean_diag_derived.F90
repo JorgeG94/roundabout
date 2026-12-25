@@ -713,9 +713,41 @@ contains
                 ierr, OCEAN_STATUS_ERR_SETUP)
    end subroutine derived_requires_fail
 
-   subroutine check_diag_specs(specs, ierr)
+   pure function is_passive_name(state, name) result(yes)
+      !! Whether `name` is a tracer of `[ocean.tracers] passive`.
+      type(ocean_state_t), intent(in) :: state
+      character(len=*), intent(in) :: name
+      logical :: yes
+      integer :: i
+
+      yes = .false.
+      if (.not. allocated(state%passive)) return
+      do i = 1, size(state%passive)
+         if (trim(state%passive(i)%name) == name) yes = .true.
+      end do
+   end function is_passive_name
+
+   subroutine check_passive_names(state, ierr)
+      !! Refuse a passive tracer with the name of a diagnostic: two outputs would share it.
+      type(ocean_state_t), intent(in) :: state
+      integer, intent(inout), optional :: ierr
+         !! Set on a refusal, else untouched. Absent: `error stop`.
+      integer :: i
+
+      if (.not. allocated(state%passive)) return
+      do i = 1, size(state%passive)
+         if (is_canonical_diag_name(trim(state%passive(i)%name)) .or. &
+             derived_catalog_requires(trim(state%passive(i)%name)) >= 0) then
+            call fail("[ocean.tracers] passive: '"//trim(state%passive(i)%name)// &
+                      "' is the name of a diagnostic; choose another", ierr, OCEAN_STATUS_ERR_SETUP)
+         end if
+      end do
+   end subroutine check_passive_names
+
+   subroutine check_diag_specs(state, specs, ierr)
       !! Refuse `diags` entries that name no diagnostic or cannot each have their own output, logging and
       !! pushing one reason per bad entry (`diag_spec_conflict`). `ierr` absent: `error stop`.
+      type(ocean_state_t), intent(in) :: state
       type(diag_spec_t), intent(in) :: specs(:)
       integer, intent(out), optional :: ierr
       character(len=:), allocatable :: reason
@@ -726,6 +758,7 @@ contains
          reason = diag_spec_conflict(specs, i)
          if (len(reason) == 0 .and. .not. specs(i)%off) then
             if (.not. is_canonical_diag_name(trim(specs(i)%name)) .and. &
+                .not. is_passive_name(state, trim(specs(i)%name)) .and. &
                 derived_catalog_requires(trim(specs(i)%name)) < 0) then
                reason = "there is no diagnostic of that name"//diag_name_hint(trim(specs(i)%name))
             end if
@@ -809,7 +842,8 @@ contains
       if (present(default_coord)) dcoord = default_coord
 
       specs = parse_diag_spec(spec)
-      call check_diag_specs(specs, ierr)
+      call check_diag_specs(state, specs, ierr)
+      call check_passive_names(state, ierr)
       if (present(ierr)) then
          if (ierr /= OCEAN_STATUS_OK) return
       end if
@@ -821,6 +855,7 @@ contains
       ! diagnostic and is not turned off.
       do i = 1, size(specs)
          if (specs(i)%off) cycle
+         if (is_passive_name(state, trim(specs(i)%name))) cycle
          if (is_canonical_diag_name(trim(specs(i)%name))) then
             if (.not. state%diag%is_registered(trim(diag_spec_output_name(specs(i))))) then
                call global_logger%warning( &

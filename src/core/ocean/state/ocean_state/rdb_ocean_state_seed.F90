@@ -606,6 +606,7 @@ contains
       call ocean_pseudo_salt_seed(state%multilayer)
       ! Benchmark load tracers follow S the same way (self-gates: none registered => no-op).
       call ocean_load_tracers_seed(state%multilayer)
+      if (allocated(state%passive)) call ocean_passive_tracers_seed(state%passive, state%multilayer)
       ! WOMBAT-lite tracers: same rule (self-gates on `wombatlite%idx`).
       call ocean_wombatlite_seed(state%multilayer, state%wombatlite, cfg%ocean%wombatlite)
 

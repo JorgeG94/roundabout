@@ -359,6 +359,7 @@ set(KERNEL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/tracer/rdb_ocean_ideal_age.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/tracer/rdb_ocean_pseudo_salt.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/tracer/rdb_ocean_load_tracers.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/tracer/rdb_ocean_passive_tracers.F90
     # WOMBAT-lite biogeochemistry (src/bgc): slot type + tracer registration and
     # seed.
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_types.F90

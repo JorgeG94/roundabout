@@ -37,8 +37,8 @@ full account):
      at all), and both default to values that make `create()` refuse a
      config-driven run outright.
 
-The dropped `PassiveTracer("dye", ...)` call is exercised separately
-in `test_passive_tracer_unsupported` -- see its docstring.
+The dropped `PassiveTracer("dye", ...)` call is exercised in
+`test_passive_tracers.py`.
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ from rdb.coriolis import Sadourny, SphericalCoriolis, WENO
 from rdb.forcing import ConstantWind, ShortwavePenetration, SurfaceHeatFlux
 from rdb.grids import Bathymetry, LatitudeLongitudeGrid, Topology
 from rdb.pressure import FiniteVolumeMOM6
-from rdb.tracers import IdealAge, PassiveTracer
+from rdb.tracers import IdealAge
 from rdb.vcoord import ZStarFull
 
 
@@ -242,11 +242,3 @@ def test_boundaries_composes_correct_text():
     assert 'north = "sponge"' in text
     assert 'radiation_scheme = "orlanski"' in text
     assert 'sponge_width = 2' in text
-
-
-def test_passive_tracer_unsupported():
-    """The sketch's ``PassiveTracer("dye", units="1", long_name="passive
-    dye")`` call has no reachable Fortran entry point in this phase (no
-    Fortran changes) -- see rdb.tracers.PassiveTracer's docstring."""
-    with pytest.raises(rdb.RdbUnsupportedError, match="register_passive_tracer"):
-        PassiveTracer("dye", units="1", long_name="passive dye")

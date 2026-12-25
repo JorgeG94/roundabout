@@ -3,6 +3,12 @@
 Scope: the ocean C-grid path (`multilayer_state_t`) — the only regime this
 build ships.
 
+**A dye or any tracer without a source needs no code**: name it in
+`[ocean.tracers] passive = "dye, cfc11: mol m-3: 0.5"`
+(`name[:units[:initial]]`, up to 8; `PassiveTracer` in Python). It is carried,
+written to the restart and available as a diagnostic of its name. Follow this
+page for a tracer with physics of its own.
+
 This is the easiest extension in the codebase, by design. The multilayer tracer
 pipeline iterates a *registry*: append a tracer with `register_passive_tracer(...)`
 and every transport kernel — advection, ALE remap, vertical exchange,
