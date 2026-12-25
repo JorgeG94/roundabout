@@ -8930,7 +8930,7 @@ class OceanAtmSlab(Group):
         doc='Constant height of the air layer',
         units='m',
         required=False,
-        default=500.0,
+        default=2000.0,
         has_min=True,
         vmin=1.0,
     )
