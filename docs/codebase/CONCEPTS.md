@@ -37,7 +37,7 @@ isn't here, please add it.
 |---------|-----------|---------------|
 | **GPU / CPU** | Graphics / Central Processing Unit | Roundabout targets GPUs as primary (via `do concurrent` + OpenACC). CPU multicore is supported via `-stdpar=multicore`. |
 | **CUDA** | Compute Unified Device Architecture | NVIDIA's GPU programming stack. Used implicitly via NVHPC's stdpar / OpenACC backends. |
-| **OpenACC** | Open Accelerators | Directive-based GPU programming. Roundabout uses bare directives (`!$acc enter data`, `!$acc parallel loop`) for data movement and reductions; `do concurrent` covers the rest. Inert as comments to non-OpenACC compilers. |
+| **OpenACC** | Open Accelerators | Directive-based GPU programming. Roundabout uses bare directives (`!$acc enter data`, `!$acc update`) for data movement; `do concurrent` covers the loops and reductions. Inert as comments to non-OpenACC compilers. |
 | **MPI** | Message Passing Interface | Multi-rank distributed memory communication. Used for multi-GPU / multi-node halo exchange and I/O server. Roundabout supports both `mpi_f08` (modern) and `mpi` (legacy) backends. |
 | **NVHPC** | NVIDIA HPC SDK | NVIDIA's Fortran compiler suite (`nvfortran`). Required for GPU offload; Roundabout also supports gfortran and ifx for CPU builds. |
 | **DGX** | Deep-learning GPU System | NVIDIA's multi-GPU server hardware. Most Roundabout development happens on a 4-V100 DGX. |
