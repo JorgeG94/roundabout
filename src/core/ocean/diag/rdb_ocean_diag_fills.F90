@@ -146,7 +146,7 @@ module rdb_ocean_diag_fills
    real(wp), allocatable, save :: diag_remap_dzn(:, :, :)
       !! Target cell thickness, clipped to the column (`(nx,ny,nz_out)`).
 
-   integer, parameter :: N_CANONICAL_DIAGS = 139
+   integer, parameter :: N_CANONICAL_DIAGS = 140
    real(wp), parameter :: CM_DAY_PER_M_S = 8.64e6_wp
       !! Unit conversion for the CICE thickness-rate diagnostics: m/s -> cm/day
       !! (86400 s/day x 100 cm/m). CICE writes every thickness-tendency field
@@ -181,7 +181,7 @@ module rdb_ocean_diag_fills
                                     "fast_map", "fast_open", &
                                     "frazil_conc", "supercooling", "frazil_inv", "frazil_rise", &
                                     "aslab_t", "aslab_q", "aslab_dt", "aslab_dq", "aslab_qrelax", "aslab_shf", &
-                                    "aslab_evap", "aslab_cond", "aslab_shf_dep", "aslab_evap_dep"]
+                                    "aslab_evap", "aslab_cond", "aslab_shf_dep", "aslab_evap_dep", "aslab_evap_clip"]
        !! New names are APPENDED: the C-ABI catalog indices of the existing ones never move. The
        !! single source of truth for `is_canonical_diag_name` AND the discoverability getters
        !! (`canonical_diag_catalog_size`/`_name`, wrapped by the C ABI as `rdb_ocean_canonical_*`).
@@ -2079,6 +2079,16 @@ contains
       end select
    end subroutine fill_aslab_cond
 
+   subroutine fill_aslab_evap_clip(state_handle, buf)
+      !! Vapour withheld from a downward flux larger than what the slab holds (kg/m^2/s, >= 0).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_atm_field_impl(state%atm_slab%nx_total, state%atm_slab%ny_total, state%atm_slab%evap_clip, buf)
+      end select
+   end subroutine fill_aslab_evap_clip
+
    subroutine fill_aslab_shf_dep(state_handle, buf)
       !! Sensible heat the slab was given: received minus the reference (W/m^2, + upward).
       class(*), intent(in) :: state_handle
@@ -3816,6 +3826,8 @@ contains
                                  "upward_water_vapour_received_by_the_slab_atmosphere")
          call register_slab_diag(state, specs, dcoord, dtout, "aslab_cond", "kg m-2 s-1", fill_aslab_cond, &
                                  "water_condensed_in_the_slab_atmosphere")
+         call register_slab_diag(state, specs, dcoord, dtout, "aslab_evap_clip", "kg m-2 s-1", fill_aslab_evap_clip, &
+                                 "vapour_withheld_to_keep_the_slab_humidity_from_going_negative")
       end if
       if (state%atm_slab%has_ref) then
          call register_slab_diag(state, specs, dcoord, dtout, "aslab_shf_dep", "W m-2", fill_aslab_shf_dep, &
@@ -4008,7 +4020,7 @@ contains
             "atm_rlds", "atm_rsds", "atm_prra", "atm_prsn", "atm_cosz")
          hint = "[ocean.atm_forcing] enable"
       case ("aslab_t", "aslab_q", "aslab_dt", "aslab_dq", "aslab_qrelax", "aslab_shf", "aslab_evap", &
-            "aslab_cond")
+            "aslab_cond", "aslab_evap_clip")
          hint = "[ocean.atm_slab] enable"
       case ("aslab_shf_dep", "aslab_evap_dep")
          hint = "[ocean.atm_slab] flux_reference = 'file'"

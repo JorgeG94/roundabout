@@ -1,30 +1,30 @@
 !! Tests for the slab atmosphere (`rdb_atm_slab`, `[ocean.atm_slab]`).
 !!
-!! Kernel tests drive the slab on a hand-built `atm_state_t` with surface fluxes written by the test. Engine tests
-!! run the production step on a small basin under a synthetic atmosphere. `refusals`: each reason of `validate_config`.
+!! Kernel tests drive a hand-built `atm_state_t` and fluxes, engine tests a small basin under a synthetic atmosphere.
 !!   off_is_inert: nothing allocated, `atm` untouched, no restart tag.
 !!   prescribed_limit: `relax_time = 0` keeps every bit of `tas`/`huss` whatever the fluxes are.
 !!   prescribed_limit_engine: the same through the engine, every restart field against a run without it.
 !!   column_response: air relaxes to the sea temperature over `h/(C_H U)`, first order in dt.
 !!   relaxation_exact: no flux: `T_r + (T - T_r) exp(-t/tau)` whatever the step.
 !!   heat_water_budget: `rho cp h dT` = heat received + relaxation heating, water likewise.
-!!   fetch_response: steady air blown over a warm sea, `T_s - (T_s - T_0) exp(-x C_H/h)`, converging.
+!!   fetch_response: steady air over a warm sea, `T_s - (T_s - T_0) exp(-x C_H/h)`, converging.
 !!   advection_order: a sine carried once round a periodic box, second order in the mean error.
 !!   advection_bounds: a sharp front under a strong, divergent wind makes no new extremum.
 !!   advection_constant: a constant field keeps its bits under a divergent wind.
 !!   advection_budget: in a periodic box advection moves heat and water only; fluxes still close.
+!!   flux_before_wind: fluxes act on the air they were computed from: no cell passes the surface it exchanges with.
+!!   vapour_limit: a flux takes at most the vapour a cell holds, the rest is reported, a NaN stays visible.
 !!   wind_across_the_fold: the face wind on the fold line is the mean of both sides, the mirror cell reversed.
 !!   wind_verdict: a wind above `wind_max`, or not finite, returns an error and leaves the slab alone.
 !!   condensation: no humidity above saturation, `cp dT = L_v dq`, and dry air untouched to the bit.
-!!   inactive_cells: land and shelf-covered cells hold the reference.
-!!   gather_ice_engine: `H`, `E` = minus (ocean + CICE) fluxes, cell by cell.
+!!   inactive_cells: land and shelf cells hold the reference. gather_ice_engine: `H`, `E` = -(ocean + CICE) fluxes.
 !!   diagnostics: `aslab_*` register only when named, and copy the slab fields.
 !!   reference_balances: reference = flux keeps the file air to the bit; reference 0 = no reference, to the bit.
 !!   reference_polynya: a flux excess over the reference drives the closed-form departure, elsewhere nothing.
 !!   reference_files: time modes, a file that cannot be used, a missing value on a wet cell and on land.
 !!   reference_round_trip: engine: the fluxes a held slab reports, fed back, reproduce its run with a free slab.
 module test_ocean_atm_slab
-   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_nan
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use ocean_test_metrics, only: make_cartesian_metrics, destroy_cartesian_metrics
@@ -106,6 +106,8 @@ contains
                   new_unittest("atm_slab_advection_bounds", test_advection_bounds), &
                   new_unittest("atm_slab_advection_constant", test_advection_constant), &
                   new_unittest("atm_slab_advection_budget", test_advection_budget), &
+                  new_unittest("atm_slab_flux_before_wind", test_flux_before_wind), &
+                  new_unittest("atm_slab_vapour_limit", test_vapour_limit), &
                   new_unittest("atm_slab_wind_across_the_fold", test_wind_fold), &
                   new_unittest("atm_slab_wind_verdict", test_wind_verdict), &
                   new_unittest("atm_slab_condensation", test_condensation), &
@@ -652,9 +654,9 @@ contains
    end subroutine test_advection_constant
 
    subroutine test_advection_budget(error)
-      !! Periodic box, uniform wind. Each step runs twice from the same state: without fluxes (`t_star`, the air
-      !! after advection), whose sums over the box must not change, and with fluxes, whose gain
-      !! `sum rho cp h (T - t_star)` must be `sum H dt`, and the water likewise. `rho` is that of `t_star`.
+      !! Periodic box, uniform wind, so the wind keeps the sums over the box. Each step runs twice from the same
+      !! state (`t0`): without fluxes, whose sums must not change, and with fluxes, which must add
+      !! `sum H dt/(rho cp h)` to the sum of T, and the water likewise. `rho` is that of `t0`, the air the fluxes see.
       !! Bounds: round-off of 20 steps of a sum of 144 cells.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NC = 12
@@ -703,20 +705,172 @@ contains
             !$acc update self(b%slab%temp, b%slab%humi)
             do j = 1, NC
                do i = 1, NC
-                  rho(i, j) = rho_of(t_star(NG + i, NG + j), q_star(NG + i, NG + j))
+                  rho(i, j) = rho_of(t0(NG + i, NG + j), q0(NG + i, NG + j))
                end do
             end do
-            d_heat = max(d_heat, abs(sum(rho*BULK_CP_AIR*H*(b%slab%temp(a:c, a:c) - t_star(a:c, a:c))) - DT*sum(shf)))
-            d_water = max(d_water, abs(sum(rho*H*(b%slab%humi(a:c, a:c) - q_star(a:c, a:c))) - DT*sum(evp)))
+            d_heat = max(d_heat, abs(sum(b%slab%temp(a:c, a:c) - t0(a:c, a:c)) - DT*sum(shf/(rho*BULK_CP_AIR*H))))
+            d_water = max(d_water, abs(sum(b%slab%humi(a:c, a:c) - q0(a:c, a:c)) - DT*sum(evp/(rho*H))))
          end do
          call check(error, d_sum_t < 1.0e-9_wp .and. d_sum_q < 1.0e-13_wp, "advection must keep the box sums of T and q")
          if (allocated(error)) exit checks
-         call check(error, d_heat < 1.0e-9_wp*DT*sum(abs(shf)), "the box heat gain must be the heat received")
+         call check(error, d_heat < 1.0e-9_wp, "the box heat gain must be the heat received")
          if (allocated(error)) exit checks
-         call check(error, d_water < 1.0e-11_wp*DT*sum(evp), "the box water gain must be the vapour received")
+         call check(error, d_water < 1.0e-13_wp, "the box water gain must be the vapour received")
       end block checks
       call free_bed(b)
    end subroutine test_advection_budget
+
+   subroutine test_flux_before_wind(error)
+      !! Moist, warm air beside dry, cold air over a dry, cold surface, a strong wind bringing the dry air in, and an
+      !! exchange of 0.9 of the layer per step: `x -> x + 0.9 (x_s - x)`. Applied to the air they were computed from, the
+      !! fluxes leave every cell between the surface and the air around it. Applied after the wind (`old`, formed here
+      !! from the wind-only step) they would drive the humidity negative: the case must show that.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 12, NY = 4
+      real(wp), parameter :: H = 500.0_wp, DT = 1800.0_wp, CHU = 0.9_wp*H/DT, TS = 262.0_wp, QS = 5.0e-5_wp
+      type(bed_t) :: b
+      real(wp) :: t(NX, NY), q(NX, NY), one(NX, NY), shf(NX, NY), evp(NX, NY), rho, old
+      real(wp), allocatable :: t0(:, :), q0(:, :)
+      integer :: i, j, a, c, d
+
+      a = NG + 1
+      c = NG + NX
+      d = NG + NY
+      one = 1.0_wp
+      t = 265.0_wp
+      q = 1.0e-4_wp
+      t(1:NX/2, :) = 290.0_wp
+      q(1:NX/2, :) = 1.0e-2_wp
+      checks: block
+         call make_bed(b, 1.0e30_wp, H, dims=[NX, NY], dx=3.0e4_wp, dt=DT)
+         call put_air(b, t, q, -30.0_wp*one, 4.0_wp*one)
+         call atm_slab_publish(b%grid, b%atm, b%slab)
+         !$acc update self(b%slab%temp, b%slab%humi)
+         t0 = b%slab%temp
+         q0 = b%slab%humi
+         do j = 1, NY
+            do i = 1, NX
+               rho = rho_of(t(i, j), q(i, j))
+               shf(i, j) = rho*BULK_CP_AIR*CHU*(TS - t(i, j))
+               evp(i, j) = rho*CHU*(QS - q(i, j))
+            end do
+         end do
+         call set_fluxes(b, 0.0_wp*shf, 0.0_wp*evp)
+         call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, DT, b%slab)
+         !$acc update self(b%slab%humi)
+         old = 1.0_wp
+         do j = 1, NY
+            do i = 1, NX
+               old = min(old, b%slab%humi(NG + i, NG + j) + 0.9_wp*(QS - q(i, j)))
+            end do
+         end do
+         call check(error, old < -1.0e-3_wp, "the case must drive the humidity negative in the other order")
+         if (allocated(error)) exit checks
+
+         b%slab%temp = t0
+         b%slab%humi = q0
+         !$acc update device(b%slab%temp, b%slab%humi)
+         call set_fluxes(b, shf, evp)
+         call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, DT, b%slab)
+         !$acc update self(b%slab%temp, b%slab%humi, b%slab%evap_clip)
+         ! (the ghosts beyond the walls hold the file air, so the upper bounds are those of the air at the start)
+         call check(error, minval(b%slab%humi(a:c, a:d)) >= QS .and. maxval(b%slab%humi(a:c, a:d)) <= 1.0e-2_wp, &
+                    "the humidity must stay between the surface and the air")
+         if (allocated(error)) exit checks
+         call check(error, minval(b%slab%temp(a:c, a:d)) >= TS .and. maxval(b%slab%temp(a:c, a:d)) <= 290.0_wp, &
+                    "the temperature must stay between the surface and the air")
+         if (allocated(error)) exit checks
+         call check(error, all(b%slab%evap_clip == 0.0_wp), "nothing may be withheld from a flux of the slab's own air")
+      end block checks
+      call free_bed(b)
+   end subroutine test_flux_before_wind
+
+   subroutine test_vapour_limit(error)
+      !! A reference far above the flux asks dry air for more vapour than it holds. 30 steps under a strong,
+      !! convergent wind with everything on: the humidity must never go below 0, and must reach the limit. Then one step
+      !! without wind and relaxation: the water gained must be the departure plus the vapour withheld, cell by cell, and
+      !! a NaN flux must not be hidden by the limit.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: H = 500.0_wp, DT = 1800.0_wp
+      type(bed_t) :: b
+      real(wp) :: shf(NXP, NYP), evp(NXP, NYP), q(NXP, NYP), one(NXP, NYP), u(NXP, NYP), v(NXP, NYP), mass, got, want
+      real(wp), allocatable :: t0(:, :), q0(:, :)
+      integer :: i, j, k, n, a, c, d, nclip
+      logical :: reached
+
+      a = NG + 1
+      c = NG + NXP
+      d = NG + NYP
+      one = 1.0_wp
+      do j = 1, NYP
+         do i = 1, NXP
+            shf(i, j) = 60.0_wp*sin(real(i*j, wp))
+            evp(i, j) = 6.0e-5_wp*real(i - 5, wp)/5.0_wp
+            q(i, j) = 1.0e-5_wp*real(i + 7*j, wp)
+            u(i, j) = 35.0_wp*cos(real(i, wp))
+            v(i, j) = 15.0_wp*sin(real(2*j + i, wp))
+         end do
+      end do
+      checks: block
+         call make_bed(b, 21600.0_wp, H, dims=[NXP, NYP], dx=4.0e4_wp, dt=DT, condense=.true., ref=.true.)
+         call put_air(b, 255.0_wp*one, q, u, v)
+         t0 = b%atm%tas
+         q0 = b%atm%huss
+         call set_fluxes(b, shf, evp)
+         call put_reference(b, 0.0_wp*one, 2.0e-5_wp*one)
+         reached = .false.
+         do n = 1, 30
+            call atm_slab_publish(b%grid, b%atm, b%slab)
+            call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, DT, b%slab)
+            b%atm%tas = t0
+            b%atm%huss = q0
+            !$acc update device(b%atm%tas, b%atm%huss)
+            !$acc update self(b%slab%humi, b%slab%evap_clip)
+            call check(error, all(b%slab%humi(a:c, a:d) >= 0.0_wp) .and. all(b%slab%evap_clip(a:c, a:d) >= 0.0_wp), &
+                       "the humidity must never go below zero")
+            if (allocated(error)) exit checks
+            reached = reached .or. any(b%slab%evap_clip(a:c, a:d) > 0.0_wp)
+         end do
+         call check(error, reached, "the case must reach the limit")
+         if (allocated(error)) exit checks
+         call free_bed(b)
+
+         do k = 1, 2
+            call make_bed(b, 1.0e30_wp, H, ref=.true.)
+            call put_air(b, 255.0_wp*one, q, 0.0_wp*one, 0.0_wp*one)
+            if (k == 2) evp(3, 3) = ieee_value(1.0_wp, ieee_quiet_nan)
+            call set_fluxes(b, shf, evp)
+            call put_reference(b, 0.0_wp*one, 2.0e-5_wp*one)
+            call atm_slab_publish(b%grid, b%atm, b%slab)
+            call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, DT, b%slab)
+            !$acc update self(b%slab%humi, b%slab%evap_clip)
+            if (k == 2) then
+               call check(error, ieee_is_nan(b%slab%humi(NG + 3, NG + 3)), "a NaN flux must stay visible")
+               if (allocated(error)) exit checks
+               exit
+            end if
+            nclip = 0
+            do j = 1, NYP
+               do i = 1, NXP
+                  mass = rho_of(255.0_wp, q(i, j))*H
+                  got = mass*(b%slab%humi(NG + i, NG + j) - q(i, j))/DT
+                  want = evp(i, j) - 2.0e-5_wp + b%slab%evap_clip(NG + i, NG + j)
+                  call check(error, abs(got - want) < 1.0e-17_wp, "the water gained must be the departure plus the vapour withheld")
+                  if (allocated(error)) exit checks
+                  if (b%slab%evap_clip(NG + i, NG + j) > 0.0_wp) then
+                     nclip = nclip + 1
+                     call check(error, b%slab%humi(NG + i, NG + j) == 0.0_wp, "a limited cell must end dry")
+                     if (allocated(error)) exit checks
+                  end if
+               end do
+            end do
+            call check(error, nclip > 0 .and. nclip < NXP*NYP, "the case must hold limited and other cells")
+            if (allocated(error)) exit checks
+            call free_bed(b)
+         end do
+      end block checks
+      call free_bed(b)      ! the bed of the NaN case, or of a failed check
+   end subroutine test_vapour_limit
 
    subroutine set_fluxes(b, shf, evp)
       !! Upward sensible heat and vapour, written with the signs of the ocean's surface-flux slot.
@@ -1522,7 +1676,7 @@ contains
    subroutine test_diagnostics(error)
       type(error_type), allocatable, intent(out) :: error
       character(len=*), parameter :: SPEC = "aslab_t,aslab_q,aslab_dt,aslab_dq,aslab_qrelax,aslab_shf,aslab_evap,aslab_cond,"// &
-                                     "aslab_shf_dep,aslab_evap_dep"
+                                     "aslab_shf_dep,aslab_evap_dep,aslab_evap_clip"
       character(len=*), parameter :: REF = 'flux_reference = "file"'//NL//'ref_time_mode = "static"'//NL// &
                                      'shf_ref_file = "'//REF_NC//'"'//NL//'evap_ref_file = "'//REF_NC//'"'//NL
       real(wp) :: ones(12, 10, 1)
@@ -1554,6 +1708,7 @@ contains
          !$acc enter data copyin(buf)
          associate (sl => eng%state%atm_slab)
             !$acc update self(sl%temp, sl%humi, sl%temp_ref, sl%humi_ref, sl%relax_heat, sl%shf, sl%evap, sl%cond)
+            !$acc update self(sl%evap_clip)
             seen = 0
             do i = n0 + 1, eng%state%diag%nvars
                select case (trim(eng%state%diag%vars(i)%name))
@@ -1573,6 +1728,8 @@ contains
                   want = sl%evap
                case ("aslab_cond")
                   want = sl%cond
+               case ("aslab_evap_clip")
+                  want = sl%evap_clip
                case ("aslab_shf_dep")
                   want = sl%shf - 30.0_wp
                case ("aslab_evap_dep")
@@ -1586,14 +1743,15 @@ contains
                call check(error, same_bits(buf(a:b, c:d, 1), want(a:b, c:d)), &
                           "wrong values in "//trim(eng%state%diag%vars(i)%name))
                if (allocated(error)) exit checks
-               ! (this atmosphere is dry: nothing condenses)
-               call check(error, any(abs(want(a:b, c:d)) > 0.0_wp) .or. trim(eng%state%diag%vars(i)%name) == "aslab_cond", &
+               ! (this atmosphere is dry: nothing condenses; `atm_slab_vapour_limit` holds the case that is limited)
+               call check(error, any(abs(want(a:b, c:d)) > 0.0_wp) .or. trim(eng%state%diag%vars(i)%name) == "aslab_cond" &
+                          .or. trim(eng%state%diag%vars(i)%name) == "aslab_evap_clip", &
                           "all zero in "//trim(eng%state%diag%vars(i)%name))
                if (allocated(error)) exit checks
             end do
          end associate
          !$acc exit data delete(buf)
-         call check(error, seen == 10, "ten slab diagnostics must register when named")
+         call check(error, seen == 11, "eleven slab diagnostics must register when named")
          if (allocated(error)) exit checks
          call drop_engine(eng)
       end block checks
