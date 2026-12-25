@@ -1,9 +1,9 @@
 """pytest fixtures for the rdb Python package tests.
 
 Adds ``python/`` to sys.path (so ``import rdb`` works from a checkout
-with no ``pip install``) and skips the whole session with a clear message
-if the shared library cannot be located/loaded -- this suite exercises the
-real ``.so``, not a mock.
+with no ``pip install``) and fails the session with a clear message if the
+package cannot be imported -- this suite exercises the real ``.so``, not a
+mock.
 """
 
 import os
@@ -31,7 +31,7 @@ def pytest_configure(config):
             f"Set RDB_LIB to librdb_core.so, or build it with "
             f"`cmake -B build_shared -S . -DRDB_BUILD_SHARED=ON && "
             f"cmake --build build_shared`.",
-            returncode=0,
+            returncode=1,
         )
 
 
