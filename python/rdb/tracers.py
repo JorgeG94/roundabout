@@ -1,8 +1,7 @@
-"""P5 D2.12 -- tracers. `[ocean.tracers]` + the registry.
+"""Tracers beside temperature and salinity. `[ocean.tracers]`.
 
-Ordering (D6.7): tracer registration must precede `enter_data`, which
-closes `registry_locked` (`rdb_multilayer_state.F90:533`). So tracers are
-a `Model()` constructor argument, never a post-create method.
+They are an argument of `Model()` and not a method: the model fixes its list
+of tracers when it maps them to the device.
 """
 
 from __future__ import annotations

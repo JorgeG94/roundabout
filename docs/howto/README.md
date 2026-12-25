@@ -34,6 +34,7 @@ the kernel; the guide's job is to tell you *where the seam is and what to edit*.
 |---|---|
 | [Add an input knob](add_input_knob.md) | n/a — the config plumbing itself |
 | [Register an input group in the schema](register_schema_group.md) | n/a — the config plumbing itself |
+| [Add a C API or Python function](extend_c_api.md) | yes for a 2-D field — `find_field2d` |
 | [Add a passive tracer](add_passive_tracer.md) | yes — the tracer registry "just works" |
 | [Add a vertical coordinate](add_vertical_coordinate.md) | yes — `VCOORD_*` enum + target-thickness generator |
 | [Add an equation of state](add_equation_of_state.md) | yes — `EOS_VARIANT_*` + `[ocean.eos] eos` |

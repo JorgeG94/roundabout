@@ -77,6 +77,7 @@ rdb/
 │   │                                    (shared per-column kernel workspace), rdb_field_pool
 │   │                                    (shared whole-field call scratch)
 │   ├── driver/                         rdb_driver — full compute-rank lifecycle
+│   ├── api/                            rdb_ocean_api, rdb_handle: the C interface of include/rdb_ocean.h
 │   ├── io/                             rdb_io_netcdf (+ output_rank_filename), rdb_banner,
 │   │                                    rdb_bathymetry
 │   └── comm/                           MPI facade — single source of truth for MPI
@@ -84,6 +85,7 @@ rdb/
 │       └── single/                       Single-process stubs
 ├── tests/                             Flat test_*.F90 — testdrive unit + analytical
 │   └── mpi/                            MPI integration (halo, dyn-core)
+├── python/                             rdb: the Python driver over the C interface; tests/
 ├── benchmarks/                         bench_ocean — input-driven dyn-core throughput
 ├── validation_examples/ocean/          Canonical / analytical benchmark configs
 ├── tools/                              Lint scripts, post-processing, OpenMP↔OpenACC translators

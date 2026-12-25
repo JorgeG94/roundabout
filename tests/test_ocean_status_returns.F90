@@ -186,7 +186,7 @@ contains
    end subroutine test_good_config_returns_ok
 
    subroutine test_ring_carries_specific_message(error)
-      !! P2 error ring: `fail()` (called internally by `eos_validate` on an
+      !! The error ring: `fail()` (called internally by `eos_validate` on an
       !! unknown `eos%variant`, migrated in this same phase) must push the
       !! SPECIFIC reason onto the ring, retrievable at index 0 — not just
       !! set the coarse `ierr` code. `RuntimeError: error 3` is exactly
@@ -216,7 +216,7 @@ contains
    end subroutine test_ring_carries_specific_message
 
    subroutine test_ring_survives_threading_wrapper(error)
-      !! P2 error ring (P0 review F2): the missing-supergrid-file path threads `ierr` from
+      !! The error ring: the missing-supergrid-file path threads `ierr` from
       !! `metrics_fill_from_supergrid` up through `configure_ocean_metrics`, which must NOT push
       !! its own generic message when `ierr` is present. The ring's last entry must be the
       !! specific NetCDF reason, not a wrapper sentence: a single last-error slot would let the

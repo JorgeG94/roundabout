@@ -1,14 +1,9 @@
-!! Unit tests for the P2 accessor surface (`src/api/rdb_ocean_api.F90`):
-!! the D<->H contract's regression gate + the lifetime fact the whole
-!! silent-re-sync design rests on. See `docs/ocean_python_api_plan.md` S3
-!! and `tmp_local_artifacts/python_ffi_scope/06_python_surface_design.md`
-!! D3.4/D3.5.
+!! Unit tests for the accessors of the C API (`src/api/rdb_ocean_api.F90`): the D<->H contract's
+!! regression gate, the lifetime of the host pointers, 2D fields by name, and restarts.
 !!
-!! CAVEAT, stated where it matters (CLAUDE.md, docs/ocean_python_api_plan.md
-!! S6): on a host-only build every `!$acc` directive is an inert comment,
-!! so BOTH tests here pass on this build by construction and prove nothing
-!! about the GPU `mem:separate` path — see each test's docstring for what
-!! it would actually be catching on a GPU build.
+!! On a host-only build every `!$acc` directive is an inert comment, so the first two tests pass
+!! there by construction and prove nothing about the GPU `mem:separate` path; each docstring says
+!! what it would catch on a GPU build.
 !!
 !! Own ctest binary: the single-live-handle module state
 !! (`rdb_ocean_api`'s `g_handle_live`) must start from a fresh process,

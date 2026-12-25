@@ -1,5 +1,5 @@
-"""P5 D2.11 -- boundaries. `[ocean.bc]` (`rdb._config_generated.OceanBc`,
-schema-generated since P4.5) plus `[ocean.sponge]` (`SpongeMap`).
+"""Open and closed edges. `[ocean.bc]` (`rdb._config_generated.OceanBc`,
+see there for every knob) plus `[ocean.sponge]` (`SpongeMap`).
 
 `Periodic()` is NOT here -- it is a grid topology (`rdb.grids.Topology`).
 `Boundaries.apply` raises if an edge the grid's topology has made periodic
@@ -63,12 +63,7 @@ class Flather:
 
     ``form`` is `"legacy"` (v1 Flather, u_ext=0, no interior velocity --
     the Fortran default) or `"full"` (half-characteristic form, Flather
-    1976) -> the SHARED `flather_form` knob. (The design sketch showed a
-    default of `"anomaly"`, which is not a legal `flather_form` member --
-    that string belongs to `radiation_scheme`, i.e. the `radiation=`
-    argument below; this implementation uses the Fortran's own
-    `flather_form` default, `"legacy"`, to avoid shipping an invalid
-    default.)
+    1976) -> the SHARED `flather_form` knob.
     """
 
     def __init__(self, external_normal_velocity=0.0, form="legacy",
@@ -207,7 +202,7 @@ class Boundaries:
     sponge_width=None, sponge_strength=None, mask_wall_velocity=None)``
 
     An edge left `None` keeps the Fortran default (`"wall"`) unwritten --
-    consistent with "absence is the default" (D2.0 rule 2). An edge whose
+    what you do not give stays unwritten. An edge whose
     grid topology is PERIODIC (or, on `TripolarGrid`, the structurally
     fold-owned `north`) must not be given a condition; doing so raises.
 
@@ -245,7 +240,7 @@ class Boundaries:
                         f"boundary condition cannot be set on a periodic "
                         f"edge. Remove {edge}= or change the grid "
                         f"topology (Topology.PERIODIC lives on the grid, "
-                        f"not on Boundaries -- see D2.11).")
+                        f"not on Boundaries).")
                 continue
             if cond is None:
                 continue
@@ -335,7 +330,8 @@ class IceBoundaries:
     ``"zero_gradient"`` (ice leaves and returns as it is at the edge), an
     `IceInflow`, or the path of a file from ``tools/ice_edge_to_model.f90``.
     Goes in ``boundaries=`` next to ``Boundaries(...)``; the model asks for
-    one on every open edge of a run with moving ice.
+    one on every open edge of a run with moving ice, which needs
+    ``SeaIce("cice")``.
     """
 
     def __init__(self, west=None, east=None, south=None, north=None,

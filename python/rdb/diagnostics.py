@@ -1,14 +1,8 @@
-"""P5/P7 D2.14 -- output & diagnostics. `[ocean.diag]` + `[output]`.
+"""Output, run length and restarts: `Diagnostics` (`[ocean.diag]` and
+`[output]`), `Duration` (`[time]`) and `Restart`.
 
-Follows the P5 pattern exactly (D2.0 rule 1): a writer over the generated
-config, setting config knobs and nothing else. Exists because P5 deferred
-this object, which left NO way to turn diagnostics off from the curated
-layer except the raw escape hatch (``model.config.ocean_diag.enabled =
-False``) -- and a user who does not know that escape hatch exists gets the
-Fortran defaults: file output ON, writing a relative ``./output/...nc``
-path that does not exist on a fresh checkout (P7 F1, now fixed so it
-raises instead of aborting -- but "raises on every first run" is still a
-worse default than "off unless asked for").
+Without a `Diagnostics` the model's own defaults hold: file output is on and
+writes `./output/`. ``Diagnostics(enabled=False)`` turns it off.
 """
 
 from __future__ import annotations

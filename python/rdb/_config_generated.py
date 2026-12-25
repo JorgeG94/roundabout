@@ -111,7 +111,7 @@ class Time(Group):
         units='s',
         required=False,
         default=10000000000.0,
-        dead_on_ocean_path="accepted and type/range-validated but read nowhere in src/ -- the ocean path's adaptive-timestep ceiling comes from the barotropic gravity-wave CFL (auto_n_inner), not this knob (found by the P4 dead-knob sweep, 2026-09-10).",
+        dead_on_ocean_path="accepted and type/range-validated but read nowhere in src/ -- the ocean path's adaptive-timestep ceiling comes from the barotropic gravity-wave CFL (auto_n_inner), not this knob",
     )
 
     dt_fixed = Real(
@@ -130,7 +130,7 @@ class Time(Group):
         default=1,
         has_min=True,
         vmin=1,
-        dead_on_ocean_path='accepted and range-validated but read nowhere in src/ -- there is no adaptive-CFL recompute cadence on the ocean path to interval-gate (found by the P4 dead-knob sweep, 2026-09-10).',
+        dead_on_ocean_path='accepted and range-validated but read nowhere in src/ -- there is no adaptive-CFL recompute cadence on the ocean path to interval-gate',
     )
 
     time_unit = Str(
@@ -269,7 +269,7 @@ class Vcoord(Group):
         required=False,
         default='log',
         allowed=('log', 'uniform'),
-        dead_on_ocean_path='registered but never copied onto ocean_state%vcoord -- the ocean path always runs STRETCH_UNIFORM regardless of this setting (rdb_ocean_vcoord.F90:179). See docs/ocean_python_api_plan.md P4.5.',
+        dead_on_ocean_path='registered but never copied onto ocean_state%vcoord -- the ocean path always runs STRETCH_UNIFORM regardless of this setting (rdb_ocean_vcoord.F90:179).',
     )
 
     zstar_h_min = Real(
@@ -288,7 +288,7 @@ class Vcoord(Group):
         default=0,
         has_min=True,
         vmin=0,
-        dead_on_ocean_path='registered but never copied onto ocean_state%vcoord -- the ocean path always runs n_surf=0 regardless of this setting (rdb_ocean_vcoord.F90:182). See docs/ocean_python_api_plan.md P4.5.',
+        dead_on_ocean_path='registered but never copied onto ocean_state%vcoord -- the ocean path always runs n_surf=0 regardless of this setting (rdb_ocean_vcoord.F90:182).',
     )
 
     rho_ref_pressure = Real(
@@ -491,7 +491,7 @@ class Output(Group):
         units='',
         required=False,
         default=False,
-        dead_on_ocean_path='accepted and validated but read nowhere in src/ -- NetCDF output is gated by RDB_ENABLE_NETCDF at build time and by the diag/restart registries at run time, not by this flag (found by the P4 dead-knob sweep, 2026-09-10).',
+        dead_on_ocean_path='accepted and validated but read nowhere in src/ -- NetCDF output is gated by RDB_ENABLE_NETCDF at build time and by the diag/restart registries at run time, not by this flag',
     )
 
     output_dir = Str(
@@ -647,7 +647,7 @@ class Boundary(Group):
         units='PSU',
         required=False,
         default=-1.0,
-        dead_on_ocean_path='stored onto tracer_t%tr_inflow via register_default_tracers but tr_inflow is read nowhere on the ocean path (found by the P4 dead-knob sweep, 2026-09-10).',
+        dead_on_ocean_path='stored onto tracer_t%tr_inflow via register_default_tracers but tr_inflow is read nowhere on the ocean path',
     )
 
     inflow_temperature = Real(
@@ -656,7 +656,7 @@ class Boundary(Group):
         units='degC',
         required=False,
         default=-999.0,
-        dead_on_ocean_path='stored onto tracer_t%tr_inflow via register_default_tracers but tr_inflow is read nowhere on the ocean path (found by the P4 dead-knob sweep, 2026-09-10).',
+        dead_on_ocean_path='stored onto tracer_t%tr_inflow via register_default_tracers but tr_inflow is read nowhere on the ocean path',
     )
 
     sponge_width = Int(
@@ -716,7 +716,7 @@ class Tracer(Group):
         units='PSU',
         required=False,
         default=0.0,
-        dead_on_ocean_path='stored onto tracer_t%tr_min via register_default_tracers but tr_min is read nowhere on the ocean path (found by the P4 dead-knob sweep, 2026-09-10).',
+        dead_on_ocean_path='stored onto tracer_t%tr_min via register_default_tracers but tr_min is read nowhere on the ocean path',
     )
 
     S_max = Real(
@@ -725,7 +725,7 @@ class Tracer(Group):
         units='PSU',
         required=False,
         default=40.0,
-        dead_on_ocean_path='stored onto tracer_t%tr_max via register_default_tracers but tr_max is read nowhere on the ocean path (found by the P4 dead-knob sweep, 2026-09-10).',
+        dead_on_ocean_path='stored onto tracer_t%tr_max via register_default_tracers but tr_max is read nowhere on the ocean path',
     )
 
     kappa_S_bg = Real(
@@ -734,7 +734,7 @@ class Tracer(Group):
         units='m^2/s',
         required=False,
         default=1e-05,
-        dead_on_ocean_path="stored onto tracer_t%kappa_bg via register_default_tracers but kappa_bg is read nowhere on the ocean path -- the ocean path's background salt diffusivity is [ocean.vmix] ks_bg (found by the P4 dead-knob sweep, 2026-09-10).",
+        dead_on_ocean_path="stored onto tracer_t%kappa_bg via register_default_tracers but kappa_bg is read nowhere on the ocean path -- the ocean path's background salt diffusivity is [ocean.vmix] ks_bg",
     )
 
     S_init_surface = Real(
@@ -789,7 +789,7 @@ class Tracer(Group):
         units='degC',
         required=False,
         default=-2.0,
-        dead_on_ocean_path='stored onto tracer_t%tr_min via register_default_tracers but tr_min is read nowhere on the ocean path (found by the P4 dead-knob sweep, 2026-09-10).',
+        dead_on_ocean_path='stored onto tracer_t%tr_min via register_default_tracers but tr_min is read nowhere on the ocean path',
     )
 
     T_max = Real(
@@ -798,7 +798,7 @@ class Tracer(Group):
         units='degC',
         required=False,
         default=40.0,
-        dead_on_ocean_path='stored onto tracer_t%tr_max via register_default_tracers but tr_max is read nowhere on the ocean path (found by the P4 dead-knob sweep, 2026-09-10).',
+        dead_on_ocean_path='stored onto tracer_t%tr_max via register_default_tracers but tr_max is read nowhere on the ocean path',
     )
 
     kappa_T_bg = Real(
@@ -807,7 +807,7 @@ class Tracer(Group):
         units='m^2/s',
         required=False,
         default=1e-05,
-        dead_on_ocean_path="stored onto tracer_t%kappa_bg via register_default_tracers but kappa_bg is read nowhere on the ocean path -- the ocean path's background heat diffusivity is [ocean.vmix] kt_bg (found by the P4 dead-knob sweep, 2026-09-10).",
+        dead_on_ocean_path="stored onto tracer_t%kappa_bg via register_default_tracers but kappa_bg is read nowhere on the ocean path -- the ocean path's background heat diffusivity is [ocean.vmix] kt_bg",
     )
 
     T_init_surface = Real(

@@ -1,4 +1,4 @@
-"""P5 D2.6 -- pressure gradient force. `[ocean.pgf]`."""
+"""Pressure gradient force. `[ocean.pgf]`."""
 
 from __future__ import annotations
 

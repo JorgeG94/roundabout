@@ -72,8 +72,7 @@ module rdb_handle
          !! True between `ocean_state_enter_data` and `ocean_state_exit_data`
          !! — tells `destroy` whether an exit_data pairing is owed.
       logical :: host_is_current = .true.
-         !! P2 lazy-sync gate (`docs/ocean_python_api_plan.md`,
-         !! `06_python_surface_design.md` D3.4): true iff the HOST copies of
+         !! Lazy-sync gate: true iff the HOST copies of
          !! the API-exposed prognostic/forcing arrays match the (possibly
          !! more advanced) device copies. `rdb_ocean_step` clears it
          !! unconditionally — it does not sync; `rdb_ocean_refresh_host`

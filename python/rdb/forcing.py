@@ -1,4 +1,4 @@
-"""P5 D2.13 -- surface forcing and initial-condition overlays."""
+"""Surface forcing and initial-condition overlays."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ class Thermodynamics:
     density stays at `rho_0` and T/S drift cannot reach the dynamics
     (see `double_gyre_mom6.py`'s own note on why it ALSO zeroes the
     coastal-legacy `tracer.alpha_T`/`beta_S` belt-and-braces -- those
-    are dead on the ocean path either way, per the P4 dead-knob sweep).
+    are dead on the ocean path either way).
     """
 
     def __init__(self, enabled=True):

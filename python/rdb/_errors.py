@@ -1,4 +1,4 @@
-"""D4 — the exception hierarchy and the error-ring reader.
+"""The exception hierarchy and the error-ring reader.
 
 The problem this exists to solve: every ocean C ABI entry point returns a
 coarse STAGE code (``rdb_ocean_status``). The SPECIFIC reason a config was
@@ -10,9 +10,7 @@ avoid, so ``check()`` below is the ONLY place a status code is allowed to
 become an exception, and it always drains the ring first.
 
 This module is stdlib-only (no numpy) and covers every status code
-the current ``include/rdb_ocean.h`` defines, including the P2/P2.5
-additions the sketch predates: NOT_FOUND(13), BAD_SHAPE(14),
-BATHYMETRY_SIGN(15), NOT_PENDING(16)).
+the current ``include/rdb_ocean.h`` defines.
 """
 
 from __future__ import annotations
@@ -173,16 +171,16 @@ class RdbUnsupportedError(RdbError):
 class BathymetrySignError(RdbUnsupportedError):
     """OCEAN_STATUS_ERR_BATHYMETRY_SIGN (15). A staged bathymetry array
     normalised to (near-)zero wet cells under the given sign convention --
-    the single most dangerous silent failure this API guards against
-    (D6.2): passing GEBCO/ETOPO's negative-down convention through
+    the single most dangerous silent failure this API guards against:
+    passing GEBCO/ETOPO's negative-down convention through
     unflipped makes every cell read as land, giving a clean, crash-free,
     entirely wrong quiescent run."""
     code = 15
 
 
 class ConfigConflictError(RdbConfigError):
-    """Two writers set the same knob to different values. Python-side only
-    (P5 curated-object composition); not reachable from P3."""
+    """Two writers set the same knob to different values. Python-side
+    only."""
     stage = "python"
 
 

@@ -1,9 +1,9 @@
-"""P5/P6 -- the composer. Turns `Model(grid=..., closures=[...], ...)`'s
+"""The composer. Turns `Model(grid=..., closures=[...], ...)`'s
 curated keyword arguments into ONE `Config` plus the small amount of
-metadata `Model` needs to decide whether the P2.5 pending/finalize window
+metadata `Model` needs to decide whether the pending/finalize window
 is required (an array bathymetry, or any periodic/fold edge).
 
-This is the ONE place cross-object compose-time checks live (D2.7/D2.8):
+This is the ONE place cross-object compose-time checks live:
 KPP xor EPBL, Bryan-Lewis xor Henyey, Henyey needs a non-cartesian grid,
 MEKE backscatter needs a non-zero biharmonic backstop,
 `ImplicitVerticalFriction(bbl_glue=True)` needing
@@ -12,7 +12,7 @@ EquilibriumTide / HenyeyBackground need a non-cartesian grid;
 AtmosphericPressure needs SurfaceFluxComponents; BaroclinicJetIC needs
 nz=2; a grid's flat-bottom `extent=(.., Lz)` conflicts with an explicit
 `bathymetry=`). None of these re-implement `validate_config`'s cross-knob
-rules (D5.5) -- every one of them is ALSO enforced independently by the
+rules -- every one of them is ALSO enforced independently by the
 Fortran; this layer just names the problem one call earlier, with both
 objects in view.
 """
@@ -310,7 +310,7 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
             raise ConfigConflictError(
                 "grid=...(extent=(Lx, Ly, Lz)) gave a flat-bottom "
                 "reference depth AND an explicit bathymetry= was also "
-                "given -- these are mutually exclusive (D2.1); drop one.")
+                "given -- these are mutually exclusive; drop one.")
         writer.apply(bathymetry)
     else:
         flat_z = getattr(grid, "flat_bottom_depth", None)
@@ -345,7 +345,7 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
                     f"kappa_shear_at_vertex={kappa_vertex}, cice={cice}); "
                     f"needs at "
                     f"least {minimum}. Roundabout cannot inflate-and-rebuild "
-                    f"(D2.2) -- raise halo= or drop the binding option.")
+                    f"-- raise halo= or drop the binding option.")
             nghost = requested
         else:
             nghost = minimum

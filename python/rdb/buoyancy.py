@@ -1,4 +1,4 @@
-"""P5 D2.5 -- equation of state. `[ocean.eos]` + `[ocean.ic]`."""
+"""Equation of state. `[ocean.eos]` + `[ocean.ic]`."""
 
 from __future__ import annotations
 

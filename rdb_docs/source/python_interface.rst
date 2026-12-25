@@ -95,13 +95,17 @@ If you want the shared core explicitly, and nothing else:
    cmake -B build_shared -S . -DRDB_BUILD_SHARED=ON
    cmake --build build_shared
 
-There is no ``install()`` rule and nothing to ``pip install``. Point
-``PYTHONPATH`` at ``python/`` and import:
+Nothing needs installing. Point ``PYTHONPATH`` at ``python/`` and import:
 
 .. code-block:: bash
 
    export PYTHONPATH=$PWD/python
    python3 -c "import rdb; print(rdb.find_library())"
+
+``cmake --install build_shared --prefix DIR`` copies the library to
+``DIR/lib`` and the package to ``DIR/lib/python``; there ``PYTHONPATH`` is
+``DIR/lib/python``. (Some systems use ``lib64``.) ``pip install ./python``
+installs the package alone, and ``RDB_LIB`` then names the library.
 
 The toolchain environment that built the library has to be loaded in the shell
 that imports it, or ``dlopen`` will not find NetCDF and HDF5 — load it exactly
@@ -115,6 +119,7 @@ Finding the library
 
 #. ``$RDB_LIB`` — an explicit path to the ``.so``. When it is set nothing
    else is tried, so a wrong path is an error rather than another build.
+#. Next to an installed package: ``DIR/lib/librdb_core.so``.
 #. ``<repo root>/build_shared/librdb_core.so``.
 #. Any other ``build*/librdb_core.so`` or ``build*/*/librdb_core.so`` under
    the repository root, sorted.
@@ -129,6 +134,9 @@ else is named outright:
 .. code-block:: bash
 
    export RDB_LIB=/scratch/me/roundabout/build_gpu/librdb_core.so
+
+A library built from another version of the source is refused with
+``LibraryVersionError``: rebuild it after updating.
 
 Failure is explicit. ``LibraryNotFoundError`` lists every path that was
 tried and tells you the CMake line that would produce one — it never falls
@@ -269,8 +277,7 @@ The **curated objects** are named physics: ``RectilinearGrid``,
 ``Smagorinsky``, ``EPBL``, ``Flather``. They are the readable surface, and
 they check things that cross object boundaries.
 
-The **generated config** is every config knob the schema carries — 57
-groups, 613 keys — typed and validated, reachable by name. It is the escape
+The **generated config** is every config knob the model has, typed and validated, reachable by name (``rdb.Config``). It is the escape
 hatch, and nothing is missing from it.
 
 The curated objects
@@ -346,22 +353,25 @@ The modules, and what each covers:
        ``KappaShear``, ``TidalMixing``, ``ConvectiveAdjustment``,
        ``DoubleDiffusion``, ``BryanLewisBackground``, ``HenyeyBackground``,
        ``ConstantBackground``, ``ImplicitVerticalFriction``,
-       ``DiffusivityLimits``, ``ThermoSubcycling``. Lateral:
+       ``DiffusivityLimits``, ``NearSurfaceViscosity``,
+       ``HarmonicFaceThickness``, ``ThermoSubcycling``. Lateral:
        ``Smagorinsky``, ``Leith``, ``ConstantViscosity``,
        ``HorizontalDiffusivity``, ``Anisotropy``, ``MEKE``,
        ``GentMcWilliams``, ``Redi``, ``VariableMixing``,
+       ``IsopycnalSlopes``, ``WaveSpeed``,
        ``MixedLayerRestratification``, ``Bodner``. Bottom drag:
        ``QuadraticDrag``, ``LinearDrag``, ``ChannelDrag``.
    * - ``rdb.forcing``
      - ``ConstantWind``, ``DoubleGyreWind``, ``Neverworld2Wind``,
        ``Thermodynamics``, ``SurfaceHeatFlux``, ``SurfaceSaltFlux``,
        ``ShortwavePenetration``, ``BuoyancyRestoring``, ``Geothermal``,
-       ``AtmosphericPressure``, ``SurfaceFluxComponents``, ``FileForcing``,
-       ``JRA55do``,
+       ``AtmosphericPressure``, ``SurfaceFluxComponents``, ``FileForcing``
+       (``FileVar`` scales a variable), ``JRA55do``,
        ``ScalarSAL``, ``EquilibriumTide``, and the initial-condition
        overlays (``UniformInitialCondition``,
        ``StratifiedInitialCondition``, ``ZLevelInitialCondition``,
-       ``LayerDensities``, ``EadyIC``, ``BaroclinicJetIC``, …).
+       ``LayerDensities``, ``DensityRange``, ``EadyIC``,
+       ``BaroclinicJetIC``, ``GeostrophicAdjustmentIC``).
    * - ``rdb.boundaries``
      - ``Wall``, ``Flather``, ``Clamped``, ``Chapman``, ``Sponge``,
        ``TidalBoundary``, ``Radiation``, ``Nudging``, and ``Boundaries``,
@@ -400,11 +410,16 @@ of their config group by its name, so ``SeaIce(hfreeze=10.0)`` works and
 .. code-block:: python
 
    # A regional sea ice run under a JRA55-do atmosphere. `jra/` holds one
-   # list of files per variable (tools/jra_filelist.py writes them).
-   sea_ice=[SeaIce("sis2", transport=True, dynamics=True, ncat=5),
+   # list of files per variable (tools/jra_filelist.py writes them). Open
+   # edges for the ice need the "cice" scheme.
+   buoyancy=Wright1997(),
+   sea_ice=[SeaIce("cice", transport=True, dynamics=True, ncat=5, nilyr=4,
+                   hfreeze=10.0, thermo=dict(update_ocn_f=True),
+                   rheology=dict(advection="upwind")),
             InitialIce(1.0, concentration=0.9)],
    forcing=[SurfaceFluxComponents(freshwater="mass"),
-            JRA55do("jra/", repeat_year="1990-05-01")],
+            JRA55do("jra/", repeat_year="1990-05-01"),
+            AtmosphericPressure(ice_load=True, obc_inverse_barometer=True)],
    boundaries=[Boundaries(west=Flather(), east=Flather()),
                IceBoundaries(west=IceInflow(0.8, 1.5), east="zero_gradient")],
    duration=Duration(365, "days", start_date="1990-05-01"),
@@ -416,10 +431,12 @@ of their config group by its name, so ``SeaIce(hfreeze=10.0)`` works and
    pressure=FiniteVolumeMOM6(p_top_in_bc=True),
    forcing=SurfaceFluxComponents(),
 
-   # Biogeochemistry, with uniform starting values in mol/kg.
+   # Biogeochemistry, with uniform starting values in mol/kg. The gas
+   # exchange needs the winds of JRA55do.
    biogeochemistry=WombatLite(gas_exchange=True,
                               initial=dict(no3=3e-5, dic=2.25e-3, alk=2.4e-3)),
-   forcing=[SurfaceFluxComponents(), ShortwavePenetration(source="q_sw")],
+   forcing=[SurfaceFluxComponents(freshwater="mass"), JRA55do("jra/"),
+            ShortwavePenetration(source="q_sw")],
 
 A tracer of your own needs a name. It starts from a number or an array, is
 read and written through ``model.tracer(name)``, and is a diagnostic of its
@@ -432,6 +449,9 @@ name. Writing it between steps gives it a source:
        for _ in range(24):
            dye[10, 5, 0] = dye[10, 5, 0] + 0.1    # a leak at the bed
            model.step(6)
+
+These parts of the model depend on each other. A combination it cannot run is
+refused at creation with a message that names the setting to change.
 
 What the curated layer adds over the raw knobs is the checks that need two
 objects in view at once, which no config can express and no single knob can
@@ -1659,7 +1679,7 @@ no communicator argument, no rank query, and no decomposition control.
 deliberately not exposed. A multi-rank run is a job for the ``rdb``
 executable and a config.
 
-**The GPU build works.** This was verified rather than assumed: the NVHPC
+**The GPU build works,** checked with an earlier version of this interface: the NVHPC
 GPU ``.so`` does ``dlopen`` from stock CPython, ``acc_init`` creates a CUDA
 context inside the loaded library and sees the devices, and a ``do
 concurrent`` device kernel with Fortran I/O in it runs under a CPython main.
@@ -1678,6 +1698,12 @@ Roundabout itself has none. See `Grids, geometry and topology`_.
 **Configuration is one-way.** There is no reconfigure-in-place: editing
 ``model.config`` after ``create()`` changes a record, not a solver. Close the
 model and build another.
+
+**A run that blows up does not raise.** The model resets values that are not
+finite, prints ``[nan-catch]`` with the step, and continues. Watch a number in
+a long run, for example ``max(abs(...))`` of a velocity or
+``model.kinetic_energy`` in the callback of ``run()``, and stop when it leaves
+its range.
 
 **A few Fortran errors still end the process.** Creating a model reports its
 failures as exceptions, and so does a file that is missing or cannot be
