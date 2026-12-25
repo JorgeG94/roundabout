@@ -1,0 +1,92 @@
+# The Python interface's own tests (python/tests), on every pull request.
+#
+# ctest registers them only when CMake finds an interpreter that already has
+# pytest, and no other workflow's runner does, so there they are skipped and
+# the job stays green. This job supplies pytest and runs them directly. It
+# builds the shared core, the `rdb` executable and the schema tools (the config
+# drift tests read them), at -O0 because the tests are small.
+
+name: Python interface
+
+on:
+  pull_request:
+  push:
+    branches: [beta]
+  workflow_dispatch:
+
+concurrency:
+  group: python-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: python/tests (gfortran 15)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RDB_LIB: ${{ github.workspace }}/build/librdb_core.so
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Same compiler setup as build-check.yml: the kernels need gfortran 15,
+      # which the runner's apt does not have. MPI comes with it, unused.
+      - name: Set up the compiler
+        uses: gha3mi/setup-fortran-conda@2beed3594cc59a4a9e6da5791bbabde4d39234fa # `latest` on 2026-12-25
+        with:
+          compiler: gfortran
+          compiler-version: "15"
+          mpi: openmpi
+          extra-packages: libnetcdf
+          checkout-repo: false
+
+      - name: Install the Python tools
+        run: python -m pip install "cmake>=4.0" numpy pytest
+
+      - name: Build netcdf-fortran
+        run: |
+          tools/build_netcdf_fortran.sh --fc gfortran \
+            --netcdf-c "$CONDA_PREFIX" --prefix "$HOME/netcdff"
+
+      - name: Configure
+        run: >-
+          cmake -B build -S .
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_Fortran_COMPILER=gfortran
+          -DCMAKE_PREFIX_PATH="$HOME/netcdff;$CONDA_PREFIX"
+          -DRDB_EXTRA_FORTRAN_FLAGS="-O0"
+          -DRDB_BUILD_SHARED=ON
+          -DRDB_ENABLE_MPI=OFF
+          -DRDB_ENABLE_NETCDF=ON
+          -DRDB_ENABLE_GPU=OFF
+
+      - name: Build
+        run: >-
+          cmake --build build --parallel 4
+          --target core_rdb_shared rdb rdb_nml_json rdb_nml_doc
+
+      # A missing library would otherwise surface as one error per test.
+      - name: Load the library
+        run: PYTHONPATH=python python -c "import rdb; print(rdb.get_lib().path)"
+
+      # Everything a test can need is installed here, so a skip means that the
+      # build step lost a target. -rs lists every skip.
+      - name: Test
+        run: |
+          python -m pytest -rs python/tests | tee pytest.log
+          test "${PIPESTATUS[0]}" -eq 0
+          if grep "^SKIPPED" pytest.log; then
+            echo "::error::a test was skipped"
+            exit 1
+          fi
