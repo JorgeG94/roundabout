@@ -20,8 +20,12 @@ from __future__ import annotations
 class PacanowskiPhilander:
     """PP81 interior closure. -> `[ocean.vmix] use_closure=true`
 
-    ``PacanowskiPhilander(nu0=1e-2, nu_bg=1e-3, kappa_bg=1e-4, alpha=5.0,
-    shear2_floor=1e-9, enabled=True)``
+    ``PacanowskiPhilander(nu0=1e-2, nu_bg=None, kappa_bg=None, alpha=5.0,
+    shear2_floor=None, enabled=True)``
+
+    `None` leaves the knob unset, so the model's own default applies
+    (`nu_bg` 1e-4, `kappa_bg` 1e-5 m^2/s) or the value `ConstantBackground`
+    gives in the same list.
 
     `use_closure` is ON by default in the config, so OMITTING this
     object does not turn PP81 off -- pass `PacanowskiPhilander(enabled=
@@ -30,8 +34,8 @@ class PacanowskiPhilander:
     keyword is ignored (nothing to configure).
     """
 
-    def __init__(self, nu0=1e-2, nu_bg=1e-3, kappa_bg=1e-4, alpha=5.0,
-                 shear2_floor=1e-9, enabled=True):
+    def __init__(self, nu0=1e-2, nu_bg=None, kappa_bg=None, alpha=5.0,
+                 shear2_floor=None, enabled=True):
         self.nu0, self.nu_bg, self.kappa_bg = nu0, nu_bg, kappa_bg
         self.alpha, self.shear2_floor = alpha, shear2_floor
         self.enabled = bool(enabled)
@@ -41,10 +45,13 @@ class PacanowskiPhilander:
         if not self.enabled:
             return
         config.ocean_vmix.pp81_nu0 = float(self.nu0)
-        config.ocean_vmix.pp81_nu_bg = float(self.nu_bg)
-        config.ocean_vmix.pp81_kappa_bg = float(self.kappa_bg)
         config.ocean_vmix.pp81_alpha = float(self.alpha)
-        config.ocean_vmix.shear2_floor = float(self.shear2_floor)
+        if self.nu_bg is not None:
+            config.ocean_vmix.pp81_nu_bg = float(self.nu_bg)
+        if self.kappa_bg is not None:
+            config.ocean_vmix.pp81_kappa_bg = float(self.kappa_bg)
+        if self.shear2_floor is not None:
+            config.ocean_vmix.shear2_floor = float(self.shear2_floor)
 
 
 class KPP:
@@ -247,14 +254,17 @@ class BryanLewisBackground:
     bkgnd_profile=true`
 
     ``BryanLewisBackground(kd_surface=1e-5, kd_deep=1.3e-4, z0=2500.0,
-    delta=222.0, prandtl=1.0)``
+    delta=222.0, prandtl=None)``
+
+    `prandtl` adds `prandtl * Kd` to the background viscosity. `None` leaves
+    that off, as the model does by default.
 
     Mutually exclusive with `HenyeyBackground` (MOM6's one-background
     rule, checked at compose time).
     """
 
     def __init__(self, kd_surface=1e-5, kd_deep=1.3e-4, z0=2500.0,
-                 delta=222.0, prandtl=1.0):
+                 delta=222.0, prandtl=None):
         self.kd_surface, self.kd_deep = kd_surface, kd_deep
         self.z0, self.delta, self.prandtl = z0, delta, prandtl
 
@@ -264,7 +274,8 @@ class BryanLewisBackground:
         config.ocean_vmix.bkgnd_kd_deep = float(self.kd_deep)
         config.ocean_vmix.bkgnd_z0 = float(self.z0)
         config.ocean_vmix.bkgnd_delta = float(self.delta)
-        config.ocean_vmix.bkgnd_prandtl = float(self.prandtl)
+        if self.prandtl is not None:
+            config.ocean_vmix.bkgnd_prandtl = float(self.prandtl)
 
 
 class HenyeyBackground:
@@ -289,10 +300,11 @@ class HenyeyBackground:
 
 
 class ConstantBackground:
-    """``ConstantBackground(kv=1e-3, kt=1e-4)`` -> `pp81_nu_bg` /
-    `pp81_kappa_bg`, the scalar floor `BryanLewis`/`Henyey` replace."""
+    """``ConstantBackground(kv=1e-4, kt=1e-5)`` -> `pp81_nu_bg` /
+    `pp81_kappa_bg` (m^2/s), the scalar floor `BryanLewis`/`Henyey`
+    replace. The defaults are the model's own."""
 
-    def __init__(self, kv=1e-3, kt=1e-4):
+    def __init__(self, kv=1e-4, kt=1e-5):
         self.kv, self.kt = kv, kt
 
     def apply(self, config):
@@ -534,7 +546,9 @@ class Leith:
 
 class ConstantViscosity:
     """``ConstantViscosity(nu_h=0.0, nu_4=0.0)`` -> `lateral_closure="none"`
-    + `nu_h`/`nu_4`.
+    + `nu_h`/`nu_4`. For a constant floor under a flow-aware closure use
+    that closure's own keywords, `Smagorinsky(nu_h=...)`; the two objects
+    together raise `ConfigConflictError`.
 
     Warns above `nu_4 ~ 3e8`: the forward-Euler biharmonic CFL caps it
     there, so MOM6's 1e9-1e10 is not reachable explicitly (memory

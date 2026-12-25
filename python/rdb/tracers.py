@@ -37,8 +37,10 @@ class PseudoSalt:
 
 class TracerBounds:
     """``TracerBounds(salinity=(0.0, 40.0), temperature=(-2.0, 40.0))``
-    -> `[tracer] S_min/S_max/T_min/T_max` (coastal-legacy group name,
-    but these two clamps are read on the ocean path too)."""
+    -> `[tracer] S_min/S_max/T_min/T_max`.
+
+    **No effect today.** The model stores these bounds and never applies
+    them, so nothing is clamped; setting one gives `RdbDeadKnobWarning`."""
 
     def __init__(self, salinity=None, temperature=None):
         self.salinity, self.temperature = salinity, temperature

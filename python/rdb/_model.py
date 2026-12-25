@@ -22,7 +22,7 @@ from pathlib import Path
 from . import _compose, _ffi
 from ._config import Config
 from ._errors import (AlreadyExistsError, NotInitialisedError,
-                       RdbUnsupportedError, check)
+                       RdbReadOnlyError, RdbUnsupportedError, check)
 from ._field import DiagnosticField, Field, Loc
 from ._toml_load import (config_from_toml_text, merge_explicit,
                           resolve_relative_file_paths)
@@ -116,6 +116,10 @@ _FIELDS_2D = {
                  "wet mask at T points (1=wet, 0=land)", None),
 }
 
+
+#: Every name that reads as a solver array on a :class:`Model`.
+_FIELD_NAMES = frozenset(_FIELDS_3D) | frozenset(_FIELDS_2D) | {
+    "temperature", "salinity", "ssh"}
 
 #: Curated top-level keywords that mean "compose from P5 objects" --
 #: naming them explicitly (rather than a generic **kwargs) keeps
@@ -721,8 +725,10 @@ class Model:
         if (until is None) == (steps is None):
             raise ValueError("run(...) needs exactly one of until= or "
                               "steps=")
+        if every is not None and not every > 0:
+            raise ValueError(f"run(every=) must be positive, got {every!r}")
         if steps is not None:
-            every_steps = 1 if every is None else int(every)
+            every_steps = 1 if every is None else max(1, int(every))
             for i in range(1, int(steps) + 1):
                 self.step(1)
                 if callback is not None and i % every_steps == 0:
@@ -845,6 +851,20 @@ class Model:
                                     long_name, setter_name)
         raise AttributeError(
             f"{type(self).__name__!r} object has no attribute {name!r}")
+
+    def __setattr__(self, name, value):
+        # `model.h = x` would only hide the field behind a Python attribute.
+        if name in _FIELD_NAMES:
+            if name in self.writable_fields:
+                hint = f"write into it with model.{name}[...] = value"
+            elif name in ("tau_x", "tau_y"):
+                hint = "it is read-only; use model.set_wind(tau_x, tau_y)"
+            else:
+                hint = "it is read-only"
+            raise RdbReadOnlyError(
+                f"model.{name} is a view of a solver array and cannot be "
+                f"replaced: {hint}")
+        object.__setattr__(self, name, value)
 
     @property
     def ssh(self):

@@ -153,12 +153,8 @@ class Diagnostics:
     and is skipped when ``enabled=False``.
 
     - ``enabled=False`` is the explicit OFF switch this object exists to
-      provide: sets ``[ocean.diag] enabled = false`` (the actual
-      gate `engine_configure_diag` checks -- ``[output]
-      output_to_file`` is ALSO set for documentation parity with the
-      escape hatch, but is a no-op on the ocean path per the P4
-      dead-knob sweep: it is validated but read nowhere in ``src/``).
-      When ``enabled=False``, every other keyword is ignored (nothing
+      provide: sets ``[ocean.diag] enabled = false``, the gate the
+      model checks. When ``enabled=False``, every other keyword is ignored (nothing
       to configure) rather than silently building unreachable knobs.
     - ``names=`` -- the unified ``[ocean.diag] diags`` token-list
       selection: a single pre-built token string, OR an iterable of
@@ -170,7 +166,10 @@ class Diagnostics:
       A field may appear several times with its own output name:
       ``["vmo:density:mean", "vmo:z:mean:as=vmo_z"]``. That name is
       what ``model.diagnostic(name)`` takes.
-    - ``every=`` -- global output cadence in seconds, ``dt_out``.
+    - ``every=`` -- global output cadence ``dt_out``, in the run's
+      ``time_unit`` (see :class:`Duration`): seconds unless that object
+      names another unit. A cadence inside a token (``"SSH:6h"``) carries
+      its own unit.
     - ``vgrid=`` -- default output vertical grid for layered
       diagnostics: one of ``"layer"``/``"z_fixed"``/``"sigma"``/
       ``"zstar"``/``"density"``.
@@ -196,8 +195,7 @@ class Diagnostics:
       Applied even when ``enabled=False``.
     - ``status_interval=`` -- ``[logging] status_interval``, the
       console ``[stats]`` print cadence, in ``time_unit`` (see
-      :class:`Duration`) -- NOT the same cadence as ``every=``
-      (``[ocean.diag] dt_out``, always seconds). Applied even when
+      :class:`Duration`), like ``every=``. Applied even when
       ``enabled=False``.
     - ``log_level=`` -- ``[logging] log_level``, one of ``"debug"``/
       ``"verbose"``/``"info"``/``"performance"``/``"warning"``/
@@ -244,7 +242,6 @@ class Diagnostics:
         if self.log_level is not None:
             config.logging.log_level = self.log_level
         config.ocean_diag.enabled = self.enabled
-        config.output.output_to_file = self.enabled
         if not self.enabled:
             return
         if self.names is not None:

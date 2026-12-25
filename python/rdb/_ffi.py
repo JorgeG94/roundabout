@@ -8,7 +8,8 @@ this module ever importing it).
 
 Library discovery order (first hit wins), per the P3 spec:
 
-  1. ``RDB_LIB`` environment variable — explicit path to the .so.
+  1. ``RDB_LIB`` environment variable — explicit path to the .so. If it is
+     set, nothing else is tried: a path that does not exist is an error.
   2. The build tree: ``build_shared/librdb_core.so`` next to the repo
      root (also probes any other ``build*/`` directory, so a differently
      named shared build is still found).
@@ -60,10 +61,6 @@ class LibraryNotFoundError(FileNotFoundError):
 
 
 def _candidate_paths():
-    env = os.environ.get("RDB_LIB")
-    if env:
-        yield Path(env)
-
     # python/rdb/_ffi.py -> repo root is two parents up.
     repo_root = Path(__file__).resolve().parents[2]
     yield repo_root / "build_shared" / _LIB_NAME
@@ -86,6 +83,13 @@ def _loader_search():
 def find_library() -> str:
     """Locate librdb_core.so. Raises LibraryNotFoundError with a clear
     account of every location that was tried."""
+    env = os.environ.get("RDB_LIB")
+    if env:
+        if Path(env).is_file():
+            return env
+        raise LibraryNotFoundError(
+            f"RDB_LIB is set to {env!r}, which is not a file. Correct it, "
+            f"or unset it to search the build directories.")
     tried = []
     for cand in _candidate_paths():
         tried.append(str(cand))

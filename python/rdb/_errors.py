@@ -54,6 +54,12 @@ class ConfigParseError(RdbConfigError):
     code = 1
 
 
+class UnknownKnobError(ConfigParseError, AttributeError):
+    """A name that is not a config group, or not a knob of that group, was
+    assigned on a :class:`~rdb.Config`. Python-side only. Also an
+    `AttributeError`, which is what a bad attribute name is."""
+
+
 class ConfigValidationError(RdbConfigError):
     """OCEAN_STATUS_ERR_CONFIG_VALIDATE (2). A cross-knob semantic check
     failed (``validate_config``)."""
