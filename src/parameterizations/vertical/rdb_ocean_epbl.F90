@@ -77,11 +77,11 @@ module rdb_ocean_epbl
    integer, parameter, public :: EPBL_COMBINE_MAX = 2
       !! kt = max(kt, kd) ; kv = max(kv, prandtl*kd)
    integer, parameter, public :: EPBL_COMBINE_MAX_SHEAR = 3
-      !! Kappa-shear and ePBL combine by max, the rest stays additive:
-      !! kt = bg + max(kd_shear, kd_epbl) + others, kv = bg +
-      !! max(kv_shear, prandtl*kd_epbl) + others (MOM6 EPBL_IS_ADDITIVE=.false.
-      !! with a kappa-shear interior).  Needs kappa-shear merged BEFORE
-      !! `epbl_merge_max_shear`; without kappa-shear it is exactly "add".
+      !! The shear closure (kappa-shear or shear adjustment) and ePBL combine by
+      !! max, the rest stays additive: kt = bg + max(kd_shear, kd_epbl) + others,
+      !! kv = bg + max(kv_shear, prandtl*kd_epbl) + others (MOM6
+      !! EPBL_IS_ADDITIVE=.false. with a kappa-shear interior).  Needs the shear
+      !! closure merged BEFORE `epbl_merge_max_shear`; without one it is exactly "add".
 
    ! Langmuir-enhancement scheme tags (Reichl & Li 2019 forms).
    integer, parameter, public :: EPBL_LT_NONE = 0
@@ -1797,15 +1797,16 @@ contains
    end subroutine epbl_merge_impl
 
    pure subroutine epbl_merge_max_shear(this, nx, ny, nzp1, kv, kt, kd_shear, kv_fac)
-      !! `combine = "max_shear"` merge: `kv`/`kt` already hold background + kappa-shear
+      !! `combine = "max_shear"` merge: `kv`/`kt` already hold background + shear closure
       !! (merged first, additively); this adds only the part of the ePBL diffusivity above it:
       !!
       !!   kt += max(kd_epbl - kd_shear, 0)           => bg + max(shear, epbl)
       !!   kv += max(prandtl*kd_epbl - kv_fac*kd_shear, 0)
       !!
-      !! `kd_shear` is the persistent `kappa_shear%kd_int` (no copy); `kv_fac` is the factor
-      !! the kappa-shear merge applied for kv (`prandtl_turb`, or 0 in the vertex form, where
-      !! the combine is additive). Interior interfaces only.
+      !! `kd_shear` is the persistent `kd_int` of kappa-shear or shear adjustment (no copy);
+      !! `kv_fac` is the factor that closure's merge applied for kv (kappa-shear: `prandtl_turb`,
+      !! or 0 in the vertex form, where the combine is additive; shear adjustment: 1).
+      !! Interior interfaces only.
       type(ocean_epbl_t), intent(in) :: this
       integer, intent(in) :: nx, ny, nzp1
       real(wp), intent(inout) :: kv(nx, ny, nzp1)

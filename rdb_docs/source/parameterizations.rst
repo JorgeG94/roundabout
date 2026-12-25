@@ -330,7 +330,8 @@ rate, and the answer where :math:`N^2 \le 0`. The coarse grids carry the
 mixing across thick unstable layers, which one pass over thin layers cannot.
 
 The merge is **additive** into :math:`k_t` and :math:`k_v` (turbulent Prandtl
-number 1). Tracer points only; the constants are provisional.
+number 1); with ``[ocean.epbl] combine = "max_shear"`` ePBL then adds only what
+exceeds it. Tracer points only; the constants are provisional.
 
 Tidal mixing
 ------------

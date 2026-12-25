@@ -528,7 +528,8 @@ per-path test names, and which closure is active in which regime — lives in
   on), EPBL (`[ocean.epbl]`, mutually exclusive with KPP; `rivermix_depth` adds
   the PE of mixing runoff over that depth to its surface energy, Reichl & Hallberg 2018),
   kappa-shear (JHL08, `[ocean.kappa_shear]`) **xor** cascade shear adjustment
-  (`[ocean.shear_adjust]`), tidal mixing
+  (`[ocean.shear_adjust]`), either of which EPBL can combine with by
+  `combine = "max_shear"`, tidal mixing
   (`[ocean.tidal_mixing]`), convective adjustment (`[ocean.conv]`),
   double diffusion (`[ocean.ddiff]`), and two mutually exclusive
   background schemes (`[ocean.vmix] bkgnd_profile` Bryan-Lewis **xor**

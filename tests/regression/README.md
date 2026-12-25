@@ -1500,13 +1500,13 @@ forbidden tuple, and it re-seats any pair a higher-arity constraint knocked
 out of a row. Unconstrained, the 16 axes give **100 cells** (the floor is
 11 x 9 = 99).
 
-The axes (v1, 74 values):
+The axes (v1, 75 values):
 
 | axis | n | values |
 |---|---|---|
 | `vcoord` | 11 | sigma, zstar, zstar_full, zstar_sigma, z_fixed_cf (closed faces), z_fixed_open, hycom, rho, eulerian_z, lagrangian, zsigma |
 | `split` | 2 | pred_corr, ssp_rk2 |
-| `vmix_bl` | 3 | kpp (PP81 + KPP), epbl, pp81 |
+| `vmix_bl` | 4 | kpp (PP81 + KPP), epbl, pp81, epbl_max_shear (`combine = "max_shear"`) |
 | `vmix_extra` | 7 | none, kappa_shear, kappa_shear_vertex, shear_adjust, tidal, conv, ddiff |
 | `vmix_bg` | 3 | scalar, bryan_lewis, henyey |
 | `lateral` | 9 | const_nu_h, smagorinsky (KH + AH), leith, leith_biharm, nu_4, stress_tensor, kh_aniso, meke_backscatter, meke_ku_visc |

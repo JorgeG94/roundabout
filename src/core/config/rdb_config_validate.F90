@@ -2156,11 +2156,6 @@ contains
          call logger%error("[ocean.shear_adjust] enable=true requires active thermodynamics (it reads T, S)")
          has_error = .true.
       end if
-      if (cfg%ocean%epbl%enable .and. trim(adjustl(cfg%ocean%epbl%combine)) == "max_shear") then
-         call logger%error("[ocean.epbl] combine='max_shear' is not supported with [ocean.shear_adjust] "// &
-                           "enable=true: that mode is defined against kappa-shear; use 'add' or 'max'")
-         has_error = .true.
-      end if
       if (cfg%ocean%psurf%in_eos) then
          call logger%error("[ocean.psurf] in_eos=true is not supported with [ocean.shear_adjust] "// &
                            "enable=true: the closure builds its interface pressure from 0 Pa at the surface")
