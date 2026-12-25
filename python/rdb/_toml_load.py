@@ -139,6 +139,8 @@ _PATH_KNOBS = {
     ("ocean_atm_forcing", "filelist_rsds"),
     ("ocean_atm_forcing", "filelist_prra"),
     ("ocean_atm_forcing", "filelist_prsn"),
+    ("ocean_atm_slab", "shf_ref_file"),
+    ("ocean_atm_slab", "evap_ref_file"),
 }
 
 
