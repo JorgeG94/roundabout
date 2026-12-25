@@ -188,7 +188,8 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
             vcoord=None, closures=(), boundaries=None, forcing=(),
             tracers=(), initial_condition=None, barotropic=None,
             continuity=None, diagnostics=None, restart=None,
-            duration=None, config=None):
+            duration=None, sea_ice=None, ice_shelf=None,
+            biogeochemistry=None, config=None):
     cfg = config if config is not None else Config()
     writer = _Writer(cfg)
 
@@ -276,7 +277,9 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
     for keyword, value in (("tracers", tracers), ("barotropic", barotropic),
                            ("continuity", continuity),
                            ("diagnostics", diagnostics),
-                           ("restart", restart), ("duration", duration)):
+                           ("restart", restart), ("duration", duration),
+                           ("sea_ice", sea_ice), ("ice_shelf", ice_shelf),
+                           ("biogeochemistry", biogeochemistry)):
         for obj in _as_list(value, keyword):
             writer.apply(obj)
 
@@ -311,10 +314,13 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
             isinstance(c, C.KappaShear) and c.at_vertex for c in closures)
         periodic_any = periodic_x or periodic_y
         tripolar_fold = getattr(grid, "tripolar_fold", False)
+        cice = (cfg.ocean_ice.enable is True
+                and cfg.ocean_ice.scheme == "cice")
         minimum = G.required_halo(
             periodic=periodic_any, pv_advection=pv_scheme,
             tracer_recon=tracer_recon, north_fold=tripolar_fold,
-            decomposed=False, kappa_shear_at_vertex=kappa_vertex)
+            decomposed=False, kappa_shear_at_vertex=kappa_vertex,
+            cice=cice)
         requested = getattr(grid, "requested_halo", None)
         if requested is not None:
             if requested < minimum:
@@ -323,7 +329,8 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
                     f"(periodic={periodic_any}, pv_advection={pv_scheme!r}, "
                     f"tracer_recon={tracer_recon!r}, "
                     f"tripolar_fold={tripolar_fold}, "
-                    f"kappa_shear_at_vertex={kappa_vertex}); needs at "
+                    f"kappa_shear_at_vertex={kappa_vertex}, cice={cice}); "
+                    f"needs at "
                     f"least {minimum}. Roundabout cannot inflate-and-rebuild "
                     f"(D2.2) -- raise halo= or drop the binding option.")
             nghost = requested

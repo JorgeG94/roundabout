@@ -9,6 +9,7 @@ module rdb_ocean_boundary_types
    use pic_ascii, only: to_lower
    use pic_logger, only: logger => global_logger
    use rdb_constants, only: wp
+   use rdb_error_ring, only: error_ring_push
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
@@ -286,6 +287,14 @@ module rdb_ocean_boundary_types
 
 contains
 
+   subroutine log_refusal(msg)
+      !! Log why the boundaries are refused, and keep it in the error ring for the C ABI.
+      character(len=*), intent(in) :: msg
+
+      call error_ring_push(msg)
+      call logger%error(msg)
+   end subroutine log_refusal
+
    subroutine ocean_bc_state_init(this, grid, nz_ml, n_tracers)
       !! Cache grid extents and derive periodic flags. Data buffers stay
       !! unallocated until a data source asks for them. Call
@@ -359,8 +368,8 @@ contains
 
       ! Rule (a): zonal pairing
       if (w_per .neqv. e_per) then
-         call logger%error("ocean_bc_validate_periodic: west periodic requires east "// &
-                           "periodic (must be paired)")
+         call log_refusal("ocean_bc_validate_periodic: west periodic requires east "// &
+                          "periodic (must be paired)")
          if (present(ierr)) then
             ierr = OCEAN_STATUS_ERR_SETUP
             return
@@ -370,8 +379,8 @@ contains
       end if
       ! Rule (b): meridional pairing
       if (s_per .neqv. n_per) then
-         call logger%error("ocean_bc_validate_periodic: south periodic requires north "// &
-                           "periodic (must be paired)")
+         call log_refusal("ocean_bc_validate_periodic: south periodic requires north "// &
+                          "periodic (must be paired)")
          if (present(ierr)) then
             ierr = OCEAN_STATUS_ERR_SETUP
             return
@@ -381,8 +390,8 @@ contains
       end if
       ! Rule (c): ghost width
       if ((w_per .or. s_per) .and. this%nghost < 3) then
-         call logger%error("ocean_bc_validate_periodic: periodic BC requires nghost "// &
-                           ">= 3 (PPM + biharmonic stencil depth)")
+         call log_refusal("ocean_bc_validate_periodic: periodic BC requires nghost "// &
+                          ">= 3 (PPM + biharmonic stencil depth)")
          if (present(ierr)) then
             ierr = OCEAN_STATUS_ERR_SETUP
             return
@@ -423,8 +432,8 @@ contains
       if (this%west%bc_type == OBC_TRIPOLAR_FOLD .or. &
           this%east%bc_type == OBC_TRIPOLAR_FOLD .or. &
           this%south%bc_type == OBC_TRIPOLAR_FOLD) then
-         call logger%error("ocean_bc_validate_fold: tripolar_fold is accepted "// &
-                           "only on the north edge")
+         call log_refusal("ocean_bc_validate_fold: tripolar_fold is accepted "// &
+                          "only on the north edge")
          if (present(ierr)) then
             ierr = OCEAN_STATUS_ERR_SETUP
             return
@@ -437,8 +446,8 @@ contains
          ! Rule (b): periodic west+east mandatory.
          if (this%west%bc_type /= OBC_PERIODIC .or. &
              this%east%bc_type /= OBC_PERIODIC) then
-            call logger%error("ocean_bc_validate_fold: north='tripolar_fold' "// &
-                              "requires periodic west+east edges")
+            call log_refusal("ocean_bc_validate_fold: north='tripolar_fold' "// &
+                             "requires periodic west+east edges")
             if (present(ierr)) then
                ierr = OCEAN_STATUS_ERR_SETUP
                return
@@ -448,8 +457,8 @@ contains
          end if
          ! Rule (c): ghost width.
          if (this%nghost < 3) then
-            call logger%error("ocean_bc_validate_fold: tripolar_fold requires "// &
-                              "nghost >= 3 (PPM + biharmonic stencil depth)")
+            call log_refusal("ocean_bc_validate_fold: tripolar_fold requires "// &
+                             "nghost >= 3 (PPM + biharmonic stencil depth)")
             if (present(ierr)) then
                ierr = OCEAN_STATUS_ERR_SETUP
                return
@@ -747,8 +756,8 @@ contains
          !! present; absent behaves as today (`error stop`).
 
       if ((periodic_x .or. periodic_y) .and. this%nghost < 3) then
-         call logger%error("ocean_bc_state_set_topology: periodic topology requires "// &
-                           "nghost >= 3 (PPM + biharmonic stencil depth)")
+         call log_refusal("ocean_bc_state_set_topology: periodic topology requires "// &
+                          "nghost >= 3 (PPM + biharmonic stencil depth)")
          if (present(ierr)) then
             ierr = OCEAN_STATUS_ERR_SETUP
             return

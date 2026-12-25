@@ -315,7 +315,8 @@ The keyword names are fixed and exhaustive — ``grid``, ``bathymetry``,
 ``timestep``, ``coriolis``, ``momentum_advection``, ``buoyancy``,
 ``pressure``, ``vcoord``, ``closures``, ``boundaries``, ``forcing``,
 ``tracers``, ``initial_condition``, ``barotropic``, ``continuity``,
-``diagnostics``, ``restart``, ``duration`` — so a misspelling is a
+``diagnostics``, ``restart``, ``duration``, ``sea_ice``, ``ice_shelf``,
+``biogeochemistry`` — so a misspelling is a
 ``TypeError`` at the call rather than a setting that silently did nothing.
 Except ``grid``, ``bathymetry`` and ``timestep``, each takes one object or a
 list of them, which is how the objects that modify another one are used:
@@ -356,6 +357,7 @@ The modules, and what each covers:
        ``Thermodynamics``, ``SurfaceHeatFlux``, ``SurfaceSaltFlux``,
        ``ShortwavePenetration``, ``BuoyancyRestoring``, ``Geothermal``,
        ``AtmosphericPressure``, ``SurfaceFluxComponents``, ``FileForcing``,
+       ``JRA55do``,
        ``ScalarSAL``, ``EquilibriumTide``, and the initial-condition
        overlays (``UniformInitialCondition``,
        ``StratifiedInitialCondition``, ``ZLevelInitialCondition``,
@@ -363,7 +365,8 @@ The modules, and what each covers:
    * - ``rdb.boundaries``
      - ``Wall``, ``Flather``, ``Clamped``, ``Chapman``, ``Sponge``,
        ``TidalBoundary``, ``Radiation``, ``Nudging``, and ``Boundaries``,
-       which holds one per edge; ``SpongeMap``.
+       which holds one per edge; ``SpongeMap``, ``OceanEdgeFiles``,
+       ``IceBoundaries``, ``IceInflow``.
    * - ``rdb.vcoord``
      - ``Sigma``, ``ZSigma``, ``ZStar``, ``ZStarSigma``, ``ZStarFull``,
        ``Isopycnal``, ``Hycom``, ``Lagrangian``, ``ALE``.
@@ -377,11 +380,46 @@ The modules, and what each covers:
      - ``LinearEquationOfState``, ``Wright1997``, ``RoquetSPV``, ``TEOS10``.
    * - ``rdb.tracers``
      - ``IdealAge``, ``PseudoSalt``, ``TracerBounds``.
+   * - ``rdb.ice``
+     - ``SeaIce``, ``InitialIce``, ``LandfastIce``, ``SuspendedFrazil``.
+   * - ``rdb.cavity``
+     - ``IceShelf``, ``BasalMelt``, ``TopDrag``.
+   * - ``rdb.biogeochemistry``
+     - ``WombatLite``.
    * - ``rdb.barotropic``
      - ``BarotropicSolver``, ``Continuity``, ``WaveDrag``,
        ``PorousBarriers``, ``WetDry``.
    * - ``rdb.diagnostics``
      - ``Diagnostics``, ``Duration``, ``Restart``.
+
+Sea ice, ice shelves, biogeochemistry and an atmosphere from files have
+objects too. They name the arguments most runs need and take every other knob
+of their config group by its name, so ``SeaIce(hfreeze=10.0)`` works and
+``SeaIce(hfreze=10.0)`` raises with a suggestion:
+
+.. code-block:: python
+
+   # A regional sea ice run under a JRA55-do atmosphere. `jra/` holds one
+   # list of files per variable (tools/jra_filelist.py writes them).
+   sea_ice=[SeaIce("sis2", transport=True, dynamics=True, ncat=5),
+            InitialIce(1.0, concentration=0.9)],
+   forcing=[SurfaceFluxComponents(freshwater="mass"),
+            JRA55do("jra/", repeat_year="1990-05-01")],
+   boundaries=[Boundaries(west=Flather(), east=Flather()),
+               IceBoundaries(west=IceInflow(0.8, 1.5), east="zero_gradient")],
+   duration=Duration(365, "days", start_date="1990-05-01"),
+
+   # An ice-shelf cavity.
+   ice_shelf=[IceShelf(file="geometry.nc", draft_var="iceDraft",
+                       draft_sign="elevation"),
+              BasalMelt(), TopDrag(cd=2.5e-3)],
+   pressure=FiniteVolumeMOM6(p_top_in_bc=True),
+   forcing=SurfaceFluxComponents(),
+
+   # Biogeochemistry, with uniform starting values in mol/kg.
+   biogeochemistry=WombatLite(gas_exchange=True,
+                              initial=dict(no3=3e-5, dic=2.25e-3, alk=2.4e-3)),
+   forcing=[SurfaceFluxComponents(), ShortwavePenetration(source="q_sw")],
 
 What the curated layer adds over the raw knobs is the checks that need two
 objects in view at once, which no config can express and no single knob can

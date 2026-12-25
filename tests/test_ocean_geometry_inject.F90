@@ -22,11 +22,12 @@ module test_ocean_geometry_inject
                                                                              c_int, c_null_ptr, c_ptr
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
+   use rdb_error_ring, only: error_ring_clear, error_ring_get
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: set_bathymetry_seamount
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, ocean_bc_state_init, &
                                        ocean_bc_state_destroy, ocean_bc_state_set_topology, &
-                                       OBC_WALL, OBC_PERIODIC
+                                       ocean_bc_validate_periodic, OBC_WALL, OBC_PERIODIC
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
    use rdb_ocean_halo_width, only: required_halo
    implicit none
@@ -104,7 +105,7 @@ module test_ocean_geometry_inject
       function rdb_ocean_required_halo(pv_adv_scheme, pv_adv_scheme_len, &
                                        tracer_recon, tracer_recon_len, &
                                        periodic, tripolar_fold, decomposed, &
-                                       kappa_shear_at_vertex) result(ng) &
+                                       kappa_shear_at_vertex, ice_cice) result(ng) &
          bind(c, name="rdb_ocean_required_halo")
          import :: c_char, c_int
          implicit none
@@ -113,7 +114,7 @@ module test_ocean_geometry_inject
          integer(c_int), intent(in), value :: tracer_recon_len
          character(kind=c_char), intent(in) :: tracer_recon(tracer_recon_len)
          integer(c_int), intent(in), value :: periodic, tripolar_fold, decomposed
-         integer(c_int), intent(in), value :: kappa_shear_at_vertex
+         integer(c_int), intent(in), value :: kappa_shear_at_vertex, ice_cice
          integer(c_int) :: ng
       end function rdb_ocean_required_halo
    end interface
@@ -583,6 +584,14 @@ contains
       call ocean_bc_state_set_topology(bc, periodic_x=.true., periodic_y=.false., ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_ERR_SETUP, &
                  "periodic topology with nghost < 3 is rejected fail-loud")
+      if (.not. allocated(error)) then
+         call error_ring_clear()
+         bc%west%bc_type = OBC_PERIODIC
+         bc%east%bc_type = OBC_PERIODIC
+         call ocean_bc_validate_periodic(bc, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_ERR_SETUP .and. &
+                    index(error_ring_get(0), "nghost >= 3") > 0, "the reason is kept for the C API")
+      end if
       call ocean_bc_state_destroy(bc)
    end subroutine test_topology_injection_thin_halo
 
@@ -611,6 +620,8 @@ contains
       if (allocated(error)) return
       call check(error, required_halo(kappa_shear_at_vertex=.true.) >= 2, "kappa-shear vertex >= 2")
       if (allocated(error)) return
+      call check(error, required_halo(ice_cice=.true.) == 3, "CICE sea ice == 3")
+      if (allocated(error)) return
       call check(error, required_halo(pv_adv_scheme="weno7", tracer_recon="weno9") == 5, &
                  "max() over multiple simultaneous rules")
    end subroutine test_required_halo_minimums
@@ -630,9 +641,9 @@ contains
       ! argument below (0 here) -- c_to_f_string only ever touches
       ! `_len` elements of the array, so the placeholder's content is
       ! never read.
-      ng5 = rdb_ocean_required_halo("weno5", 5_c_int, "x", 0_c_int, 0_c_int, 0_c_int, 0_c_int, 0_c_int)
-      ng7 = rdb_ocean_required_halo("weno7", 5_c_int, "x", 0_c_int, 0_c_int, 0_c_int, 0_c_int, 0_c_int)
-      ng_none = rdb_ocean_required_halo("x", 0_c_int, "x", 0_c_int, 0_c_int, 0_c_int, 0_c_int, 0_c_int)
+      ng5 = rdb_ocean_required_halo("weno5", 5_c_int, "x", 0_c_int, 0_c_int, 0_c_int, 0_c_int, 0_c_int, 0_c_int)
+      ng7 = rdb_ocean_required_halo("weno7", 5_c_int, "x", 0_c_int, 0_c_int, 0_c_int, 0_c_int, 0_c_int, 0_c_int)
+      ng_none = rdb_ocean_required_halo("x", 0_c_int, "x", 0_c_int, 0_c_int, 0_c_int, 0_c_int, 0_c_int, 0_c_int)
 
       call check(error, int(ng5) == required_halo(pv_adv_scheme="weno5"), &
                  "ABI weno5 matches Fortran required_halo")

@@ -41,22 +41,25 @@ class ReducedGravity:
 
 class FiniteVolumeMOM6:
     """``FiniteVolumeMOM6(gfs_scale=1.0, mass_weight=False,
-    reconstruct_for_pressure=False, recon="plm")``
+    reconstruct_for_pressure=False, recon="plm", p_top_in_bc=None)``
 
-    -> `form="fv_mom6"`, `gfs_scale`, `mass_weight`,
+    ``p_top_in_bc=True`` puts the load of an ice shelf in the pressure force,
+    which a cavity needs. -> `form="fv_mom6"`, `gfs_scale`, `mass_weight`,
     `reconstruct_for_pressure`, `recon_scheme` (1=PLM, 2=PPM). `recon` is
     spelled `"plm"`/`"ppm"` and mapped to the integer -- a bare 1/2 in a
     Python script is unreadable.
     """
 
     def __init__(self, gfs_scale=1.0, mass_weight=False,
-                 reconstruct_for_pressure=False, recon="plm"):
+                 reconstruct_for_pressure=False, recon="plm",
+                 p_top_in_bc=None):
         if recon not in _RECON:
             raise ValueError(f"recon must be 'plm' or 'ppm', got {recon!r}")
         self.gfs_scale = gfs_scale
         self.mass_weight = mass_weight
         self.reconstruct_for_pressure = reconstruct_for_pressure
         self.recon = recon
+        self.p_top_in_bc = p_top_in_bc
 
     def apply(self, config):
         config.ocean_pgf.form = "fv_mom6"
@@ -65,6 +68,8 @@ class FiniteVolumeMOM6:
         config.ocean_pgf.reconstruct_for_pressure = bool(
             self.reconstruct_for_pressure)
         config.ocean_pgf.recon_scheme = _RECON[self.recon]
+        if self.p_top_in_bc is not None:
+            config.ocean_pgf.p_top_in_bc = bool(self.p_top_in_bc)
 
 
 class VelocityTruncation:

@@ -165,7 +165,8 @@ _CURATED_KWARGS = (
     "grid", "bathymetry", "timestep", "coriolis", "momentum_advection",
     "buoyancy", "pressure", "vcoord", "closures", "boundaries", "forcing",
     "tracers", "initial_condition", "barotropic", "continuity",
-    "diagnostics", "restart", "duration",
+    "diagnostics", "restart", "duration", "sea_ice", "ice_shelf",
+    "biogeochemistry",
 )
 
 
@@ -277,7 +278,8 @@ class Model:
                  vcoord=None, closures=(), boundaries=None, forcing=(),
                  tracers=(), initial_condition=None, barotropic=None,
                  continuity=None, diagnostics=None, restart=None,
-                 duration=None, config=None, defer=False, z=None):
+                 duration=None, sea_ice=None, ice_shelf=None,
+                 biogeochemistry=None, config=None, defer=False, z=None):
         if z is not None:
             raise RdbUnsupportedError(
                 "z= is not supported: Roundabout has no explicit vertical-"
@@ -307,7 +309,8 @@ class Model:
                 tracers=tracers, initial_condition=initial_condition,
                 barotropic=barotropic, continuity=continuity,
                 diagnostics=diagnostics, restart=restart,
-                duration=duration)
+                duration=duration, sea_ice=sea_ice, ice_shelf=ice_shelf,
+                biogeochemistry=biogeochemistry)
             self._adopt_composed(composed, defer=defer)
             return
 

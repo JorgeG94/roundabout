@@ -1,6 +1,6 @@
 !! One `required_halo` query folding every scattered minimum-`nghost` rule.
 module rdb_ocean_halo_width
-   !! Six independent minimum-`nghost` rules are enforced at their own call sites in
+   !! Seven independent minimum-`nghost` rules are enforced at their own call sites in
    !! `rdb_config.F90`/`rdb_ocean_boundary_types.F90`/`rdb_ocean_halo.F90`/`rdb_ocean_setup.F90`.
    !! A caller building a grid in memory needs to ask "how wide must my halo be" WITHOUT
    !! reproducing that scatter.  `required_halo` folds them by `max()` (a per-scheme trait folded
@@ -14,13 +14,14 @@ module rdb_ocean_halo_width
    !! enforcement stays where it is (`validate_config`, `ocean_bc_validate_periodic`,
    !! `ocean_bc_validate_fold`, `ocean_halo_init`, `configure_ocean_kappa_shear`).
    !!
-   !! The six rules folded here:
+   !! The seven rules folded here:
    !!   1. global floor                        1   (`rdb_config.F90` nghost >= 1)
    !!   2. PV-advection weno5/weno7             4/5 (`rdb_coriolis_adv::pv_adv_required_nghost`)
    !!   3. tracer reconstruction weno5/7/9      3/4/5 (`rdb_recon_weno::tracer_recon_required_nghost`)
    !!   4. any PERIODIC topology                3   (`rdb_ocean_boundary_types::ocean_bc_validate_periodic`)
    !!   5. tripolar north fold                  3   (`rdb_ocean_boundary_types::ocean_bc_validate_fold`)
    !!   6. MPI-decomposed run                   3   (`rdb_ocean_halo` halo-exchange stencil depth)
+   !!   7. CICE sea ice                         3   (`rdb_ice_config::ice_config_validate`)
    !!   (+) kappa-shear at_vertex               2   (`rdb_ocean_setup::configure_ocean_kappa_shear`)
    use rdb_coriolis_adv, only: pv_adv_required_nghost, parse_pv_adv_scheme
    use rdb_recon_weno, only: tracer_recon_required_nghost, parse_tracer_recon
@@ -43,11 +44,13 @@ module rdb_ocean_halo_width
    integer, parameter :: REQUIRED_HALO_KAPPA_SHEAR_VERTEX = 2
       !! Minimum `nghost` for kappa-shear's opt-in vertex form
       !! (`[ocean.kappa_shear] at_vertex = true`).
+   integer, parameter :: REQUIRED_HALO_ICE_CICE = 3
+      !! Minimum `nghost` for `[ocean.ice] scheme = "cice"` (rule 7).
 
 contains
 
    pure function required_halo(pv_adv_scheme, tracer_recon, periodic, &
-                               tripolar_fold, decomposed, kappa_shear_at_vertex) result(ng)
+                               tripolar_fold, decomposed, kappa_shear_at_vertex, ice_cice) result(ng)
       !! `max()` over every rule that applies to the given scheme
       !! selection — the minimum `nghost` a grid must carry. Every argument
       !! is optional; an absent selector contributes its BASELINE (2, the
@@ -67,6 +70,8 @@ contains
          !! `.true.` for a multi-rank (MPI-decomposed) run (rule 6).
       logical, intent(in), optional :: kappa_shear_at_vertex
          !! `.true.` when `[ocean.kappa_shear] at_vertex = true`.
+      logical, intent(in), optional :: ice_cice
+         !! `.true.` for sea ice with `[ocean.ice] scheme = "cice"` (rule 7).
       integer :: ng
 
       character(len=:), allocatable :: pv_s, tr_s
@@ -90,6 +95,9 @@ contains
       end if
       if (present(kappa_shear_at_vertex)) then
          if (kappa_shear_at_vertex) ng = max(ng, REQUIRED_HALO_KAPPA_SHEAR_VERTEX)
+      end if
+      if (present(ice_cice)) then
+         if (ice_cice) ng = max(ng, REQUIRED_HALO_ICE_CICE)
       end if
    end function required_halo
 

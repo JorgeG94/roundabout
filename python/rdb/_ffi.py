@@ -260,7 +260,7 @@ def _declare_prototypes(lib):
     lib.rdb_ocean_create_finalize.restype = c_int
 
     lib.rdb_ocean_required_halo.argtypes = [
-        c_char_p, c_int, c_char_p, c_int, c_int, c_int, c_int, c_int,
+        c_char_p, c_int, c_char_p, c_int, c_int, c_int, c_int, c_int, c_int,
     ]
     lib.rdb_ocean_required_halo.restype = c_int
 

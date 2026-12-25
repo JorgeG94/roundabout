@@ -76,11 +76,11 @@ def _check_topology(topology):
 
 def required_halo(*, periodic=False, pv_advection="centered",
                    tracer_recon="ppm", north_fold=False, decomposed=False,
-                   kappa_shear_at_vertex=False) -> int:
+                   kappa_shear_at_vertex=False, cice=False) -> int:
     """Minimum `nghost` for this grid + numerics -- max() over every rule,
     queried directly from the Fortran (`rdb_ocean_required_halo`, a
     stateless ABI call, no handle needed) so this NEVER re-implements the
-    six scattered minimum-nghost rules in Python, where they would drift
+    scattered minimum-nghost rules in Python, where they would drift
     (D2.2). `halo=None` on a grid derives through this; `halo=` given and
     short raises, naming the binding rule.
     """
@@ -89,7 +89,8 @@ def required_halo(*, periodic=False, pv_advection="centered",
     tr = tracer_recon.encode("utf-8")
     return lib.rdb_ocean_required_halo(
         pv, len(pv), tr, len(tr), int(bool(periodic)), int(bool(north_fold)),
-        int(bool(decomposed)), int(bool(kappa_shear_at_vertex)))
+        int(bool(decomposed)), int(bool(kappa_shear_at_vertex)),
+        int(bool(cice)))
 
 
 class _GridBase:

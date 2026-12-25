@@ -264,8 +264,9 @@ class Diagnostics:
 
 
 class Duration:
-    """``Duration(t_end, time_unit="s")`` -> ``[time] t_end`` +
-    ``time_unit``. Pass as ``Model(..., duration=Duration(...))``.
+    """``Duration(t_end, time_unit="s", start_date=None)`` -> ``[time]
+    t_end`` + ``time_unit`` + ``start_date``. ``start_date="1958-01-01"``
+    puts the run on the calendar, which dated forcing files need. Pass as ``Model(..., duration=Duration(...))``.
 
     `t_end`/`time_unit` were previously reachable ONLY through the
     escape hatch (`model.config.time.t_end = ...`). :meth:`Model.run`
@@ -287,17 +288,20 @@ class Duration:
     time-ish curated value in this `Model(...)` is meant to be read in.
     """
 
-    def __init__(self, t_end, time_unit="s"):
+    def __init__(self, t_end, time_unit="s", start_date=None):
         if time_unit not in _TIME_UNITS:
             raise ValueError(
                 f"time_unit must be one of {_TIME_UNITS!r} (mirrors "
                 f"apply_time_unit_cascade's own case list, "
                 f"rdb_config_read.F90 :: apply_time_unit_cascade), got {time_unit!r}")
         self.t_end, self.time_unit = t_end, time_unit
+        self.start_date = start_date
 
     def apply(self, config):
         config.time.t_end = float(self.t_end)
         config.time.time_unit = self.time_unit
+        if self.start_date is not None:
+            config.time.start_date = str(self.start_date)
 
 
 class Restart:
