@@ -104,5 +104,19 @@ a wave of 4 K and 2 g/kg, 20 degrees long, that moves east with a period of 5 da
 | weather | every step | -0.06 | +3.6 | -0.02 |
 
 The last row has no smoothing in time, so what is left there comes from the transport and
-the relaxation lag. The option has not been run on the global case. Before a long run,
-compare `aslab_dt`, `aslab_dq` and the surface temperature with the paired run.
+the relaxation lag.
+
+On the global 1-degree OM3 case (JRA55-do 1991, CICE ice, 30 days from an ice-free start,
+daily means, `relax_time = 21600`) the reference takes most of the offset away and leaves
+one of the opposite sign. Ocean means against the paired run, days 21 to 30, before the
+fix for negative humidity (cold Arctic cells went below zero with the reference):
+
+| Height | Reference | Air (K) | Humidity (g/kg) | Latent heat loss (W/m2) | SST on day 30 (K) |
+|---|---|---|---|---|---|
+| 500 m | none | +0.30 | +0.95 | -18.4 | +0.33 |
+| 500 m | daily means | -0.19 | -0.14 | +2.8 | -0.06 |
+| 2000 m | none | -0.10 | +0.15 | -2.8 | +0.04 |
+| 2000 m | daily means | -0.24 | -0.17 | +3.9 | -0.07 |
+
+What is left is largest near the coasts, where the wind brings in land air. Before a
+long run, compare `aslab_dt`, `aslab_dq` and the surface temperature with the paired run.
