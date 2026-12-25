@@ -21,6 +21,7 @@ stage from `run_stage`:
 PP81 interior (vmix_compute_pp81)
   → KPP overlay (vmix_apply_kpp_overlay)  XOR  EPBL merge (epbl_merge_into_kv_kt)
   → kappa-shear additive merge (kappa_shear_merge_into_kv_kt)
+    XOR  shear-adjustment additive merge (shear_adjust_merge_into_kv_kt)
   → tidal-mixing additive merge (tidal_mixing_merge_into_kt)
   → KV_ML_INVZ2 surface band (vmix_add_kv_ml_invz2)
   → convective adjustment (vmix_apply_convection)
@@ -94,7 +95,7 @@ use_closure` is the master on/off switch.
    [add_input_knob.md](add_input_knob.md)), and a row to
    `docs/CLOSURE_MATRIX.md` (the drift hook fails the build if a cited test is
    unregistered, and the curated-knob list there covers `[ocean.hvisc]`,
-   `[ocean.bdrag]` and `[ocean.kappa_shear]` by name).
+   `[ocean.bdrag]`, `[ocean.kappa_shear]` and `[ocean.shear_adjust]` by name).
 
 ## Lateral closures
 
@@ -132,6 +133,7 @@ MEKE backscatter.
   negative/NaN guard, `ks` derived from `kt`. **Any new contributor must leave
   these green.**
 - `tests/test_ocean_epbl.F90`, `tests/test_ocean_kappa_shear.F90`,
+  `tests/test_ocean_shear_adjust.F90`,
   `tests/test_ocean_tidal_mixing.F90` — per-closure analytic + merge tests.
 - `tests/test_ocean_convection.F90` — the model for a `max()`-style
   contributor: `conv_disabled_bit_identical`, `conv_stable_column_bit_identical`,
@@ -188,11 +190,12 @@ limit (decay law, log layer, similarity profile) where one exists.
   `VMIX_INTERIOR_*`.
 - `src/parameterizations/vertical/rdb_ocean_vdiff.F90` — the implicit
   solve that consumes `kv`/`kt`/`ks`.
-- `src/parameterizations/vertical/{rdb_ocean_epbl,rdb_ocean_kappa_shear,rdb_ocean_tidal_mixing}.F90`
+- `src/parameterizations/vertical/{rdb_ocean_epbl,rdb_ocean_kappa_shear,rdb_ocean_shear_adjust,rdb_ocean_tidal_mixing}.F90`
   — worked contributor examples.
 - `src/parameterizations/lateral/{rdb_ocean_lateral_mix,rdb_ocean_horizontal_viscosity,rdb_ocean_meke}.F90`.
 - `src/core/ocean/state/setup/rdb_ocean_setup_vmix.F90` — `configure_ocean_vmix`,
   `configure_ocean_epbl`, `configure_ocean_kappa_shear`,
+  `configure_ocean_shear_adjust`,
   `configure_ocean_tidal_mixing`, `configure_ocean_conv`;
   `src/core/ocean/state/setup/rdb_ocean_setup_lateral.F90` — `configure_ocean_lateral`.
 - `docs/CLOSURE_MATRIX.md` — which closure is on + the knobs;

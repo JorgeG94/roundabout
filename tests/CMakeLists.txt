@@ -218,6 +218,7 @@ set(RDB_TESTS
     "test_ocean_foxkemper|test_ocean_foxkemper|collect_ocean_foxkemper_tests|ocean_foxkemper|ocean"
     "test_ocean_mle_zfixed|test_ocean_mle_zfixed|collect_ocean_mle_zfixed_tests|ocean_mle_zfixed|ocean"
     "test_ocean_kappa_shear|test_ocean_kappa_shear|collect_ocean_kappa_shear_tests|ocean_kappa_shear|ocean"
+    "test_ocean_shear_adjust|test_ocean_shear_adjust|collect_ocean_shear_adjust_tests|ocean_shear_adjust|ocean"
     "test_ocean_isopycnal_slopes|test_ocean_isopycnal_slopes|collect_ocean_isopycnal_slopes_tests|ocean_isopycnal_slopes|ocean"
     "test_ocean_gm|test_ocean_gm|collect_ocean_gm_tests|ocean_gm|ocean"
     "test_ocean_gm_zfixed|test_ocean_gm_zfixed|collect_ocean_gm_zfixed_tests|ocean_gm_zfixed|ocean"
@@ -722,6 +723,7 @@ set(RDB_COLUMN_POOL_POISON_TESTS
     test_ocean_vcoord_hycom
     test_ocean_vcoord_rho
     test_ocean_kappa_shear
+    test_ocean_shear_adjust
     test_ocean_redi
     test_ocean_gm
     test_ocean_gm_work

@@ -64,8 +64,8 @@ allocation and device attachment succeeded; `destroy` clears it before releasing
 for arrays that exist on the host but are not on the device yet. It is also the right guard against
 double-init and use-after-destroy.
 
-**Memory gating of default-off closures.** EPBL, kappa-shear, tidal mixing, GM, Redi, MLE, VarMix, MEKE and
-the isopycnal slopes allocate only when their `enable` flag is set.
+**Memory gating of default-off closures.** EPBL, kappa-shear, shear adjustment, tidal mixing, GM, Redi, MLE, VarMix,
+MEKE and the isopycnal slopes allocate only when their `enable` flag is set.
 - Latch `enable` in `init_from_config` before `init`, so `if (this%slot%enable) call this%slot%init(...)`
   can read it.
 - Gate the matching `enter_data` / `exit_data` calls in the parent walk the same way; those bodies carry no

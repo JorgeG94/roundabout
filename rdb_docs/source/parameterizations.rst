@@ -57,7 +57,7 @@ contributor:
      - KPP overlay **xor** EPBL
      - KPP: ``max``. EPBL: **add** (or ``max``).
    * - 3
-     - kappa-shear
+     - kappa-shear **xor** cascade shear adjustment
      - Additive.
    * - 4
      - Tidal mixing
@@ -295,6 +295,42 @@ An opt-in vertex form (``at_vertex``, MOM6 ``VERTEX_SHEAR``) solves at cell
 corners on the native face velocities and routes the viscosity corner-to-face
 into the momentum solve directly, suppressing the cell-centred
 :math:`k_v` merge.
+
+Cascade shear adjustment — fixed-work shear mixing
+--------------------------------------------------
+
+``[ocean.shear_adjust] enable``, default off; excludes kappa-shear. It keeps
+the physical basis of Jackson, Hallberg & Legg (2008) — mixing starts below a
+critical Richardson number, grows with the shear, and stops where the flow is
+marginal again — but asks directly for the diffusivity that restores the
+marginal state :math:`\mathrm{Ri}_m` (``ri_m``) within the step, so there is
+no iteration to converge and every unstable column costs the same.
+
+The column is solved on a fixed list of grids, coarse to fine: groups of
+``coarsest_factor``, ..., 4, 2, 1, 1 layers merged from the bed. Each grid
+starts from the diffusivity :math:`K_0` of the grid before it, diffuses the
+start-of-step column with it over the whole step, and with the shear and
+stratification of that projection sets
+
+.. math::
+   :label: eq-shear-adjust
+
+   K_d \;=\; \min \Bigl( \bigl[ R \, (K_w + K_0) - K_w \bigr]_+ ,\;
+                      c_r \, S \, l^2 \Bigr) ,
+   \qquad
+   R = \frac{\mathrm{Ri}_m S^2}{N^2} ,
+   \qquad
+   K_w = \frac{\delta z}{\Delta t} \, \frac{h_- h_+}{h_- + h_+} ,
+
+with :math:`h_\pm` the two layers of the interface, :math:`\delta z` the
+distance of their centres and :math:`l` the thickness of the layer being mixed
+(at most the distance to bed or surface). The first term brings an isolated
+interface to :math:`\mathrm{Ri}_m` exactly; the second is a turbulent growth
+rate, and the answer where :math:`N^2 \le 0`. The coarse grids carry the
+mixing across thick unstable layers, which one pass over thin layers cannot.
+
+The merge is **additive** into :math:`k_t` and :math:`k_v` (turbulent Prandtl
+number 1). Tracer points only; the constants are provisional.
 
 Tidal mixing
 ------------

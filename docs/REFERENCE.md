@@ -527,7 +527,8 @@ per-path test names, and which closure is active in which regime — lives in
 - **Vertical mixing** — PP81 interior + KPP boundary overlay (default
   on), EPBL (`[ocean.epbl]`, mutually exclusive with KPP; `rivermix_depth` adds
   the PE of mixing runoff over that depth to its surface energy, Reichl & Hallberg 2018),
-  kappa-shear (JHL08, `[ocean.kappa_shear]`), tidal mixing
+  kappa-shear (JHL08, `[ocean.kappa_shear]`) **xor** cascade shear adjustment
+  (`[ocean.shear_adjust]`), tidal mixing
   (`[ocean.tidal_mixing]`), convective adjustment (`[ocean.conv]`),
   double diffusion (`[ocean.ddiff]`), and two mutually exclusive
   background schemes (`[ocean.vmix] bkgnd_profile` Bryan-Lewis **xor**
@@ -826,7 +827,7 @@ are mandatory per row in `tests/CMakeLists.txt` and enforced by the
 | `test_ocean_baroclinic_longrun` | Multi-day stability of the split-RK2 core | Bounded CFL, no drift. |
 | `test_ocean_wetdry` / `test_ocean_wetdry_driver` | Dynamic wet/dry | Thacker moving shoreline; tracer conservation through a dry→wet→dry cycle. |
 | `test_ocean_restart` | Restart round-trip | Bit-exact, including the wet/dry hysteresis registry. |
-| `test_ocean_kpp` / `test_ocean_epbl` / `test_ocean_kappa_shear` | Boundary-layer + interior closures | Per-closure analytic anchors. |
+| `test_ocean_kpp` / `test_ocean_epbl` / `test_ocean_kappa_shear` / `test_ocean_shear_adjust` | Boundary-layer + interior closures | Per-closure analytic anchors. |
 | `test_ocean_tripolar` / `test_ocean_fold` / `test_ocean_bipolar` | Curvilinear grids + north fold | Vector sign flips, seam antisymmetry. |
 | `test_halo_ocean_mpi` / `test_ocean_dyn_mpi` | C-grid halo exchange across ranks | MPI integration (`tests/mpi/`). |
 
@@ -915,7 +916,7 @@ The tables below cover the **core** groups. The ~46 `[ocean.*]`
 tables (one per physics concern — `coriolis`, `pgf`, `bt`,
 `bdrag`, `hvisc`, `hdiff`, `vmix`, `vdiff`, `thermo`, `continuity`,
 `topo`, `grid`, `ic`, `diag`, `bc`, `sponge`, `tides`, `epbl`,
-`kappa_shear`, `meke`, `gm`, `redi`, `foxkemper`, `porous`, `wetdry`,
+`kappa_shear`, `shear_adjust`, `meke`, `gm`, `redi`, `foxkemper`, `porous`, `wetdry`,
 `ice`, …) are catalogued with defaults, units and descriptions in the
 auto-generated
 [`docs/generated_nml_knobs.md`](generated_nml_knobs.md), which is

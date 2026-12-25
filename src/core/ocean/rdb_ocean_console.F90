@@ -280,7 +280,7 @@ contains
                                  field_pool_reserved_bytes())
       ! Per-slot breakdown (>= 1 % of the counted state), largest first: where the footprint lives.
       block
-         integer, parameter :: N_SLOTS = 36
+         integer, parameter :: N_SLOTS = 37
             !! Number of state slots in the per-slot memory breakdown below.
          character(len=24) :: nm(N_SLOTS)
          integer(int64) :: by(N_SLOTS)
@@ -358,6 +358,8 @@ contains
          by(35) = engine%state%bc%bytes()
          nm(36) = "sponge"
          by(36) = engine%state%sponge%bytes()
+         nm(37) = "shadj"
+         by(37) = engine%state%shadj%bytes()
          do k = 1, size(by)
             order(k) = k
          end do
@@ -382,7 +384,7 @@ contains
       type(config_t), intent(in) :: cfg
       type(ocean_engine_t), intent(in) :: engine
 
-      character(len=32) :: kv_max_text, kd_max_text
+      character(len=32) :: kv_max_text, kd_max_text, factor_text
       integer :: n
 
       call logger%info("")
@@ -505,6 +507,13 @@ contains
                                       "; prandtl_turb="// &
                                       trim(format_startup_real(cfg%ocean%kshear%prandtl_turb))//")")
          end if
+      end if
+      if (cfg%ocean%shadj%enable) then
+         write (factor_text, "(i0)") cfg%ocean%shadj%coarsest_factor
+         call print_startup_detail("Shear adjustment", "interior closure enabled (ri_m="// &
+                                   trim(format_startup_real(cfg%ocean%shadj%ri_m))// &
+                                   "; c_r="//trim(format_startup_real(cfg%ocean%shadj%c_r))// &
+                                   "; coarsest_factor="//trim(factor_text)//")")
       end if
       if (cfg%ocean%bbl_mixing%enable) then
          call print_startup_detail("BBL mixing", "law-of-the-wall diffusivity enabled (effic="// &

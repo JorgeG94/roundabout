@@ -40,6 +40,7 @@ CURATED_KNOBS = [
     "[ocean.hvisc]",
     "[ocean.bdrag]",
     "[ocean.kappa_shear]",
+    "[ocean.shear_adjust]",
     # Static ice-shelf cavity geometry + the barotropic datum that absorbs
     # it.  Listed here because the datum silently changes what `bt_eta`
     # MEANS (deviation from the loaded equilibrium, not from z = 0), which

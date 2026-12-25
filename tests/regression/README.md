@@ -1500,14 +1500,14 @@ forbidden tuple, and it re-seats any pair a higher-arity constraint knocked
 out of a row. Unconstrained, the 16 axes give **100 cells** (the floor is
 11 x 9 = 99).
 
-The axes (v1, 73 values):
+The axes (v1, 74 values):
 
 | axis | n | values |
 |---|---|---|
 | `vcoord` | 11 | sigma, zstar, zstar_full, zstar_sigma, z_fixed_cf (closed faces), z_fixed_open, hycom, rho, eulerian_z, lagrangian, zsigma |
 | `split` | 2 | pred_corr, ssp_rk2 |
 | `vmix_bl` | 3 | kpp (PP81 + KPP), epbl, pp81 |
-| `vmix_extra` | 6 | none, kappa_shear, kappa_shear_vertex, tidal, conv, ddiff |
+| `vmix_extra` | 7 | none, kappa_shear, kappa_shear_vertex, shear_adjust, tidal, conv, ddiff |
 | `vmix_bg` | 3 | scalar, bryan_lewis, henyey |
 | `lateral` | 9 | const_nu_h, smagorinsky (KH + AH), leith, leith_biharm, nu_4, stress_tensor, kh_aniso, meke_backscatter, meke_ku_visc |
 | `eddy` | 7 | none, gm, gm_meke, redi, gm_redi_meke, gm_varmix_resscaled, mle |
@@ -1758,9 +1758,9 @@ tests/regression/compat_nightly.sh --cpu-env ./gcc_env.sh --cpu-build build_gfor
 ## The weekly t = 3 slice and the per-PR slice
 
 `--design t3` runs the known-dangerous triple in FULL: vertical coordinate
-(11) x eddy parameterisation (7) x vertical mixing (8: KPP, EPBL, PP81 alone,
-and KPP + kappa-shear / kappa-shear-vertex / tidal / convective / double
-diffusion), every other axis at `BASE_CELL` — 616 cells. Nothing is
+(11) x eddy parameterisation (7) x vertical mixing (9: KPP, EPBL, PP81 alone,
+and KPP + kappa-shear / kappa-shear-vertex / shear adjustment / tidal /
+convective / double diffusion), every other axis at `BASE_CELL` — 693 cells. Nothing is
 forbidden; every refusal is classified as usual.
 
 `--diff-base REF` (or `--changed-files F`) maps the diff to axis values

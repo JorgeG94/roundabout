@@ -355,6 +355,7 @@ AXES = [
         ("none", {}),
         ("kappa_shear", {"ocean_kappa_shear_nml": {"enable": True}}),
         ("kappa_shear_vertex", {"ocean_kappa_shear_nml": {"enable": True, "at_vertex": True}}),
+        ("shear_adjust", {"ocean_shear_adjust_nml": {"enable": True}}),
         ("tidal", {"ocean_tidal_mixing_nml": {"enable": True, "e_uniform": 1.0e-3}}),
         ("conv", {"ocean_conv_nml": {"enable": True, "kd_conv": 0.1}}),
         ("ddiff", {"ocean_ddiff_nml": {"enable": True}}),
@@ -1590,7 +1591,8 @@ def make_record(cid, cell, val, run, cls, rows, note, backend, role, legs=None):
 # mixing is ONE axis here (a boundary layer alone, or KPP plus one interior
 # closure); the other axes stay at BASE_CELL.
 T3_VMIX = (("kpp", "none"), ("epbl", "none"), ("pp81", "none"), ("kpp", "kappa_shear"),
-           ("kpp", "kappa_shear_vertex"), ("kpp", "tidal"), ("kpp", "conv"), ("kpp", "ddiff"))
+           ("kpp", "kappa_shear_vertex"), ("kpp", "shear_adjust"), ("kpp", "tidal"),
+           ("kpp", "conv"), ("kpp", "ddiff"))
 
 
 def t3_cells():

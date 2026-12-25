@@ -155,6 +155,11 @@ contains
          call register_full_3d(reg, "kshear_tke_int", state%kshear%tke_int)
       end if
 
+      ! --- Cascade shear adjustment kd_int (merged every stage, refreshed at thermo cadence) ---
+      if (allocated(state%shadj%kd_int)) then
+         call register_full_3d(reg, "shadj_kd_int", state%shadj%kd_int)
+      end if
+
       ! --- Kappa-shear vertex corner diffusivity `kd_corner`: written by `kappa_shear_compute` and
       !     read by `vdiff_apply_momentum`'s `kv_corner_source`, but refreshed only at stage 1 of a
       !     thermo step, while `visc_rem_precompute` reads it at the start of every stage.

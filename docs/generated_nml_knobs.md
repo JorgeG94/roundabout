@@ -212,6 +212,17 @@ JHL08 shear-driven interior turbulence (kappa-shear).
 | `vertex_geometric_mean` | `false` |  | Geometric (vs arithmetic) mean in the corner->centre Kd average (MOM6 VERTEX_SHEAR_GEOMETRIC_MEAN) |
 | `vertex_geomean_kdmin` | `0.0` | m^2/s | Floor applied to each corner Kd before the geometric mean (inert unless vertex_geometric_mean; OM5 configs use 1e-9) |
 
+### [ocean.shear_adjust]
+
+Cascade shear adjustment: fixed-work interior shear mixing (alternative to kappa-shear).
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `enable` | `false` |  | Master switch (requires use_closure + thermodynamics; excludes [ocean.kappa_shear]) |
+| `ri_m` | `0.25` | nondim | Marginal Richardson number the mixing restores (> 0) |
+| `c_r` | `0.089` | nondim | Growth-rate constant of the diffusivity cap c_r S l^2 (> 0) |
+| `coarsest_factor` | `8` |  | Layers merged on the coarsest grid, a power of two; the grids are coarsest_factor, ..., 2, 1, 1 |
+
 ### [ocean.slopes]
 
 Isopycnal (neutral) slope diagnostics (Griffies 1998).

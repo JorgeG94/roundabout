@@ -171,7 +171,7 @@ module rdb_ocean_vdiff
          !! MOM6 `BBL_THICK_MIN` (`[ocean.bdrag] bbl_thick_min`; MOM6
          !! default 0).
       logical :: bbl_rino_cap = .false.
-         !! MOM6 `RiNo_mix` (= kappa-shear on): the BBL is capped at
+         !! MOM6 `RiNo_mix` (= kappa-shear or shear adjustment on): the BBL is capped at
          !! `0.5·HBBL`.
       real(wp) :: bbl_rho0 = 1035.0_wp
          !! Boussinesq reference density of the BBL stratification measure.

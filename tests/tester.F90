@@ -369,6 +369,7 @@ program rdb_tests
    use test_ocean_land_mask, only: ocean_land_mask_collect => collect_ocean_land_mask_tests
    use test_ocean_epbl, only: ocean_epbl_collect => collect_ocean_epbl_tests
    use test_ocean_kappa_shear, only: ocean_kappa_shear_collect => collect_ocean_kappa_shear_tests
+   use test_ocean_shear_adjust, only: ocean_shear_adjust_collect => collect_ocean_shear_adjust_tests
    use test_ocean_tidal_mixing, only: ocean_tidal_mixing_collect => collect_ocean_tidal_mixing_tests
    use test_ocean_convection, only: ocean_convection_collect => collect_ocean_convection_tests
    use test_ocean_double_diffusion, only: ocean_double_diffusion_collect => collect_ocean_double_diffusion_tests
@@ -775,6 +776,7 @@ program rdb_tests
                 new_testsuite("ocean_land_mask", ocean_land_mask_collect), &
                 new_testsuite("ocean_epbl", ocean_epbl_collect), &
                 new_testsuite("ocean_kappa_shear", ocean_kappa_shear_collect), &
+                new_testsuite("ocean_shear_adjust", ocean_shear_adjust_collect), &
                 new_testsuite("ocean_tidal_mixing", ocean_tidal_mixing_collect), &
                 new_testsuite("ocean_convection", ocean_convection_collect), &
                 new_testsuite("ocean_double_diffusion", ocean_double_diffusion_collect), &

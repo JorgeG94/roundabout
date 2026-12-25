@@ -73,6 +73,7 @@ contains
                   new_unittest("bt_halo_auto_exclusion", test_bt_halo_auto_exclusion), &
                   new_unittest("chapman_bt_halo_refused", test_chapman_bt_halo_refused), &
                   new_unittest("kshear_load_balance_combos_refused", test_kshear_load_balance_refused), &
+                  new_unittest("shear_adjust_refusals", test_shear_adjust_refusals), &
                   new_unittest("tidal_edge_bt_halo_refused", test_tidal_edge_bt_halo_refused), &
                   new_unittest("periodic_y_needs_uniform_grid", test_periodic_y_needs_uniform_grid), &
                   new_unittest("diag_requests_z", test_diag_requests_z), &
@@ -572,6 +573,83 @@ contains
       call validate_config(cfg, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "massless_dz_mom6 with massless_merge must be accepted")
    end subroutine test_kshear_load_balance_refused
+
+   subroutine test_shear_adjust_refusals(error)
+      !! Every rule of `[ocean.shear_adjust]`. Each refused input is one change away from an accepted
+      !! one (`expect` with the closure off, or with its default keys), so the refusal is that rule.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: SA = "[ocean.shear_adjust]"//NL//"enable = true"//NL
+      character(len=*), parameter :: EPBL = "[ocean.vmix]"//NL//"use_kpp = false"//NL//"[ocean.epbl]"//NL// &
+                                     "enable = true"//NL
+      character(len=*), parameter :: CAVITY = "[ocean.cavity_dyn]"//NL//"enable = true"//NL// &
+                                     "draft_config = 'flat'"//NL//"draft_depth = 100.0"//NL// &
+                                     "h_min_cavity = 400.0"//NL//"[ocean.pgf]"//NL//"form = 'fv_mom6'"//NL// &
+                                     "[ocean.vmix]"//NL//"use_kpp = false"//NL//"[ocean.bt]"//NL// &
+                                     "auto_n_inner = true"//NL//"[ocean.hvisc]"//NL//"nu_h = 30.0"//NL// &
+                                     "[nonhydrostatic]"//NL//"nz_layers = 10"//NL//"[vcoord]"//NL// &
+                                     "vcoord_type = 'z_fixed'"//NL//"zfixed_closed_faces = true"//NL
+
+      ! The keys.
+      call expect(error, .true., SA)
+      if (allocated(error)) return
+      call expect(error, .true., SA//"coarsest_factor = 1"//NL)
+      if (allocated(error)) return
+      call expect(error, .false., SA//"coarsest_factor = 6"//NL)
+      if (allocated(error)) return
+      call expect(error, .true., "[ocean.shear_adjust]"//NL//"coarsest_factor = 6"//NL)
+      if (allocated(error)) return
+      call expect(error, .false., SA//"ri_m = 0.0"//NL)
+      if (allocated(error)) return
+      call expect(error, .false., SA//"c_r = -0.1"//NL)
+      if (allocated(error)) return
+      call expect(error, .true., SA//EPBL//"combine = 'max'"//NL)
+      if (allocated(error)) return
+
+      ! The combinations.
+      call expect_only_off(error, "[ocean.kappa_shear]"//NL//"enable = true"//NL)
+      if (allocated(error)) return
+      call expect_only_off(error, EPBL//"combine = 'max_shear'"//NL)
+      if (allocated(error)) return
+      call expect_only_off(error, "[ocean.vmix]"//NL//"use_closure = false"//NL)
+      if (allocated(error)) return
+      call expect_only_off(error, "[ocean.thermo]"//NL//"enable_thermodynamics = false"//NL)
+      if (allocated(error)) return
+      call expect_only_off(error, "[ocean.forcing]"//NL//"enable_components = true"//NL// &
+                           "[ocean.bt]"//NL//"auto_n_inner = true"//NL// &
+                           "[ocean.psurf]"//NL//"enable = true"//NL//"in_eos = true"//NL)
+      if (allocated(error)) return
+      call expect_only_off(error, CAVITY)
+
+   contains
+
+      subroutine expect(error, accepted, extra)
+         type(error_type), allocatable, intent(out) :: error
+         logical, intent(in) :: accepted
+         character(len=*), intent(in) :: extra
+         type(config_t) :: cfg
+         integer :: ierr
+
+         call read_config_from_toml_string(SIM_GRID//extra, cfg, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "must parse: "//extra)
+         if (allocated(error)) return
+         call validate_config(cfg, ierr=ierr)
+         if (accepted) then
+            call check(error, ierr == OCEAN_STATUS_OK, "must be accepted: "//extra)
+         else
+            call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, "must be refused: "//extra)
+         end if
+      end subroutine expect
+
+      subroutine expect_only_off(error, extra)
+         !! Accepted alone, refused with the closure on.
+         type(error_type), allocatable, intent(out) :: error
+         character(len=*), intent(in) :: extra
+
+         call expect(error, .true., extra)
+         if (allocated(error)) return
+         call expect(error, .false., extra//SA)
+      end subroutine expect_only_off
+   end subroutine test_shear_adjust_refusals
 
    subroutine test_chapman_bt_halo_refused(error)
       !! A chapman OBC edge excludes the wide-halo BT march-in: AUTO resolves

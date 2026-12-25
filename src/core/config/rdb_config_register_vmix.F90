@@ -122,6 +122,35 @@ contains
       call schema%add_group(g)
    end subroutine register_kappa_shear
 
+   module subroutine register_shear_adjust(cfg, schema)
+      !! `[ocean.shear_adjust]` (cascade shear adjustment). The exclusive `> 0` bounds and the
+      !! power-of-two rule are in `validate_config`.
+      type(config_t), target, intent(in) :: cfg
+      type(nml_schema_t), intent(inout) :: schema
+      type(nml_group_t) :: g
+      logical, pointer :: pl
+      real(wp), pointer :: pr
+      integer, pointer :: pi
+
+      g%name = "ocean_shear_adjust"
+      g%doc = "Cascade shear adjustment: fixed-work interior shear mixing (alternative to kappa-shear)."
+
+      pl => cfg%ocean%shadj%enable
+      call g%add(nml_logical("enable", pl, "Master switch (requires use_closure + thermodynamics; "// &
+                             "excludes [ocean.kappa_shear])"))
+      pr => cfg%ocean%shadj%ri_m
+      call g%add(nml_real("ri_m", pr, "Marginal Richardson number the mixing restores (> 0)", &
+                          units="nondim"))
+      pr => cfg%ocean%shadj%c_r
+      call g%add(nml_real("c_r", pr, "Growth-rate constant of the diffusivity cap c_r S l^2 (> 0)", &
+                          units="nondim"))
+      pi => cfg%ocean%shadj%coarsest_factor
+      call g%add(nml_int("coarsest_factor", pi, "Layers merged on the coarsest grid, a power of two; "// &
+                         "the grids are coarsest_factor, ..., 2, 1, 1", min=1))
+
+      call schema%add_group(g)
+   end subroutine register_shear_adjust
+
    module subroutine register_tidal_mixing(cfg, schema)
       !! `[ocean.tidal_mixing]` (St-Laurent/Simmons internal-tide mixing).
       type(config_t), target, intent(in) :: cfg

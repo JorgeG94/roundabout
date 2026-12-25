@@ -117,6 +117,8 @@ module rdb_ocean_dyn
    use rdb_ocean_remap, only: ocean_apply_ale_remap_step, &
                               ocean_remap_scan_preconditions, &
                               OCEAN_REMAP_PRECOND_RTOL
+   use rdb_ocean_shear_adjust, only: ocean_shear_adjust_t, shear_adjust_compute, &
+                                     shear_adjust_merge_into_kv_kt
    use rdb_ocean_sponge, only: ocean_sponge_apply, ocean_sponge_apply_tracers, &
                                ocean_sponge_apply_maps, ocean_sponge_t
    use rdb_ocean_sss_restore, only: ocean_sss_restore_apply
@@ -877,7 +879,7 @@ contains
 
    subroutine ocean_dyn_step(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, bc, t, td, &
                              cav, &
-                             ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
+                             ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, shadj)
       !! One SSP-RK2 outer step of the full per-layer dynamical core: EOS,
       !! continuity-PPM, Sadourny Coriolis-advection, Montgomery PGF, Laplacian
       !! hvisc, bottom drag, surface stress, horizontal and vertical (Eulerian-z)
@@ -938,6 +940,9 @@ contains
       type(ocean_kappa_shear_t), intent(inout), optional :: kshear
          !! Kappa-shear interior closure slot.  Absent or
          !! `enable=.false.` preserves the historical path bit-identically.
+      type(ocean_shear_adjust_t), intent(inout), optional :: shadj
+         !! Cascade-shear-adjustment slot, the alternative to `kshear`.  Absent or
+         !! `enable=.false.`: bit-identical.
       type(ocean_slopes_t), intent(inout), optional :: slopes
          !! Isopycnal-slope diagnostic slot.  Absent or `enable=.false.`
          !! preserves the historical path bit-identically (diagnostic
@@ -983,14 +988,14 @@ contains
       ! ---- Stage 1: tendencies at u^n, FE step -> u^(1) ----
       call run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, &
                      vd, vmix, ms, dt, 1, sf=sf, geo=geo, lateral_mix=lateral_mix, &
-                     epbl=epbl, kshear=kshear, slopes=slopes, vmix_tidal=vmix_tidal, td=td, &
+                     epbl=epbl, kshear=kshear, slopes=slopes, vmix_tidal=vmix_tidal, shadj=shadj, td=td, &
                      cav=cav, &
                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
 
       ! ---- Stage 2: tendencies at u^(1), FE step -> u^(1) + dt*L(u^(1)) ----
       call run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, &
                      vd, vmix, ms, dt, 2, sf=sf, geo=geo, lateral_mix=lateral_mix, &
-                     epbl=epbl, kshear=kshear, slopes=slopes, vmix_tidal=vmix_tidal, td=td, &
+                     epbl=epbl, kshear=kshear, slopes=slopes, vmix_tidal=vmix_tidal, shadj=shadj, td=td, &
                      cav=cav, &
                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
 
@@ -1056,7 +1061,7 @@ contains
    end subroutine ocean_dyn_step
 
    subroutine run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, stage, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, td, cav, &
-                        ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
+                        ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, shadj)
       !! One FE stage of the multilayer step, in order:
       !!   1. EOS: rho_layer <- linear(T, S).
       !!   2. Velocity tendencies (Coriolis, PGF, hvisc, drag, surface stress)
@@ -1114,6 +1119,7 @@ contains
       type(ocean_lateral_mix_t), intent(inout), optional :: lateral_mix
       type(ocean_epbl_t), intent(inout), optional :: epbl
       type(ocean_kappa_shear_t), intent(inout), optional :: kshear
+      type(ocean_shear_adjust_t), intent(inout), optional :: shadj
       type(ocean_slopes_t), intent(inout), optional :: slopes
       type(ocean_tidal_mixing_t), intent(inout), optional :: vmix_tidal
 
@@ -1281,13 +1287,13 @@ contains
       if (present(td)) fold_top = td%implicit_fold
       if (fold_top) then
          call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl=epbl, kshear=kshear, &
-                                  vmix_tidal=vmix_tidal, metrics=metrics, &
+                                  vmix_tidal=vmix_tidal, shadj=shadj, metrics=metrics, &
                                   lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
                                   cover_u=td%cover_u, cover_v=td%cover_v, &
                                   ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
       else
          call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl=epbl, kshear=kshear, &
-                                  vmix_tidal=vmix_tidal, metrics=metrics, &
+                                  vmix_tidal=vmix_tidal, shadj=shadj, metrics=metrics, &
                                   ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
       end if
    end subroutine run_stage
@@ -1365,15 +1371,16 @@ contains
       end if
    end subroutine restore_probe
 
-   subroutine vmix_build_coefficients(grid, dyn, vmix, vd, ss, ms, dt, refresh_slow, sf, epbl, kshear, vmix_tidal, metrics)
+   subroutine vmix_build_coefficients(grid, dyn, vmix, vd, ss, ms, dt, refresh_slow, sf, epbl, kshear, vmix_tidal, metrics, &
+                                      shadj)
       !! Assemble the vertical-mixing coefficients `vmix%kv/kt/ks`: interior seed
-      !! (PP81 / none) -> KPP overlay or EPBL merge -> kappa-shear, tidal and
+      !! (PP81 / none) -> KPP overlay or EPBL merge -> kappa-shear or shear adjustment, tidal and
       !! law-of-the-wall BBL merges -> KV_ML_INVZ2 -> convective adjustment ->
       !! heat/salt split -> `vmix_assemble` (see `vmix_apply_in_stage`).  Shared
       !! verbatim by the in-stage and interval-end (`apply_deferred_thermo`) paths.
       !!
       !! `refresh_slow` fires the slow column solves (`epbl_compute`, `kappa_shear_compute`,
-      !! `tidal_mixing_compute`, `bbl_mixing_compute`) that refresh `kd_int`; merges run
+      !! `shear_adjust_compute`, `tidal_mixing_compute`, `bbl_mixing_compute`) that refresh `kd_int`; merges run
       !! every call.  Requires `vmix%use_closure`.
       type(hgrid_t), intent(in) :: grid
       type(ocean_dyn_t), intent(in) :: dyn
@@ -1388,13 +1395,16 @@ contains
       type(ocean_kappa_shear_t), intent(inout), optional :: kshear
       type(ocean_tidal_mixing_t), intent(inout), optional :: vmix_tidal
       type(ocean_metrics_t), intent(in), optional :: metrics
+      type(ocean_shear_adjust_t), intent(inout), optional :: shadj
 
-      logical :: epbl_active, kshear_active, tidal_active, shear_first
+      logical :: epbl_active, kshear_active, shadj_active, tidal_active, shear_first
 
       epbl_active = .false.
       if (present(epbl)) epbl_active = epbl%enable
       kshear_active = .false.
       if (present(kshear)) kshear_active = kshear%enable
+      shadj_active = .false.
+      if (present(shadj)) shadj_active = shadj%enable
       tidal_active = .false.
       if (present(vmix_tidal)) tidal_active = vmix_tidal%enable
       ! combine="max_shear": kappa-shear must be merged BEFORE the ePBL
@@ -1472,6 +1482,13 @@ contains
          call kappa_shear_merge_into_kv_kt(kshear, size(vmix%kt, 1), size(vmix%kt, 2), &
                                            size(vmix%kt, 3), vmix%kv, vmix%kt)
       end if
+      if (shadj_active) then
+         if (refresh_slow) then
+            call shear_adjust_compute(grid, shadj, ms, dyn%therm_dt(dt))
+         end if
+         call shear_adjust_merge_into_kv_kt(shadj, size(vmix%kt, 1), size(vmix%kt, 2), &
+                                            size(vmix%kt, 3), vmix%kv, vmix%kt)
+      end if
       if (tidal_active) then
          if (refresh_slow) then
             call tidal_mixing_compute(grid, vmix_tidal, ms, dyn%therm_dt(dt))
@@ -1527,12 +1544,12 @@ contains
    subroutine vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl, kshear, vmix_tidal, bt_work, &
                                   lambda_top_u, lambda_top_v, cover_u, cover_v, &
                                   apply_tracers, metrics, dt_remnant, bc, &
-                                  ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
+                                  ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, shadj)
       !! Per-stage vmix closure, KPP overlay, KV_ML_INVZ2, assembly gate and vdiff
       !! dispatch, in one call (`vmix_apply_in_stage`).
       !!
       !! Closure chain (upstream contributors into kv/kt): PP81 interior -> KPP overlay
-      !! XOR EPBL merge -> kappa-shear, tidal merges -> KV_ML_INVZ2 -> convective
+      !! XOR EPBL merge -> kappa-shear XOR shear adjustment, tidal merges -> KV_ML_INVZ2 -> convective
       !! adjustment -> **vmix_split_kd_heat_salt** (must stay last; derives ks) ->
       !! **vmix_assemble** (the single gate: floors, ceilings, smoothing) -> vdiff.
       !! With `vmix%use_closure` false, vdiff uses its scalar `K_v_*` defaults.  Tracer
@@ -1575,6 +1592,10 @@ contains
          !! `kappa_shear_compute` refreshes `kd_int` at thermo cadence and
          !! the additive merge into `vmix%kv` / `vmix%kt` runs every stage.
          !! Coexists with KPP / EPBL (no mutual exclusion).
+      type(ocean_shear_adjust_t), intent(inout), optional :: shadj
+         !! Cascade-shear-adjustment slot.  When present and enabled, `shear_adjust_compute`
+         !! refreshes `kd_int` at thermo cadence and the additive merge into `vmix%kv` / `vmix%kt`
+         !! runs every stage, at the kappa-shear position (the two are mutually exclusive).
       type(ocean_tidal_mixing_t), intent(inout), optional :: vmix_tidal
          !! St-Laurent/Simmons tidal-mixing interior closure slot.  When
          !! present and enabled, `tidal_mixing_compute` refreshes `kd_int`
@@ -1672,7 +1693,7 @@ contains
             call vmix_build_coefficients(grid, dyn, vmix, vd, ss, ms, dt, &
                                          dyn%enable_thermodynamics .and. dyn%is_thermo_step() &
                                          .and. stage == 1 .and. .not. dyn%thermo_deferred(), &
-                                         sf, epbl, kshear, vmix_tidal, metrics)
+                                         sf, epbl, kshear, vmix_tidal, metrics, shadj)
          end if
          call profiler_start("ocean_vdiff_apply")
          if (vertex_kv) then
@@ -2904,7 +2925,7 @@ contains
                                    va, hd, vd, vmix, ms, dt, n_inner, sf, geo, vcoord, bc, sp, t, &
                                    lateral_mix, epbl, kshear, mle, slopes, gm, varmix, wavespeed, &
                                    redi, meke, vmix_tidal, tides, psurf, td, cav, &
-                                   ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, wl)
+                                   ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, wl, shadj)
       !! Split-explicit SSP-RK2 outer step on the multilayer state (parallel to the
       !! unsplit `ocean_dyn_step`, which still ships for tests and reference).  Per
       !! stage: slow tendencies are depth-averaged into F_bt, momentum and continuity
@@ -2995,6 +3016,9 @@ contains
       type(ocean_kappa_shear_t), intent(inout), optional :: kshear
          !! Kappa-shear interior closure slot.  Absent or
          !! `enable=.false.` preserves the historical path bit-identically.
+      type(ocean_shear_adjust_t), intent(inout), optional :: shadj
+         !! Cascade-shear-adjustment slot, the alternative to `kshear`.  Absent or
+         !! `enable=.false.`: bit-identical.
       type(ocean_tidal_mixing_t), intent(inout), optional :: vmix_tidal
          !! Tidal-mixing interior closure slot.  Absent or
          !! `enable=.false.` preserves the historical path bit-identically.
@@ -3334,7 +3358,7 @@ contains
                                  va, hd, vd, vmix, ms, dt, n_inner, &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
-                                 redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
+                                 redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, shadj=shadj, meke=meke, &
                                  eta_forcing=psurf%eta_seam, td=td, cav=cav, &
                                  eta_pf_seam=psurf%eta_ib, &
                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, wl=wl)
@@ -3346,7 +3370,7 @@ contains
                                  va, hd, vd, vmix, ms, dt, n_inner, &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
-                                 redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
+                                 redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, shadj=shadj, meke=meke, &
                                  eta_forcing=psurf%eta_seam, td=td, cav=cav, &
                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, wl=wl)
          else if (tide_on) then
@@ -3354,7 +3378,7 @@ contains
                                  va, hd, vd, vmix, ms, dt, n_inner, &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
-                                 redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
+                                 redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, shadj=shadj, meke=meke, &
                                  eta_forcing=tides%eta_forcing, td=td, cav=cav, &
                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, wl=wl)
          else
@@ -3362,7 +3386,7 @@ contains
                                  va, hd, vd, vmix, ms, dt, n_inner, &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
-                                 redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, td=td, &
+                                 redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, shadj=shadj, meke=meke, td=td, &
                                  cav=cav, &
                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, wl=wl)
          end if
@@ -3513,7 +3537,7 @@ contains
          call profiler_start("ocean_deferred_thermo")
          dyn%n_deferred_thermo = dyn%n_deferred_thermo + 1
          dyn%deferred_thermo_clock = ct%t_dyn_rel_adv
-         call apply_deferred_thermo(grid, metrics, dyn, vd, vmix, ss, ms, dt, sf, geo, epbl, kshear, vmix_tidal, wl)
+         call apply_deferred_thermo(grid, metrics, dyn, vd, vmix, ss, ms, dt, sf, geo, epbl, kshear, vmix_tidal, wl, shadj)
          call refresh_tracer_ghosts(grid, ms, bc)
          call profiler_stop("ocean_deferred_thermo")
          call probe_dS(grid, ms, "after deferred thermo", 3, dyn%outer_step_count + 1)
@@ -3628,7 +3652,7 @@ contains
       end if
    end subroutine apply_deferred_tracer_step
 
-   subroutine apply_deferred_thermo(grid, metrics, dyn, vd, vmix, ss, ms, dt, sf, geo, epbl, kshear, vmix_tidal, wl)
+   subroutine apply_deferred_thermo(grid, metrics, dyn, vd, vmix, ss, ms, dt, sf, geo, epbl, kshear, vmix_tidal, wl, shadj)
       !! The tracer-changing thermo applies of one thermo interval, run once
       !! after the window drain (see `ocean_dyn_thermo_deferred`): surface
       !! heat/salt fluxes, shortwave + restoring, geothermal, ideal-age
@@ -3652,6 +3676,7 @@ contains
       type(ocean_tidal_mixing_t), intent(inout), optional :: vmix_tidal
       type(ocean_wombatlite_t), intent(inout), optional :: wl
          !! WOMBAT-lite slot (source step once per interval, after the ideal-age source).
+      type(ocean_shear_adjust_t), intent(inout), optional :: shadj
       real(wp) :: therm_dt
 
       therm_dt = dyn%therm_dt(dt)
@@ -3665,7 +3690,7 @@ contains
       call profiler_start("ocean_thermo_coeffs")
       if (vmix%use_closure) then
          call vmix_build_coefficients(grid, dyn, vmix, vd, ss, ms, dt, dyn%enable_thermodynamics, &
-                                      sf, epbl, kshear, vmix_tidal, metrics)
+                                      sf, epbl, kshear, vmix_tidal, metrics, shadj)
       end if
       call profiler_stop("ocean_thermo_coeffs")
       call profiler_start("ocean_thermo_sources")
@@ -4424,7 +4449,7 @@ contains
                               va, hd, vd, vmix, ms, dt, n_inner, sf, geo, stage, vcoord, bc, sp, t, &
                               lateral_mix, epbl, kshear, mle, redi, varmix, vmix_tidal, meke, &
                               eta_forcing, td, cav, eta_pf_seam, &
-                              ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, wl)
+                              ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, wl, shadj)
       !! One FE stage of the split-explicit step.  See the
       !! `ocean_dyn_step_split` header for the design.
       type(hgrid_t), intent(in) :: grid
@@ -4504,6 +4529,8 @@ contains
          !! EPBL slot.  See the matching arg on `ocean_dyn_step_split`.
       type(ocean_kappa_shear_t), intent(inout), optional :: kshear
          !! Kappa-shear slot.  See `ocean_dyn_step_split`.
+      type(ocean_shear_adjust_t), intent(inout), optional :: shadj
+         !! Cascade-shear-adjustment slot.  See `ocean_dyn_step_split`.
       type(ocean_tidal_mixing_t), intent(inout), optional :: vmix_tidal
          !! Tidal-mixing slot.  See `ocean_dyn_step_split`.
       type(ocean_mle_t), intent(inout), optional :: mle
@@ -5442,7 +5469,7 @@ contains
          ! forwarded so the split remnant-only refresh can re-wrap the ghosts.
          if (fold_top) then
             call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt_vel, stage, sf, epbl=epbl, &
-                                     kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
+                                     kshear=kshear, vmix_tidal=vmix_tidal, shadj=shadj, bt_work=dyn%bt_work, &
                                      apply_tracers=.false., metrics=metrics, &
                                      lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
                                      cover_u=td%cover_u, cover_v=td%cover_v, &
@@ -5450,7 +5477,7 @@ contains
                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          else
             call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt_vel, stage, sf, epbl=epbl, &
-                                     kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
+                                     kshear=kshear, vmix_tidal=vmix_tidal, shadj=shadj, bt_work=dyn%bt_work, &
                                      apply_tracers=.false., metrics=metrics, &
                                      dt_remnant=dt, bc=bc, &
                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
@@ -5458,14 +5485,14 @@ contains
       else
          if (fold_top) then
             call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl=epbl, &
-                                     kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
+                                     kshear=kshear, vmix_tidal=vmix_tidal, shadj=shadj, bt_work=dyn%bt_work, &
                                      metrics=metrics, apply_tracers=.not. dyn%thermo_deferred(), &
                                      lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
                                      cover_u=td%cover_u, cover_v=td%cover_v, bc=bc, &
                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          else
             call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl=epbl, &
-                                     kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
+                                     kshear=kshear, vmix_tidal=vmix_tidal, shadj=shadj, bt_work=dyn%bt_work, &
                                      metrics=metrics, apply_tracers=.not. dyn%thermo_deferred(), bc=bc, &
                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          end if

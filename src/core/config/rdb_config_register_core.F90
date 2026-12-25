@@ -29,6 +29,7 @@ contains
       call register_initial_condition(cfg, schema)
       call register_nonhydrostatic(cfg, schema)
       call register_kappa_shear(cfg, schema)
+      call register_shear_adjust(cfg, schema)
       call register_slopes(cfg, schema)
       call register_gm(cfg, schema)
       call register_redi(cfg, schema)

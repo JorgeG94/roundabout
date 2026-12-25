@@ -56,6 +56,7 @@ module rdb_ocean_state
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_register, ocean_pseudo_salt_seed
    use rdb_ocean_redi, only: ocean_redi_t
    use rdb_ocean_restart, only: ocean_restart_t, restart_registry_t
+   use rdb_ocean_shear_adjust, only: ocean_shear_adjust_t
    use rdb_ocean_sponge, only: ocean_sponge_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t
@@ -214,6 +215,9 @@ module rdb_ocean_state
       type(ocean_kappa_shear_t) :: kshear
          !! Energetics-based PBL. Mutually exclusive with the KPP overlay; folds its interface
          !! diffusivity into `vmix%kv` / `vmix%kt` each stage.
+      type(ocean_shear_adjust_t) :: shadj
+         !! Cascade shear adjustment: fixed-work interior shear mixing, the alternative to `kshear`
+         !! (never both). Default off.
       type(ocean_lateral_mix_t) :: lateral_mix
          !! Lateral mixing closure (Leith / Smagorinsky / biharmonic);
          !! supplies face viscosity coefficients.
@@ -571,7 +575,7 @@ contains
 
    subroutine ocean_state_init(this, grid)
       !! Construct the ocean god state. Each slot's `init` allocates its own arrays; the
-      !! default-off closures (EPBL, kappa-shear, tidal mixing, GM, Redi, MLE/Fox-Kemper, VarMix,
+      !! default-off closures (EPBL, kappa-shear, shear adjustment, tidal mixing, GM, Redi, MLE/Fox-Kemper, VarMix,
       !! MEKE, isopycnal slopes) are gated on their `enable` flag so a plain run does not pay
       !! their multi-GB footprint. The enable flags must be set BEFORE `init`
       !! (`ocean_state_init_from_config` hoists them above `call this%init(grid)`). The gated
@@ -641,6 +645,7 @@ contains
          call this%lateral_mix%init(grid, nz_ml=this%multilayer%nz_ml)
          if (this%epbl%enable) call this%epbl%init(grid, nz_ml=this%multilayer%nz_ml)
          if (this%kshear%enable) call this%kshear%init(grid, nz_ml=this%multilayer%nz_ml)
+         if (this%shadj%enable) call this%shadj%init(grid, nz_ml=this%multilayer%nz_ml)
          if (this%vmix_tidal%enable) call this%vmix_tidal%init(grid, nz_ml=this%multilayer%nz_ml)
          if (need_slopes) call this%slopes%init(grid, nz_ml=this%multilayer%nz_ml)
          if (this%mle%enable) call this%mle%init(grid, nz_ml=this%multilayer%nz_ml)
@@ -653,6 +658,7 @@ contains
          call this%lateral_mix%init(grid)
          if (this%epbl%enable) call this%epbl%init(grid)
          if (this%kshear%enable) call this%kshear%init(grid)
+         if (this%shadj%enable) call this%shadj%init(grid)
          if (this%vmix_tidal%enable) call this%vmix_tidal%init(grid)
          if (need_slopes) call this%slopes%init(grid)
          if (this%mle%enable) call this%mle%init(grid)
@@ -813,6 +819,7 @@ contains
       this%kshear%load_balance = cfg%ocean%kshear%load_balance
       this%kshear%longest_first = cfg%ocean%kshear%longest_first
       this%kshear%diag_counters = cfg%ocean%kshear%diag_counters
+      this%shadj%enable = cfg%ocean%shadj%enable
       this%vmix_tidal%enable = cfg%ocean%tidal_mixing%enable
       this%vdiff%bbl_mix%enable = cfg%ocean%bbl_mixing%enable
       this%slopes%enable = cfg%ocean%slopes%enable
@@ -921,6 +928,7 @@ contains
       this%kshear%load_balance = cfg%ocean%kshear%load_balance
       this%kshear%longest_first = cfg%ocean%kshear%longest_first
       this%kshear%diag_counters = cfg%ocean%kshear%diag_counters
+      this%shadj%enable = cfg%ocean%shadj%enable
       this%slopes%enable = cfg%ocean%slopes%enable
       this%slopes%kd_smooth = cfg%ocean%slopes%kd_smooth
       this%slopes%min_dz_for_n2 = cfg%ocean%slopes%min_dz_for_n2
@@ -1040,6 +1048,7 @@ contains
                + this%diag%bytes() &
                + this%epbl%bytes() &
                + this%kshear%bytes() &
+               + this%shadj%bytes() &
                + this%vmix_tidal%bytes() &
                + this%slopes%bytes() &
                + this%mle%bytes() &
@@ -1132,6 +1141,9 @@ contains
       call profiler_start("ed_kshear", nvtx_only=.true.)
       if (state%kshear%enable) call state%kshear%enter_data()
       call profiler_stop("ed_kshear")
+      call profiler_start("ed_shadj", nvtx_only=.true.)
+      if (state%shadj%enable) call state%shadj%enter_data()
+      call profiler_stop("ed_shadj")
       call profiler_start("ed_vmix_tidal", nvtx_only=.true.)
       if (state%vmix_tidal%enable) call state%vmix_tidal%enter_data()
       call profiler_stop("ed_vmix_tidal")
@@ -1261,6 +1273,9 @@ contains
       call profiler_start("xd_vmix_tidal", nvtx_only=.true.)
       if (state%vmix_tidal%enable) call state%vmix_tidal%exit_data()
       call profiler_stop("xd_vmix_tidal")
+      call profiler_start("xd_shadj", nvtx_only=.true.)
+      if (state%shadj%enable) call state%shadj%exit_data()
+      call profiler_stop("xd_shadj")
       call profiler_start("xd_kshear", nvtx_only=.true.)
       if (state%kshear%enable .and. state%kshear%diag_counters) call state%kshear%counters_report()
       if (state%kshear%enable) call state%kshear%exit_data()
@@ -1356,6 +1371,7 @@ contains
       call this%epbl%destroy()
       call this%wavespeed%destroy()
       call this%kshear%destroy()
+      call this%shadj%destroy()
       call this%vmix_tidal%destroy()
       call this%hvisc%destroy()
       call this%bdrag%destroy()
