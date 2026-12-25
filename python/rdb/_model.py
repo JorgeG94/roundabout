@@ -767,22 +767,24 @@ class Model:
             "with a force-write entry point.")
 
     def write_restart(self, path=None):
-        """NOT REACHABLE on the current C ABI. ``rdb_ocean_api.F90``
-        says so explicitly in its own comment: 'no restart on the C ABI
-        yet (a future phase's concern, not silently dropped --
-        engine_setup's restart_file is simply [unused by the handle
-        path])'. Restart is config-driven only today (`[output]
-        restart_file` / `restart_interval`) -- set those on
-        `model.config.output` before `create()`.
-        """
+        """Write a restart of the current state to `path`; with no `path`,
+        to ``<output_dir>/restart_rank_000000.nc``, the file
+        ``Restart(every=)`` writes.
+
+        To resume, build the same model with ``restart=Restart(file=path)``
+        (or ``[output] restart_file``): :attr:`time` and :attr:`step_count`
+        continue, and the run matches the uninterrupted one bit for bit. The
+        file holds the model state, not what a script gave it on the way:
+        call :meth:`set_wind` and write ``Q_heat`` / ``Q_salt`` again.
+
+        :meth:`close` writes nothing, so call this at the end of a run you
+        mean to continue. With ``dt_tracer_advect_ratio > 1`` it raises
+        :class:`~rdb.RdbSetupError` unless a whole number of tracer
+        intervals has been stepped."""
         self._check_alive()
-        raise RdbUnsupportedError(
-            "write_restart() has no reachable entry point: the C ABI "
-            "has no restart call yet (rdb_ocean_api.F90's own comment: "
-            "'no restart on the C ABI yet -- a future phase's concern, "
-            "not silently dropped'). Restart is config-driven only "
-            "today -- set model.config.output.restart_file / "
-            "restart_interval before create().")
+        enc = b"" if path is None else str(path).encode("utf-8")
+        check(self._lib.rdb_ocean_write_restart(
+            self._handle, enc, len(enc)), "rdb_ocean_write_restart")
 
     # ---- fields -------------------------------------------------------
     def _surface_flux_components(self):

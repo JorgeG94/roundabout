@@ -1233,9 +1233,9 @@ parser enforces, so a typo is a ``ValueError`` at construction:
    instant|mean|max|min|integral | layer|z|zstar|sigma|density|rho |
    <int>s/m/h/d
 
-This matters because that particular Fortran branch still ``error stop``\ s,
-which from Python means the interpreter dies. Catching it in the constructor
-is the difference between a traceback and a lost session.
+The constructor checks the grammar only. A name that is not a diagnostic is
+refused when the model is created, with a :class:`~rdb.RdbSetupError` that
+suggests the nearest one.
 
 ``Diagnostics(enabled=False)`` is the off switch, and the reason the object
 exists: with no ``diagnostics=`` at all the Fortran defaults leave output on,
@@ -1299,31 +1299,52 @@ reliable first-run stumble, which is what this object is for.
 It does not scale ``dt_fixed``, which is always seconds — the same trap the
 config has, carried over unchanged.
 
-:class:`rdb.Restart` sets the restart half of ``[output]`` without
-dropping to the escape hatch:
+:class:`rdb.Restart` writes restarts while the model runs, and starts a model
+from one. In the first script:
 
 .. code-block:: python
 
    from rdb.diagnostics import Restart
-   Restart(every=86400.0, file="tasman_restart.nc")
+   model = rdb.Model(..., restart=Restart(every=30 * 86400.0))
+   model.run(until=365 * 86400.0)
+   model.write_restart("year1.nc")
+   model.close()
 
-Restart is the thinnest part of this interface, and it is worth being plain
-about why.
+and in the next one, with every other argument the same:
 
-Writing a restart *from a live handle* has no entry point at all.
-``model.write_restart()`` raises :class:`~rdb.RdbUnsupportedError` naming the
-gap rather than quietly doing nothing. The same is true of
-``model.write_diagnostics()``: the diagnostic cadence already runs inside
-``step()``, but the C ABI exposes no way to force an out-of-cadence write, so
-set ``every=`` small enough that the cadence covers what you need.
+.. code-block:: python
 
-**Warm-starting from a restart file is not wired through this path.** The C
-ABI's create routine deliberately does not pass ``restart_file`` through to
-the setup chain — its own comment says so, in as many words, and calls it a
-future phase's concern. ``Restart(file=...)`` writes the knob, and the knob
-is carried in the config text faithfully, but a model created from Python
-starts from its initial condition. Restarting a run is a job for the ``rdb``
-executable today.
+   model = rdb.Model(..., restart=Restart(file="year1.nc"))
+   model.time                               # 365 * 86400.0
+   model.run(until=2 * 365 * 86400.0)
+
+``every=`` is in simulated seconds whatever ``time_unit`` says. It writes
+``<output_dir>/restart_rank_000000.nc`` during ``step()``, each write
+replacing the last. ``model.write_restart(path)`` writes one on demand, to
+that same file when ``path`` is left out. ``close()`` writes nothing, so end a
+run you mean to continue with ``write_restart()``.
+
+The resumed run matches the uninterrupted one bit for bit, and ``model.time``
+and ``model.step_count`` continue. Files are interchangeable with those of the
+``rdb`` executable. Four things to know:
+
+- **Give the forcing again.** The file holds the model state, not what the
+  script put in: call ``model.set_wind(...)`` and write ``Q_heat`` and
+  ``Q_salt`` after a resume. Forcing given through the configuration needs
+  nothing.
+- **A restart replaces the initial state.** An initial condition the
+  configuration builds is overwritten by the file. One given as arrays (staged
+  ``h``, ``u``, ``v`` or tracers) is refused together with ``file=``.
+- **A mismatch raises.** A file of another grid, vertical coordinate or set of
+  tracers is a :class:`~rdb.RdbRestartError`; one that is missing or
+  unreadable is a :class:`~rdb.RdbIOError`.
+- **Tracer intervals must be complete.** With ``dt_tracer_advect_ratio > 1``,
+  the ``every=`` write waits for the step that closes the interval, and
+  ``write_restart()`` raises :class:`~rdb.RdbSetupError` inside one.
+
+``Diagnostics(status_interval=)`` prints the conservation errors and the
+estimated remaining time as the model steps, in the format of the ``rdb``
+executable. Without it the console stays quiet.
 
 
 Error handling
@@ -1429,7 +1450,7 @@ The hierarchy
      - —
      - A real concept with no Roundabout analogue, or a deliberate refusal —
        ``z=``, ``Topology.FLAT``, partial slicing without numpy,
-       ``write_restart()``.
+       ``write_diagnostics()``.
    * - ``UnknownKnobError``
      - 1
      - A misspelt knob or group assigned on a ``Config``. Also an
@@ -1532,10 +1553,10 @@ No Fortran main is needed. The lazy-sync design above is what makes that
 worth doing — state stays device-resident, and a transfer happens only where
 a script actually reads.
 
-**No restart or out-of-cadence diagnostic write from a live handle.** The C
-ABI has no entry point for either. Both raise
-:class:`~rdb.RdbUnsupportedError` naming the gap. Restart and diagnostic
-output are config-driven: set them before ``create()``.
+**No out-of-cadence diagnostic write.** The diagnostic cadence runs inside
+``step()``, and the C ABI has no way to force a write between two:
+``model.write_diagnostics()`` raises :class:`~rdb.RdbUnsupportedError`. Set
+``every=`` small enough to cover what you need.
 
 **No grid coordinates.** ``field.nodes()`` raises — the C ABI exposes no
 longitude/latitude accessor yet. Derive coordinates from ``grid_info`` and
@@ -1555,12 +1576,8 @@ Roundabout itself has none. See `Grids, geometry and topology`_.
 ``model.config`` after ``create()`` changes a record, not a solver. Close the
 model and build another.
 
-**Errors in the Fortran are mostly, but not entirely, returnable.** The setup
-chain was converted to return status codes, which is what makes the typed
-hierarchy above possible. A few paths — notably some branches of the
-diagnostic spec parser — still ``error stop``, and from inside CPython that
-takes the interpreter down without a traceback. Where such a path was
-reachable from a plausible mistake, the Python layer duplicates the *grammar*
-check in front of it (see `Configuring the stream`_) so the mistake raises
-instead. If a script dies with no Python traceback at all, that is the
-signature.
+**A few Fortran errors still end the process.** Creating a model reports its
+failures as exceptions, and so does a file that is missing or cannot be
+created. Checks deep inside a kernel, and a NetCDF failure halfway through a write (a full
+disk), still ``error stop``, which takes the interpreter down with a message on
+the console and no Python traceback.

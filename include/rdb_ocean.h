@@ -109,9 +109,26 @@ int rdb_ocean_create_from_string(const char *config_text, int config_len,
                                     rdb_ocean_handle *handle_out);
 
 /* Advance n_steps fixed-dt outer steps. n_steps <= 0 is a successful no-op.
+ * Writes a restart every [output] restart_interval seconds and a console
+ * report every [logging] status_interval, when those are set.
  * On an error the steps completed before it stay done, in the fields, the
  * time and the step count. */
 int rdb_ocean_step(rdb_ocean_handle handle, int n_steps);
+
+/* Write a restart of the current state to path (path_len bytes, need not be
+ * NUL-terminated). path_len = 0 writes <output_dir>/restart_rank_000000.nc,
+ * the file [output] restart_interval writes during rdb_ocean_step.
+ *
+ * To resume, create a model from the same config with [output] restart_file
+ * set to the file; time and step count continue from it. Staging h, u, v, a
+ * tracer or a balance together with restart_file is refused at finalize.
+ * Wind and fluxes given through the set_* calls are not in the file: give
+ * them again after a resume.
+ *
+ * RDB_OCEAN_ERR_SETUP inside an open tracer-advection interval
+ * (dt_tracer_advect_ratio > 1): write after a whole number of them. */
+int rdb_ocean_write_restart(rdb_ocean_handle handle, const char *path,
+                            int path_len);
 
 /* Idempotent: NULL, an already-destroyed handle, or garbage is a no-op
  * success — safe for a Python __del__ (or any caller) to invoke blind.

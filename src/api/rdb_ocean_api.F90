@@ -29,6 +29,9 @@ module rdb_ocean_api
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail, error_ring_push, error_ring_get, error_ring_count, &
                              error_ring_clear, ERROR_RING_MSG_LEN
+#ifndef RDB_NO_NETCDF
+   use rdb_io_netcdf, only: ensure_directory_exists
+#endif
    use rdb_handle, only: ocean_handle_t, handle_create, handle_destroy, handle_check, &
                          HANDLE_OK
    use rdb_ice_dyn_c, only: ice_dyn_c_face_fraction
@@ -40,6 +43,7 @@ module rdb_ocean_api
    ! on import so the existing rdb_ocean_set_bathymetry call sites below
    ! (P2) are untouched.
    use rdb_ocean_bathymetry_inject, only: fill_bathymetry_ghosts_array => bathymetry_fill_ghosts_array
+   use rdb_ocean_console, only: print_status_heading
    use rdb_ocean_diag_derived, only: derived_catalog_size, derived_catalog_name
    use rdb_ocean_diag_fills, only: canonical_diag_catalog_size, canonical_diag_catalog_name
    use rdb_ocean_dyn, only: ocean_dyn_flush_tracer_window
@@ -55,6 +59,7 @@ module rdb_ocean_api
    use rdb_ocean_ic_inject, only: staged_tracer_t
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
    use rdb_ocean_reinit, only: ocean_rebaseline_apply, ocean_balance_apply
+   use rdb_ocean_state, only: ocean_state_restart_write
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_CONFIG_VALIDATE, &
                                OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_BAD_HANDLE, &
                                OCEAN_STATUS_ERR_ALREADY_EXISTS, &
@@ -67,6 +72,7 @@ module rdb_ocean_api
 
    public :: rdb_ocean_create_from_string
    public :: rdb_ocean_step
+   public :: rdb_ocean_write_restart
    public :: rdb_ocean_destroy
    ! ---- P2.5: pre-create geometry injection ----
    public :: rdb_ocean_create_pending
@@ -283,7 +289,11 @@ contains
          end do
       end if
 
-      call engine_setup(h%engine, h%cfg, ierr)
+      call refuse_restart_misuse(h, ierr)
+      if (ierr == OCEAN_STATUS_OK) then
+         call engine_setup(h%engine, h%cfg, ierr, restart_file=h%cfg%restart_file, &
+                           t_restart=h%clock%t, step_restart=h%clock%step)
+      end if
       if (ierr /= OCEAN_STATUS_OK) then
          status = int(ierr, c_int)
          call handle_destroy(c_handle)
@@ -329,10 +339,57 @@ contains
          end if
       end if
 
+      call start_run_services(h)
+
       h%is_initialised = .true.
       h%is_pending = .false.
       status = int(OCEAN_STATUS_OK, c_int)
    end subroutine complete_ocean_create
+
+   subroutine refuse_restart_misuse(h, ierr)
+      !! Restarts the run cannot honour. A build without NetCDF writes none, so a cadence is refused
+      !! as `restart_file` already is. A restart replaces `h`, `u`, `v` and the tracers, so a staged initial state would be read,
+      !! accepted and lost. Staged geometry is not part of the restart and stays allowed.
+      type(ocean_handle_t), pointer, intent(in) :: h
+      integer, intent(out) :: ierr
+
+      ierr = OCEAN_STATUS_OK
+#ifdef RDB_NO_NETCDF
+      if (h%cfg%restart_interval > 0.0_wp) then
+         call fail("rdb_ocean_create: [output] restart_interval is set, but this library was built "// &
+                   "without NetCDF and cannot write restarts", ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
+#endif
+      if (len_trim(h%cfg%restart_file) == 0) return
+      if (allocated(h%engine%staged_h) .or. allocated(h%engine%staged_u) .or. &
+          allocated(h%engine%staged_v) .or. allocated(h%engine%staged_tracers) .or. &
+          h%engine%staged_balance_mode /= 0) then
+         call fail("rdb_ocean_create: an initial state (h, u, v, a tracer or a balance) was staged, but "// &
+                   "[output] restart_file replaces the initial state; drop one of the two", &
+                   ierr, OCEAN_STATUS_ERR_SETUP)
+      end if
+   end subroutine refuse_restart_misuse
+
+   subroutine start_run_services(h)
+      !! Arm the restart cadence and the console report from the start time, as the `rdb` driver
+      !! does. The console stays silent unless `[logging] status_interval` is set.
+      type(ocean_handle_t), pointer, intent(in) :: h
+
+      h%clock%dt = h%cfg%dt_fixed
+      h%clock%t_end = h%cfg%t_end
+#ifndef RDB_NO_NETCDF
+      if (h%cfg%restart_interval > 0.0_wp) call ensure_directory_exists(trim(h%cfg%output_dir))
+      call h%restarts%init(h%cfg, h%clock, 0)
+#endif
+      call h%console%init(h%cfg, h%engine, 0)
+      if (h%cfg%status_interval > 0.0_wp) then
+         ! The first report is the reference the drift is measured against.
+         call h%console%report(h%engine, h%clock)
+         call print_status_heading()
+         call h%clock%wall%start()
+      end if
+   end subroutine start_run_services
 
    pure function is_ts_name(name) result(is_ts)
       !! `.true.` for the two tracers that set the equation-of-state density.
@@ -796,7 +853,9 @@ contains
       bind(c, name="rdb_ocean_step")
       !! Advance `n_steps` fixed-`dt` outer steps. Each step advances the
       !! dyn-core, runs sea-ice physics, then assembles surface fluxes and
-      !! diagnostics. Sea-ice physics is a no-op when disabled.
+      !! diagnostics. Sea-ice physics is a no-op when disabled. A restart is written and the
+      !! console reports at the cadences `[output] restart_interval` and `[logging]
+      !! status_interval` give.
       !! `n_steps <= 0` is a successful no-op.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: n_steps
@@ -818,27 +877,77 @@ contains
       h%host_is_current = .false.
       dt = h%cfg%dt_fixed
       do i = 1, int(n_steps)
-         call engine_step(h%engine, dt, h%t_current, ierr=step_ierr)
+         call engine_step(h%engine, dt, h%clock%t, ierr=step_ierr)
          if (step_ierr /= OCEAN_STATUS_OK) then
             status = int(step_ierr, c_int)
             return
          end if
-         call engine_step_ice(h%engine, h%cfg, dt, h%t_current, ierr=step_ierr)
+         call engine_step_ice(h%engine, h%cfg, dt, h%clock%t, ierr=step_ierr)
          if (step_ierr /= OCEAN_STATUS_OK) then
             status = int(step_ierr, c_int)
             return
          end if
          call complete_short_interval(h)
-         call engine_step_finalize(h%engine, dt, h%t_current, ierr=step_ierr)
+         call engine_step_finalize(h%engine, dt, h%clock%t, ierr=step_ierr)
          if (step_ierr /= OCEAN_STATUS_OK) then
             status = int(step_ierr, c_int)
             return
          end if
          call restore_held_fluxes(h)
-         h%t_current = h%t_current + dt
+         h%clock%t = h%clock%t + dt
+         h%clock%step = h%clock%step + 1
+#ifndef RDB_NO_NETCDF
+         if (h%restarts%due(h%clock, h%engine)) then
+            call h%restarts%checkpoint(h%engine, h%clock, ierr=step_ierr)
+            if (step_ierr /= OCEAN_STATUS_OK) then
+               status = int(step_ierr, c_int)
+               return
+            end if
+         end if
+#endif
+         if (h%cfg%status_interval > 0.0_wp) then
+            if (h%console%due(h%clock)) call h%console%report(h%engine, h%clock)
+         end if
       end do
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_step
+
+   function rdb_ocean_write_restart(c_handle, path, path_len) result(status) &
+      bind(c, name="rdb_ocean_write_restart")
+      !! Write a restart of the current state to `path` (`path_len = 0`: the file the cadence
+      !! writes, `<output_dir>/restart_rank_000000.nc`). The device copy stays authoritative.
+      !!
+      !! Refused inside an open tracer-advection window (`dt_tracer_advect_ratio > 1`), which the
+      !! file does not carry: draining it early would change the trajectory (`rdb_restart_schedule`).
+      type(c_ptr), intent(in), value :: c_handle
+      integer(c_int), intent(in), value :: path_len
+      character(kind=c_char), intent(in) :: path(path_len)
+      integer(c_int) :: status
+
+      type(ocean_handle_t), pointer :: h
+      character(len=:), allocatable :: fname
+      integer :: ierr_local
+
+      call error_ring_clear()
+      status = resolve_ocean(c_handle, h)
+      if (status /= OCEAN_STATUS_OK) return
+      if (h%state%continuity%t_dyn_rel_adv > 0.0_wp) then
+         call fail("rdb_ocean_write_restart: a tracer advection interval is open; write after a "// &
+                   "whole number of dt_tracer_advect_ratio steps", ierr_local, OCEAN_STATUS_ERR_SETUP)
+         status = int(ierr_local, c_int)
+         return
+      end if
+      call c_to_f_string(path, path_len, fname)
+#ifndef RDB_NO_NETCDF
+      if (len_trim(fname) == 0) then
+         call ensure_directory_exists(trim(h%cfg%output_dir))
+         fname = h%restarts%filename
+      end if
+#endif
+      call ocean_state_restart_write(h%engine%state, h%engine%grid, h%engine%decomp, trim(fname), &
+                                     h%clock%t, h%clock%step, ierr=ierr_local)
+      status = int(ierr_local, c_int)
+   end function rdb_ocean_write_restart
 
    function rdb_ocean_destroy(c_handle) result(status) &
       bind(c, name="rdb_ocean_destroy")
@@ -896,7 +1005,7 @@ contains
       t_out = 0.0_c_double
       status = resolve_ocean(c_handle, h)
       if (status /= OCEAN_STATUS_OK) return
-      t_out = real(h%t_current, c_double)
+      t_out = real(h%clock%t, c_double)
    end function rdb_ocean_get_time
 
    function rdb_ocean_get_step_count(c_handle, step_out) result(status) &
