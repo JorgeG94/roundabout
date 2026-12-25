@@ -30,6 +30,7 @@ from ._errors import (ConfigConflictError, NoBoundaryLayerWarning,
                        RdbUnsupportedError)
 from ._ffi import BATHY_DEPTH_POSITIVE_DOWN
 from ._knob import MISSING
+from .boundaries import Boundaries
 
 
 def _is_cartesian(grid):
@@ -64,6 +65,20 @@ class _Writer:
                         f"Remove one of them, or give both the same value.")
                 self._owner[(attr, name)] = (label, value)
                 getattr(self.config, attr)._adopt(name, value)
+
+
+def _as_list(value, keyword):
+    """The objects given to one keyword: none, one, or a list of them."""
+    if value is None:
+        return []
+    objs = list(value) if isinstance(value, (list, tuple)) else [value]
+    for obj in objs:
+        if isinstance(obj, type) or not hasattr(obj, "apply"):
+            raise TypeError(
+                f"{keyword}= takes configuration objects, got {obj!r}"
+                + (f"; did you mean {obj.__name__}()?"
+                   if isinstance(obj, type) else ""))
+    return objs
 
 
 class Composed:
@@ -186,32 +201,35 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
     if timestep is not None:
         cfg.time.dt_fixed = float(timestep)
 
-    if coriolis is not None:
-        if (isinstance(coriolis, CO.SphericalCoriolis) and grid is not None
+    for obj in _as_list(coriolis, "coriolis"):
+        if (isinstance(obj, CO.SphericalCoriolis) and grid is not None
                 and _is_cartesian(grid)):
             raise RdbUnsupportedError(
                 "SphericalCoriolis requires a non-cartesian grid: f is "
                 "filled from geolat, which a RectilinearGrid does not "
                 "have. Use BetaPlane/FPlane on a cartesian grid instead.")
-        writer.apply(coriolis)
+        writer.apply(obj)
 
-    if momentum_advection is not None:
-        writer.apply(momentum_advection)
+    advection = _as_list(momentum_advection, "momentum_advection")
+    for obj in (advection + _as_list(buoyancy, "buoyancy")
+                + _as_list(pressure, "pressure")
+                + _as_list(vcoord, "vcoord")):
+        writer.apply(obj)
 
-    if buoyancy is not None:
-        writer.apply(buoyancy)
+    _compose_closures(_as_list(closures, "closures"), writer, grid)
 
-    if pressure is not None:
-        writer.apply(pressure)
-
-    if vcoord is not None:
-        writer.apply(vcoord)
-
-    _compose_closures(list(closures), writer, grid)
-
-    if boundaries is not None:
-        boundaries.apply(cfg, periodic_x=periodic_x, periodic_y=periodic_y,
-                          forced_edges=forced_edges)
+    edges = [b for b in _as_list(boundaries, "boundaries")
+             if isinstance(b, Boundaries)]
+    if len(edges) > 1:
+        raise ConfigConflictError(
+            "boundaries=[...] holds more than one Boundaries(...); give one, "
+            "with a condition per edge")
+    for obj in _as_list(boundaries, "boundaries"):
+        if not isinstance(obj, Boundaries):
+            writer.apply(obj)
+    if edges:
+        edges[0].apply(cfg, periodic_x=periodic_x, periodic_y=periodic_y,
+                       forced_edges=forced_edges)
     else:
         # A grid's topology MUST reach [ocean.bc] even when the user
         # supplies no Boundaries() object.  Without this, a grid built with
@@ -227,6 +245,7 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
             cfg.ocean_bc.south = "periodic"
             cfg.ocean_bc.north = "periodic"
 
+    forcing = _as_list(forcing, "forcing")
     flux_components_enabled = any(
         isinstance(f, F.SurfaceFluxComponents) for f in forcing)
     has_atmp = any(isinstance(f, F.AtmosphericPressure) for f in forcing)
@@ -243,30 +262,19 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
                 "equilibrium-tide generator needs geolat/geolon)")
         writer.apply(f)
 
-    ic_list = ([] if initial_condition is None else
-               (list(initial_condition)
-                if isinstance(initial_condition, (list, tuple))
-                else [initial_condition]))
-    for ic in ic_list:
+    for ic in _as_list(initial_condition, "initial_condition"):
         if (isinstance(ic, F.BaroclinicJetIC) and grid is not None
                 and grid.nz != 2):
             raise ValueError(
                 f"BaroclinicJetIC requires nz=2, got nz={grid.nz}")
         writer.apply(ic)
 
-    for t in tracers:
-        writer.apply(t)
-
-    if barotropic is not None:
-        writer.apply(barotropic)
-    if continuity is not None:
-        writer.apply(continuity)
-    if diagnostics is not None:
-        writer.apply(diagnostics)
-    if restart is not None:
-        writer.apply(restart)
-    if duration is not None:
-        writer.apply(duration)
+    for keyword, value in (("tracers", tracers), ("barotropic", barotropic),
+                           ("continuity", continuity),
+                           ("diagnostics", diagnostics),
+                           ("restart", restart), ("duration", duration)):
+        for obj in _as_list(value, keyword):
+            writer.apply(obj)
 
     bathymetry_stage = None
     if isinstance(bathymetry, G.Bathymetry):
@@ -291,9 +299,8 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
 
     if grid is not None:
         pv_scheme = "centered"
-        if momentum_advection is not None and hasattr(
-                momentum_advection, "pv_adv_scheme"):
-            pv_scheme = momentum_advection.pv_adv_scheme
+        for obj in advection:
+            pv_scheme = getattr(obj, "pv_adv_scheme", pv_scheme)
         recon = cfg.ocean_vmix.tracer_recon
         tracer_recon = "ppm" if recon is MISSING else recon
         kappa_vertex = any(

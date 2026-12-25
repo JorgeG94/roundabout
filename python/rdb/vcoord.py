@@ -1,24 +1,34 @@
 """P5 D2.10 -- vertical coordinate. `[vcoord]`. NOT spelled `z=` -- see
 D6.4: Roundabout has no explicit vertical-grid input in any form.
+
+A parameter left out is not written, so it follows the model's default if that
+ever changes. Give it to pin it.
 """
 
 from __future__ import annotations
 
 
+def _set_remap(config, remap):
+    """`[vcoord] remap_method`; None leaves the model default (``"ppm"``) or
+    what an `ALE` next to the coordinate says."""
+    if remap is not None:
+        config.vcoord.remap_method = remap
+
+
 class Sigma:
-    """``Sigma(remap="ppm")`` -> `vcoord_type="sigma"`. No remap in
+    """``Sigma(remap=None)`` -> `vcoord_type="sigma"`. No remap in
     practice (terrain-following, no vertical remap step)."""
 
-    def __init__(self, remap="ppm"):
+    def __init__(self, remap=None):
         self.remap = remap
 
     def apply(self, config):
         config.vcoord.vcoord_type = "sigma"
-        config.vcoord.remap_method = self.remap
+        _set_remap(config, self.remap)
 
 
 class ZSigma:
-    """``ZSigma(remap="ppm")`` -> `"zsigma"`. Smoothstep sigma->z
+    """``ZSigma(remap=None)`` -> `"zsigma"`. Smoothstep sigma->z
     blend.
 
     REFUSED by `validate_config` today. The deep branch reads
@@ -30,42 +40,42 @@ class ZSigma:
     table is filled in metres; use `ZStarSigma` for a sigma/z* blend
     meanwhile."""
 
-    def __init__(self, remap="ppm"):
+    def __init__(self, remap=None):
         self.remap = remap
 
     def apply(self, config):
         config.vcoord.vcoord_type = "zsigma"
-        config.vcoord.remap_method = self.remap
+        _set_remap(config, self.remap)
 
 
 class ZStar:
-    """``ZStar(remap="ppm")`` -> `"zstar"`. MOM6 z*: the `z_fixed`
+    """``ZStar(remap=None)`` -> `"zstar"`. MOM6 z*: the `z_fixed`
     nominal profile (`[vcoord] z_fixed_profile`, uniform by default)
     dilated per column by `(H + eta)/H` over partial bed cells and inert
     bed fillers. Pair with `zfixed_closed_faces` on sloping topography.
     Refused under an ice-shelf cavity and with wet/dry."""
 
-    def __init__(self, remap="ppm"):
+    def __init__(self, remap=None):
         self.remap = remap
 
     def apply(self, config):
         config.vcoord.vcoord_type = "zstar"
-        config.vcoord.remap_method = self.remap
+        _set_remap(config, self.remap)
 
 
 class ZStarSigma:
     """-> `"zstar_sigma"`. Sigma in shallow water, z*-lite in deep."""
 
-    def __init__(self, remap="ppm"):
+    def __init__(self, remap=None):
         self.remap = remap
 
     def apply(self, config):
         config.vcoord.vcoord_type = "zstar_sigma"
-        config.vcoord.remap_method = self.remap
+        _set_remap(config, self.remap)
 
 
 class ZStarFull:
-    """``ZStarFull(h_surf_target=0.0, h_min=1e-4, remap="ppm")``
+    """``ZStarFull(h_surf_target=0.0, h_min=1e-4, remap=None)``
 
     -> `"zstar_full"` + `zstar_h_surf_target`, `zstar_h_min`. Per-column
     `z_ref` from local bathymetry; surface layer anchored at
@@ -93,29 +103,29 @@ class ZStarFull:
     coordinates carry the opposite (keep-alive) contract on the same knob.
     """
 
-    def __init__(self, h_surf_target=0.0, h_min=1e-4, remap="ppm"):
+    def __init__(self, h_surf_target=0.0, h_min=1e-4, remap=None):
         self.h_surf_target, self.h_min, self.remap = (
             h_surf_target, h_min, remap)
 
     def apply(self, config):
         config.vcoord.vcoord_type = "zstar_full"
-        config.vcoord.remap_method = self.remap
+        _set_remap(config, self.remap)
         config.vcoord.zstar_h_surf_target = float(self.h_surf_target)
         config.vcoord.zstar_h_min = float(self.h_min)
 
 
 class Isopycnal:
     """``Isopycnal(rho_light=1020.0, rho_dense=1030.0, ref_pressure=2e7,
-    remap="ppm")`` -> `"rho"` + `rho_target_*` + `rho_ref_pressure`."""
+    remap=None)`` -> `"rho"` + `rho_target_*` + `rho_ref_pressure`."""
 
     def __init__(self, rho_light=1020.0, rho_dense=1030.0,
-                 ref_pressure=2e7, remap="ppm"):
+                 ref_pressure=2e7, remap=None):
         self.rho_light, self.rho_dense = rho_light, rho_dense
         self.ref_pressure, self.remap = ref_pressure, remap
 
     def apply(self, config):
         config.vcoord.vcoord_type = "rho"
-        config.vcoord.remap_method = self.remap
+        _set_remap(config, self.remap)
         config.vcoord.rho_target_light = float(self.rho_light)
         config.vcoord.rho_target_dense = float(self.rho_dense)
         config.vcoord.rho_ref_pressure = float(self.ref_pressure)
@@ -124,45 +134,48 @@ class Isopycnal:
 class Hycom:
     """-> `"hycom"`. Hybrid."""
 
-    def __init__(self, remap="ppm"):
+    def __init__(self, remap=None):
         self.remap = remap
 
     def apply(self, config):
         config.vcoord.vcoord_type = "hycom"
-        config.vcoord.remap_method = self.remap
+        _set_remap(config, self.remap)
 
 
 class Lagrangian:
     """-> `"lagrangian"`. Pairs with `[ocean.isopycnal]` grounding
     knobs, which are generated-layer only."""
 
-    def __init__(self, remap="ppm"):
+    def __init__(self, remap=None):
         self.remap = remap
 
     def apply(self, config):
         config.vcoord.vcoord_type = "lagrangian"
-        config.vcoord.remap_method = self.remap
+        _set_remap(config, self.remap)
 
 
 class ALE:
-    """``ALE(remap="ppm", regrid_time_scale=0.0, conserve_ke=False,
-    thickness_config="sigma")``
+    """``ALE(remap=None, regrid_time_scale=None, conserve_ke=None,
+    thickness_config=None)``
 
     -> `remap_method`, `regrid_time_scale`, `remap_vel_conserve_ke`,
-    `thickness_config`. A MODIFIER on any of the vcoord objects above --
-    apply it AFTER the vcoord object so its `remap_method` wins if both
-    set one.
+    `thickness_config`. Goes next to a coordinate:
+    ``vcoord=[ZStar(), ALE(remap="ppm_h4")]``. What is left None keeps the
+    model default.
     """
 
-    def __init__(self, remap="ppm", regrid_time_scale=0.0,
-                 conserve_ke=False, thickness_config="sigma"):
+    def __init__(self, remap=None, regrid_time_scale=None,
+                 conserve_ke=None, thickness_config=None):
         self.remap = remap
         self.regrid_time_scale = regrid_time_scale
         self.conserve_ke = conserve_ke
         self.thickness_config = thickness_config
 
     def apply(self, config):
-        config.vcoord.remap_method = self.remap
-        config.vcoord.regrid_time_scale = float(self.regrid_time_scale)
-        config.vcoord.remap_vel_conserve_ke = bool(self.conserve_ke)
-        config.vcoord.thickness_config = self.thickness_config
+        _set_remap(config, self.remap)
+        if self.regrid_time_scale is not None:
+            config.vcoord.regrid_time_scale = float(self.regrid_time_scale)
+        if self.conserve_ke is not None:
+            config.vcoord.remap_vel_conserve_ke = bool(self.conserve_ke)
+        if self.thickness_config is not None:
+            config.vcoord.thickness_config = self.thickness_config

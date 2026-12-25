@@ -70,10 +70,8 @@ class FiniteVolumeMOM6:
 class VelocityTruncation:
     """``VelocityTruncation(maxvel=0.0, cfl_trunc=0.0)`` -> same group.
 
-    A numerical safety net, not a PGF variant -- kept as a separate
-    object because CLAUDE.md's `if/else` NaN-laundering rule makes it
-    load-bearing: an unguarded clamp turns corruption into plausible
-    extreme values under `-fast`.
+    A numerical safety net, not a pressure scheme; give it next to one:
+    ``pressure=[FiniteVolumeMOM6(), VelocityTruncation(maxvel=6.0)]``.
     """
 
     def __init__(self, maxvel=0.0, cfl_trunc=0.0):

@@ -98,8 +98,9 @@ class PorousBarriers:
     masking_depth=0.0)`` -> `[ocean.porous] enable=true`
 
     `source="file"` raises (deferred in the Fortran). Incompatible with
-    `BarotropicSolver(halo>0)` and with `WetDry` -- checked at compose
-    time, where both objects are visible.
+    `BarotropicSolver(halo>0)` and with `WetDry`; the model refuses either
+    pair at create. Give it next to the solver:
+    ``barotropic=[BarotropicSolver(auto=True), PorousBarriers()]``.
     """
 
     def __init__(self, source="resolved", eta_interp="max",
@@ -120,7 +121,9 @@ class PorousBarriers:
 
 class WetDry:
     """``WetDry(dry_depth=0.05, rewet_depth=0.1, land_margin=5.0,
-    heat_full_depth=0.0)`` -> `[ocean.wetdry] enable=true` Single-rank."""
+    heat_full_depth=0.0)`` -> `[ocean.wetdry] enable=true` Single-rank.
+    ``barotropic=[BarotropicSolver(auto=True), WetDry()]``, with
+    ``continuity=Continuity(ppm_limit_pos=True)``."""
 
     def __init__(self, dry_depth=0.05, rewet_depth=0.1, land_margin=5.0,
                  heat_full_depth=0.0):
