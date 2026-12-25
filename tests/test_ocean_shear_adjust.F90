@@ -722,7 +722,7 @@ contains
                if (n_opt == 0) kd_off = sa_live%kd_int(IP, JP, :)
                ok = (maxval(sa_live%kd_int) > 0.0_wp) .eqv. (n_column == 2)
                if (n_column == 2 .and. n_opt > 0) ok = ok .and. &
-                                                 maxval(abs(sa_live%kd_int(IP, JP, :) - kd_off)) > 0.1_wp*maxval(kd_off)
+                                                       maxval(abs(sa_live%kd_int(IP, JP, :) - kd_off)) > 0.1_wp*maxval(kd_off)
                call check(error, ok, "live layers alone: must mix in the unstable column only, and each option act")
                if (allocated(error)) exit checks
                do n_jump = 1, 2
