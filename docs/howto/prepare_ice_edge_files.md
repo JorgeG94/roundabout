@@ -72,7 +72,7 @@ east_file = "INPUT/ice_east.nc"
 ```
 
 Four variables are registered per edge in the shared reader: raise
-`[ocean.data] max_fields` (default 16) when a prescribed atmosphere runs too.
+`[ocean.data] max_fields` (default 32) when a full set of forcing files does not fit.
 
 The ice enters with the velocity of the ice inside the edge, or with the free drift
 of thin ice where there is none inside. The velocity of the source is not used.

@@ -104,7 +104,7 @@ east = "open"
 flather_form = "full"
 
 [ocean.data]
-max_fields = 24
+max_fields = 48
 
 [ocean.obc_data]
 east_file = "INPUT/ocean_east.nc"
@@ -112,7 +112,7 @@ ssh_offset = 1.4
 ```
 
 Four variables are registered per edge in the shared reader, whose `[ocean.data]
-max_fields` is 16 by default. The sea ice files and a prescribed atmosphere take more.
+max_fields` is 32 by default. The sea ice files and a prescribed atmosphere take more.
 
 With `radiation_scheme = "anomaly"` (default) the layers of the velocity are the file's
 where its current enters the domain, and the model's where it leaves. With `"orlanski"` they

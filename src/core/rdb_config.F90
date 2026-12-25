@@ -3606,8 +3606,10 @@ module rdb_config
       !! at setup and gets back an opaque `id`.  A field never appears
       !! here.  Zero registered fields on every shipped input today
       !! ⇒ `ocean_data_input_update_all` is a no-op ⇒ bit-identical.
-      integer :: max_fields = 16
-         !! Size of the reader's field registry.  A registration beyond
+      integer :: max_fields = 32
+         !! Size of the reader's field registry.  A free slot costs one
+         !! descriptor, no field storage.  An OM3 input registers 15, the
+         !! slab's reference fluxes 2 more.  A registration beyond
          !! this is a fail-loud abort (`max_fields >= 1` is enforced by
          !! the schema `min=1`).
       logical :: verbose = .false.

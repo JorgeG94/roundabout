@@ -8302,7 +8302,7 @@ class OceanData(Group):
         doc="Size of the reader's field registry",
         units='',
         required=False,
-        default=16,
+        default=32,
         has_min=True,
         vmin=1,
     )

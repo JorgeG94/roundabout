@@ -1387,7 +1387,7 @@ Shared time-varying NetCDF input reader (PR-14): registry sizing only.
 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
-| `max_fields` | `16` |  | Size of the reader's field registry |
+| `max_fields` | `32` |  | Size of the reader's field registry |
 | `verbose` | `false` |  | Log every bracket advance (field, records, weight, time) |
 
 ### [ocean.dataovr]
