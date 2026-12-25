@@ -64,6 +64,7 @@ contains
                   new_unittest("step_fires_at_cadence", test_step_fires), &
                   new_unittest("register_default_diags_six_vars", test_default_diag_set), &
                   new_unittest("diags_spec_adds_derived", test_extra_diags), &
+                  new_unittest("diags_spec_refusal_returns", test_refused_entries), &
                   new_unittest("diags_spec_empty_noop", test_extra_diags_empty), &
                   new_unittest("diags_spec_off_skips_canonical", test_disable_diags), &
                   new_unittest("diags_spec_blank_keeps_canonical", test_disable_diags_empty), &
@@ -370,6 +371,31 @@ contains
       end block checks
       call state%destroy()
    end subroutine test_extra_diags_empty
+
+   subroutine test_refused_entries(error)
+      !! With `ierr`, a refused entry returns its reason instead of stopping: the first problem of an
+      !! entry with two, and a suggestion for a name one letter off.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      integer :: ierr
+      checks: block
+         call setup_state(grid, state)
+         call error_ring_clear()
+         call apply_diag_selection(state, "KE:hourly:as=9x", dt_out=3600.0_wp, ierr=ierr)
+         call check(error, ierr /= 0, "an unknown attribute is refused")
+         if (allocated(error)) exit checks
+         call check(error, index(error_ring_get(0), "unknown attribute 'hourly'") > 0, &
+                    "the first problem is the one reported")
+         if (allocated(error)) exit checks
+         call apply_diag_selection(state, "temperatur", dt_out=3600.0_wp, ierr=ierr)
+         call check(error, ierr /= 0, "an unknown name is refused")
+         if (allocated(error)) exit checks
+         call check(error, index(error_ring_get(0), "'temperature'") > 0, "the near name is suggested")
+      end block checks
+      call error_ring_clear()
+      call state%destroy()
+   end subroutine test_refused_entries
 
    subroutine test_disable_diags(error)
       !! A `:off` entry skips registration of the named canonical diag

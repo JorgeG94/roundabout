@@ -245,6 +245,8 @@ contains
       end if
 
       if (h%cfg%dt_fixed <= 0.0_wp) then
+         call error_ring_push("[time] dt_fixed must be positive, got "//to_string(h%cfg%dt_fixed)// &
+                              ": the model advances with a fixed time step")
          status = int(OCEAN_STATUS_ERR_CONFIG_VALIDATE, c_int)
          call handle_destroy(c_handle)
          h => null()

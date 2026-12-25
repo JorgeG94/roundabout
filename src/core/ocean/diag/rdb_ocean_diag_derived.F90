@@ -8,7 +8,8 @@ module rdb_ocean_diag_derived
    use pic_logger, only: global_logger
    use rdb_constants, only: wp, GRAVITY, H_VANISHED
    use rdb_eos, only: TS_CONS_ABS
-   use rdb_error_ring, only: error_ring_push, fail
+   use rdb_error_ring, only: fail
+   use rdb_nml_schema, only: suggest
    use rdb_ocean_diag, only: ocean_diag_t, diag_fill_proc, diag_remap_proc, &
                              DIAG_OP_MEAN, DIAG_OP_INSTANT, DIAG_OP_INTEGRAL, DIAG_OP_UNSET, &
                              DIAG_VGRID_LAYER, DIAG_VGRID_SURFACE, DIAG_COORD_UNSET, &
@@ -16,7 +17,8 @@ module rdb_ocean_diag_derived
                              DIAG_MISSING_VALUE, cadence_is_monthly
    use rdb_ocean_diag_fills, only: register_default_diags, is_canonical_diag_name, &
                                    coord_remap_proc, diag_mask_vanished_is_on, &
-                                   canonical_diag_gate_hint
+                                   canonical_diag_gate_hint, canonical_diag_catalog_size, &
+                                   canonical_diag_catalog_name
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
    use rdb_ocean_surface_flux_diag, only: surface_flux_diag_request, SFD_NAPPLIED, SFD_FRAZIL, &
@@ -516,10 +518,11 @@ contains
       end do
    end function derived_catalog_requires
 
-   subroutine register_derived(state, name, time_op, dt_out, coord, out_name)
+   subroutine register_derived(state, name, time_op, dt_out, coord, out_name, ierr)
        !! Register ONE derived diagnostic by catalog `name` (used by `apply_diag_selection`): look
        !! it up and forward to `state%diag%register(...)` with the catalog metadata + correct
-       !! buffer shape. Error-stops on an unknown name. `coord` (a `DIAG_VGRID_*`) sets the output
+       !! buffer shape. An unknown name, or one whose prerequisite is off, sets `ierr` and registers
+       !! nothing (`error stop` when `ierr` is absent). `coord` (a `DIAG_VGRID_*`) sets the output
        !! vgrid for a LAYERED diag + attaches the conservative remap (2D entries ignore it);
        !! default LAYER. Remaps INTENSIVE. `out_name` is the name it is registered under (default `name`).
       type(ocean_state_t), intent(inout), target :: state
@@ -528,11 +531,13 @@ contains
       real(wp), intent(in), optional :: dt_out
       integer, intent(in), optional :: coord
       character(len=*), intent(in), optional :: out_name
+      integer, intent(out), optional :: ierr
       integer :: i, idx, nx, ny, nz, n3, ocoord
       character(len=64) :: reg_name
       type(derived_entry_t) :: entry
       procedure(diag_remap_proc), pointer :: remap
 
+      if (present(ierr)) ierr = OCEAN_STATUS_OK
       call ensure_catalog_initialised()
 
       idx = 0
@@ -543,11 +548,9 @@ contains
          end if
       end do
       if (idx == 0) then
-         call error_ring_push("unknown derived diagnostic '"//trim(name)// &
-                              "'; valid names: "//catalog_name_list())
-         call global_logger%error("unknown derived diagnostic '"//trim(name)// &
-                                  "'; valid names: "//catalog_name_list())
-         error stop "register_derived: unknown derived diagnostic name"
+         call fail("unknown derived diagnostic '"//trim(name)//"'"//diag_name_hint(trim(name)), &
+                   ierr, OCEAN_STATUS_ERR_SETUP)
+         return
       end if
       entry = CATALOG(idx)
       if (state%eos%ts_convention == TS_CONS_ABS) then
@@ -563,51 +566,54 @@ contains
       case (DERIVED_REQ_CAVITY_DYN)
          if (.not. state%metrics%use_cavity) then
             call derived_requires_fail(trim(entry%name), "[ocean.cavity_dyn] enable", &
-                                       "the ice-shelf draft geometry")
+                                       "the ice-shelf draft geometry", ierr)
          end if
       case (DERIVED_REQ_CAVITY_MELT)
          if (.not. state%cavity_flux%enable) then
             call derived_requires_fail(trim(entry%name), "[ocean.cavity_melt] enable", &
-                                       "the basal-melt interface slot")
+                                       "the basal-melt interface slot", ierr)
          end if
       case (DERIVED_REQ_THERMO)
          if (.not. state%surface_flux%diag_thermo) then
             call derived_requires_fail(trim(entry%name), "[ocean.thermo] enable_thermodynamics", &
-                                       "the surface tracer deposits")
+                                       "the surface tracer deposits", ierr)
          end if
       case (DERIVED_REQ_FLUX_COMPONENTS, DERIVED_REQ_ICE_COMPONENTS)
          if (.not. state%surface_flux%use_components) then
             call derived_requires_fail(trim(entry%name), "[ocean.forcing] enable_components", &
-                                       "the surface flux components")
+                                       "the surface flux components", ierr)
          end if
          if (entry%requires == DERIVED_REQ_ICE_COMPONENTS .and. .not. state%ice%enable) then
-            call derived_requires_fail(trim(entry%name), "[ocean.ice] enable", "the sea-ice fluxes")
+            call derived_requires_fail(trim(entry%name), "[ocean.ice] enable", "the sea-ice fluxes", ierr)
          end if
       case (DERIVED_REQ_ICE)
          if (.not. state%ice%enable) then
-            call derived_requires_fail(trim(entry%name), "[ocean.ice] enable", "the frazil heat")
+            call derived_requires_fail(trim(entry%name), "[ocean.ice] enable", "the frazil heat", ierr)
          end if
       case (DERIVED_REQ_RESTORE_T)
          if (.not. (state%surface_flux%has_restore_T .and. state%surface_flux%diag_thermo)) then
             call derived_requires_fail(trim(entry%name), &
                                        "[ocean.restore] piston_t /= 0 with enable_restore_temp", &
-                                       "the SST restoring deposit")
+                                       "the SST restoring deposit", ierr)
          end if
       case (DERIVED_REQ_RESTORE_S)
          if (.not. (state%surface_flux%diag_thermo .and. &
                     (state%surface_flux%has_restore_S .or. state%surface_flux%has_restore_S_file))) then
             call derived_requires_fail(trim(entry%name), &
                                        "[ocean.restore] piston_s /= 0 with enable_restore_salt", &
-                                       "the SSS restoring deposit")
+                                       "the SSS restoring deposit", ierr)
          end if
       case (DERIVED_REQ_GM)
          if (.not. state%gm%enable) then
             call derived_requires_fail(trim(entry%name), "[ocean.gm] enable", &
-                                       "the Gent-McWilliams bolus transport")
+                                       "the Gent-McWilliams bolus transport", ierr)
          end if
       case default
          continue
       end select
+      if (present(ierr)) then
+         if (ierr /= OCEAN_STATUS_OK) return
+      end if
 
       reg_name = entry%name
       if (present(out_name)) reg_name = out_name
@@ -616,7 +622,10 @@ contains
       ny = size(state%barotropic%h, 2)
       nz = state%multilayer%nz_ml
       if (entry%flux_slot > 0) then
-         call check_deposit_time_op(entry, state%surface_flux%diag_therm_ratio, time_op)
+         call check_deposit_time_op(entry, state%surface_flux%diag_therm_ratio, time_op, ierr)
+         if (present(ierr)) then
+            if (ierr /= OCEAN_STATUS_OK) return
+         end if
          call surface_flux_diag_request(state%surface_flux, state%multilayer, nx, ny, entry%flux_slot)
       end if
       n3 = nz
@@ -671,45 +680,42 @@ contains
       ok = time_op == DIAG_OP_MEAN .or. time_op == DIAG_OP_INTEGRAL
    end function deposit_time_op_ok
 
-   subroutine check_deposit_time_op(entry, therm_ratio, time_op)
+   subroutine check_deposit_time_op(entry, therm_ratio, time_op, ierr)
       !! Refuse an applied surface flux whose time operator would not give a flux.
       type(derived_entry_t), intent(in) :: entry
       integer, intent(in) :: therm_ratio
       integer, intent(in), optional :: time_op
-      character(len=:), allocatable :: msg
+      integer, intent(inout), optional :: ierr
+         !! Set on a refusal, else untouched. Absent: `error stop`.
 
       if (deposit_time_op_ok(entry%flux_slot, therm_ratio, time_op)) return
-      msg = "[ocean.diag] diags: '"//trim(entry%name)//"' needs ':mean' or ':integral' with "// &
-            "[ocean.vmix] dt_therm_ratio > 1: the whole thermo interval is deposited on one step, "// &
-            "so a single sample is not a flux."
-      call error_ring_push(msg)
-      call global_logger%error(msg)
-      error stop "register_derived: surface flux diagnostic needs a time mean"
+      call fail("[ocean.diag] diags: '"//trim(entry%name)//"' needs ':mean' or ':integral' with "// &
+                "[ocean.vmix] dt_therm_ratio > 1: the whole thermo interval is deposited on one step, "// &
+                "so a single sample is not a flux.", ierr, OCEAN_STATUS_ERR_SETUP)
    end subroutine check_deposit_time_op
 
-   subroutine derived_requires_fail(name, knob, what)
-       !! Fail loud on a derived diagnostic whose prerequisite knob is off. Same three steps as
-       !! `register_derived` for an unknown name (error ring, logger, `error stop`), so the C ABI
-       !! and the console both see it.
+   subroutine derived_requires_fail(name, knob, what, ierr)
+       !! Fail loud on a derived diagnostic whose prerequisite knob is off, through `fail` as
+       !! `register_derived` does for an unknown name.
       character(len=*), intent(in) :: name
          !! Catalog name the user asked for.
       character(len=*), intent(in) :: knob
          !! The input key that has to be on.
       character(len=*), intent(in) :: what
          !! One phrase naming what that knob builds.
-      character(len=:), allocatable :: msg
-      msg = "[ocean.diag] diags requested '"//name//"', which reads "//what// &
-            " and therefore requires "//knob//"=.true.  Refused rather than "// &
-            "registered: the fill would be a plane of missing values, which is "// &
-            "indistinguishable from a physical answer once it reaches a figure."
-      call error_ring_push(msg)
-      call global_logger%error(msg)
-      error stop "register_derived: derived diagnostic requires a knob that is off"
+      integer, intent(inout), optional :: ierr
+         !! Set to the setup error code. Absent: `error stop`.
+
+      call fail("[ocean.diag] diags requested '"//name//"', which reads "//what// &
+                " and therefore requires "//knob//"=.true.  Refused rather than "// &
+                "registered: the fill would be a plane of missing values, which is "// &
+                "indistinguishable from a physical answer once it reaches a figure.", &
+                ierr, OCEAN_STATUS_ERR_SETUP)
    end subroutine derived_requires_fail
 
    subroutine check_diag_specs(specs, ierr)
-      !! Refuse `diags` entries that cannot each have their own output, logging and pushing one reason per
-      !! bad entry (`diag_spec_conflict`). `ierr` absent: `error stop`.
+      !! Refuse `diags` entries that name no diagnostic or cannot each have their own output, logging and
+      !! pushing one reason per bad entry (`diag_spec_conflict`). `ierr` absent: `error stop`.
       type(diag_spec_t), intent(in) :: specs(:)
       integer, intent(out), optional :: ierr
       character(len=:), allocatable :: reason
@@ -718,6 +724,12 @@ contains
       istat = OCEAN_STATUS_OK
       do i = 1, size(specs)
          reason = diag_spec_conflict(specs, i)
+         if (len(reason) == 0 .and. .not. specs(i)%off) then
+            if (.not. is_canonical_diag_name(trim(specs(i)%name)) .and. &
+                derived_catalog_requires(trim(specs(i)%name)) < 0) then
+               reason = "there is no diagnostic of that name"//diag_name_hint(trim(specs(i)%name))
+            end if
+         end if
          if (len(reason) == 0) cycle
          call fail("[ocean.diag] diags entry '"//trim(specs(i)%entry)//"' is refused: "//reason, &
                    istat, OCEAN_STATUS_ERR_SETUP)
@@ -777,7 +789,7 @@ contains
        !! `:cadence` / `:op` / `:coord` overrides), then registers spec-named derived diagnostics.
        !! `default_coord` (`DIAG_VGRID_*`, default LAYER) is the global output vgrid for layered
        !! diagnostics without a per-diag `:coord`. A spec name that is neither canonical nor derived
-       !! fails loud via `register_derived`; `:off` on an unregistered non-canonical name is a
+       !! is refused by `check_diag_specs`; `:off` on an unregistered non-canonical name is a
        !! no-op.
        !! Each entry is an output of its own (`:as=` names a repeat). Entries `check_diag_specs` refuses
        !! register nothing: `ierr` is set, or `error stop` without it.
@@ -827,7 +839,10 @@ contains
          coord = dcoord
          if (specs(i)%coord /= DIAG_COORD_UNSET) coord = specs(i)%coord
          call register_derived(state, trim(specs(i)%name), time_op=op, dt_out=dto, coord=coord, &
-                               out_name=trim(diag_spec_output_name(specs(i))))
+                               out_name=trim(diag_spec_output_name(specs(i))), ierr=ierr)
+         if (present(ierr)) then
+            if (ierr /= OCEAN_STATUS_OK) return
+         end if
       end do
    end subroutine apply_diag_selection
 
@@ -849,17 +864,23 @@ contains
       end if
    end function gate_clause
 
-   function catalog_name_list() result(list)
-      !! Comma-separated list of catalog diagnostic names (for error text).
-      character(len=:), allocatable :: list
-      integer :: i
-      call ensure_catalog_initialised()
-      list = ""
-      do i = 1, N_CATALOG
-         if (i > 1) list = list//", "
-         list = list//trim(CATALOG(i)%name)
+   function diag_name_hint(name) result(hint)
+      !! ` (did you mean 'x'?)` for the closest canonical or derived name, else empty.
+      character(len=*), intent(in) :: name
+      character(len=:), allocatable :: hint
+      character(len=64), allocatable :: names(:)
+      integer :: i, nc
+
+      nc = canonical_diag_catalog_size()
+      allocate (names(nc + derived_catalog_size()))
+      do i = 1, nc
+         names(i) = canonical_diag_catalog_name(i)
       end do
-   end function catalog_name_list
+      do i = nc + 1, size(names)
+         names(i) = derived_catalog_name(i - nc)
+      end do
+      hint = suggest(name, names)
+   end function diag_name_hint
 
    ! ---------------------------------------------------------------------
    ! Fill procedures

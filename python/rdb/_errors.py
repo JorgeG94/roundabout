@@ -242,7 +242,10 @@ def check(status: int, context: str = ""):
     if status == _ffi.OK:
         return
     trace = _read_ring()
-    if trace:
+    if trace and status == _ffi.ERR_CONFIG_VALIDATE:
+        # Independent checks, so every one that fired is a reason.
+        message = "\n".join(reversed(trace))
+    elif trace:
         message = trace[0]
     else:
         message = (
