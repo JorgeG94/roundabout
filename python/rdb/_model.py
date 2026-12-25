@@ -15,6 +15,7 @@ returns a handle in the PENDING window so ``stage_bathymetry`` /
 
 from __future__ import annotations
 
+import array
 import ctypes
 import weakref
 from pathlib import Path
@@ -117,8 +118,32 @@ _FIELDS_2D = {
 }
 
 
+# Read by name through `rdb_ocean_get_field2d_ptr`:
+# name -> (Fortran name, location, units, long_name).
+_GEOGRAPHIC = {
+    "lon": ("geolon", (C, C), "degrees_east", "longitude of cell centres"),
+    "lat": ("geolat", (C, C), "degrees_north", "latitude of cell centres"),
+    "lon_corner": ("geolon_corner", (F, F), "degrees_east",
+                   "longitude of cell corners"),
+    "lat_corner": ("geolat_corner", (F, F), "degrees_north",
+                   "latitude of cell corners"),
+}
+
+_NAMED_2D = {
+    **_GEOGRAPHIC,
+    "dx": ("dx", (C, C), "m", "cell width in x"),
+    "dy": ("dy", (C, C), "m", "cell width in y"),
+    "area": ("area", (C, C), "m^2", "cell area"),
+    "dy_u": ("dy_u", (F, C), "m",
+             "open width of the u faces, for transports; 0 on land"),
+    "dx_v": ("dx_v", (C, F), "m",
+             "open width of the v faces, for transports; 0 on land"),
+}
+
+
 #: Every name that reads as a solver array on a :class:`Model`.
-_FIELD_NAMES = frozenset(_FIELDS_3D) | frozenset(_FIELDS_2D) | {
+_FIELD_NAMES = frozenset(_FIELDS_3D) | frozenset(_FIELDS_2D) | frozenset(
+    _NAMED_2D) | {
     "temperature", "salinity", "ssh"}
 
 #: Curated top-level keywords that mean "compose from P5 objects" --
@@ -334,6 +359,8 @@ class Model:
             self._pending = True
             _claim_live_model(self)
             try:
+                if composed.metrics is not None:
+                    self.stage_metrics(*composed.metrics)
                 if composed.bathymetry_stage is not None:
                     depth, convention = composed.bathymetry_stage
                     self.stage_bathymetry(depth, convention)
@@ -851,8 +878,56 @@ class Model:
             getter_name, loc, units, long_name, setter_name = _FIELDS_2D[name]
             return self._get_field(name, getter_name, 2, loc, units,
                                     long_name, setter_name)
+        if name in _NAMED_2D:
+            return self._named_field(name)
         raise AttributeError(
             f"{type(self).__name__!r} object has no attribute {name!r}")
+
+    def _named_field(self, name):
+        self._check_alive()
+        if name in _GEOGRAPHIC and self._is_cartesian():
+            raise RdbUnsupportedError(
+                f"model.{name}: a Cartesian grid has no longitude or "
+                f"latitude; model.h.nodes() gives x and y in metres")
+        fname, loc, units, long_name = _NAMED_2D[name]
+        enc = fname.encode("utf-8")
+        ptr = ctypes.c_void_p()
+        nx, ny, gen = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+        check(self._lib.rdb_ocean_get_field2d_ptr(
+            self._handle, enc, len(enc), ctypes.byref(ptr),
+            ctypes.byref(nx), ctypes.byref(ny), ctypes.byref(gen)),
+            "rdb_ocean_get_field2d_ptr")
+        return Field(self, name, ptr.value, (nx.value, ny.value), gen.value,
+                     loc, units=units, long_name=long_name)
+
+    def _is_cartesian(self):
+        geographic = ctypes.c_int()
+        check(self._lib.rdb_ocean_get_has_lonlat(
+            self._handle, ctypes.byref(geographic)),
+            "rdb_ocean_get_has_lonlat")
+        return geographic.value == 0
+
+    def _origin(self):
+        """South-west corner of a Cartesian grid in metres: the ``x=``,
+        ``y=`` start of a `RectilinearGrid`, else (0, 0)."""
+        origin = self._composed.origin if self._composed else None
+        return origin or (0.0, 0.0)
+
+    @property
+    def z(self):
+        """Height of the layer centres (m, positive up, 0 at the resting
+        surface), from the current `h` and `bathymetry`: an (nx, ny, nz)
+        snapshot in nested lists, ``k = 0`` at the bed like every field."""
+        h = self.h
+        flat = h._flat()
+        n = h.shape[0] * h.shape[1]
+        below = [-b for b in self.bathymetry._flat()]
+        out = array.array("d")
+        for k in range(h.shape[2]):
+            layer = flat[k * n:(k + 1) * n]
+            out.extend([z + 0.5 * dz for z, dz in zip(below, layer)])
+            below = [z + dz for z, dz in zip(below, layer)]
+        return _ffi.nest_flat(out, h.shape)
 
     def __setattr__(self, name, value):
         # `model.h = x` would only hide the field behind a Python attribute.

@@ -59,6 +59,9 @@ module rdb_handle
       type(restart_schedule_t) :: restarts
          !! `[output] restart_interval` cadence and the default restart filename.
 #endif
+      logical :: has_lonlat = .false.
+         !! The grid has longitudes and latitudes: any `grid_config` but Cartesian, or a staged
+         !! supergrid.
       logical :: is_initialised = .false.
          !! True once create() has completed device mapping. `step`/
          !! `get_*` reject a handle that never got this far.

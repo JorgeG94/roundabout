@@ -635,10 +635,12 @@ one source of truth for it. ``axis_units`` mirrors MOM6's ``AXIS_UNITS``:
 under ``"degrees"`` the extent is read as degrees and ``dx`` becomes an arc
 length, which is the mode the MOM6 double-gyre reference uses.
 
-``SupergridGrid`` reads a MOM6 mosaic NetCDF and is the route to a stretched
-horizontal mesh. Only ``file=`` works: the in-memory array form needs a
-Fortran symbol that is still ``private``, and asking for it raises
-:class:`~rdb.RdbUnsupportedError` saying which one.
+``SupergridGrid`` is the route to a stretched or curvilinear horizontal mesh.
+``file=`` reads a MOM6 mosaic NetCDF; ``x=, y=, dx=, dy=, area=`` give the same
+supergrid as arrays, at twice the model's resolution (degrees, m and m²; the
+docstring has the shapes). A global one takes ``topology=(Topology.PERIODIC,
+Topology.BOUNDED)``, and ``north_fold=True`` when it closes in a tripolar
+seam.
 
 ``LatitudeLongitudeGrid`` derives topology when none is given: x is periodic
 exactly when the longitude extent is 360 degrees, y is always bounded.
@@ -972,6 +974,20 @@ What is on the model
      - ``(nx, ny)``
      - no
      - 1 wet, 0 land, at T points.
+   * - ``lon``, ``lat``; ``lon_corner``, ``lat_corner``
+     - ``(nx, ny)``; ``(nx+1, ny+1)``
+     - no
+     - Degrees, at cell centres and corners. A Cartesian grid has none and
+       raises. ``field.nodes()`` works on both.
+   * - ``dx``, ``dy``, ``area``
+     - ``(nx, ny)``
+     - no
+     - Cell widths, m, and area, m².
+   * - ``dy_u``, ``dx_v``
+     - ``(nx+1, ny)``, ``(nx, ny+1)``
+     - no
+     - Open widths of the ``u`` and ``v`` faces, m, 0 on land. The volume
+       transport through a face is ``hu * dy_u`` or ``hv * dx_v``.
    * - ``temperature``, ``salinity``
      - ``(nx, ny, nz)``
      - yes
@@ -990,6 +1006,23 @@ Celsius and the view is zero-copy and writable:
 A vanished (filler) layer holds the last concentration it carried: it is
 finite, **not** NaN. Where a plot or an average must skip such layers, mask
 on ``model.h`` (the solver's dynamic-vanish threshold is ``1.5e-4 m``).
+
+Where a field sits
+------------------
+
+``field.nodes()`` returns the horizontal position of every point of a field at
+its own stagger: longitude and latitude in degrees, or ``x`` and ``y`` in
+metres on a ``RectilinearGrid``. ``model.z`` has the height of the layer
+centres, m, positive up from the resting surface. With matplotlib:
+
+.. code-block:: python
+
+   lon, lat = model.temperature.nodes()
+   plt.pcolormesh(lon, lat, model.temperature[:, :, -1])
+
+   j = 40                                     # a section along x
+   x = [[row[j]] * nz for row in lon]
+   plt.pcolormesh(x, np.array(model.z)[:, j], model.temperature[:, j])
 
 Lazy synchronisation
 --------------------
@@ -1570,10 +1603,6 @@ a script actually reads.
 ``step()``, and the C ABI has no way to force a write between two:
 ``model.write_diagnostics()`` raises :class:`~rdb.RdbUnsupportedError`. Set
 ``every=`` small enough to cover what you need.
-
-**No grid coordinates.** ``field.nodes()`` raises — the C ABI exposes no
-longitude/latitude accessor yet. Derive coordinates from ``grid_info`` and
-the grid object's own parameters.
 
 **No passive-tracer registration from Python.** The registry is locked by the
 device map, so a tracer must be registered before ``enter_data``, which is

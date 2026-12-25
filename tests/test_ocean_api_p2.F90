@@ -18,6 +18,7 @@ module test_ocean_api_p2
                                                                              c_int, c_null_ptr, c_ptr
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
+   use rdb_ocean_status, only: OCEAN_STATUS_ERR_NOT_FOUND
    implicit none
    private
 
@@ -109,9 +110,31 @@ module test_ocean_api_p2
          real(c_double), intent(in) :: b_data(nx_p, ny_p)
          integer(c_int) :: status
       end function rdb_ocean_set_bathymetry
+
+      function rdb_ocean_get_field2d_ptr(c_handle, name, name_len, ptr, nx, ny, gen) &
+         result(status) bind(c, name="rdb_ocean_get_field2d_ptr")
+         import :: c_char, c_int, c_ptr
+         implicit none
+         type(c_ptr), intent(in), value :: c_handle
+         integer(c_int), intent(in), value :: name_len
+         character(kind=c_char), intent(in) :: name(name_len)
+         type(c_ptr), intent(out) :: ptr
+         integer(c_int), intent(out) :: nx, ny, gen
+         integer(c_int) :: status
+      end function rdb_ocean_get_field2d_ptr
+
+      function rdb_ocean_get_has_lonlat(c_handle, on_out) result(status) &
+         bind(c, name="rdb_ocean_get_has_lonlat")
+         import :: c_int, c_ptr
+         implicit none
+         type(c_ptr), intent(in), value :: c_handle
+         integer(c_int), intent(out) :: on_out
+         integer(c_int) :: status
+      end function rdb_ocean_get_has_lonlat
    end interface
 
    integer(c_int), parameter :: OK = 0
+   integer(c_int), parameter :: NOT_FOUND = int(OCEAN_STATUS_ERR_NOT_FOUND, c_int)
 
    ! Same tiny quiescent ocean column as test_rdb_ocean_api.
    integer, parameter :: ONX = 8, ONY = 6, ONZ = 3
@@ -125,7 +148,8 @@ contains
                   new_unittest("ocean_setter_no_clobber", test_setter_no_clobber), &
                   new_unittest("ocean_host_ptr_stable_across_step", &
                                test_host_ptr_stable_across_step), &
-                  new_unittest("ocean_set_wind_off_shelf", test_set_wind_off_shelf) &
+                  new_unittest("ocean_set_wind_off_shelf", test_set_wind_off_shelf), &
+                  new_unittest("ocean_field2d_by_name", test_field2d_by_name) &
                   ]
    end subroutine collect_ocean_api_p2_tests
 
@@ -378,5 +402,62 @@ contains
                     maxval(ty(ng + ICOV + 1:ng + ONX, ng + 2:ng + ONY)) < -0.04_wp, when//": open water has it")
       end subroutine check_faces
    end subroutine test_set_wind_off_shelf
+
+   subroutine test_field2d_by_name(error)
+      !! The extents give the stagger, a name this run does not have is NOT_FOUND with a null
+      !! pointer, and the grid says whether it has longitudes, also at (0, 0).
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: ABSENT(3) = [character(len=17) :: &
+                                                  "no_such_field", "ice_concentration", "ice_shelf_draft"]
+      type(c_ptr) :: handle, ptr
+      character(len=:), allocatable :: nml
+      real(wp), pointer :: dx(:, :)
+      integer(c_int) :: status, nx, ny, cx, cy, gen, on
+      integer :: n
+
+      nml = ocean_nml()
+      handle = c_null_ptr
+      status = rdb_ocean_create_from_string(nml, len(nml, kind=c_int), handle)
+      runblock: block
+         call check(error, status == OK, "create succeeds")
+         if (allocated(error)) exit runblock
+         status = rdb_ocean_get_field2d_ptr(handle, "dx", 2_c_int, ptr, nx, ny, gen)
+         call check(error, status == OK, "dx is there")
+         if (allocated(error)) exit runblock
+         call c_f_pointer(ptr, dx, [int(nx), int(ny)])
+         call check(error, maxval(abs(dx - 2000.0_wp)) <= 0.0_wp, "dx is the cell width")
+         if (allocated(error)) exit runblock
+         status = rdb_ocean_get_field2d_ptr(handle, "geolat_corner", 13_c_int, ptr, cx, cy, gen)
+         call check(error, status == OK .and. cx == nx + 1 .and. cy == ny + 1, "a corner field has one more")
+         if (allocated(error)) exit runblock
+         do n = 1, size(ABSENT)
+            status = rdb_ocean_get_field2d_ptr(handle, ABSENT(n), len_trim(ABSENT(n), kind=c_int), &
+                                               ptr, nx, ny, gen)
+            call check(error, status == NOT_FOUND .and. .not. c_associated(ptr), &
+                       "not found: "//trim(ABSENT(n)))
+            if (allocated(error)) exit runblock
+         end do
+         status = rdb_ocean_get_has_lonlat(handle, on)
+         call check(error, status == OK .and. on == 0, "a Cartesian grid has no longitudes")
+      end block runblock
+      status = rdb_ocean_destroy(handle)
+      if (allocated(error)) return
+
+      ! Quarter-degree cells from the equator at 0 E, where every coordinate is small or zero.
+      nml = ocean_nml()//"[ocean.grid]"//new_line("a")//'grid_config = "spherical"'//new_line("a")// &
+            "lon_west = 0.0"//new_line("a")//"lat_south = 0.0"//new_line("a")
+      n = index(nml, "dx = 2000.0")
+      nml(n:n + 10) = "dx = 0.2500"
+      n = index(nml, "dy = 2000.0")
+      nml(n:n + 10) = "dy = 0.2500"
+      handle = c_null_ptr
+      status = rdb_ocean_create_from_string(nml, len(nml, kind=c_int), handle)
+      call check(error, status == OK, "the lon-lat create succeeds")
+      if (.not. allocated(error)) then
+         status = rdb_ocean_get_has_lonlat(handle, on)
+         call check(error, status == OK .and. on == 1, "a lon-lat grid has longitudes")
+      end if
+      status = rdb_ocean_destroy(handle)
+   end subroutine test_field2d_by_name
 
 end module test_ocean_api_p2

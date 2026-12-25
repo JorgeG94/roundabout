@@ -57,6 +57,7 @@ module rdb_ocean_api
                                    ocean_seam_refresh_surface_stress
    use rdb_ocean_halo_width, only: required_halo
    use rdb_ocean_ic_inject, only: staged_tracer_t
+   use rdb_ocean_metrics, only: GRID_CONFIG_CARTESIAN, parse_grid_config
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
    use rdb_ocean_reinit, only: ocean_rebaseline_apply, ocean_balance_apply
    use rdb_ocean_state, only: ocean_state_restart_write
@@ -114,6 +115,8 @@ module rdb_ocean_api
    public :: rdb_ocean_get_kt_ptr
    public :: rdb_ocean_get_ks_ptr
    public :: rdb_ocean_get_wet_t_ptr
+   public :: rdb_ocean_get_field2d_ptr
+   public :: rdb_ocean_get_has_lonlat
    ! ---- P2: tracers by name ----
    public :: rdb_ocean_get_tracer_count
    public :: rdb_ocean_list_tracers
@@ -339,6 +342,7 @@ contains
          end if
       end if
 
+      if (parse_grid_config(h%cfg%ocean%grid%grid_config) /= GRID_CONFIG_CARTESIAN) h%has_lonlat = .true.
       call start_run_services(h)
 
       h%is_initialised = .true.
@@ -680,6 +684,7 @@ contains
       allocate (h%engine%staged_metrics_dx(nx, nyp), source=real(dx, wp))
       allocate (h%engine%staged_metrics_dy(nxp, ny), source=real(dy, wp))
       allocate (h%engine%staged_metrics_area(nx, ny), source=real(area, wp))
+      h%has_lonlat = .true.
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_stage_metrics
 
@@ -1610,6 +1615,89 @@ contains
       tmp => h%state%metrics%wet_T
       call fill_getter_2d(ptr, nx, ny, gen, tmp, h%state%dyn%outer_step_count)
    end function rdb_ocean_get_wet_t_ptr
+
+   function rdb_ocean_get_has_lonlat(c_handle, on_out) result(status) &
+      bind(c, name="rdb_ocean_get_has_lonlat")
+      !! 1 when the grid has longitudes and latitudes, 0 on a Cartesian grid.
+      type(c_ptr), intent(in), value :: c_handle
+      integer(c_int), intent(out) :: on_out
+      integer(c_int) :: status
+
+      type(ocean_handle_t), pointer :: h
+
+      on_out = 0_c_int
+      status = resolve_ocean(c_handle, h)
+      if (status /= OCEAN_STATUS_OK) return
+      if (h%has_lonlat) on_out = 1_c_int
+   end function rdb_ocean_get_has_lonlat
+
+   function rdb_ocean_get_field2d_ptr(c_handle, name, name_len, ptr, nx, ny, gen) &
+      result(status) bind(c, name="rdb_ocean_get_field2d_ptr")
+      !! A 2D array by name (list in `include/rdb_ocean.h`). The extents give the stagger: one
+      !! more than `nx_total` / `ny_total` on an axis means faces or corners. Read-only by contract.
+      !! `OCEAN_STATUS_ERR_NOT_FOUND` for a name that does not exist or that this run does not have.
+      type(c_ptr), intent(in), value :: c_handle
+      integer(c_int), intent(in), value :: name_len
+      character(kind=c_char), intent(in) :: name(name_len)
+      type(c_ptr), intent(out) :: ptr
+      integer(c_int), intent(out) :: nx, ny, gen
+      integer(c_int) :: status
+
+      type(ocean_handle_t), pointer :: h
+      real(wp), pointer :: tmp(:, :)
+      character(len=:), allocatable :: fname
+      integer :: ierr_local
+
+      ptr = c_null_ptr
+      nx = 0
+      ny = 0
+      gen = 0
+      status = resolve_ocean(c_handle, h)
+      if (status /= OCEAN_STATUS_OK) return
+
+      call c_to_f_string(name, name_len, fname)
+      call find_field2d(h, fname, tmp)
+      if (.not. associated(tmp)) then
+         call fail("rdb_ocean_get_field2d_ptr: this run has no field '"//fname//"'", &
+                   ierr_local, OCEAN_STATUS_ERR_NOT_FOUND)
+         status = int(ierr_local, c_int)
+         return
+      end if
+      call fill_getter_2d(ptr, nx, ny, gen, tmp, h%state%dyn%outer_step_count)
+   end function rdb_ocean_get_field2d_ptr
+
+   subroutine find_field2d(h, name, arr)
+      !! The array behind a `rdb_ocean_get_field2d_ptr` name; null when there is none. An array that
+      !! changes while the model steps must also be in `ocean_handle_refresh_host`; the grid metrics
+      !! are fixed after setup and valid on the host.
+      type(ocean_handle_t), pointer, intent(in) :: h
+      character(len=*), intent(in) :: name
+      real(wp), pointer, intent(out) :: arr(:, :)
+
+      nullify (arr)
+      select case (name)
+      case ("geolon")
+         arr => h%state%metrics%geolonT
+      case ("geolat")
+         arr => h%state%metrics%geolatT
+      case ("geolon_corner")
+         arr => h%state%metrics%geolonBu
+      case ("geolat_corner")
+         arr => h%state%metrics%geolatBu
+      case ("dx")
+         arr => h%state%metrics%dxT
+      case ("dy")
+         arr => h%state%metrics%dyT
+      case ("area")
+         arr => h%state%metrics%areaT
+      case ("dy_u")
+         arr => h%state%metrics%dy_cu
+      case ("dx_v")
+         arr => h%state%metrics%dx_cv
+      case default
+         ! Not one of these: `arr` stays null, which is the "not found" answer.
+      end select
+   end subroutine find_field2d
 
    ! ================================================================
    ! P2 — tracers by name (not index; budget attribution is

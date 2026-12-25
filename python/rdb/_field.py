@@ -245,14 +245,54 @@ class Field:
         return _ffi.nest_flat(self._flat(), self.shape)
 
     def nodes(self):
-        """Coordinates at this field's stagger point (deferred: no grid
-        metrics accessor is exposed by the C ABI yet, so this always
-        raises in P3)."""
-        raise RdbUnsupportedError(
-            f"{self._name}.nodes(): grid coordinate accessors are not "
-            f"part of the P3 C ABI surface (rdb_ocean.h has no "
-            f"geolon/geolat getter yet)."
-        )
+        """``(x, y)``: the horizontal position of every point of this field,
+        two ``(nx, ny)`` nested lists of the field's own horizontal shape.
+
+        Degrees east and north on a geographic grid; metres from the
+        south-west corner (or from the ``x=``, ``y=`` origin of a
+        ``RectilinearGrid``) on a Cartesian one. ``model.z`` has the heights
+        of the layer centres."""
+        self._alive()
+        model = self._model
+        face_x = self.location[0] is Loc.FACE
+        face_y = self.location[1] is Loc.FACE
+        if model._is_cartesian():
+            return self._cartesian_nodes(face_x, face_y)
+        if face_x == face_y:
+            suffix = "_corner" if face_x else ""
+            return (getattr(model, "lon" + suffix).copy(),
+                    getattr(model, "lat" + suffix).copy())
+        # A face centre lies midway between the two corners that end it.
+        di, dj = (0, 1) if face_x else (1, 0)
+        nx, ny = self.shape[:2]
+
+        def mid(a, b, wrap):
+            step = b - a
+            if wrap:
+                step = (step + 180.0) % 360.0 - 180.0
+            return a + 0.5 * step
+
+        np = _numpy()
+        if np is not None:
+            return tuple(
+                mid(c[:nx, :ny], c[di:nx + di, dj:ny + dj], wrap).tolist()
+                for c, wrap in ((np.asarray(model.lon_corner), True),
+                                (np.asarray(model.lat_corner), False)))
+        lon, lat = model.lon_corner.copy(), model.lat_corner.copy()
+        return tuple(
+            [[mid(c[i][j], c[i + di][j + dj], wrap) for j in range(ny)]
+             for i in range(nx)] for c, wrap in ((lon, True), (lat, False)))
+
+    def _cartesian_nodes(self, face_x, face_y):
+        """Positions on a Cartesian grid, whose ``dx`` and ``dy`` are one
+        number each."""
+        model = self._model
+        nx, ny = self.shape[:2]
+        dx, dy = model.dx[0, 0], model.dy[0, 0]
+        x0, y0 = model._origin()
+        x = [x0 + (i + (0.0 if face_x else 0.5)) * dx for i in range(nx)]
+        y = [y0 + (j + (0.0 if face_y else 0.5)) * dy for j in range(ny)]
+        return [[xi] * ny for xi in x], [list(y) for _ in x]
 
     # ---- writes (decision 5) -------------------------------------------
     def __setitem__(self, idx, value):

@@ -87,15 +87,19 @@ class Composed:
     pending/stage/finalize."""
 
     __slots__ = ("config", "needs_pending", "bathymetry_stage",
-                 "periodic_x", "periodic_y")
+                 "periodic_x", "periodic_y", "origin", "metrics")
 
     def __init__(self, config, needs_pending, bathymetry_stage,
-                 periodic_x, periodic_y):
+                 periodic_x, periodic_y, origin=None, metrics=None):
         self.config = config
         self.needs_pending = needs_pending
         self.bathymetry_stage = bathymetry_stage
         self.periodic_x = periodic_x
         self.periodic_y = periodic_y
+        #: (x, y) of a Cartesian grid's south-west corner, in metres.
+        self.origin = origin
+        #: Arguments of `Model.stage_metrics`, or None.
+        self.metrics = metrics
 
 
 def _compose_closures(closures, writer, grid):
@@ -327,8 +331,10 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
             nghost = minimum
         cfg.grid.nghost = nghost
 
+    metrics = getattr(grid, "metrics", None)
     needs_pending = bool(
         periodic_x or periodic_y or forced_edges
-        or bathymetry_stage is not None)
+        or bathymetry_stage is not None or metrics is not None)
     return Composed(cfg, needs_pending, bathymetry_stage, periodic_x,
-                     periodic_y)
+                    periodic_y, origin=getattr(grid, "origin_m", None),
+                    metrics=metrics)
