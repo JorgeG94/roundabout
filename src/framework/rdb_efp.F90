@@ -35,6 +35,7 @@ module rdb_efp
    public :: EFP_MAX_SUMMANDS, EFP_MAX_RANKS
    public :: EFP_TRANSPORT_WIDTH
    public :: efp_decompose, efp_carry, efp_regularize
+   public :: efp_zero
    public :: efp_from_real, efp_to_real
    public :: efp_plus, efp_minus, efp_real_diff
    public :: efp_to_transport, efp_from_transport
@@ -232,6 +233,16 @@ contains
          end do
       end if
    end subroutine efp_regularize
+
+   elemental subroutine efp_zero(a)
+      !! Reset `a` to an exact zero with no poison, component by component.  Use this, never
+      !! `a = efp_t()`: nvfortran 26.9 does not reset the default-initialised ARRAY component
+      !! `v(:)` through the empty structure constructor, so an accumulator "cleared" that way
+      !! keeps its previous bins (`docs/codebase/GOTCHAS.md`).
+      type(efp_t), intent(inout) :: a
+      a%v = 0_int64
+      a%poison = 0_int64
+   end subroutine efp_zero
 
    pure function efp_from_real(r) result(a)
       !! `real64 -> efp_t`.  Wraps `efp_decompose`; the NaN / overflow flags seed `a%poison`

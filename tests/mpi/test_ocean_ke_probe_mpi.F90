@@ -21,7 +21,7 @@
 program test_ocean_ke_probe_mpi
    use, intrinsic :: iso_fortran_env, only: real64
    use rdb_constants, only: wp
-   use rdb_efp, only: efp_t, efp_from_real, efp_plus, efp_to_real
+   use rdb_efp, only: efp_t, efp_from_real, efp_plus, efp_to_real, efp_zero
    use rdb_halo, only: halo_allreduce_efp_list
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles, comm_env_finalize, &
                            comm_env_rank, comm_env_size
@@ -182,8 +182,8 @@ contains
       integer :: i, j, k, r, iw, ie, js, jn
       real(wp) :: hw, he, hs, hn, ke, hfc, ft, fk, fp, um, w
       logical :: inr
-      kt = efp_t()
-      ct = efp_t()
+      call efp_zero(kt)
+      call efp_zero(ct)
       do k = 1, NZ
          do j = 1, NYG
             do i = 1, NXG

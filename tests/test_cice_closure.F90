@@ -38,7 +38,7 @@ module test_cice_closure
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_ice_errors, only: ICE_ERR_FATAL_MASK, ICE_ERR_THERMO_CONSERV
    use rdb_ice_thickness, only: ICE_FERRMAX
-   use rdb_efp, only: efp_t
+   use rdb_efp, only: efp_zero
    use rdb_ice_remap_flux, only: remap_ledger_cells_impl
    use rdb_ice_transport_pack, only: transport_pack
    use rdb_ice_flux_state, only: ice_flux_zero
@@ -2626,7 +2626,7 @@ contains
             call check(error,.not. has_nan(line), "finite before the poisoning")
             n0 = L%nsteps
             ! a poisoned summand in the new-ice stage's mass total (what a NaN in the state decomposes to)
-            L%lv = efp_t()
+            call efp_zero(L%lv)
             L%probed = .false.
             L%probed(ICE_LT_NEWICE) = .true.
             L%lv(ice_lt_ix_state(1, ICE_LT_NEWICE))%poison = 1_int64

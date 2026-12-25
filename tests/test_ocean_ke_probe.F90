@@ -21,7 +21,7 @@ module test_ocean_ke_probe
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: iso_fortran_env, only: real64
    use rdb_constants, only: wp
-   use rdb_efp, only: efp_t, efp_from_real, efp_plus, efp_to_real
+   use rdb_efp, only: efp_t, efp_from_real, efp_plus, efp_to_real, efp_zero
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -213,8 +213,8 @@ contains
       real(wp) :: hw, he, hs, hn, ke, hfc, ft, fk, fp, um, w
       logical :: inr
 
-      kt = efp_t()
-      ct = efp_t()
+      call efp_zero(kt)
+      call efp_zero(ct)
       do k = 1, NZ
          do j = 1, NYG
             do i = 1, NXG
