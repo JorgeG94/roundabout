@@ -1,7 +1,7 @@
 """D3 — field/state access: interior-by-default, lazy-sync, read-only views.
 
-Implements five decisions, under the stdlib-only constraint (no numpy
-anywhere in this module):
+Implements five decisions, under the stdlib-only constraint (numpy
+is used where it is installed and never required):
 
   1. INTERIOR BY DEFAULT. ``model.h`` is ``(nx, ny, nz)``, never the
      ghost-inclusive full extent. Ghosts are reachable only through the
@@ -19,11 +19,13 @@ anywhere in this module):
      CLOSED model (the one case a stale pointer would actually dangle).
   5. WRITES ARE CALLS, NOT VIEW MUTATIONS. Raw views are returned
      read-only; ``field[...] = x`` routes to the field's narrow Fortran
-     setter.
+     setter. A partial write reads the field, changes the selected cells and
+     sends the whole field back, so gather many small writes into one.
 """
 
 from __future__ import annotations
 
+import array
 import enum
 import operator
 
@@ -49,8 +51,7 @@ class Field:
     the outer step count the pointer's contents were last known good at
     ("generation"), a stagger location, and (optionally) a narrow setter.
     Never a numpy array; ``__array_interface__`` lets numpy consume it
-    zero-copy when numpy happens to be present, without this module ever
-    importing it.
+    zero-copy.
     """
 
     __slots__ = ("_model", "_name", "_ptr", "_full_shape", "_gen",
@@ -166,35 +167,8 @@ class Field:
     # ---- reads ----------------------------------------------------------
     def _flat(self):
         """Interior (or with_halo) contents as a flat Fortran-ordered
-        Python list of floats. Pure ctypes; no numpy."""
-        self._fresh()
-        itemsize = self._model._wp_bytes
-        ctype = self._model._wp_ctype
-        base_elem = self._elem_offset()
-        address = self._ptr + base_elem * itemsize
-        shape = self.shape
-        full = self._full_shape
-        if shape == full:
-            return _ffi.read_flat(address, _ffi._prod(shape), ctype)
-        # Strided read: walk the view's own shape against the FULL array's
-        # strides (element units), since the view may be an interior crop
-        # of a larger buffer. The base offset (ghost skip) must be added
-        # here too -- forgetting it silently reads ghost cells instead of
-        # the interior (a read after a write returned stale ghost data
-        # instead of the just-written interior value).
-        full_strides = _elem_strides(full)
-        out = []
-        idx = [0] * len(shape)
-        total = _ffi._prod(shape)
-        for _ in range(total):
-            off = base_elem + sum(i * s for i, s in zip(idx, full_strides))
-            out.append(_ffi.read_element(self._ptr + off * itemsize, ctype))
-            for d in range(len(idx)):
-                idx[d] += 1
-                if idx[d] < shape[d]:
-                    break
-                idx[d] = 0
-        return out
+        ``array.array('d')``. Pure stdlib; no numpy."""
+        return _ffi._array_interface_doubles(self, self.shape)
 
     def _check_index(self, idx, shape):
         """Full integer index with negatives resolved. Raises IndexError
@@ -211,7 +185,7 @@ class Field:
 
     def __getitem__(self, idx):
         shape = self.shape
-        if idx is Ellipsis or idx == slice(None):
+        if not isinstance(idx, tuple) and _is_whole(idx):
             return _ffi.nest_flat(self._flat(), shape)
         if isinstance(idx, tuple) and len(idx) == len(shape) and all(
                 hasattr(i, "__index__") and not hasattr(i, "__len__")
@@ -224,25 +198,46 @@ class Field:
             base = self._elem_offset()
             off = base + sum(i * s for i, s in zip(norm, full_strides))
             return _ffi.read_element(self._ptr + off * itemsize, ctype)
-        # General slicing (a mix of int/slice, or fewer indices than
-        # dims) has no pure-stdlib implementation here -- fall back to
-        # numpy's OWN slicing over the SAME zero-copy
-        # __array_interface__ handshake `np.asarray(field)` already
-        # gives it (D6.6: "install numpy and use np.asarray(field) for
-        # general slicing" -- this just does that automatically when
-        # numpy happens to be importable, rather than making every
-        # caller spell it out).
-        try:
-            import numpy as _np
-        except ImportError:
-            raise RdbUnsupportedError(
-                f"{self._name}: partial slicing without numpy is not "
-                f"supported in this build (P3 is stdlib-only). Use "
-                f"{self._name}[...] or {self._name}.copy() for the full "
-                f"array, a full integer index for a scalar, or install "
-                f"numpy and use np.asarray({self._name}) for general "
-                f"slicing.") from None
-        return _np.asarray(self)[idx]
+        # Slices: numpy's own indexing over the zero-copy view when numpy is
+        # importable, else nested lists for integers and slices.
+        np = _numpy()
+        if np is not None:
+            return np.asarray(self)[idx]
+        axes, keep = self._basic_index(idx, shape)
+        flat = self._flat()
+        out = array.array("d", [flat[o] for o in _offsets(axes, shape)])
+        return _ffi.nest_flat(out, keep)
+
+    def _basic_index(self, idx, shape):
+        """`idx` (integers, slices, one Ellipsis) as one range per axis, plus
+        the shape of the result, where integer axes are dropped."""
+        parts = list(idx) if isinstance(idx, tuple) else [idx]
+        n_dots = sum(p is Ellipsis for p in parts)
+        if n_dots > 1 or len(parts) - n_dots > len(shape):
+            raise IndexError(
+                f"{self._name}: too many indices for shape {shape}")
+        fill = [slice(None)] * (len(shape) - len(parts) + n_dots)
+        at = next((n for n, p in enumerate(parts) if p is Ellipsis),
+                  len(parts))
+        parts[at:at + 1] = fill
+        axes, keep = [], []
+        for axis, (p, n) in enumerate(zip(parts, shape)):
+            if isinstance(p, slice):
+                axes.append(range(*p.indices(n)))
+                keep.append(len(axes[-1]))
+            elif hasattr(p, "__index__") and not hasattr(p, "__len__"):
+                j = operator.index(p)
+                if not -n <= j < n:
+                    raise IndexError(
+                        f"{self._name}: index {j} is out of bounds for axis "
+                        f"{axis} with size {n}")
+                axes.append(range(j % n, j % n + 1))
+            else:
+                raise RdbUnsupportedError(
+                    f"{self._name}: indexing with {type(p).__name__} needs "
+                    f"numpy, which is not installed. Integers and slices "
+                    f"work without it.")
+        return axes, tuple(keep)
 
     def copy(self):
         """An owned snapshot that does NOT track the solver -- the
@@ -268,17 +263,28 @@ class Field:
                 f"{', '.join(sorted(self._model.writable_fields))}. "
                 f"(ssh/eta are diagnostic -- sum_k h - b -- set `h` or "
                 f"`bathymetry` instead.)")
-        full = (idx is Ellipsis) or (idx == slice(None))
         shape = self.shape
-        if full:
-            arr = _ffi.as_double_buffer(value, shape)
+        if _is_whole(idx):
+            arr = self._whole_value(value, shape)
         else:
             refusal = self._whole_only() if self._whole_only else ""
             if refusal:
                 raise RdbUnsupportedError(refusal)
-            nested = self.copy()
-            _assign_into(nested, idx, value)
-            arr = _ffi.as_double_buffer(nested, shape)
+            flat = self._flat()
+            np = _numpy()
+            if np is not None:
+                np.frombuffer(flat).reshape(shape, order="F")[idx] = value
+            else:
+                axes, keep = self._basic_index(idx, shape)
+                src = _ffi.as_scalar(value)
+                if src is None:
+                    src = _ffi.flatten_nested(value, keep)
+                    for o, x in zip(_offsets(axes, shape), src):
+                        flat[o] = x
+                else:
+                    for o in _offsets(axes, shape):
+                        flat[o] = src
+            arr = _ffi.make_double_array(flat)
         status = self._setter(self._model._handle, arr, *shape)
         check(status, f"{self._name} setter")
         # The setter left the DEVICE canonical; poison the generation so
@@ -292,24 +298,41 @@ class Field:
                 f"unit={self.units!r}, {scope}, generation={self._gen})")
 
 
-def _assign_into(nested, idx, value):
-    """Best-effort read-modify-write into a nested-list snapshot for a
-    small set of common index shapes (full integer tuple, or a single
-    leading-axis index/slice). Anything fancier: use numpy."""
-    if isinstance(idx, tuple) and all(isinstance(i, int) for i in idx):
-        v = nested
-        for i in idx[:-1]:
-            v = v[i]
-        v[idx[-1]] = value
-        return
-    if isinstance(idx, int):
-        nested[idx] = value
-        return
-    raise RdbUnsupportedError(
-        "partial-slice writes beyond a full integer index are not "
-        "supported without numpy in this build; write the whole field "
-        "(field[...] = x) or install numpy."
-    )
+    @staticmethod
+    def _whole_value(value, shape):
+        """The setter argument for a whole-field write. A single number fills
+        the field; with numpy, so does any array that broadcasts to it."""
+        np = _numpy()
+        if (np is not None and _ffi.as_scalar(value) is None
+                and np.shape(value) != tuple(shape)):
+            value = np.broadcast_to(np.asarray(value, dtype=float), shape)
+        return _ffi.as_double_buffer(value, shape)
+
+
+def _numpy():
+    """numpy, or None where it is not installed."""
+    try:
+        import numpy
+    except ImportError:
+        return None
+    return numpy
+
+
+def _is_whole(idx):
+    """Whether `idx` selects the whole field in its own shape."""
+    parts = idx if isinstance(idx, tuple) else (idx,)
+    return all(p is Ellipsis or (isinstance(p, slice) and p == slice(None))
+               for p in parts)
+
+
+def _offsets(axes, shape):
+    """Flat Fortran-order offsets of the cells `axes` (one range per axis)
+    selects, first axis fastest."""
+    strides = _ffi.f_strides(shape, 1)
+    out = [0]
+    for rng, st in zip(reversed(axes), reversed(strides)):
+        out = [o + i * st for o in out for i in rng]
+    return out
 
 
 class DiagnosticField(Field):

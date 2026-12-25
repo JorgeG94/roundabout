@@ -442,34 +442,26 @@ def read_element(address: int, ctype) -> float:
     return ctype.from_address(address).value
 
 
-def read_flat(address: int, n: int, ctype) -> list:
-    """Read `n` contiguous elements of `ctype` starting at `address` into a
-    flat Python list."""
-    arr_type = ctype * n
-    return list(arr_type.from_address(address))
-
-
 def strided_offset(index, strides):
     """Byte offset for a full integer index tuple, given Fortran strides."""
     return sum(i * s for i, s in zip(index, strides))
 
 
 def nest_flat(flat, shape):
-    """Reshape a flat, Fortran-ordered list into nested Python lists whose
+    """Reshape a flat, Fortran-ordered sequence into nested Python lists whose
     indexing matches numpy's: nested[i][j][k] == flat[i + j*n0 + k*n0*n1]."""
-    if len(shape) == 1:
-        return list(flat)
+    if not shape:
+        return flat[0]
     strides = f_strides(shape, 1)
-    return [_nest_axis(flat, shape, strides, (i,)) for i in range(shape[0])]
+    last, step = shape[-1], strides[-1]
 
+    def rec(axis, off):
+        if axis == len(shape) - 1:
+            return list(flat[off:off + last * step:step])
+        return [rec(axis + 1, off + i * strides[axis])
+                for i in range(shape[axis])]
 
-def _nest_axis(flat, shape, strides, prefix):
-    depth = len(prefix)
-    if depth == len(shape):
-        idx = sum(p * s for p, s in zip(prefix, strides))
-        return flat[idx]
-    n = shape[depth]
-    return [_nest_axis(flat, shape, strides, prefix + (i,)) for i in range(n)]
+    return rec(0, 0)
 
 
 _AI_TYPECODES = {"f8": "d", "f4": "f", "i4": "i", "i8": "q", "u4": "I"}
@@ -587,6 +579,17 @@ def _prod(shape):
     return p
 
 
+def as_scalar(value):
+    """`value` as a float when it is a single number (a Python number or a
+    0-d array, without importing numpy), else None."""
+    if hasattr(value, "__len__") and getattr(value, "shape", None) != ():
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def make_double_array(flat):
     """Copy a flat sequence of floats into a ``c_double`` array."""
     buf = array.array("d", flat)
@@ -599,7 +602,8 @@ def as_double_buffer(value, shape):
     """Return a ctypes object usable as a ``double*`` argument holding
     `value` laid out Fortran-ordered for `shape`.
 
-    Accepted: nested lists/tuples (``value[i][j][k]``), or any object with
+    Accepted: one number (fills the array), nested lists/tuples
+    (``value[i][j][k]``), or any object with
     ``__array_interface__`` (numpy arrays, no numpy import) of dtype
     ``<f8``/``<f4``/``<i4``/``<i8`` and ANY strides.
 
@@ -608,6 +612,9 @@ def as_double_buffer(value, shape):
     is passed by address with no copy; the source is kept alive by the
     returned object. Everything else costs exactly one bulk conversion.
     """
+    scalar = as_scalar(value)
+    if scalar is not None:
+        return make_double_array(array.array("d", [scalar]) * _prod(shape))
     if hasattr(value, "__array_interface__"):
         info = value.__array_interface__
         vshape = tuple(info["shape"])
