@@ -85,6 +85,7 @@ def test_dead_knob_warns_on_assignment():
         warnings.simplefilter("always")
         cfg.vcoord.zstar_stretching = "log"
     assert any(issubclass(w.category, RdbDeadKnobWarning) for w in caught)
+    assert caught[0].filename == __file__
 
 
 def test_live_knob_does_not_warn():

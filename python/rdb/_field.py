@@ -25,7 +25,7 @@ anywhere in this module):
 from __future__ import annotations
 
 import enum
-import math
+import operator
 
 from . import _ffi
 from ._errors import (RdbClosedError, RdbReadOnlyError,
@@ -196,19 +196,32 @@ class Field:
                 idx[d] = 0
         return out
 
+    def _check_index(self, idx, shape):
+        """Full integer index with negatives resolved. Raises IndexError
+        outside `shape`: past it lie ghost cells, then foreign memory."""
+        norm = []
+        for axis, (i, n) in enumerate(zip(idx, shape)):
+            j = operator.index(i)
+            if not -n <= j < n:
+                raise IndexError(
+                    f"{self._name}: index {j} is out of bounds for axis "
+                    f"{axis} with size {n}")
+            norm.append(j if j >= 0 else j + n)
+        return tuple(norm)
+
     def __getitem__(self, idx):
         shape = self.shape
         if idx is Ellipsis or idx == slice(None):
             return _ffi.nest_flat(self._flat(), shape)
         if isinstance(idx, tuple) and len(idx) == len(shape) and all(
-                isinstance(i, int) for i in idx):
+                hasattr(i, "__index__") and not hasattr(i, "__len__")
+                for i in idx):
+            norm = self._check_index(idx, shape)
             self._fresh()
             itemsize = self._model._wp_bytes
             ctype = self._model._wp_ctype
             full_strides = _elem_strides(self._full_shape)
             base = self._elem_offset()
-            norm = tuple(
-                (i if i >= 0 else i + n) for i, n in zip(idx, shape))
             off = base + sum(i * s for i, s in zip(norm, full_strides))
             return _ffi.read_element(self._ptr + off * itemsize, ctype)
         # General slicing (a mix of int/slice, or fewer indices than

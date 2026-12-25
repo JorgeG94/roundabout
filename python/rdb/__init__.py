@@ -24,7 +24,7 @@ from ._errors import (AlreadyExistsError, BadShapeError,
                        RdbRestartError, RdbSetupError,
                        RdbUnsupportedError, RestartDecompMismatch,
                        RestartGridMismatch, RestartSchemaMismatch,
-                       TracerNotFoundError)
+                       TracerNotFoundError, UnknownKnobError)
 from ._ffi import (BATHY_DEPTH_POSITIVE_DOWN, BATHY_HEIGHT_POSITIVE_UP,
                     LibraryNotFoundError, available_diagnostics,
                     find_library, get_lib)
@@ -47,7 +47,7 @@ __all__ = [
     "RdbRestartError", "RestartSchemaMismatch", "RestartDecompMismatch",
     "RestartGridMismatch", "RdbClosedError", "RdbReadOnlyError",
     "RdbUnsupportedError", "BathymetrySignError", "ConfigConflictError",
-    "NoBoundaryLayerWarning",
+    "NoBoundaryLayerWarning", "UnknownKnobError",
 ]
 
 

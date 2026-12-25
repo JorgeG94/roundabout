@@ -420,11 +420,13 @@ class UniformInitialCondition:
 
 
 class StratifiedInitialCondition:
-    """``StratifiedInitialCondition(T_surface=None, T_bottom=None)`` ->
-    `[tracer] T_init_surface`/`T_init_bottom` -- linear T(z), bed
-    (k=1) at `T_bottom`, surface (k=nz) at `T_surface`.
+    """``StratifiedInitialCondition(T_surface=None, T_bottom=None,
+    S_surface=None, S_bottom=None)`` -> `[tracer] T_init_surface`/
+    `T_init_bottom` and `S_init_surface`/`S_init_bottom` -- a profile
+    linear in layer index, bed (k=1) at the bottom value, surface (k=nz) at
+    the surface value. Temperature and salinity are independent.
 
-    The Fortran only builds this linear profile when BOTH are non-zero
+    The Fortran only builds a linear profile when BOTH ends are non-zero
     AND `nz > 1` (the `stratify` condition in `ocean_state_seed_from_cfg`,
     `src/core/ocean/state/ocean_state/rdb_ocean_state_seed.F90`);
     otherwise it falls back to the UNIFORM `tracer.initial_temperature`
@@ -432,25 +434,30 @@ class StratifiedInitialCondition:
     non-zero) is the documented way to get a genuinely uniform T while
     still routing through the stratified code path (see
     `acc_channel_quiescent.py`).
-
-    There is NO curated route for the analogous SALINITY profile
-    (`S_init_surface`/`S_init_bottom`) -- unlike their temperature
-    siblings, the P4 dead-knob sweep found these are accepted and
-    validated but READ NOWHERE on the ocean path (2026-09-10). Use
-    `UniformInitialCondition(salinity=...)` for a uniform S; there is
-    no ocean-path stratified-salinity IC today.
     """
 
-    def __init__(self, T_surface=None, T_bottom=None):
-        if (T_surface is None) != (T_bottom is None):
-            raise ValueError(
-                "StratifiedInitialCondition needs T_surface= and "
-                "T_bottom= TOGETHER -- the Fortran's stratify condition "
-                "requires both non-zero; passing only one would "
-                "silently fall back to the uniform initial_temperature")
+    def __init__(self, T_surface=None, T_bottom=None, S_surface=None,
+                 S_bottom=None):
+        for var, top, bed in (("T", T_surface, T_bottom),
+                              ("S", S_surface, S_bottom)):
+            if (top is None) != (bed is None):
+                raise ValueError(
+                    f"StratifiedInitialCondition needs {var}_surface= and "
+                    f"{var}_bottom= TOGETHER; with only one the model would "
+                    f"silently fall back to the uniform initial value")
+            if top is not None and 0.0 in (float(top), float(bed)):
+                raise ValueError(
+                    f"StratifiedInitialCondition: {var}_surface and "
+                    f"{var}_bottom must both be non-zero; the model reads "
+                    f"zero as 'not set' and would silently fall back to the "
+                    f"uniform initial value")
         self.T_surface, self.T_bottom = T_surface, T_bottom
+        self.S_surface, self.S_bottom = S_surface, S_bottom
 
     def apply(self, config):
         if self.T_surface is not None:
             config.tracer.T_init_surface = float(self.T_surface)
             config.tracer.T_init_bottom = float(self.T_bottom)
+        if self.S_surface is not None:
+            config.tracer.S_init_surface = float(self.S_surface)
+            config.tracer.S_init_bottom = float(self.S_bottom)

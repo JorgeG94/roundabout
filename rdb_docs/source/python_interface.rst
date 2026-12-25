@@ -113,7 +113,8 @@ Finding the library
 
 :func:`rdb.find_library` runs a fixed search, first hit wins:
 
-#. ``$RDB_LIB`` — an explicit path to the ``.so``.
+#. ``$RDB_LIB`` — an explicit path to the ``.so``. When it is set nothing
+   else is tried, so a wrong path is an error rather than another build.
 #. ``<repo root>/build_shared/librdb_core.so``.
 #. Any other ``build*/librdb_core.so`` or ``build*/*/librdb_core.so`` under
    the repository root, sorted.
@@ -374,7 +375,10 @@ objects in view at once, which no config can express and no single knob can
 catch. KPP and EPBL are mutually exclusive, so asking for both raises
 :class:`~rdb.ConfigConflictError`. ``HenyeyBackground`` on a
 ``RectilinearGrid`` raises, because a Cartesian grid has no latitude and
-every column would read as equatorial. ``MEKE(backscatter=True)`` without a
+every column would read as equatorial. Two objects that give the same knob
+different values raise too, naming both: ``ConstantViscosity(nu_h=500)`` next
+to ``Smagorinsky()`` is refused, and ``Smagorinsky(nu_h=500)`` is the way to
+have both terms. ``MEKE(backscatter=True)`` without a
 non-zero biharmonic backstop somewhere in the same ``closures=[...]`` raises,
 naming the three objects that could provide one — it does not invent a
 dissipation scale, because picking one is guessing at physics.
@@ -495,6 +499,16 @@ be edited:
 
    with model:                                     # create() happens here
        model.run(steps=100)
+
+A name that is not a knob or a group raises
+:class:`~rdb.UnknownKnobError` with the closest match, instead of becoming a
+Python attribute the model never sees:
+
+.. code-block:: python
+
+   >>> model.config.ocean_hvisc.nu_hh = 5.0
+   rdb._errors.UnknownKnobError: [ocean.hvisc] has no knob 'nu_hh' -- did you
+   mean 'nu_h'?
 
 ``defer=True`` requires the explicit ``create()`` even inside ``with``, for
 scripts that want the creation point named.
@@ -1071,6 +1085,10 @@ Writing a read-only field raises with the list of the ones that are not:
    Q_heat, Q_salt, bathymetry, h, salinity, temperature, u, v. (ssh/eta are
    diagnostic -- sum_k h - b -- set `h` or `bathymetry` instead.)
 
+The ``[...]`` is what makes it a write. ``model.h = x`` would only replace the
+Python name, so it raises for every field and says what to write instead. An
+integer index outside the interior raises ``IndexError``.
+
 Reading without numpy
 ---------------------
 
@@ -1188,13 +1206,17 @@ Configuring the stream
        ...,
        diagnostics=Diagnostics(
            names=["temperature:6h:mean", "vorticity_z:z:1d", "KE:off"],
-           every=3600.0,
+           every=1.0,                 # days: the time_unit set below
            vgrid="z_fixed", levels=[0.0, 50.0, 100.0, 500.0, 2000.0],
            filename="tasman", output_dir="./out",
            precision="single", deflate=4,
-           status_interval=86400.0),
+           status_interval=1.0),      # days as well
        duration=Duration(t_end=30.0, time_unit="day"),
    )
+
+``every=`` and ``status_interval=`` are read in the run's ``time_unit``,
+which is seconds unless ``Duration`` says otherwise. A cadence inside a token
+(``6h``, ``1d``) carries its own unit.
 
 ``names=`` is the unified token-list selection: a name, optionally followed
 by ``:``-separated attributes — ``off``, a time operation
@@ -1220,14 +1242,6 @@ exists: with no ``diagnostics=`` at all the Fortran defaults leave output on,
 writing to a relative ``./output/`` path. ``output_dir``, ``status_interval``
 and ``log_level`` are applied even when disabled, because they are console
 and output plumbing rather than diagnostic selection.
-
-.. note::
-
-   ``Diagnostics(...).apply()`` also sets ``[output] output_to_file`` for
-   parity with the hand-written escape hatch, which emits a
-   ``RdbDeadKnobWarning`` — that knob is dead on the ocean path. The warning
-   is accurate and harmless; ``[ocean.diag] enabled`` is the gate that
-   actually does the work.
 
 Reading a diagnostic out of memory
 ----------------------------------
@@ -1416,6 +1430,10 @@ The hierarchy
      - A real concept with no Roundabout analogue, or a deliberate refusal —
        ``z=``, ``Topology.FLAT``, partial slicing without numpy,
        ``write_restart()``.
+   * - ``UnknownKnobError``
+     - 1
+     - A misspelt knob or group assigned on a ``Config``. Also an
+       ``AttributeError``.
    * - ``ConfigConflictError``
      - —
      - Two curated objects set the same knob to different values, or an

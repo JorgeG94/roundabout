@@ -25,7 +25,7 @@ from . import closures as C
 from . import coriolis as CO
 from . import forcing as F
 from . import grids as G
-from ._config import Config
+from ._config import ALL_GROUPS, Config
 from ._errors import (ConfigConflictError, NoBoundaryLayerWarning,
                        RdbUnsupportedError)
 from ._ffi import BATHY_DEPTH_POSITIVE_DOWN
@@ -34,6 +34,36 @@ from ._knob import MISSING
 
 def _is_cartesian(grid):
     return isinstance(grid, G.RectilinearGrid)
+
+
+class _Writer:
+    """Applies the curated objects to one `Config`, remembering which object
+    set each knob: two objects that give one knob different values raise
+    `ConfigConflictError` instead of the last one winning."""
+
+    def __init__(self, config):
+        self.config = config
+        self._owner = {}
+
+    def apply(self, obj):
+        scratch = Config()
+        obj.apply(scratch)
+        self.merge(scratch, type(obj).__name__)
+
+    def merge(self, scratch, label):
+        for attr in ALL_GROUPS:
+            src = getattr(scratch, attr)
+            for name in src._explicit_names():
+                value = getattr(src, name)
+                other, held = self._owner.get((attr, name), (None, value))
+                # A NaN differs from itself; two of them agree.
+                if held != value and (held == held or value == value):
+                    raise ConfigConflictError(
+                        f"{other}(...) sets [{src._table}] {name} to "
+                        f"{held!r} and {label}(...) sets it to {value!r}. "
+                        f"Remove one of them, or give both the same value.")
+                self._owner[(attr, name)] = (label, value)
+                getattr(self.config, attr)._adopt(name, value)
 
 
 class Composed:
@@ -53,7 +83,7 @@ class Composed:
         self.periodic_y = periodic_y
 
 
-def _compose_closures(closures, config, grid):
+def _compose_closures(closures, writer, grid):
     # KPP(enabled=False) is the curated OFF-switch (mirrors
     # Diagnostics(enabled=False)) -- it must NOT trip the KPP-xor-EPBL
     # check below, since "KPP(enabled=False)" alongside an EPBL() is a
@@ -131,7 +161,7 @@ def _compose_closures(closures, config, grid):
                 "build accumulates")
 
     for c in closures:
-        c.apply(config)
+        writer.apply(c)
 
 
 def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
@@ -141,11 +171,12 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
             continuity=None, diagnostics=None, restart=None,
             duration=None, config=None):
     cfg = config if config is not None else Config()
+    writer = _Writer(cfg)
 
     periodic_x = periodic_y = False
     forced_edges = {}
     if grid is not None:
-        grid.apply(cfg)
+        writer.apply(grid)
         periodic_x = getattr(grid, "periodic_x", False)
         periodic_y = getattr(grid, "periodic_y", False)
         forced_edges = getattr(grid, "forced_edges", {}) or {}
@@ -162,21 +193,21 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
                 "SphericalCoriolis requires a non-cartesian grid: f is "
                 "filled from geolat, which a RectilinearGrid does not "
                 "have. Use BetaPlane/FPlane on a cartesian grid instead.")
-        coriolis.apply(cfg)
+        writer.apply(coriolis)
 
     if momentum_advection is not None:
-        momentum_advection.apply(cfg)
+        writer.apply(momentum_advection)
 
     if buoyancy is not None:
-        buoyancy.apply(cfg)
+        writer.apply(buoyancy)
 
     if pressure is not None:
-        pressure.apply(cfg)
+        writer.apply(pressure)
 
     if vcoord is not None:
-        vcoord.apply(cfg)
+        writer.apply(vcoord)
 
-    _compose_closures(list(closures), cfg, grid)
+    _compose_closures(list(closures), writer, grid)
 
     if boundaries is not None:
         boundaries.apply(cfg, periodic_x=periodic_x, periodic_y=periodic_y,
@@ -210,7 +241,7 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
             raise RdbUnsupportedError(
                 "EquilibriumTide requires a non-cartesian grid (the "
                 "equilibrium-tide generator needs geolat/geolon)")
-        f.apply(cfg)
+        writer.apply(f)
 
     ic_list = ([] if initial_condition is None else
                (list(initial_condition)
@@ -221,21 +252,21 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
                 and grid.nz != 2):
             raise ValueError(
                 f"BaroclinicJetIC requires nz=2, got nz={grid.nz}")
-        ic.apply(cfg)
+        writer.apply(ic)
 
     for t in tracers:
-        t.apply(cfg)
+        writer.apply(t)
 
     if barotropic is not None:
-        barotropic.apply(cfg)
+        writer.apply(barotropic)
     if continuity is not None:
-        continuity.apply(cfg)
+        writer.apply(continuity)
     if diagnostics is not None:
-        diagnostics.apply(cfg)
+        writer.apply(diagnostics)
     if restart is not None:
-        restart.apply(cfg)
+        writer.apply(restart)
     if duration is not None:
-        duration.apply(cfg)
+        writer.apply(duration)
 
     bathymetry_stage = None
     if isinstance(bathymetry, G.Bathymetry):
@@ -252,11 +283,11 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
                 "grid=...(extent=(Lx, Ly, Lz)) gave a flat-bottom "
                 "reference depth AND an explicit bathymetry= was also "
                 "given -- these are mutually exclusive (D2.1); drop one.")
-        bathymetry.apply(cfg)
+        writer.apply(bathymetry)
     else:
         flat_z = getattr(grid, "flat_bottom_depth", None)
         if flat_z is not None:
-            G.FlatBottom(flat_z).apply(cfg)
+            writer.apply(G.FlatBottom(flat_z))
 
     if grid is not None:
         pv_scheme = "centered"
