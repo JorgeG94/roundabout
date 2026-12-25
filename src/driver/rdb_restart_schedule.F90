@@ -15,6 +15,7 @@ module rdb_restart_schedule
    use rdb_ocean_dyn, only: ocean_dyn_flush_tracer_window
    use rdb_ocean_engine, only: ocean_engine_t
    use rdb_ocean_state, only: ocean_state_restart_write
+   use rdb_ocean_status, only: OCEAN_STATUS_OK
    use rdb_sim_clock, only: sim_clock_t
    implicit none
    private
@@ -66,15 +67,21 @@ contains
       if (due) due = engine%state%continuity%t_dyn_rel_adv <= 0.0_wp
    end function restart_schedule_due
 
-   subroutine restart_schedule_checkpoint(this, engine, clock)
+   subroutine restart_schedule_checkpoint(this, engine, clock, ierr)
       !! Write this rank's restart and arm the next one. `due` holds it to a closed tracer
       !! window, so there is nothing to drain. Every compute rank calls it at the same step.
       class(restart_schedule_t), intent(inout) :: this
       type(ocean_engine_t), intent(inout) :: engine
       type(sim_clock_t), intent(in) :: clock
+      integer, intent(out), optional :: ierr
+         !! `OCEAN_STATUS_ERR_IO` when the file cannot be written; the restart then stays due.
+         !! Absent: `error stop`.
 
       call ocean_state_restart_write(engine%state, engine%grid, engine%decomp, &
-                                     this%filename, clock%t, clock%step)
+                                     this%filename, clock%t, clock%step, ierr=ierr)
+      if (present(ierr)) then
+         if (ierr /= OCEAN_STATUS_OK) return
+      end if
       this%next_time = this%next_time + this%interval
    end subroutine restart_schedule_checkpoint
 

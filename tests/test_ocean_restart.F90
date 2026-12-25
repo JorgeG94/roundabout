@@ -14,9 +14,13 @@
 !! path and by `ocean_state_restart_read` with `ierr` present, which returns non-zero rather than
 !! error-stopping.
 module test_ocean_restart
+   use, intrinsic :: iso_c_binding, only: c_f_pointer, c_int, c_null_ptr, c_ptr
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: config_t
+   use rdb_error_ring, only: error_ring_clear, error_ring_get
+   use rdb_ocean_api, only: rdb_ocean_create_from_string, rdb_ocean_destroy, rdb_ocean_get_h_layer_ptr, &
+                            rdb_ocean_refresh_host, rdb_ocean_step, rdb_ocean_write_restart
    use rdb_grid, only: hgrid_t
    use rdb_decomp, only: decomp_t, decomp_init
    use rdb_ocean_metrics, only: metrics_fill_cartesian, metrics_finalize
@@ -78,6 +82,8 @@ contains
                   new_unittest("restart_decomp_mismatch_errors", test_decomp_mismatch), &
                   new_unittest("restart_decomp_mismatch_read_wrapper", &
                                test_decomp_mismatch_read), &
+                  new_unittest("restart_unreadable_file_status", test_unreadable_file), &
+                  new_unittest("restart_c_api_round_trip", test_c_api_round_trip), &
                   new_unittest("restart_bit_exact_wetdry", test_bit_exact_wetdry), &
                   new_unittest("restart_legacy_content_tracer_converts", &
                                test_legacy_content_tracer) &
@@ -739,6 +745,99 @@ contains
                  "decomp mismatch should have been detected (ierr /= 0)")
       call cleanup_file(FN)
    end subroutine test_decomp_mismatch
+
+   subroutine test_unreadable_file(error)
+      !! A file that is no restart, or that is not there, gives a status and names the file.
+      type(error_type), allocatable, intent(out) :: error
+      type(decomp_t) :: decomp
+      character(len=*), parameter :: TEXT_FILE = "test_ocean_restart_text.nc"
+      integer :: ierr, u
+
+      call decomp_init(decomp, NX, NY, 1, 1, 0)
+      open (newunit=u, file=TEXT_FILE, status="replace", action="write")
+      write (u, "(a)") "not a NetCDF file"
+      close (u)
+      call error_ring_clear()
+      call ocean_restart_check_decomp(TEXT_FILE, decomp, ierr)
+      call check(error, ierr == 4 .and. index(error_ring_get(0), TEXT_FILE) > 0, "a text file is refused")
+      call cleanup_file(TEXT_FILE)
+      if (allocated(error)) return
+      call ocean_restart_check_decomp("no_such_restart.nc", decomp, ierr)
+      call check(error, ierr, 4, "a missing file is refused")
+   end subroutine test_unreadable_file
+
+   subroutine test_c_api_round_trip(error)
+      !! `rdb_ocean_write_restart` and `[output] restart_file` through the C ABI: the resumed run
+      !! reaches the thickness and the time of the whole one, bit for bit.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: FN = "test_ocean_restart_c_api.nc"
+      real(wp), allocatable :: h_whole(:, :, :), h_resumed(:, :, :)
+      type(c_ptr) :: handle
+      integer(c_int) :: status
+
+      call open_c_run("", handle, status)
+      call check(error, status, 0_c_int, "create")
+      if (allocated(error)) return
+      status = rdb_ocean_step(handle, 3_c_int)
+      if (status == 0_c_int) status = rdb_ocean_write_restart(handle, FN, len(FN, kind=c_int))
+      call check(error, status, 0_c_int, "the restart is written")
+      if (.not. allocated(error)) then
+         status = rdb_ocean_write_restart(handle, "no_such_dir/r.nc", 16_c_int)
+         call check(error, status /= 0_c_int, "a path that cannot be written gives a status")
+      end if
+      if (.not. allocated(error)) call finish_c_run(handle, h_whole, error)
+      status = rdb_ocean_destroy(handle)
+      if (allocated(error)) return
+
+      call open_c_run('restart_file = "'//FN//'"'//new_line("a"), handle, status)
+      call check(error, status, 0_c_int, "resume")
+      if (.not. allocated(error)) call finish_c_run(handle, h_resumed, error)
+      status = rdb_ocean_destroy(handle)
+      call cleanup_file(FN)
+      if (allocated(error)) return
+      call check(error, maxval(abs(h_whole - h_resumed)) <= 0.0_wp, "the resumed run is the whole one")
+   end subroutine test_c_api_round_trip
+
+   subroutine open_c_run(output, handle, status)
+      !! A small wind-driven basin; `output` holds extra lines of `[output]`.
+      character(len=*), intent(in) :: output
+      type(c_ptr), intent(out) :: handle
+      integer(c_int), intent(out) :: status
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=:), allocatable :: text
+
+      text = "[sim]"//NL//'sim_type = "ocean"'//NL// &
+             "[grid]"//NL//"nx = 8"//NL//"ny = 6"//NL//"dx = 2000.0"//NL//"dy = 2000.0"//NL// &
+             "[nonhydrostatic]"//NL//"nz_layers = 3"//NL// &
+             "[time]"//NL//"t_end = 86400.0"//NL//"dt_fixed = 300.0"//NL// &
+             "[physics]"//NL//"wind_stress_x = 0.1"//NL// &
+             "[ocean.topo]"//NL//"max_depth = 200.0"//NL// &
+             "[ocean.bt]"//NL//"auto_n_inner = true"//NL// &
+             "[ocean.diag]"//NL//"enabled = false"//NL// &
+             "[output]"//NL//output
+      handle = c_null_ptr
+      status = rdb_ocean_create_from_string(text, len(text, kind=c_int), handle)
+   end subroutine open_c_run
+
+   subroutine finish_c_run(handle, h, error)
+      !! Three more steps, then a copy of the layer thickness.
+      type(c_ptr), intent(in) :: handle
+      real(wp), allocatable, intent(out) :: h(:, :, :)
+      type(error_type), allocatable, intent(out) :: error
+      type(c_ptr) :: ptr
+      real(wp), pointer :: v(:, :, :)
+      integer(c_int) :: status, n1, n2, n3, gen
+
+      status = rdb_ocean_step(handle, 3_c_int)
+      if (status == 0_c_int) status = rdb_ocean_refresh_host(handle)
+      if (status == 0_c_int) status = rdb_ocean_get_h_layer_ptr(handle, ptr, n1, n2, n3, gen)
+      call check(error, status, 0_c_int, "three more steps and the thickness")
+      if (allocated(error)) return
+      call check(error, int(gen), 6, "six steps in all, counted across the restart")
+      if (allocated(error)) return
+      call c_f_pointer(ptr, v, [int(n1), int(n2), int(n3)])
+      h = v
+   end subroutine finish_c_run
 
    subroutine test_decomp_mismatch_read(error)
       !! Route a decomp mismatch through the PRODUCTION read wrapper

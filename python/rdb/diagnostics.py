@@ -56,13 +56,9 @@ def _is_cadence(attr: str) -> bool:
 def _validate_token(token: str) -> str:
     """Mirror `parse_one_spec_token`'s grammar (`rdb_ocean_diag.F90`) so a
     malformed `[ocean.diag] diags` token is a Python ``ValueError`` at
-    ``Diagnostics(...)`` construction, not a Fortran ``error stop`` inside
-    ``create()`` -- `parse_one_spec_token`'s unknown-attribute branch is
-    one of the `configure_ocean_diag` paths P0.1 explicitly did NOT
-    convert to a returnable status (see its "Residual scope" note).  This
-    duplicates the GRAMMAR only (never the dispatch/registration logic,
-    which stays exclusively in Fortran, per D5.5) -- returns the token
-    unchanged, it does not rewrite it.
+    ``Diagnostics(...)`` construction, before any model is built. This
+    duplicates the grammar only: whether the name exists is decided in
+    Fortran, which refuses an unknown one at create.
     """
     parts = token.split(":")
     if not parts[0]:
@@ -308,14 +304,18 @@ class Restart:
     """``Restart(every=, file=)`` -> ``[output] restart_interval`` /
     ``restart_file``.
 
-    Writing a restart from a live handle has no C-ABI entry point yet
-    (:meth:`~rdb._model.Model.write_restart` raises, naming the
-    same gap) -- this object still lets a curated ``Model`` schedule
-    periodic CONFIG-DRIVEN restart writes without dropping to the
-    escape hatch (``model.config.output.restart_interval = ...``).
+    ``every``: simulated seconds between restarts (always seconds, not
+    ``time_unit``), written while the model steps to
+    ``<output_dir>/restart_rank_000000.nc``, each replacing the last.
+    ``file``: start from this restart instead of the initial condition;
+    time and step count continue from it, and a missing or mismatched file
+    raises. :meth:`~rdb.Model.write_restart` writes one on demand.
     """
 
     def __init__(self, every=None, file=None):
+        if every is not None and not every > 0:
+            raise ValueError(
+                f"Restart(every=) must be positive, got {every!r}")
         self.every = every
         self.file = file
 

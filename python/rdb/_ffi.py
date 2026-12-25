@@ -223,6 +223,9 @@ def _declare_prototypes(lib):
     lib.rdb_ocean_step.argtypes = [HANDLE, c_int]
     lib.rdb_ocean_step.restype = c_int
 
+    lib.rdb_ocean_write_restart.argtypes = [HANDLE, c_char_p, c_int]
+    lib.rdb_ocean_write_restart.restype = c_int
+
     lib.rdb_ocean_destroy.argtypes = [HANDLE_OUT]
     lib.rdb_ocean_destroy.restype = c_int
 
