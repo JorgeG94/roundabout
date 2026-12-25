@@ -7,7 +7,7 @@ a `Model()` constructor argument, never a post-create method.
 
 from __future__ import annotations
 
-from ._errors import RdbUnsupportedError
+from ._ffi import as_scalar
 
 
 class IdealAge:
@@ -55,34 +55,44 @@ class TracerBounds:
 
 
 class PassiveTracer:
-    """``PassiveTracer(name, units="", long_name="")``
+    """A tracer the flow carries without feeling it: a dye, a CFC.
+    -> one entry of `[ocean.tracers] passive`.
 
-    -> `multilayer_state_t%register_passive_tracer` at setup.
+    ``PassiveTracer(name, units="1", initial=0.0)``. ``initial`` is the
+    starting concentration in ``units``: a number, or an array ``(nx, ny,
+    nz)`` with ``k = 0`` at the bed. ``name`` has at most 16 letters, digits
+    and ``_``, and is not the name of a diagnostic. A model takes up to 8.
 
-    **NOT FUNCTIONAL in this phase.** Registering an arbitrary named
-    passive tracer needs a pre-create Fortran entry point
-    (`register_passive_tracer` reached before `enter_data` closes
-    `registry_locked`), and no such entry point is exposed on
-    `include/rdb_ocean.h` today -- the current C ABI (P2/P2.5) only
-    reaches tracers that are ALREADY registered (`enable_ideal_age` /
-    `enable_pseudo_salt`, both config-driven booleans; use
-    :class:`IdealAge` / :class:`PseudoSalt` for those). This is a real
-    Fortran-side gap, not something P5 (pure Python, no Fortran changes)
-    can paper over, so this raises rather than silently doing nothing.
+    Read and write it with ``model.tracer(name)``, between steps too, which
+    is how to give it a source. Its output is the diagnostic ``name``. Rain
+    and water entering an open edge carry none of it.
     """
 
-    def __init__(self, name, units="", long_name=""):
-        self.name, self.units, self.long_name = name, units, long_name
-        raise RdbUnsupportedError(
-            f"PassiveTracer({name!r}) has no reachable entry point: "
-            f"arbitrary passive-tracer registration needs a pre-create "
-            f"call to register_passive_tracer "
-            f"(rdb_multilayer_state.F90:533's registry_locked closes at "
-            f"enter_data) and include/rdb_ocean.h exposes no such "
-            f"entry point yet (P2/P2.5 gap). Use IdealAge() or "
-            f"PseudoSalt() -- both are config-driven and work today -- "
-            f"or extend the C ABI with a pre-create tracer-registration "
-            f"call.")
+    def __init__(self, name, units="1", initial=0.0):
+        self.name, self.units = str(name), str(units)
+        for text in (self.name, self.units):
+            if "," in text or ":" in text:
+                raise ValueError(f"PassiveTracer: {text!r} may not hold "
+                                 f"',' or ':'")
+        value = as_scalar(initial)
+        #: The array given for `initial`, else None.
+        self.stage = initial if value is None else None
+        self.initial = 0.0 if value is None else value
 
-    def apply(self, config):  # pragma: no cover - unreachable, __init__ raises
-        raise RdbUnsupportedError("PassiveTracer never reaches apply()")
+    def entry(self):
+        """The text of this tracer in the knob."""
+        return f"{self.name}: {self.units}: {self.initial!r}"
+
+    def apply(self, config):
+        _PassiveTracers([self]).apply(config)
+
+
+class _PassiveTracers:
+    """All the `PassiveTracer` of a model, which share one knob."""
+
+    def __init__(self, tracers):
+        self.tracers = tracers
+
+    def apply(self, config):
+        config.ocean_tracers.passive = ", ".join(
+            t.entry() for t in self.tracers)

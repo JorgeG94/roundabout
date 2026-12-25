@@ -1125,6 +1125,9 @@ module rdb_config
          !! fold, restart), so a physics-only run carries the transport cost of a tracer-heavy
          !! configuration (e.g. ACCESS-OM3 + WOMBAT-lite: 13 BGC tracers + ideal age).
          !! Default 0 => no tracer registered => bit-identical.
+      character(len=512) :: passive = ""
+         !! Passive tracers to carry: comma-separated `name[:units[:initial]]`, e.g.
+         !! `"dye, cfc11: mol m-3: 0.5"` (`rdb_ocean_passive_tracers`). Default empty => none.
       logical :: enable_pseudo_salt = .false.
          !! When `.true.`, register the pseudo-salt verification tracer
          !! (diagnostic; seeded to S, given salinity's boundary fluxes;

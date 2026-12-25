@@ -293,7 +293,8 @@ Shipped packages: **ideal age** (`[ocean.tracers] enable_ideal_age`)
 and **pseudo-salt** (`enable_pseudo_salt`, Shao 2016 verification tracer
 — seeded to S, given S's surface salt flux and non-local mirror; the
 deviation measures the passive-vs-active transport-path error). Both
-default off ⇒ bit-identical. Recipe:
+default off ⇒ bit-identical. `[ocean.tracers] passive = "dye"` carries
+tracers without a source by name alone. Recipe for one with physics:
 [`docs/howto/add_passive_tracer.md`](howto/add_passive_tracer.md).
 
 ### Equation of state

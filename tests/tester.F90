@@ -418,6 +418,7 @@ program rdb_tests
    use test_ocean_continuity_positive, only: ocean_continuity_positive_collect => collect_ocean_continuity_positive_tests
    use test_ocean_hvisc_kh_bound, only: ocean_hvisc_kh_bound_collect => collect_ocean_hvisc_kh_bound_tests
    use test_ocean_hvisc_stress_biharm, only: ocean_hvisc_stress_biharm_collect => collect_ocean_hvisc_stress_biharm_tests
+   use test_ocean_passive_tracers, only: ocean_passive_tracers_collect => collect_ocean_passive_tracers_tests
    use test_ocean_pseudo_salt, only: ocean_pseudo_salt_collect => collect_ocean_pseudo_salt_tests
    use test_ocean_eady_ic, only: ocean_eady_ic_collect => collect_ocean_eady_ic_tests
    use test_ocean_balanced_vortex, only: ocean_balanced_vortex_collect => collect_ocean_balanced_vortex_tests
@@ -824,6 +825,7 @@ program rdb_tests
                 new_testsuite("ocean_continuity_positive", ocean_continuity_positive_collect), &
                 new_testsuite("ocean_hvisc_kh_bound", ocean_hvisc_kh_bound_collect), &
                 new_testsuite("ocean_hvisc_stress_biharm", ocean_hvisc_stress_biharm_collect), &
+                new_testsuite("ocean_passive_tracers", ocean_passive_tracers_collect), &
                 new_testsuite("ocean_pseudo_salt", ocean_pseudo_salt_collect), &
                 new_testsuite("ocean_eady_ic", ocean_eady_ic_collect), &
                 new_testsuite("ocean_balanced_vortex", ocean_balanced_vortex_collect), &

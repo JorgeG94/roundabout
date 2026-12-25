@@ -3,6 +3,7 @@ submodule(rdb_config) rdb_config_validate
    use rdb_decomp_split, only: decomp_split_min_width, decomp_x_widths_check, &
                                XW_OK, XW_ERR_COUNT, XW_ERR_NONINT, XW_ERR_PREFIX, XW_ERR_SUM
    use rdb_error_ring, only: error_ring_push
+   use rdb_ocean_passive_tracers, only: parse_passive_tracers, passive_tracer_t
    use rdb_safe_math, only: safe_exp
    use rdb_wombatlite_diags, only: N_WL_DIAG, WL_DIAG_NAME, WL_DIAG_NEEDS, WL_NEEDS_SINKING, WL_NEEDS_GAS, &
                                    wl_diag_scan, wl_diag_needs_name, N_WL_TRACER_NAME, WL_TRACER_NAME, wl_name_scan
@@ -4352,6 +4353,16 @@ contains
                              "false: no age tracer is registered, so both knobs are "// &
                              "silently inert")
       end if
+      block
+         type(passive_tracer_t), allocatable :: list(:)
+         character(len=:), allocatable :: reason
+
+         call parse_passive_tracers(cfg%ocean%tracers%passive, list, reason)
+         if (len(reason) > 0) then
+            call report_error("[ocean.tracers] passive is refused: "//reason)
+            has_error = .true.
+         end if
+      end block
    end subroutine validate_bt_halo_misc
 
    subroutine validate_surface_forcing(cfg, has_error)

@@ -243,6 +243,8 @@ bitwise identical for any value, memory grows with it); the tracer list is
 frozen then, so a tracer registered later is never drained. The benchmark knob
 `[ocean.tracers] n_load_tracers` (`0`) registers that many passive copies of
 salinity to load every registry-driven operator; `0` registers none.
+`[ocean.tracers] passive` (`""`) names up to 8 passive tracers of your own,
+`name[:units[:initial]]` separated by commas.
 `[ocean.wombatlite] enable` (`false`) registers the 13 WOMBAT-lite tracers the same way (`ic_source` picks their
 initial condition); `sources` (`false`) adds their light + ecosystem step; `sinking` (`false`, needs `sources`) sinks
 detritus, detrital iron and CaCO3 coupled into the implicit vertical diffusion and adds the sediment pools, bottom

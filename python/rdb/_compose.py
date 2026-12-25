@@ -31,6 +31,7 @@ from ._errors import (ConfigConflictError, NoBoundaryLayerWarning,
 from ._ffi import BATHY_DEPTH_POSITIVE_DOWN
 from ._knob import MISSING
 from .boundaries import Boundaries
+from .tracers import PassiveTracer, _PassiveTracers
 
 
 def _is_cartesian(grid):
@@ -87,10 +88,12 @@ class Composed:
     pending/stage/finalize."""
 
     __slots__ = ("config", "needs_pending", "bathymetry_stage",
-                 "periodic_x", "periodic_y", "origin", "metrics")
+                 "periodic_x", "periodic_y", "origin", "metrics",
+                 "tracer_stages")
 
     def __init__(self, config, needs_pending, bathymetry_stage,
-                 periodic_x, periodic_y, origin=None, metrics=None):
+                 periodic_x, periodic_y, origin=None, metrics=None,
+                 tracer_stages=()):
         self.config = config
         self.needs_pending = needs_pending
         self.bathymetry_stage = bathymetry_stage
@@ -100,6 +103,8 @@ class Composed:
         self.origin = origin
         #: Arguments of `Model.stage_metrics`, or None.
         self.metrics = metrics
+        #: (name, array) pairs for `Model.stage_tracer`.
+        self.tracer_stages = tracer_stages
 
 
 def _compose_closures(closures, writer, grid):
@@ -274,6 +279,14 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
                 f"BaroclinicJetIC requires nz=2, got nz={grid.nz}")
         writer.apply(ic)
 
+    tracers = _as_list(tracers, "tracers")
+    passive = [t for t in tracers if isinstance(t, PassiveTracer)]
+    tracer_stages = [(t.name, t.stage) for t in passive
+                     if t.stage is not None]
+    if passive:
+        tracers = [t for t in tracers if not isinstance(t, PassiveTracer)]
+        tracers.append(_PassiveTracers(passive))
+
     for keyword, value in (("tracers", tracers), ("barotropic", barotropic),
                            ("continuity", continuity),
                            ("diagnostics", diagnostics),
@@ -341,7 +354,8 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
     metrics = getattr(grid, "metrics", None)
     needs_pending = bool(
         periodic_x or periodic_y or forced_edges
-        or bathymetry_stage is not None or metrics is not None)
+        or bathymetry_stage is not None or metrics is not None
+        or tracer_stages)
     return Composed(cfg, needs_pending, bathymetry_stage, periodic_x,
                     periodic_y, origin=getattr(grid, "origin_m", None),
-                    metrics=metrics)
+                    metrics=metrics, tracer_stages=tracer_stages)

@@ -1500,7 +1500,7 @@ forbidden tuple, and it re-seats any pair a higher-arity constraint knocked
 out of a row. Unconstrained, the 16 axes give **100 cells** (the floor is
 11 x 9 = 99).
 
-The axes (v1, 73 values):
+The axes (v1, 75 values):
 
 | axis | n | values |
 |---|---|---|
@@ -1511,7 +1511,7 @@ The axes (v1, 73 values):
 | `vmix_bg` | 3 | scalar, bryan_lewis, henyey |
 | `lateral` | 9 | const_nu_h, smagorinsky (KH + AH), leith, leith_biharm, nu_4, stress_tensor, kh_aniso, meke_backscatter, meke_ku_visc |
 | `eddy` | 7 | none, gm, gm_meke, redi, gm_redi_meke, gm_varmix_resscaled, mle |
-| `tracers` | 3 | ts, ideal_age, pseudo_salt |
+| `tracers` | 4 | ts, ideal_age, pseudo_salt, passive |
 | `pgf` | 4 | mont, fv_mom6, fv_mom6_plm, fv_mom6_ppm |
 | `eos` | 3 | wright, roquet, linear |
 | `coriolis` | 3 | sadourny, sadourny_energy, sadourny_hk |

@@ -288,7 +288,7 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(287) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(289) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -374,7 +374,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "cavity_bulk_fold", "cavity_obc_open", "cavity_obc_orlanski", &
                                                  "cavity_obc_clamped", "cavity_obc_chapman", &
                                                  "cavity_obc_sponge", "cavity_obc_zfixed", &
-                                                 "wl_transport", "wl_transport_fold", &
+                                                 "wl_transport", "wl_transport_fold", "passive_fw", "passive_fw_fold", &
                                                  "wl_sources", "wl_sources_fold", "wl_sources_epbl", &
                                                  "wl_sources_instage", &
                                                  "wl_sink", "wl_sink_instage", &
@@ -441,7 +441,7 @@ program test_ocean_decomp_bitid_mpi
           base == "manizza" .or. &
           base == "wetdry_tidal_flat" .or. &
           base == "wetdry_open_flat" .or. &
-          index(base, "wl_loads") == 1 .or. base == "wl_dust" .or. &
+          index(base, "wl_loads") == 1 .or. base == "wl_dust" .or. index(base, "passive_fw") == 1 .or. &
           index(base, "wl_full") == 1 .or. index(base, "wl_ice") == 1 .or. &
           base == "tidal_files" .or. &
           base == "tidal_polzin" .or. &
@@ -983,6 +983,16 @@ contains
                "[ocean.wombatlite]"//NL// &
                "enable = true"//NL// &
                'ic_source = "temperature"'//NL
+         return
+      end if
+
+      if (label == "passive_fw" .or. label == "passive_fw_fold") then
+         ! Two tracers named in the input, uniform at the start: the non-uniform rain and evaporation of the
+         ! mass P-E cases dilute and concentrate them, and the flow then carries the pattern over the seams.
+         nml = case_nml(merge("bulk_flux_fw_mass_fold", "bulk_flux_fw_mass     ", label == "passive_fw_fold"), &
+                        scheme, px, py)// &
+               "[ocean.tracers]"//NL// &
+               'passive = "sf6:pmol l-1:0.3, dye:1:1.0"'//NL
          return
       end if
 
@@ -6272,6 +6282,7 @@ contains
       !! The surface fresh-water MASS cases (`freshwater = 'mass'`).
       character(len=*), intent(in) :: label
       is_fw_mass_label = label == "bulk_flux_fw_mass" .or. label == "bulk_flux_fw_mass_fold" .or. &
+                         label == "passive_fw" .or. label == "passive_fw_fold" .or. &
                          label == "fw_mass_deferred" .or. label == "fw_mass_deferred_nowin" .or. &
                          label == "fw_mass_thin" .or. label == "runoff_mass" .or. label == "runoff_mass_fold" .or. &
                          label == "runoff_river" .or. label == "runoff_river_fold"
@@ -6484,6 +6495,7 @@ contains
       if (index(label, "cavity_") == 1 .or. index(label, "icecav_") == 1) &
          call check_cavity_counters(ref, label, trim(label)//"/"//scheme)
       if (is_fw_mass_label(label)) call check_fw_mass_nonvacuous(ref, label, trim(label)//"/"//scheme)
+      if (index(label, "passive_fw") == 1) call check_passive_nonvacuous(ref, trim(label)//"/"//scheme)
 
       nbud = 0
       n_layouts_run = 0
@@ -6931,6 +6943,31 @@ contains
       if (label /= "fw_mass_thin" .and. rank == 0) &
          write (*, '(3a,i0)') "case ", tag, ": pass-down columns (informational) = ", ref%fw_pd_total
    end subroutine check_fw_mass_nonvacuous
+
+   subroutine check_passive_nonvacuous(ref, tag)
+      !! The last registry tracer (the dye, 1 at the start) must have left its uniform value on the serial
+      !! reference: a uniform tracer would pass bitwise trivially.
+      type(snap_t), intent(in) :: ref
+      character(len=*), intent(in) :: tag
+      real(wp) :: spread
+      integer :: e, last
+
+      last = 0
+      do e = 1, ref%n
+         if (index(ref%f(e)%tag, "tracer_c_") == 1) last = e
+      end do
+      spread = 0.0_wp
+      if (last > 0) then
+         associate (c => ref%f(last)%a(ref%ng + 1:ref%ng + ref%nxl, ref%ng + 1:ref%ng + ref%nyl, :))
+            spread = maxval(c) - minval(c, mask=c > 0.0_wp)
+         end associate
+      end if
+      if (rank == 0) write (*, '(3a,es12.4)') "case ", tag, ": spread of the dye =", spread
+      if (.not. (spread > 1.0e-9_wp)) then
+         write (*, '(3a)') "FAIL ", tag, ": the dye stayed uniform (vacuous passive-tracer case)"
+         n_fail = n_fail + 1
+      end if
+   end subroutine check_passive_nonvacuous
 
    pure function snap_field_index(ref, tag) result(k)
       !! Index of the snapshot field named `tag` (0 if absent).
