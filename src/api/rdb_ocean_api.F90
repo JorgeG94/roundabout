@@ -325,6 +325,7 @@ contains
       h%grid = h%engine%grid
       h%state => h%engine%state
       h%device_mapped = .true.
+      call pull_ice_fields(h)
 
       ! Staged balance: needs the device-resident state, so it runs here and
       ! not inside `engine_setup`.  The rebaseline tail follows, so the caller
@@ -1694,8 +1695,26 @@ contains
          arr => h%state%metrics%dy_cu
       case ("dx_v")
          arr => h%state%metrics%dx_cv
+      case ("ice_shelf_draft")
+         if (h%state%metrics%use_cavity) arr => h%state%metrics%z_draft
       case default
          ! Not one of these: `arr` stays null, which is the "not found" answer.
+      end select
+
+      if (.not. h%state%ice%is_init) return
+      select case (name)
+      case ("ice_concentration")
+         arr => h%state%ice%aice
+      case ("ice_volume")
+         arr => h%state%ice%vice
+      case ("snow_volume")
+         arr => h%state%ice%vsno
+      case ("ice_u")
+         arr => h%state%ice%u_ice
+      case ("ice_v")
+         arr => h%state%ice%v_ice
+      case default
+         ! Keep what the first list found, or null.
       end select
    end subroutine find_field2d
 
@@ -2889,8 +2908,21 @@ contains
          !$acc update self(vm%kv, vm%kt, vm%ks)
          !$acc update self(mt%wet_T)
       end associate
+      call pull_ice_fields(h)
       h%host_is_current = .true.
    end subroutine ocean_handle_refresh_host
+
+   subroutine pull_ice_fields(h)
+      !! D->H copy of the exposed sea ice arrays; no-op without ice. Called by the lazy refresh and
+      !! once at create: `ice%enter_data` builds the aggregates on the device only, so the host copies
+      !! are still zero when `host_is_current` starts out true.
+      type(ocean_handle_t), pointer, intent(in) :: h
+
+      if (.not. h%state%ice%is_init) return
+      associate (ice => h%state%ice)
+         !$acc update self(ice%aice, ice%vice, ice%vsno, ice%u_ice, ice%v_ice)
+      end associate
+   end subroutine pull_ice_fields
 
    pure function tracer_index_by_name(h, name) result(idx)
       !! Registry index (1-based) of the tracer named `name`, or 0 if none

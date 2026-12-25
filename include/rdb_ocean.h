@@ -357,7 +357,12 @@ int rdb_ocean_refresh_host(rdb_ocean_handle handle);
  *   dx, dy, area                   cell widths (m) and area (m^2)
  *   dy_u, dx_v                     open widths of the u and v faces (m), 0 on land
  *
- * RDB_OCEAN_ERR_NOT_FOUND for any other name. */
+ *   ice_shelf_draft                depth of the ice base (m), with a cavity
+ *   ice_concentration              0..1, with [ocean.ice] enable, any scheme
+ *   ice_volume, snow_volume        volume per cell area (m), likewise
+ *   ice_u, ice_v                   ice velocity on the u and v faces (m/s)
+ *
+ * RDB_OCEAN_ERR_NOT_FOUND for any other name, and for ice this run lacks. */
 int rdb_ocean_get_field2d_ptr(rdb_ocean_handle handle, const char *name,
                               int name_len, void **ptr, int *nx, int *ny,
                               int *generation);

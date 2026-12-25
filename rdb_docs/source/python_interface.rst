@@ -974,6 +974,24 @@ What is on the model
      - ``(nx, ny)``
      - no
      - 1 wet, 0 land, at T points.
+   * - ``ice_concentration``
+     - ``(nx, ny)``
+     - no
+     - Sea-ice area fraction, 0 to 1. These five need sea ice and raise
+       without it; they are the same for both ice schemes.
+   * - ``ice_volume``, ``snow_volume``
+     - ``(nx, ny)``
+     - no
+     - Volume per cell area, m. Divide by the concentration for the
+       thickness of the floes.
+   * - ``ice_u``, ``ice_v``
+     - ``(nx+1, ny)``, ``(nx, ny+1)``
+     - no
+     - Sea-ice velocity, m/s.
+   * - ``ice_shelf_draft``
+     - ``(nx, ny)``
+     - no
+     - Depth of the ice-shelf base, m, 0 in open water. Needs a cavity.
    * - ``lon``, ``lat``; ``lon_corner``, ``lat_corner``
      - ``(nx, ny)``; ``(nx+1, ny+1)``
      - no
