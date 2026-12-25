@@ -4616,6 +4616,8 @@ contains
       !! (`[ocean.ice_atm] uni_*`) is already refused with `[ocean.atm_forcing]`.
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
+      real(wp), parameter :: SLAB_TRANSFER_COEF = 2.0e-3_wp
+         !! Upper end of the bulk transfer coefficients of heat and vapour at the high winds that decide here.
 
       if (.not. cfg%ocean%atm_slab%enable) return
       if (.not. cfg%ocean%atm_forcing%enable) then
@@ -4643,6 +4645,23 @@ contains
       if (.not. (cfg%ocean%atm_slab%relax_time >= 0.0_wp .and. &
                  cfg%ocean%atm_slab%relax_time <= huge(1.0_wp))) then
          call logger%error("[ocean.atm_slab] relax_time must be finite and >= 0")
+         has_error = .true.
+      end if
+      ! The slab answers the fluxes of its own air explicitly: with an exchange coefficient above 1 one step
+      ! carries the air past the surface it exchanges with.
+      if (SLAB_TRANSFER_COEF*cfg%ocean%atm_slab%wind_max*cfg%dt_fixed > cfg%ocean%atm_slab%height) then
+         call logger%error("[ocean.atm_slab] height = "//to_string(cfg%ocean%atm_slab%height)//" m is too thin for "// &
+                           "[time] dt_fixed = "//to_string(cfg%dt_fixed)//" s: at wind_max = "// &
+                           to_string(cfg%ocean%atm_slab%wind_max)//" m/s one step exchanges more air with the "// &
+                           "surface than the layer holds. Use height >= "// &
+                           to_string(SLAB_TRANSFER_COEF*cfg%ocean%atm_slab%wind_max*cfg%dt_fixed)// &
+                           " m, a shorter step or a smaller wind_max")
+         has_error = .true.
+      end if
+      if (cfg%ocean%wetdry%enable) then
+         call logger%error("[ocean.atm_slab] enable=true is refused with [ocean.wetdry] enable=true: the slab evolves "// &
+                           "on the cells that are wet at the start, so cells that dry or flood would exchange "// &
+                           "with the wrong air")
          has_error = .true.
       end if
       if (cfg%ocean%atm_slab%advection) then

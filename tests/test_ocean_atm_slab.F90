@@ -1762,7 +1762,9 @@ contains
    subroutine test_refusals(error)
       type(error_type), allocatable, intent(out) :: error
       character(len=*), parameter :: REF_ON = 'flux_reference = "file"'//NL, REF_SHF = 'shf_ref_file = "a.nc"'//NL, &
-                                     REF_EVAP = 'evap_ref_file = "a.nc"'//NL
+                                     REF_EVAP = 'evap_ref_file = "a.nc"'//NL, &
+                                     WETDRY = "[ocean.wetdry]"//NL//"enable = true"//NL// &
+                                     "[ocean.continuity]"//NL//"ppm_limit_pos = true"//NL
 
       call expect(error, slab_nml("21600.0")//REF_ON//REF_SHF//REF_EVAP, .true., "a reference with its files")
       if (allocated(error)) return
@@ -1789,6 +1791,17 @@ contains
       call expect(error, "[ocean.atm_slab]"//NL//"enable = true"//NL//"wind_max = 0.0"//NL, .false., "a zero wind_max")
       if (allocated(error)) return
       call expect(error, "[ocean.atm_slab]"//NL//"enable = true"//NL//"height = 0.0"//NL, .false., "a zero height")
+      if (allocated(error)) return
+      ! dt = 600 s: 2e-3*wind_max*dt is 60 m at 50 m/s
+      call expect(error, "[ocean.atm_slab]"//NL//"enable = true"//NL//"wind_max = 50.0"//NL//"height = 61.0"//NL, .true., &
+                  "a layer just thick enough for the step")
+      if (allocated(error)) return
+      call expect(error, "[ocean.atm_slab]"//NL//"enable = true"//NL//"wind_max = 50.0"//NL//"height = 59.0"//NL, .false., &
+                  "a layer too thin for the step")
+      if (allocated(error)) return
+      call expect(error, WETDRY, .true., "wetting and drying without the slab")
+      if (allocated(error)) return
+      call expect(error, WETDRY//slab_nml("21600.0"), .false., "the slab with wetting and drying")
       if (allocated(error)) return
       call expect_no_atm(error)
    end subroutine test_refusals
