@@ -11,7 +11,7 @@ module test_ocean_shear_adjust
                                      shear_adjust_merge_into_kv_kt
    use rdb_ocean_vdiff, only: ocean_vdiff_t, vdiff_apply_momentum, vdiff_apply_tracers
    use rdb_eos, only: EOS_VARIANT_LINEAR, EOS_VARIANT_WRIGHT_97
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_quiet_nan, ieee_value
    implicit none
    private
 
@@ -40,6 +40,7 @@ contains
                   new_unittest("shadj_golden_options_coarse", test_golden_options_coarse), &
                   new_unittest("shadj_golden_options_uneven", test_golden_options_uneven), &
                   new_unittest("shadj_vanished_layers_are_left_out", test_vanished_left_out), &
+                  new_unittest("shadj_non_finite_state_does_not_mix", test_non_finite), &
                   new_unittest("shadj_options_degenerate_finite", test_options_degenerate), &
                   new_unittest("shadj_self_limiting", test_self_limiting), &
                   new_unittest("shadj_coarsest_factors", test_coarsest_factors), &
@@ -715,6 +716,47 @@ contains
          t = 10.0_wp + 0.3_wp*tanh_eta + 0.002_wp*z
       end if
    end subroutine live_layer
+
+   subroutine test_non_finite(error)
+      !! One layer of a mixing column with a NaN in T, S or u: the projection carries it through the
+      !! column, and kd must be 0, not the cap. With a velocity whose square overflows, kd must be 0
+      !! at its two interfaces and finite elsewhere.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 96, K_BAD = 50
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_shear_adjust_t) :: sa
+      integer :: n, n_opt
+      real(wp) :: nan
+      character(len=64) :: msg
+      checks: block
+         nan = ieee_value(1.0_wp, ieee_quiet_nan)
+         call make_case(grid, ms, sa, NZ)
+         do n_opt = 0, 3
+            sa%bulk_length = btest(n_opt, 0)
+            sa%spread = btest(n_opt, 1)
+            do n = 1, 4
+               call set_tanh_column(ms, NZ)
+               if (n == 1) ms%tracers(ms%idx_temperature)%c(:, :, K_BAD) = nan
+               if (n == 2) ms%tracers(ms%idx_salinity)%c(:, :, K_BAD) = nan
+               if (n == 3) ms%u_face_x_layer(:, :, K_BAD) = nan
+               if (n == 4) ms%u_face_x_layer(:, :, K_BAD) = sqrt(huge(1.0_wp))*2.0_wp
+               call shear_adjust_compute(grid, sa, ms, 600.0_wp)
+               write (msg, '(2(a,i0))') "non-finite state ", n, ", options ", n_opt
+               if (n < 4) then
+                  call check(error, all(sa%kd_int == 0.0_wp), trim(msg)//": kd must be 0")
+               else
+                  call check(error, all(ieee_is_finite(sa%kd_int)) .and. all(sa%kd_int >= 0.0_wp) .and. &
+                             (sa%spread .or. all(sa%kd_int(:, :, K_BAD:K_BAD + 1) == 0.0_wp)), &
+                             trim(msg)//": kd must be finite, and 0 where S2 is not")
+               end if
+               if (allocated(error)) exit checks
+            end do
+         end do
+      end block checks
+      call sa%destroy()
+      call ms%destroy()
+   end subroutine test_non_finite
 
    subroutine test_self_limiting(error)
       !! After one diffusion with the closure's kd no mixed interface may stand above `ri_m` by more

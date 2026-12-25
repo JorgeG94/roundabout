@@ -429,7 +429,8 @@ contains
       !! Fill the full column's buoyancy derivatives and say whether any interface has Ri < `ri_m`.
       !! If none has, no merged grid has either: the Ri of thickness-weighted means is never below
       !! the smallest Ri they were formed from (up to the change of the buoyancy derivatives within
-      !! a group), so the answer is then 0 everywhere.
+      !! a group), so the answer is then 0 everywhere. A jump that is not finite does not count
+      !! (`sa_adjust`).
       !$acc routine seq
       integer, intent(in) :: nzw
          !! Level extent of the workspace.
@@ -449,7 +450,7 @@ contains
          db = wsl(1, S_BT, k)*(wsl(1, S_T, k) - wsl(1, S_T, k - 1)) &
               + wsl(1, S_BS, k)*(wsl(1, S_S, k) - wsl(1, S_S, k - 1))
          du2 = (wsl(1, S_U, k) - wsl(1, S_U, k - 1))**2 + (wsl(1, S_V, k) - wsl(1, S_V, k - 1))**2
-         if (db*dz < ri_m*du2) unstable = .true.
+         if (ieee_is_finite(db) .and. ieee_is_finite(du2) .and. db*dz < ri_m*du2) unstable = .true.
       end do
    end subroutine sa_find_unstable
 
@@ -644,7 +645,7 @@ contains
       !! divides its jumps, and multiplies its Ri, by `1 + kd/kw` with `kw = dz hm hp/(dt (hm + hp))`.
       !! The projection already used `k0`, so the total that ends at `ri_m` is `kd = R (kw + k0) - kw`,
       !! `R = ri_m S2/N2`. Cut to `[0, c_r S l**2]`; where N2 <= 0 no diffusivity reaches `ri_m` and
-      !! the cap is the answer; without shear it is 0 (also for a NaN, which the state itself keeps).
+      !! the cap is the answer; without shear, or where S2 or N2 is not finite, it is 0.
       !!
       !! `l` is the thickness of the run of neighbouring interfaces that are unstable or already
       !! mixing, at least the interface's own `dz`, at most its distance to bed and surface. With
@@ -673,6 +674,11 @@ contains
          s2 = ((wsl(1, S_UP, k) - wsl(1, S_UP, k - 1))**2 + (wsl(1, S_VP, k) - wsl(1, S_VP, k - 1))**2)*idz*idz
          n2 = (wsl(1, S_BTC, k)*(wsl(1, S_TP, k) - wsl(1, S_TP, k - 1)) &
                + wsl(1, S_BSC, k)*(wsl(1, S_SP, k) - wsl(1, S_SP, k - 1)))*idz
+         ! The cap would turn a NaN of the state into a diffusivity.
+         if (.not. (ieee_is_finite(s2) .and. ieee_is_finite(n2))) then
+            s2 = 0.0_wp
+            n2 = 0.0_wp
+         end if
          if (n2 < ri_m*s2 .or. wsl(1, S_K0, k) > 0.0_wp) then
             run = run + dz
          else
@@ -759,8 +765,14 @@ contains
          idz = 1.0_wp/dz
          z_surf = z_surf + hk
          s2 = ((wsl(1, S_U, k) - wsl(1, S_U, k - 1))**2 + (wsl(1, S_V, k) - wsl(1, S_V, k - 1))**2)*idz*idz
-         n2 = max(0.0_wp, (wsl(1, S_BT, k)*(wsl(1, S_T, k) - wsl(1, S_T, k - 1)) &
-                           + wsl(1, S_BS, k)*(wsl(1, S_S, k) - wsl(1, S_S, k - 1)))*idz)
+         n2 = (wsl(1, S_BT, k)*(wsl(1, S_T, k) - wsl(1, S_T, k - 1)) &
+               + wsl(1, S_BS, k)*(wsl(1, S_S, k) - wsl(1, S_S, k - 1)))*idz
+         ! As in `sa_adjust`, and ahead of the `max`, which would turn a NaN into a number.
+         if (.not. (ieee_is_finite(s2) .and. ieee_is_finite(n2))) then
+            s2 = 0.0_wp
+            n2 = 0.0_wp
+         end if
+         n2 = max(0.0_wp, n2)
          kd = wsl(1, S_KD, k)
          q = 0.0_wp
          if (kd > 0.0_wp .and. s2 > 0.0_wp) then
