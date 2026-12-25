@@ -15,6 +15,7 @@ without ever importing numpy itself).
 from __future__ import annotations
 
 import enum
+import math
 import warnings
 from pathlib import Path
 
@@ -394,6 +395,11 @@ class Bathymetry:
         self.nx, self.ny = shape
 
         flat = _ffi.flatten_nested(depth, shape)
+        n_bad = sum(not math.isfinite(v) for v in flat)
+        if n_bad:
+            raise ValueError(
+                f"bathymetry has {n_bad} cell(s) that are NaN or infinite; "
+                f"give land cells a depth of 0")
         if convention == "height_positive_up":
             flat = [-v for v in flat]
 

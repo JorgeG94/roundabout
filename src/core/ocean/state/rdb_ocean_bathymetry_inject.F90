@@ -16,6 +16,7 @@ module rdb_ocean_bathymetry_inject
    !! interior cell, as in `rdb_bathymetry::fill_bathymetry_ghosts_array`. Unfilled ghosts
    !! (`b=0`) let the EOS fall back to `rho_0` and fake a density jump that e-folds the basin
    !! in ~12 h. The copy is duplicated, not `use`d, to avoid the NetCDF-gated module.
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use pic_strings, only: to_string
    use rdb_constants, only: wp, LAND_DEPTH_THRESHOLD
    use rdb_error_ring, only: fail
@@ -70,6 +71,13 @@ contains
                    "default; see D6.2 in the Python API design notes)", ierr, OCEAN_STATUS_ERR_SETUP)
          return
       end select
+
+      if (.not. all(ieee_is_finite(b))) then
+         call fail("bathymetry_normalise_sign: "//to_string(count(.not. ieee_is_finite(b)))// &
+                   " cell(s) are NaN or infinite; give land cells a depth of 0", &
+                   ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
 
       n_total = size(b)
       n_wet = count(b > LAND_DEPTH_THRESHOLD)
