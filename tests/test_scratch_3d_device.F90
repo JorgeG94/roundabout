@@ -137,20 +137,14 @@ contains
    end subroutine fill
 
    function sum_abs(arr, n1, n2, n3) result(total)
-      !! Device-side reduction (OpenACC: `do concurrent` reductions are
-      !! not reliable on this toolchain — see test_dc_reduce).
+      !! Device-side reduction (`do concurrent ... reduce`; see test_dc_reduce).
       integer, intent(in) :: n1, n2, n3
       real(wp), intent(in) :: arr(n1, n2, n3)
       real(wp) :: total
       integer :: i, j, k
       total = 0.0_wp
-      !$acc parallel loop collapse(3) reduction(+:total) present(arr)
-      do k = 1, n3
-         do j = 1, n2
-            do i = 1, n1
-               total = total + abs(arr(i, j, k))
-            end do
-         end do
+      do concurrent(k=1:n3, j=1:n2, i=1:n1) reduce(+:total)
+         total = total + abs(arr(i, j, k))
       end do
    end function sum_abs
 

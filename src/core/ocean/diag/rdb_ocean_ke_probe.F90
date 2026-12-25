@@ -257,58 +257,55 @@ contains
          e5 = 0_int64
          e6 = 0_int64
          epoison = 0_int64
-         !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
-         !$acc&         private(val, hfc, ig, jg, nw, icw, jcs, d1, d2, d3, d4, d5, d6, dpoison) &
-         !$acc&         present(h, u, v)
-         do j = nghost + 1, nghost + ny_phys + 1
-            do i = nghost + 1, nghost + nx_phys + 1
-               ig = i - nghost + i_off
-               jg = j - nghost + j_off
-               ! u face (west face of cell ig): owned rows only.
-               val = 0.0_real64
-               if (j <= nghost + ny_phys .and. &
-                   (i <= nghost + nx_phys .or. (ig == nx_g + 1 .and. .not. periodic_x))) then
-                  nw = 0
-                  icw = ig - 1
-                  if (periodic_x .and. icw < 1) icw = nx_g
-                  if (in_region(region, icw, jg, nx_g, ny_g, rim_w, east_w)) nw = nw + 1
-                  if (in_region(region, ig, jg, nx_g, ny_g, rim_w, east_w)) nw = nw + 1
-                  if (nw > 0) then
-                     hfc = 0.5_wp*(h(i - 1, j, k) + h(i, j, k))
-                     val = real(0.25_wp*nw*hfc*u(i, j, k)*u(i, j, k), real64)
-                  end if
+         do concurrent(j=nghost + 1:nghost + ny_phys + 1, i=nghost + 1:nghost + nx_phys + 1) &
+            local(val, hfc, ig, jg, nw, icw, jcs, d1, d2, d3, d4, d5, d6, dpoison) &
+            reduce(+:e1, e2, e3, e4, e5, e6, epoison)
+            ig = i - nghost + i_off
+            jg = j - nghost + j_off
+            ! u face (west face of cell ig): owned rows only.
+            val = 0.0_real64
+            if (j <= nghost + ny_phys .and. &
+                (i <= nghost + nx_phys .or. (ig == nx_g + 1 .and. .not. periodic_x))) then
+               nw = 0
+               icw = ig - 1
+               if (periodic_x .and. icw < 1) icw = nx_g
+               if (in_region(region, icw, jg, nx_g, ny_g, rim_w, east_w)) nw = nw + 1
+               if (in_region(region, ig, jg, nx_g, ny_g, rim_w, east_w)) nw = nw + 1
+               if (nw > 0) then
+                  hfc = 0.5_wp*(h(i - 1, j, k) + h(i, j, k))
+                  val = real(0.25_wp*nw*hfc*u(i, j, k)*u(i, j, k), real64)
                end if
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
-               ! v face (south face of cell jg): owned columns only.
-               val = 0.0_real64
-               if (i <= nghost + nx_phys .and. &
-                   (j <= nghost + ny_phys .or. (jg == ny_g + 1 .and. .not. periodic_y))) then
-                  nw = 0
-                  jcs = jg - 1
-                  if (periodic_y .and. jcs < 1) jcs = ny_g
-                  if (in_region(region, ig, jcs, nx_g, ny_g, rim_w, east_w)) nw = nw + 1
-                  if (in_region(region, ig, jg, nx_g, ny_g, rim_w, east_w)) nw = nw + 1
-                  if (nw > 0) then
-                     hfc = 0.5_wp*(h(i, j - 1, k) + h(i, j, k))
-                     val = real(0.25_wp*nw*hfc*v(i, j, k)*v(i, j, k), real64)
-                  end if
+            end if
+            call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+            e1 = e1 + d1
+            e2 = e2 + d2
+            e3 = e3 + d3
+            e4 = e4 + d4
+            e5 = e5 + d5
+            e6 = e6 + d6
+            epoison = epoison + dpoison
+            ! v face (south face of cell jg): owned columns only.
+            val = 0.0_real64
+            if (i <= nghost + nx_phys .and. &
+                (j <= nghost + ny_phys .or. (jg == ny_g + 1 .and. .not. periodic_y))) then
+               nw = 0
+               jcs = jg - 1
+               if (periodic_y .and. jcs < 1) jcs = ny_g
+               if (in_region(region, ig, jcs, nx_g, ny_g, rim_w, east_w)) nw = nw + 1
+               if (in_region(region, ig, jg, nx_g, ny_g, rim_w, east_w)) nw = nw + 1
+               if (nw > 0) then
+                  hfc = 0.5_wp*(h(i, j - 1, k) + h(i, j, k))
+                  val = real(0.25_wp*nw*hfc*v(i, j, k)*v(i, j, k), real64)
                end if
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
-            end do
+            end if
+            call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+            e1 = e1 + d1
+            e2 = e2 + d2
+            e3 = e3 + d3
+            e4 = e4 + d4
+            e5 = e5 + d5
+            e6 = e6 + d6
+            epoison = epoison + dpoison
          end do
          slab_e = [e1, e2, e3, e4, e5, e6]
          call efp_carry(slab_e)
@@ -393,76 +390,73 @@ contains
          e5 = 0_int64
          e6 = 0_int64
          epoison = 0_int64
-         !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
-         !$acc&         private(val, h_face, f_tot, f_ke, f_pv, u_mid, w, ig, jg, icw, jcs, in_reg, d1, d2, d3, d4, d5, d6, dpoison) &
-         !$acc&         present(h, u, v, fx, fy, kec, idxCu, idyCv)
-         do j = nghost + 1, nghost + ny_phys
-            do i = nghost + 1, nghost + nx_phys
-               ig = i - nghost + i_off
-               jg = j - nghost + j_off
-               ! u-face (west face of this cell); region from the west cell ig-1.
-               val = 0.0_real64
-               if (ig > 1 .or. periodic_x) then
-                  icw = ig - 1
-                  if (icw < 1) icw = nx_g
-                  in_reg = .true.
-                  if (region == 2) then
-                     in_reg = (icw - 1 < rim_w .or. nx_g - icw < rim_w .or. &
-                               jg - 1 < rim_w .or. ny_g - jg < rim_w)
-                  else if (region == 3) then
-                     in_reg = (nx_g - icw < east_w)
-                  end if
-                  if (in_reg) then
-                     h_face = 0.5_wp*(h(i - 1, j, k) + h(i, j, k))
-                     f_tot = fx(i, j, k)
-                     f_ke = -(kec(i, j, k) - kec(i - 1, j, k))*idxCu(i, j)
-                     f_pv = f_tot - f_ke
-                     u_mid = u(i, j, k) - 0.5_wp*dt*f_tot
-                     w = h_face*u_mid*dt*f_pv
-                     if (part == 2) w = h_face*u_mid*dt*f_ke
-                     val = real(w, real64)
-                  end if
+         do concurrent(j=nghost + 1:nghost + ny_phys, i=nghost + 1:nghost + nx_phys) &
+            local(val, h_face, f_tot, f_ke, f_pv, u_mid, w, ig, jg, icw, jcs, in_reg, d1, d2, d3, d4, d5, d6, dpoison) &
+            reduce(+:e1, e2, e3, e4, e5, e6, epoison)
+            ig = i - nghost + i_off
+            jg = j - nghost + j_off
+            ! u-face (west face of this cell); region from the west cell ig-1.
+            val = 0.0_real64
+            if (ig > 1 .or. periodic_x) then
+               icw = ig - 1
+               if (icw < 1) icw = nx_g
+               in_reg = .true.
+               if (region == 2) then
+                  in_reg = (icw - 1 < rim_w .or. nx_g - icw < rim_w .or. &
+                            jg - 1 < rim_w .or. ny_g - jg < rim_w)
+               else if (region == 3) then
+                  in_reg = (nx_g - icw < east_w)
                end if
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
-               ! v-face (south face of this cell); region from the south cell jg-1.
-               val = 0.0_real64
-               if (jg > 1 .or. periodic_y) then
-                  jcs = jg - 1
-                  if (jcs < 1) jcs = ny_g
-                  in_reg = .true.
-                  if (region == 2) then
-                     in_reg = (ig - 1 < rim_w .or. nx_g - ig < rim_w .or. &
-                               jcs - 1 < rim_w .or. ny_g - jcs < rim_w)
-                  else if (region == 3) then
-                     in_reg = (nx_g - ig < east_w)
-                  end if
-                  if (in_reg) then
-                     h_face = 0.5_wp*(h(i, j - 1, k) + h(i, j, k))
-                     f_tot = fy(i, j, k)
-                     f_ke = -(kec(i, j, k) - kec(i, j - 1, k))*idyCv(i, j)
-                     f_pv = f_tot - f_ke
-                     u_mid = v(i, j, k) - 0.5_wp*dt*f_tot
-                     w = h_face*u_mid*dt*f_pv
-                     if (part == 2) w = h_face*u_mid*dt*f_ke
-                     val = real(w, real64)
-                  end if
+               if (in_reg) then
+                  h_face = 0.5_wp*(h(i - 1, j, k) + h(i, j, k))
+                  f_tot = fx(i, j, k)
+                  f_ke = -(kec(i, j, k) - kec(i - 1, j, k))*idxCu(i, j)
+                  f_pv = f_tot - f_ke
+                  u_mid = u(i, j, k) - 0.5_wp*dt*f_tot
+                  w = h_face*u_mid*dt*f_pv
+                  if (part == 2) w = h_face*u_mid*dt*f_ke
+                  val = real(w, real64)
                end if
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
-            end do
+            end if
+            call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+            e1 = e1 + d1
+            e2 = e2 + d2
+            e3 = e3 + d3
+            e4 = e4 + d4
+            e5 = e5 + d5
+            e6 = e6 + d6
+            epoison = epoison + dpoison
+            ! v-face (south face of this cell); region from the south cell jg-1.
+            val = 0.0_real64
+            if (jg > 1 .or. periodic_y) then
+               jcs = jg - 1
+               if (jcs < 1) jcs = ny_g
+               in_reg = .true.
+               if (region == 2) then
+                  in_reg = (ig - 1 < rim_w .or. nx_g - ig < rim_w .or. &
+                            jcs - 1 < rim_w .or. ny_g - jcs < rim_w)
+               else if (region == 3) then
+                  in_reg = (nx_g - ig < east_w)
+               end if
+               if (in_reg) then
+                  h_face = 0.5_wp*(h(i, j - 1, k) + h(i, j, k))
+                  f_tot = fy(i, j, k)
+                  f_ke = -(kec(i, j, k) - kec(i, j - 1, k))*idyCv(i, j)
+                  f_pv = f_tot - f_ke
+                  u_mid = v(i, j, k) - 0.5_wp*dt*f_tot
+                  w = h_face*u_mid*dt*f_pv
+                  if (part == 2) w = h_face*u_mid*dt*f_ke
+                  val = real(w, real64)
+               end if
+            end if
+            call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+            e1 = e1 + d1
+            e2 = e2 + d2
+            e3 = e3 + d3
+            e4 = e4 + d4
+            e5 = e5 + d5
+            e6 = e6 + d6
+            epoison = epoison + dpoison
          end do
          slab_e = [e1, e2, e3, e4, e5, e6]
          call efp_carry(slab_e)

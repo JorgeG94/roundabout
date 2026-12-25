@@ -902,7 +902,7 @@ contains
       !! decomposition. `melt*dt_over_rho0` uses the same scalar and order as the apply
       !! kernel's `dh`. Ghosts are excluded, as in `ocean_accumulate_mass_out`.
       !!
-      !! Device: one small `!$acc parallel loop` reduction with the console's integer
+      !! Device: one small `do concurrent ... reduce` loop with the console's integer
       !! accumulators. A NaN/Inf summand sets the poison counter, so the result is NaN,
       !! not a plausible finite number.
       integer, intent(in) :: nx
@@ -940,23 +940,20 @@ contains
       e5 = 0_int64
       e6 = 0_int64
       epoison = 0_int64
-      !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
-      !$acc&         private(val, d1, d2, d3, d4, d5, d6, dpoison) present(active, melt, areaT)
-      do j = j_lo, j_hi
-         do i = i_lo, i_hi
-            val = 0.0_real64
-            if (active(i, j) > 0.5_wp) then
-               val = real(melt(i, j)*dt_over_rho0*areaT(i, j), real64)
-            end if
-            call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-            e1 = e1 + d1
-            e2 = e2 + d2
-            e3 = e3 + d3
-            e4 = e4 + d4
-            e5 = e5 + d5
-            e6 = e6 + d6
-            epoison = epoison + dpoison
-         end do
+      do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(val, d1, d2, d3, d4, d5, d6, dpoison) &
+         reduce(+:e1, e2, e3, e4, e5, e6, epoison)
+         val = 0.0_real64
+         if (active(i, j) > 0.5_wp) then
+            val = real(melt(i, j)*dt_over_rho0*areaT(i, j), real64)
+         end if
+         call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+         e1 = e1 + d1
+         e2 = e2 + d2
+         e3 = e3 + d3
+         e4 = e4 + d4
+         e5 = e5 + d5
+         e6 = e6 + d6
+         epoison = epoison + dpoison
       end do
       bins = [e1, e2, e3, e4, e5, e6]
       call efp_carry(bins)

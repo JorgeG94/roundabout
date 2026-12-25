@@ -330,11 +330,8 @@ contains
       integer :: i, j
 
       nfail = 0
-      !$acc parallel loop collapse(2) reduction(+:nfail)
-      do j = js, je
-         do i = is, ie
-            if (.not. (ieee_is_finite(stf_dic(i, j)) .and. ieee_is_finite(stf_o2(i, j)))) nfail = nfail + 1
-         end do
+      do concurrent(j=js:je, i=is:ie) reduce(+:nfail)
+         if (.not. (ieee_is_finite(stf_dic(i, j)) .and. ieee_is_finite(stf_o2(i, j)))) nfail = nfail + 1
       end do
    end subroutine wl_gasex_count_nonfinite
 
@@ -346,11 +343,8 @@ contains
       integer :: i, j
 
       ncap = 0
-      !$acc parallel loop collapse(2) reduction(+:ncap)
-      do j = js, je
-         do i = is, ie
-            if (capped(i, j) > 0.5_wp) ncap = ncap + 1
-         end do
+      do concurrent(j=js:je, i=is:ie) reduce(+:ncap)
+         if (capped(i, j) > 0.5_wp) ncap = ncap + 1
       end do
    end subroutine wl_gasex_count_capped
 
