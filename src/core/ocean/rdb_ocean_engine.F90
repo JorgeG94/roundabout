@@ -101,6 +101,7 @@ module rdb_ocean_engine
    use rdb_vcoord, only: parse_remap_method
 #ifndef RDB_NO_NETCDF
    use rdb_atm_slab, only: atm_slab_init, atm_slab_configure, atm_slab_publish, atm_slab_advance
+   use rdb_atm_slab_input, only: atm_slab_input_configure, atm_slab_input_apply
    use rdb_atm_state, only: atm_state_configure, atm_state_update
    use rdb_ice_fast_input, only: ice_fast_input_configure, ice_fast_input_apply
    use rdb_ice_obc_input, only: ice_obc_input_configure, ice_obc_input_apply
@@ -812,6 +813,10 @@ contains
       ! `[ocean.atm_forcing] enable = false` (the default). NetCDF-only.
       call atm_state_configure(cfg, engine%state%data_input, engine%grid, engine%state%metrics, &
                                engine%state%atm, ierr=ierr)
+      if (setup_failed(ierr)) return
+      ! Slab atmosphere: the reference surface fluxes (before enter_data); no-op unless `[ocean.atm_slab]
+      ! flux_reference = "file"`.
+      call atm_slab_input_configure(cfg, engine%state%data_input, engine%grid, engine%state%atm_slab, ierr=ierr)
       if (setup_failed(ierr)) return
 
       ! Ocean consumer of the atm provider above (OM3 C2c-3a): persistent
@@ -2267,8 +2272,8 @@ contains
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: t
       integer, intent(out), optional :: ierr
-         !! `OCEAN_STATUS_ERR_SETUP` for file runoff on land, returned before the ocean is stepped;
-         !! absent: `error stop`.
+         !! `OCEAN_STATUS_ERR_SETUP` for file runoff on land or a missing value in a reference flux of the
+         !! slab atmosphere, returned before the ocean is stepped; absent: `error stop`.
 
       logical :: delivered
 
@@ -2308,6 +2313,11 @@ contains
       ! Slab atmosphere: takes the file tas/huss as its reference and puts its own in their place, before
       ! any consumer reads them. No-op unless `[ocean.atm_slab] enable`.
       call atm_slab_publish(engine%grid, engine%state%atm, engine%state%atm_slab)
+      ! Its reference surface fluxes of this step; no-op without them.
+      call atm_slab_input_apply(engine%state%atm_slab, engine%state%data_input, engine%grid, t, ierr=ierr)
+      if (present(ierr)) then
+         if (ierr /= OCEAN_STATUS_OK) return
+      end if
       ! Chlorophyll -> per-band opacities (no-op unless sw_scheme="manizza05").
       call sw_chl_apply(engine%state%sw_chl, engine%state%data_input, engine%grid, &
                         engine%state%multilayer%wet_mask, engine%state%surface_flux, &

@@ -601,10 +601,20 @@ them in ``diags``.
      - Heat added by the relaxation to the file values.
    * - ``aslab_shf``
      - W m-2
-     - Sensible heat received from the ocean and the ice, positive upward.
+     - Sensible heat from the ocean and the ice, positive upward. The full flux,
+       also with ``flux_reference = "file"``.
    * - ``aslab_evap``
      - kg m-2 s-1
-     - Water vapour received from the ocean and the ice, positive upward.
+     - Water vapour from the ocean and the ice, positive upward. The full flux,
+       also with ``flux_reference = "file"``.
+   * - ``aslab_shf_dep``
+     - W m-2
+     - ``aslab_shf`` minus the reference of ``shf_ref_file``: what the slab
+       receives. Needs ``flux_reference = "file"``.
+   * - ``aslab_evap_dep``
+     - kg m-2 s-1
+     - ``aslab_evap`` minus the reference of ``evap_ref_file``: what the slab
+       receives. Needs ``flux_reference = "file"``.
    * - ``aslab_cond``
      - kg m-2 s-1
      - Water condensed in the slab. It is not added to the precipitation.

@@ -1484,6 +1484,12 @@ One well-mixed layer of air with prognostic temperature and humidity, replacing 
 | `advection` | `true` |  | Carry the slab temperature and humidity with the file 10 m wind |
 | `wind_max` | `60.0` | m/s | Largest wind speed the advection sub-steps are sized for; a stronger wind stops the run |
 | `condensation` | `true` |  | Remove humidity above saturation and warm the slab by its latent heat (the water is not added to the precipitation) |
+| `flux_reference` | `"none"` |  | none: the slab receives the whole surface flux; file: the flux minus the reference in shf_ref_file and evap_ref_file |
+| `shf_ref_file` | `""` |  | Model-grid file of the reference sensible heat (W/m2, positive upward); required with flux_reference=file |
+| `evap_ref_file` | `""` |  | Model-grid file of the reference vapour flux (kg/m2/s, positive upward); may be shf_ref_file |
+| `shf_ref_var` | `"aslab_shf"` |  | Variable name inside shf_ref_file |
+| `evap_ref_var` | `"aslab_evap"` |  | Variable name inside evap_ref_file |
+| `ref_time_mode` | `"linear"` |  | linear: records at their dates; cyclic: one year of records repeated by calendar date; static: record 1 throughout |
 
 ### [ocean.bulk_flux]
 

@@ -1823,6 +1823,7 @@ contains
       type(nml_group_t) :: g
       logical, pointer :: pl
       real(wp), pointer :: pr
+      character(len=:), pointer :: ps
 
       g%name = "ocean_atm_slab"
       g%doc = "One well-mixed layer of air with prognostic temperature and "// &
@@ -1851,6 +1852,28 @@ contains
       call g%add(nml_logical("condensation", pl, &
                              "Remove humidity above saturation and warm the slab by its "// &
                              "latent heat (the water is not added to the precipitation)"))
+      ps => cfg%ocean%atm_slab%flux_reference
+      call g%add(nml_enum("flux_reference", ps, &
+                          "none: the slab receives the whole surface flux; file: the "// &
+                          "flux minus the reference in shf_ref_file and evap_ref_file", &
+                          allowed=[character(len=8) :: "none", "file"]))
+      ps => cfg%ocean%atm_slab%shf_ref_file
+      call g%add(nml_string("shf_ref_file", ps, &
+                            "Model-grid file of the reference sensible heat (W/m2, "// &
+                            "positive upward); required with flux_reference=file"))
+      ps => cfg%ocean%atm_slab%evap_ref_file
+      call g%add(nml_string("evap_ref_file", ps, &
+                            "Model-grid file of the reference vapour flux (kg/m2/s, "// &
+                            "positive upward); may be shf_ref_file"))
+      ps => cfg%ocean%atm_slab%shf_ref_var
+      call g%add(nml_string("shf_ref_var", ps, "Variable name inside shf_ref_file"))
+      ps => cfg%ocean%atm_slab%evap_ref_var
+      call g%add(nml_string("evap_ref_var", ps, "Variable name inside evap_ref_file"))
+      ps => cfg%ocean%atm_slab%ref_time_mode
+      call g%add(nml_enum("ref_time_mode", ps, &
+                          "linear: records at their dates; cyclic: one year of records "// &
+                          "repeated by calendar date; static: record 1 throughout", &
+                          allowed=[character(len=16) :: "linear", "cyclic", "static"]))
 
       call schema%add_group(g)
    end subroutine register_ocean_atm_slab

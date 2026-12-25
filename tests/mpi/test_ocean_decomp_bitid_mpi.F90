@@ -135,6 +135,8 @@ program test_ocean_decomp_bitid_mpi
       !! The dust-iron climatology of the `wl_dust` case: 12 monthly records on the basin grid, strongly non-uniform.
    character(len=*), parameter :: DUST_FOLD = "bitid_dust_fold.nc"
       !! The same climatology on the 30 x 24 tripolar cap of `wl_full_fold` / `wl_ice_fw`.
+   character(len=*), parameter :: SLAB_REF_FILE = "bitid_slab_ref.nc", SLAB_REF_FOLD = "bitid_slab_ref_fold.nc"
+      !! Reference surface fluxes of the `*_slab*_ref` cases: two records over the run, non-uniform.
    character(len=*), parameter :: FAST_FILE = "bitid_fast.nc", FAST_FOLD = "bitid_fast_fold.nc"
    character(len=*), parameter :: SEA_W_FILE = "bitid_sea_w.nc", SEA_E_FILE = "bitid_sea_e.nc", &
                                   SEA_N_FILE = "bitid_sea_n.nc"
@@ -288,7 +290,7 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(292) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(295) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -388,7 +390,8 @@ program test_ocean_decomp_bitid_mpi
                                                  "icecav_cice", "icecav_cice_seam", &
                                                  "icecav_sis2", "icecav_sis2_seam", "icecav_cice_per", "icecav_sis2_per", &
                                                  "icecav_cice_fold", "icecav_sis2_fold", &
-                                                 "bulk_flux_slab", "bulk_flux_slab_fold", "cice_ice_bulk_slab"]
+                                                 "bulk_flux_slab", "bulk_flux_slab_fold", "cice_ice_bulk_slab", &
+                                                 "bulk_flux_slab_ref", "bulk_flux_slab_fold_ref", "cice_ice_bulk_slab_ref"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -733,6 +736,16 @@ contains
       character(len=40) :: f_runoff, f_sss, f_dust
       logical :: no_chain
 
+      if (label == "bulk_flux_slab_ref" .or. label == "bulk_flux_slab_fold_ref" .or. label == "cice_ice_bulk_slab_ref") then
+         ! The slab driven by the fluxes minus a reference read per rank from a model-grid file.
+         nml = case_nml(label(1:len_trim(label) - 4), scheme, px, py)//'flux_reference = "file"'//NL
+         if (index(label, "_fold") > 0) then
+            nml = nml//'shf_ref_file = "'//SLAB_REF_FOLD//'"'//NL//'evap_ref_file = "'//SLAB_REF_FOLD//'"'//NL
+         else
+            nml = nml//'shf_ref_file = "'//SLAB_REF_FILE//'"'//NL//'evap_ref_file = "'//SLAB_REF_FILE//'"'//NL
+         end if
+         return
+      end if
       if (label == "bulk_flux_slab" .or. label == "bulk_flux_slab_fold" .or. label == "cice_ice_bulk_slab") then
          ! The slab atmosphere, carried by the wind: its sub-step count, the exchange of its two fields and of the
          ! wind, and the vector fold.  `bulk_flux_slab`: the lon-lat periodic-x basin; `_fold`: the tripolar cap;
@@ -7997,6 +8010,8 @@ contains
       call write_runoff_files()
       call write_dust_climatology(DUST_FILE, NX_G, NY_G)
       call write_dust_climatology(DUST_FOLD, 30, 24)
+      call write_slab_reference(SLAB_REF_FILE, NX_G, NY_G)
+      call write_slab_reference(SLAB_REF_FOLD, 30, 24)
       call write_edge_file(EDGE_W_FILE, 1, NY_G)
       call write_edge_file(EDGE_N_FILE, NX_G, 1)
       call write_edge_file(EDGE_FOLD_FILE, 30, 1)
@@ -8191,6 +8206,39 @@ contains
       call rdb_put_var_1d(ncid, v2, t_axis)
       call nc_close(ncid)
    end subroutine write_dust_climatology
+
+   subroutine write_slab_reference(path, nx, ny)
+      !! `path`: `aslab_shf` and `aslab_evap` on an nx x ny model grid, records at 0 and 1 day, the second 2.5 x the first.
+      character(len=*), intent(in) :: path
+      integer, intent(in) :: nx, ny
+      real(wp), allocatable :: f(:, :, :)
+      real(wp) :: x, y
+      integer :: ncid, dx_, dy_, dt_, v1, v2, v3, e1, e2, i, j
+
+      allocate (f(nx, ny, 2))
+      do j = 1, ny
+         do i = 1, nx
+            x = real(i, wp)/real(nx, wp)
+            y = real(j, wp)/real(ny, wp)
+            f(i, j, 1) = 60.0_wp*(0.2_wp + x**2*(1.0_wp - 0.6_wp*y) + 0.4_wp*abs(sin(7.0_wp*x + 3.0_wp*y)))
+         end do
+      end do
+      f(:, :, 2) = 2.5_wp*f(:, :, 1)
+      call nc_create_file(path, ncid)
+      call nc_def_dim(ncid, "x", nx, dx_)
+      call nc_def_dim(ncid, "y", ny, dy_)
+      call nc_def_dim(ncid, "time", 2, dt_)
+      call nc_def_var_3d(ncid, "aslab_shf", [dx_, dy_, dt_], v1)
+      call nc_def_var_3d(ncid, "aslab_evap", [dx_, dy_, dt_], v2)
+      call rdb_def_var_1d(ncid, "time", dt_, v3)
+      call nc_put_att(ncid, v3, "units", "seconds since 2000-06-21 00:00:00")
+      call nc_enddef(ncid)
+      e1 = nf90_put_var(ncid, v1, f)
+      e2 = nf90_put_var(ncid, v2, 2.0e-7_wp*f)
+      if (e1 /= 0 .or. e2 /= 0) error stop "write_slab_reference: write failed"
+      call rdb_put_var_1d(ncid, v3, [0.0_wp, 86400.0_wp])
+      call nc_close(ncid)
+   end subroutine write_slab_reference
 
    subroutine write_runoff_file(path, nx, ny, pts, nfrozen, ramp)
       !! One static (two identical records) model-grid runoff file with `lrunoff` and `frunoff`

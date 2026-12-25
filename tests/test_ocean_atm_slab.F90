@@ -1,8 +1,7 @@
 !! Tests for the slab atmosphere (`rdb_atm_slab`, `[ocean.atm_slab]`).
 !!
-!! Kernel tests drive `atm_slab_init` / `configure` / `publish` / `advance` on a hand-built `atm_state_t`
-!! with surface fluxes written by the test. Engine tests run the production step (`engine_step`,
-!! `engine_step_ice`, `engine_step_finalize`) on a small basin under a synthetic atmosphere.
+!! Kernel tests drive the slab on a hand-built `atm_state_t` with surface fluxes written by the test. Engine tests
+!! run the production step on a small basin under a synthetic atmosphere. `refusals`: each reason of `validate_config`.
 !!   off_is_inert: nothing allocated, `atm` untouched, no restart tag.
 !!   prescribed_limit: `relax_time = 0` keeps every bit of `tas`/`huss` whatever the fluxes are.
 !!   prescribed_limit_engine: the same through the engine, every restart field against a run without it.
@@ -20,21 +19,30 @@
 !!   inactive_cells: land and shelf-covered cells hold the reference.
 !!   gather_ice_engine: `H`, `E` = minus (ocean + CICE) fluxes, cell by cell.
 !!   diagnostics: `aslab_*` register only when named, and copy the slab fields.
-!!   refusals: each `[ocean.atm_slab]` reason in `validate_config`.
+!!   reference_balances: reference = flux keeps the file air to the bit; reference 0 = no reference, to the bit.
+!!   reference_polynya: a flux excess over the reference drives the closed-form departure, elsewhere nothing.
+!!   reference_files: time modes, a file that cannot be used, a missing value on a wet cell and on land.
+!!   reference_round_trip: engine: the fluxes a held slab reports, fed back, reproduce its run with a free slab.
 module test_ocean_atm_slab
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use ocean_test_metrics, only: make_cartesian_metrics, destroy_cartesian_metrics
    use rdb_atm_slab, only: atm_slab_t, atm_slab_init, atm_slab_configure, atm_slab_publish, atm_slab_advance
+   use rdb_atm_slab_input, only: atm_slab_input_configure, atm_slab_input_apply
    use rdb_atm_state, only: atm_state_t
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_constants, only: wp
    use rdb_decomp, only: decomp_t, decomp_init
+   use rdb_error_ring, only: error_ring_clear, error_ring_get
    use rdb_grid, only: hgrid_t
+   use rdb_io_netcdf, only: nc_create_file, nc_close, nc_def_dim, nc_def_var_3d, nc_enddef, rdb_def_var_1d, &
+                            rdb_put_var_1d, nc_put_att
+   use netcdf, only: nf90_put_var, nf90_noerr
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_bulk_flux, only: BULK_CP_AIR, BULK_GAS_CONST_AIR, BULK_TVQ_AIR
+   use rdb_ocean_data_input, only: ocean_data_input_t, ocean_data_input_update_all
    use rdb_ocean_diag, only: parse_diag_spec
    use rdb_ocean_diag_fills, only: register_default_diags
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, engine_step, engine_step_ice, &
@@ -56,6 +64,7 @@ module test_ocean_atm_slab
    real(wp), parameter :: DT_ENG = 600.0_wp
    character(len=*), parameter :: NL = new_line("a")
    character(len=*), parameter :: ATM_NC = "atm_slab_synth.nc", ATM_TXT = "atm_slab_synth.txt"
+   character(len=*), parameter :: REF_NC = "atm_slab_ref.nc", REF_NC2 = "atm_slab_ref2.nc"
    logical :: comm_inited = .false.
 
    type :: bed_t
@@ -103,6 +112,10 @@ contains
                   new_unittest("atm_slab_inactive_cells", test_inactive_cells), &
                   new_unittest("atm_slab_gather_ice_engine", test_gather_ice_engine), &
                   new_unittest("atm_slab_diagnostics", test_diagnostics), &
+                  new_unittest("atm_slab_reference_balances", test_reference_balances), &
+                  new_unittest("atm_slab_reference_polynya", test_reference_polynya), &
+                  new_unittest("atm_slab_reference_files", test_reference_files), &
+                  new_unittest("atm_slab_reference_round_trip", test_reference_round_trip), &
                   new_unittest("atm_slab_refusals", test_refusals) &
                   ]
    end subroutine collect_ocean_atm_slab_tests
@@ -111,7 +124,7 @@ contains
    ! Kernel bed
    ! =================================================================
 
-   subroutine make_bed(b, relax_time, height, land_i, shelf_i, dims, dx, dt, periodic, fold, condense)
+   subroutine make_bed(b, relax_time, height, land_i, shelf_i, dims, dx, dt, periodic, fold, condense, ref)
       !! A configured slab, its atmosphere (290 K, 8 g/kg, no wind) and flux slot, all mapped. With `dims` the
       !! slab is advected.
       type(bed_t), intent(inout) :: b
@@ -128,6 +141,8 @@ contains
          !! Periodic in x with the tripolar fold in the north.
       logical, intent(in), optional :: condense
          !! Default off.
+      logical, intent(in), optional :: ref
+         !! `flux_reference = "file"`, the files being `REF_NC`; default off.
       real(wp), allocatable :: wet(:, :)
       type(decomp_t) :: decomp
       real(wp) :: cell
@@ -169,6 +184,12 @@ contains
       b%cfg%ocean%atm_slab%condensation = .false.
       if (present(condense)) b%cfg%ocean%atm_slab%condensation = condense
       if (present(dt)) b%cfg%dt_fixed = dt
+      b%cfg%ocean%atm_slab%flux_reference = "none"
+      if (present(ref)) then
+         if (ref) b%cfg%ocean%atm_slab%flux_reference = "file"
+      end if
+      b%cfg%ocean%atm_slab%shf_ref_file = REF_NC
+      b%cfg%ocean%atm_slab%evap_ref_file = REF_NC
       call atm_slab_init(b%cfg, b%grid, b%slab)
       if (present(shelf_i)) then
          ! `make_cartesian_metrics` mapped a 1x1 placeholder: unmap it before it is replaced.
@@ -299,6 +320,12 @@ contains
                        "relax_time = 0 must keep the bits of the file tas/huss")
             if (allocated(error)) exit checks
             call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, 3600.0_wp, b%slab)
+            ! what a paired reference run writes out
+            !$acc update self(b%slab%shf, b%slab%evap)
+            call check(error, all(b%slab%shf(NG + 1:NG + NXP, NG + 1:NG + NYP) == 300.0_wp) .and. &
+                       all(b%slab%evap(NG + 1:NG + NXP, NG + 1:NG + NYP) == 2.0e-4_wp), &
+                       "a held slab must still report the fluxes it receives")
+            if (allocated(error)) exit checks
          end do
       end block checks
       call free_bed(b)
@@ -858,6 +885,319 @@ contains
    end subroutine test_inactive_cells
 
    ! =================================================================
+   ! Reference fluxes
+   ! =================================================================
+
+   subroutine put_reference(b, shf, evp)
+      !! Reference fluxes written straight into the slab's slots (physical cells); NaN in the ghosts.
+      type(bed_t), intent(inout) :: b
+      real(wp), intent(in) :: shf(:, :), evp(:, :)
+      b%slab%shf_ref = ieee_value(1.0_wp, ieee_quiet_nan)
+      b%slab%evap_ref = ieee_value(1.0_wp, ieee_quiet_nan)
+      b%slab%shf_ref(NG + 1:NG + b%grid%nx_phys, NG + 1:NG + b%grid%ny_phys) = shf
+      b%slab%evap_ref(NG + 1:NG + b%grid%nx_phys, NG + 1:NG + b%grid%ny_phys) = evp
+      !$acc update device(b%slab%shf_ref, b%slab%evap_ref)
+   end subroutine put_reference
+
+   subroutine test_reference_balances(error)
+      !! 40 steps under strong, cell-dependent fluxes. `k = 1`: file air that varies in space, no advection; `k = 2`:
+      !! uniform file air under a divergent wind. Then a zero reference against no reference, with everything on.
+      type(error_type), allocatable, intent(out) :: error
+      type(bed_t) :: b
+      real(wp) :: shf(NXP, NYP), evp(NXP, NYP), one(NXP, NYP), u(NXP, NYP), v(NXP, NYP)
+      real(wp), allocatable :: t0(:, :), q0(:, :), t_end(:, :, :), q_end(:, :, :)
+      integer :: i, j, k, n, a, c, d
+
+      a = NG + 1
+      c = NG + NXP
+      d = NG + NYP
+      one = 1.0_wp
+      do j = 1, NYP
+         do i = 1, NXP
+            shf(i, j) = 300.0_wp*sin(real(i*j, wp))
+            evp(i, j) = 1.0e-4_wp*(0.3_wp + cos(real(i - j, wp)))
+            u(i, j) = 5.0_wp*real(i - 3, wp)
+            v(i, j) = -4.0_wp*real(j - 2, wp) + real(i, wp)
+         end do
+      end do
+      checks: block
+         do k = 1, 2
+            if (k == 1) then
+               call make_bed(b, 7200.0_wp, 200.0_wp, ref=.true.)
+            else
+               call make_bed(b, 7200.0_wp, 200.0_wp, dims=[NXP, NYP], dx=2.0e4_wp, dt=600.0_wp, ref=.true.)
+               call put_air(b, 283.7_wp*one, 7.3e-3_wp*one, u, v)
+            end if
+            t0 = b%atm%tas
+            q0 = b%atm%huss
+            call set_fluxes(b, shf, evp)
+            call put_reference(b, shf, evp)
+            do n = 1, 40
+               call atm_slab_publish(b%grid, b%atm, b%slab)
+               call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, 600.0_wp, b%slab)
+               b%atm%tas = t0
+               b%atm%huss = q0
+               !$acc update device(b%atm%tas, b%atm%huss)
+            end do
+            !$acc update self(b%slab%temp, b%slab%humi, b%slab%shf, b%slab%shf_dep, b%slab%evap_dep)
+            call check(error, same_bits(b%slab%temp(a:c, a:d), t0(a:c, a:d)) .and. &
+                       same_bits(b%slab%humi(a:c, a:d), q0(a:c, a:d)), &
+                       "a flux equal to its reference must leave the slab at the file air")
+            if (allocated(error)) exit checks
+            call check(error, all(b%slab%shf(a:c, a:d) == shf) .and. all(b%slab%shf_dep(a:c, a:d) == 0.0_wp) .and. &
+                       all(b%slab%evap_dep(a:c, a:d) == 0.0_wp), &
+                       "shf must stay the full flux, the departures must be zero")
+            if (allocated(error)) exit checks
+            call free_bed(b)
+         end do
+
+         allocate (t_end(NXP, NYP, 2), q_end(NXP, NYP, 2))
+         do k = 1, 2
+            call make_bed(b, 7200.0_wp, 200.0_wp, dims=[NXP, NYP], dx=2.0e4_wp, dt=600.0_wp, condense=.true., ref=k == 2)
+            b%atm%uas(a:c, a:d) = u
+            b%atm%vas(a:c, a:d) = v
+            !$acc update device(b%atm%uas, b%atm%vas)
+            t0 = b%atm%tas
+            q0 = b%atm%huss
+            call set_fluxes(b, shf, evp)
+            if (k == 2) call put_reference(b, 0.0_wp*one, 0.0_wp*one)
+            do n = 1, 40
+               call atm_slab_publish(b%grid, b%atm, b%slab)
+               call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, 600.0_wp, b%slab)
+               b%atm%tas = t0
+               b%atm%huss = q0
+               !$acc update device(b%atm%tas, b%atm%huss)
+            end do
+            !$acc update self(b%slab%temp, b%slab%humi)
+            t_end(:, :, k) = b%slab%temp(a:c, a:d)
+            q_end(:, :, k) = b%slab%humi(a:c, a:d)
+            call check(error, any(abs(t_end(:, :, k) - t0(a:c, a:d)) > 1.0_wp), "the fluxes must move the slab here")
+            if (allocated(error)) exit checks
+            if (k == 1) call free_bed(b)
+         end do
+         call check(error, same_bits(t_end(:, :, 1), t_end(:, :, 2)) .and. same_bits(q_end(:, :, 1), q_end(:, :, 2)), &
+                    "a zero reference must give the slab without a reference, bit for bit")
+      end block checks
+      call free_bed(b)
+   end subroutine test_reference_balances
+
+   subroutine test_reference_polynya(error)
+      !! The reference run had the surface at the file temperature under an extra 150 W/m^2; now a patch of water at
+      !! 300 K opens. There `H - H_ref = rho cp C_H U (T_s - T)`, and with `a = C_H U dt/h`, `d = exp(-dt/tau)` one step
+      !! is `x -> d ((1 - a) x + a (T_s - T_r))` for `x = T - T_r`, summed in closed form.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: CHU = 1.2e-2_wp, H = 500.0_wp, TS = 300.0_wp, DT = 1800.0_wp, TAU = 21600.0_wp
+      type(bed_t) :: b
+      real(wp) :: a, d, x_inf, want, h_dep
+      real(wp), allocatable :: t0(:, :)
+      integer :: n, i, j
+      integer, parameter :: NSTEP = 24
+
+      checks: block
+         call make_bed(b, TAU, H, ref=.true.)
+         t0 = b%atm%tas
+         do n = 1, NSTEP
+            call atm_slab_publish(b%grid, b%atm, b%slab)
+            !$acc update self(b%atm%tas, b%atm%huss)
+            b%sf%q_sens = -150.0_wp
+            b%sf%evap = -3.0e-5_wp
+            do j = NG + 2, NG + 3
+               do i = NG + 3, NG + 5
+                  h_dep = rho_of(b%atm%tas(i, j), b%atm%huss(i, j))*BULK_CP_AIR*CHU*(TS - b%atm%tas(i, j))
+                  b%sf%q_sens(i, j) = b%sf%q_sens(i, j) - h_dep
+               end do
+            end do
+            !$acc update device(b%sf%q_sens, b%sf%evap)
+            call put_reference(b, spread(spread(150.0_wp, 1, NXP), 2, NYP), spread(spread(3.0e-5_wp, 1, NXP), 2, NYP))
+            call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, DT, b%slab)
+            call set_file(b, 290.0_wp, 8.0e-3_wp)
+            !$acc update device(b%atm%tas, b%atm%huss)
+         end do
+         !$acc update self(b%slab%temp, b%slab%humi)
+         a = CHU*DT/H
+         d = exp(-DT/TAU)
+         do j = NG + 1, NG + NYP
+            do i = NG + 1, NG + NXP
+               if (i >= NG + 3 .and. i <= NG + 5 .and. j >= NG + 2 .and. j <= NG + 3) then
+                  x_inf = d*a*(TS - t0(i, j))/(1.0_wp - d*(1.0_wp - a))
+                  want = t0(i, j) + x_inf*(1.0_wp - (d*(1.0_wp - a))**NSTEP)
+                  call check(error, abs(b%slab%temp(i, j) - want) < 1.0e-10_wp .and. want > t0(i, j) + 2.0_wp, &
+                             "the air over the polynya must follow the closed form")
+               else
+                  call check(error, b%slab%temp(i, j) == t0(i, j), "the air elsewhere must not move")
+               end if
+               if (allocated(error)) exit checks
+            end do
+         end do
+      end block checks
+      call free_bed(b)
+   end subroutine test_reference_polynya
+
+   subroutine write_reference(path, t_axis, shf, evp)
+      !! A reference file dated from 2000-01-01.
+      character(len=*), intent(in) :: path
+      real(wp), intent(in) :: t_axis(:), shf(:, :, :), evp(:, :, :)
+      integer :: ncid, dx, dy, dt, v1, v2, v3, e1, e2
+
+      call nc_create_file(path, ncid)
+      call nc_def_dim(ncid, "x", size(shf, 1), dx)
+      call nc_def_dim(ncid, "y", size(shf, 2), dy)
+      call nc_def_dim(ncid, "time", size(t_axis), dt)
+      call nc_def_var_3d(ncid, "aslab_shf", [dx, dy, dt], v1)
+      call nc_def_var_3d(ncid, "aslab_evap", [dx, dy, dt], v2)
+      call rdb_def_var_1d(ncid, "time", dt, v3)
+      call nc_put_att(ncid, v3, "units", "seconds since 2000-01-01 00:00:00")
+      call nc_enddef(ncid)
+      e1 = nf90_put_var(ncid, v1, shf)
+      e2 = nf90_put_var(ncid, v2, evp)
+      if (e1 /= nf90_noerr .or. e2 /= nf90_noerr) error stop "write_reference: write failed"
+      call rdb_put_var_1d(ncid, v3, t_axis)
+      call nc_close(ncid)
+   end subroutine write_reference
+
+   subroutine remove_file(path)
+      character(len=*), intent(in) :: path
+      integer :: u, ios
+      open (newunit=u, file=path, status="old", iostat=ios)
+      if (ios == 0) close (u, status="delete")
+   end subroutine remove_file
+
+   subroutine read_reference(b, t, ierr_setup, ierr_step)
+      !! Register the files of `b%cfg`, and when that works read them for the step at `t`.
+      type(bed_t), intent(inout) :: b
+      real(wp), intent(in) :: t
+      integer, intent(out) :: ierr_setup, ierr_step
+      type(ocean_data_input_t) :: reader
+
+      ierr_step = OCEAN_STATUS_OK
+      call error_ring_clear()
+      call reader%init()
+      call atm_slab_input_configure(b%cfg, reader, b%grid, b%slab, ierr=ierr_setup)
+      if (ierr_setup == OCEAN_STATUS_OK) then
+         !$acc enter data copyin(reader)
+         call reader%enter_data()
+         call ocean_data_input_update_all(reader, t)
+         call atm_slab_input_apply(b%slab, reader, b%grid, t, ierr=ierr_step)
+         !$acc update self(b%slab%shf_ref, b%slab%evap_ref)
+         call reader%exit_data()
+         !$acc exit data delete(reader)
+      end if
+      call reader%destroy()
+   end subroutine read_reference
+
+   subroutine test_reference_files(error)
+      !! Column 2 is land. The fluxes are `(i + 10 j) (1 + r)` at record `r`, the vapour 1e-7 of it.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: MD(12) = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+      type(bed_t) :: b
+      real(wp) :: f(NXP, NYP, 12), g(NXP, NYP, 12), base(NXP, NYP), nan, t12(12)
+      integer :: i, j, k, e1, e2
+
+      nan = ieee_value(1.0_wp, ieee_quiet_nan)
+      do j = 1, NYP
+         do i = 1, NXP
+            base(i, j) = real(i + 10*j, wp)
+         end do
+      end do
+      do k = 1, 12
+         f(:, :, k) = base*real(1 + k, wp)
+         t12(k) = 86400.0_wp*(real(sum(MD(1:k - 1)), wp) + 0.5_wp*real(MD(k), wp))
+      end do
+      f(2, :, :) = nan      ! land is never read
+      g = 1.0e-7_wp*f
+      checks: block
+         call make_bed(b, 7200.0_wp, 200.0_wp, land_i=2, dt=1800.0_wp, ref=.true.)
+         b%cfg%start_date = "2000-01-01"
+         b%cfg%t_end = 7200.0_wp
+
+         ! one mean per step, stamped at the middle of the step: the record itself
+         call write_reference(REF_NC, [900.0_wp, 2700.0_wp, 4500.0_wp, 6300.0_wp], f(:, :, 1:4), g(:, :, 1:4))
+         call read_reference(b, 3600.0_wp, e1, e2)
+         call check(error, e1 == OCEAN_STATUS_OK .and. e2 == OCEAN_STATUS_OK, "a good file must be read")
+         if (allocated(error)) exit checks
+         call check(error, b%slab%shf_ref(NG + 3, NG + 2) == f(3, 2, 3) .and. &
+                    b%slab%evap_ref(NG + 3, NG + 2) == g(3, 2, 3), "one record per step must come back bit for bit")
+         if (allocated(error)) exit checks
+         ! the last step of the run, and one record too few for it
+         call read_reference(b, 5400.0_wp, e1, e2)
+         call check(error, b%slab%shf_ref(NG + 1, NG + 1) == f(1, 1, 4), "the last step must read the last record")
+         if (allocated(error)) exit checks
+         call write_reference(REF_NC, [900.0_wp, 2700.0_wp, 4500.0_wp], f(:, :, 1:3), g(:, :, 1:3))
+         call refused(1, "ends before the run", "a file that ends before the run")
+         if (allocated(error)) exit checks
+
+         ! calendar year: 16 January 12:00 is the centre of the January mean
+         call write_reference(REF_NC, t12, f, g)
+         b%cfg%ocean%atm_slab%ref_time_mode = "cyclic"
+         b%cfg%start_date = "2003-01-16 12:00:00"
+         call read_reference(b, 0.0_wp, e1, e2)
+         call check(error, e1 == OCEAN_STATUS_OK .and. e2 == OCEAN_STATUS_OK, "a monthly climatology must be read")
+         if (allocated(error)) exit checks
+         call check(error, abs(b%slab%shf_ref(NG + 1, NG + 1) - f(1, 1, 1)) < 1.0e-12_wp, &
+                    "the January record must fall on 16 January of any year")
+         if (allocated(error)) exit checks
+         b%cfg%start_date = "2000-01-01"
+
+         ! one record
+         call write_reference(REF_NC, [0.0_wp], f(:, :, 1:1), g(:, :, 1:1))
+         b%cfg%ocean%atm_slab%ref_time_mode = "static"
+         call read_reference(b, 3600.0_wp, e1, e2)
+         call check(error, e1 == OCEAN_STATUS_OK .and. b%slab%shf_ref(NG + 1, NG + 1) == f(1, 1, 1), &
+                    "a static file must be read")
+         if (allocated(error)) exit checks
+         b%cfg%ocean%atm_slab%ref_time_mode = "linear"
+         call refused(1, "has one record", "one record that is not static")
+         if (allocated(error)) exit checks
+         b%cfg%ocean%atm_slab%ref_time_mode = "static"
+
+         ! values on a wet cell that are no fluxes, in either file
+         f(3, 2, 1) = nan
+         call write_reference(REF_NC2, [0.0_wp], f(:, :, 1:1), g(:, :, 1:1))
+         b%cfg%ocean%atm_slab%shf_ref_file = REF_NC2
+         call refused(2, "shf_ref_file holds a missing", "a NaN on a wet cell")
+         if (allocated(error)) exit checks
+         b%cfg%ocean%atm_slab%shf_ref_file = REF_NC
+         b%cfg%ocean%atm_slab%evap_ref_file = REF_NC2
+         g(3, 2, 1) = 1.0e20_wp
+         call write_reference(REF_NC2, [0.0_wp], f(:, :, 1:1), g(:, :, 1:1))
+         call refused(2, "evap_ref_file holds a missing", "a fill value on a wet cell")
+         if (allocated(error)) exit checks
+
+         ! another grid, no such variable, no such file
+         call write_reference(REF_NC2, [0.0_wp], spread(spread(spread(1.0_wp, 1, NXP + 2), 2, NYP), 3, 1), &
+                              spread(spread(spread(1.0_wp, 1, NXP + 2), 2, NYP), 3, 1))
+         call refused(1, "evap_ref_file could not be registered", "a file of a larger grid")
+         if (allocated(error)) exit checks
+         b%cfg%ocean%atm_slab%evap_ref_file = REF_NC
+         b%cfg%ocean%atm_slab%evap_ref_var = "evap"
+         call refused(1, "evap_ref_file could not be registered", "a variable that is not in the file")
+         if (allocated(error)) exit checks
+         b%cfg%ocean%atm_slab%shf_ref_file = "atm_slab_no_such_file.nc"
+         call refused(1, "shf_ref_file could not be registered", "a file that is not there")
+      end block checks
+      call remove_file(REF_NC)
+      call remove_file(REF_NC2)
+      call free_bed(b)
+
+   contains
+
+      subroutine refused(stage, text, what)
+         !! `stage` 1: at setup, 2: at the step, with `text` in the message.
+         integer, intent(in) :: stage
+         character(len=*), intent(in) :: text, what
+         integer :: s1, s2
+
+         call read_reference(b, 0.0_wp, s1, s2)
+         call check(error, merge(s1, s2, stage == 1) /= OCEAN_STATUS_OK .and. &
+                    (stage == 1 .or. s1 == OCEAN_STATUS_OK), what//" must be refused")
+         if (allocated(error)) return
+         call check(error, index(error_ring_get(0), text) > 0, what//": the message must say '"//text//"', got '"// &
+                    trim(error_ring_get(0))//"'")
+      end subroutine refused
+
+   end subroutine test_reference_files
+
+   ! =================================================================
    ! Engine tests
    ! =================================================================
 
@@ -913,16 +1253,18 @@ contains
             "h_snow = 0.1"//NL//"t_ice = -8.0"//NL
    end function cice_nml
 
-   subroutine run_engine(engine, cfg, nml, nsteps, ok, f)
-      !! Set up, map and step an engine; optionally copy its restart fields to the host.
+   subroutine run_engine(engine, cfg, nml, nsteps, ok, f, shf, evp)
+      !! Set up, map and step an engine; optionally copy its restart fields to the host, and the fluxes the slab
+      !! received in each step (physical cells).
       type(ocean_engine_t), intent(inout), target :: engine
       type(config_t), intent(inout) :: cfg
       character(len=*), intent(in) :: nml
       integer, intent(in) :: nsteps
       logical, intent(out) :: ok
       type(fields_t), intent(inout), optional :: f
+      real(wp), intent(inout), optional :: shf(:, :, :), evp(:, :, :)
       real(wp) :: t
-      integer :: n, ierr
+      integer :: n, ierr, g
 
       ok = .false.
       call ensure_comm()
@@ -942,6 +1284,12 @@ contains
          call engine_step_finalize(engine, DT_ENG, t, ierr=ierr)
          if (ierr /= OCEAN_STATUS_OK) return
          t = t + DT_ENG
+         if (present(shf) .and. present(evp)) then
+            g = engine%grid%nghost
+            !$acc update self(engine%state%atm_slab%shf, engine%state%atm_slab%evap)
+            shf(:, :, n) = engine%state%atm_slab%shf(g + 1:g + engine%grid%nx_phys, g + 1:g + engine%grid%ny_phys)
+            evp(:, :, n) = engine%state%atm_slab%evap(g + 1:g + engine%grid%nx_phys, g + 1:g + engine%grid%ny_phys)
+         end if
       end do
       if (present(f)) call copy_fields(engine, f)
       ok = .true.
@@ -1041,48 +1389,143 @@ contains
       call remove_synth_atm(ATM_NC, ATM_TXT)
    end subroutine test_prescribed_limit_engine
 
+   subroutine test_reference_round_trip(error)
+      !! Run A: ocean, CICE-port ice and a slab held at the file air (`relax_time = 0`), its fluxes recorded step by
+      !! step. Run B: a free slab with those as reference. The file air is uniform and steady, so B must repeat A;
+      !! bound: round-off of a 255 K temperature carried for `NSTEP` steps. Run C: the mean over the run as a static
+      !! reference must take away most of the departure of run D, which has none. Last, a NaN in the file stops B.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NSTEP = 12
+      type(ocean_engine_t), target :: ea, eb, ec, ed, ee
+      type(config_t) :: ca, cb, cc, cd, ce
+      real(wp) :: shf(12, 10, NSTEP + 1), evp(12, 10, NSTEP + 1), t_axis(NSTEP + 1), dt(3), dq(3)
+      character(len=:), allocatable :: ref
+      integer :: n
+      logical :: ok
+
+      ref = 'flux_reference = "file"'//NL//'shf_ref_file = "'//REF_NC//'"'//NL//'evap_ref_file = "'//REF_NC//'"'//NL
+      checks: block
+         call write_synth_atm("cold", ATM_NC, ATM_TXT)
+         call run_engine(ea, ca, basin_nml(cice_nml()//slab_nml("0.0")), NSTEP, ok, shf=shf, evp=evp)
+         call check(error, ok, "the held run failed")
+         if (allocated(error)) exit checks
+         call drop_engine(ea)
+         call check(error, maxval(abs(shf(:, :, 1:NSTEP))) > 20.0_wp .and. maxval(abs(evp(:, :, 1:NSTEP))) > 1.0e-6_wp, &
+                    "the held slab must report the surface fluxes")
+         if (allocated(error)) exit checks
+
+         ! the mean of each step at the middle of the step, held to the end of `t_end`
+         t_axis(1:NSTEP) = [(DT_ENG*(real(n, wp) - 0.5_wp), n=1, NSTEP)]
+         t_axis(NSTEP + 1) = 86400.0_wp
+         shf(:, :, NSTEP + 1) = shf(:, :, NSTEP)
+         evp(:, :, NSTEP + 1) = evp(:, :, NSTEP)
+         call write_reference(REF_NC, t_axis, shf, evp)
+         call run_engine(eb, cb, basin_nml(cice_nml()//slab_nml("21600.0")//ref), NSTEP, ok)
+         call check(error, ok, "the run with the reference failed")
+         if (allocated(error)) exit checks
+         call largest_departure(eb, dt(1), dq(1))
+         call drop_engine(eb)
+
+         call write_reference(REF_NC, [0.0_wp], spread(sum(shf(:, :, 1:NSTEP), 3)/real(NSTEP, wp), 3, 1), &
+                              spread(sum(evp(:, :, 1:NSTEP), 3)/real(NSTEP, wp), 3, 1))
+         call run_engine(ec, cc, basin_nml(cice_nml()//slab_nml("21600.0")//ref//'ref_time_mode = "static"'//NL), NSTEP, ok)
+         call check(error, ok, "the run with the static reference failed")
+         if (allocated(error)) exit checks
+         call largest_departure(ec, dt(2), dq(2))
+         call drop_engine(ec)
+
+         call run_engine(ed, cd, basin_nml(cice_nml()//slab_nml("21600.0")), NSTEP, ok)
+         call check(error, ok, "the run without a reference failed")
+         if (allocated(error)) exit checks
+         call largest_departure(ed, dt(3), dq(3))
+         call drop_engine(ed)
+         write (*, '(a,3es11.3)') "   largest |T - tas| (K): reference, static mean, none:", dt
+         write (*, '(a,3es11.3)') "   largest |q - huss| (1): reference, static mean, none:", dq
+         call check(error, dt(1) < 1.0e-9_wp .and. dq(1) < 1.0e-14_wp, "the fluxes fed back must hold the slab at the file air")
+         if (allocated(error)) exit checks
+         call check(error, dt(3) > 0.5_wp .and. dq(3) > 1.0e-5_wp, "without the reference the slab must depart here")
+         if (allocated(error)) exit checks
+         call check(error, dt(2) < 0.2_wp*dt(3) .and. dq(2) < 0.2_wp*dq(3), &
+                    "the mean flux as reference must take away most of the departure")
+         if (allocated(error)) exit checks
+
+         shf(5, 5, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
+         call write_reference(REF_NC, t_axis, shf, evp)
+         call error_ring_clear()
+         call run_engine(ee, ce, basin_nml(cice_nml()//slab_nml("21600.0")//ref), 1, ok)
+         call check(error,.not. ok .and. index(error_ring_get(0), "shf_ref_file holds a missing") > 0, &
+                    "a NaN on a wet cell must stop the first step with a named error")
+         call drop_engine(ee)
+      end block checks
+      call remove_file(REF_NC)
+      call remove_synth_atm(ATM_NC, ATM_TXT)
+   end subroutine test_reference_round_trip
+
+   subroutine largest_departure(engine, dt, dq)
+      !! Largest departure of the slab from the file air of its last step (K, 1).
+      type(ocean_engine_t), intent(inout), target :: engine
+      real(wp), intent(out) :: dt, dq
+      integer :: a, c, d
+      associate (sl => engine%state%atm_slab)
+         !$acc update self(sl%temp, sl%humi, sl%temp_ref, sl%humi_ref)
+         a = engine%grid%nghost + 1
+         c = engine%grid%nghost + engine%grid%nx_phys
+         d = engine%grid%nghost + engine%grid%ny_phys
+         dt = maxval(abs(sl%temp(a:c, a:d) - sl%temp_ref(a:c, a:d)))
+         dq = maxval(abs(sl%humi(a:c, a:d) - sl%humi_ref(a:c, a:d)))
+      end associate
+   end subroutine largest_departure
+
    subroutine test_gather_ice_engine(error)
       !! After a step under 60 % ice the slab holds minus the sum of the ocean and ice fluxes of that step, and
-      !! the ice part is not zero.
+      !! the ice part is not zero; also when it is held at the file air (`k = 2`).
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: eng
       type(config_t) :: cfg
       real(wp) :: want_h, want_e, big_h, big_e
-      integer :: i, j, g
+      integer :: i, j, g, k
       logical :: ok
 
       checks: block
          call write_synth_atm("mixed", ATM_NC, ATM_TXT)
-         call run_engine(eng, cfg, basin_nml(cice_nml()//slab_nml("21600.0")), 3, ok)
-         call check(error, ok, "the coupled run failed")
-         if (allocated(error)) exit checks
-         !$acc update self(eng%state%atm_slab%shf, eng%state%atm_slab%evap)
-         !$acc update self(eng%state%surface_flux%q_sens, eng%state%surface_flux%evap)
-         !$acc update self(eng%state%icec%flux%fsens, eng%state%icec%flux%evap)
-         g = eng%grid%nghost
-         big_h = 0.0_wp
-         big_e = 0.0_wp
-         do j = g + 1, g + eng%grid%ny_phys
-            do i = g + 1, g + eng%grid%nx_phys
-               want_h = -eng%state%surface_flux%q_sens(i, j) - eng%state%icec%flux%fsens(i, j)
-               want_e = -eng%state%surface_flux%evap(i, j) - eng%state%icec%flux%evap(i, j)
-               big_h = max(big_h, abs(eng%state%icec%flux%fsens(i, j)))
-               big_e = max(big_e, abs(eng%state%icec%flux%evap(i, j)))
-               call check(error, eng%state%atm_slab%shf(i, j) == want_h, "H must be -(ocean + ice) sensible heat")
-               if (allocated(error)) exit checks
-               call check(error, eng%state%atm_slab%evap(i, j) == want_e, "E must be -(ocean + ice) vapour")
-               if (allocated(error)) exit checks
+         do k = 1, 2
+            if (k == 1) call run_engine(eng, cfg, basin_nml(cice_nml()//slab_nml("21600.0")), 3, ok)
+            if (k == 2) call run_engine(eng, cfg, basin_nml(cice_nml()//slab_nml("0.0")), 3, ok)
+            call check(error, ok, "the coupled run failed")
+            if (allocated(error)) exit checks
+            !$acc update self(eng%state%atm_slab%shf, eng%state%atm_slab%evap)
+            !$acc update self(eng%state%surface_flux%q_sens, eng%state%surface_flux%evap)
+            !$acc update self(eng%state%icec%flux%fsens, eng%state%icec%flux%evap)
+            g = eng%grid%nghost
+            big_h = 0.0_wp
+            big_e = 0.0_wp
+            do j = g + 1, g + eng%grid%ny_phys
+               do i = g + 1, g + eng%grid%nx_phys
+                  want_h = -eng%state%surface_flux%q_sens(i, j) - eng%state%icec%flux%fsens(i, j)
+                  want_e = -eng%state%surface_flux%evap(i, j) - eng%state%icec%flux%evap(i, j)
+                  big_h = max(big_h, abs(eng%state%icec%flux%fsens(i, j)))
+                  big_e = max(big_e, abs(eng%state%icec%flux%evap(i, j)))
+                  call check(error, eng%state%atm_slab%shf(i, j) == want_h, "H must be -(ocean + ice) sensible heat")
+                  if (allocated(error)) exit checks
+                  call check(error, eng%state%atm_slab%evap(i, j) == want_e, "E must be -(ocean + ice) vapour")
+                  if (allocated(error)) exit checks
+               end do
             end do
+            call check(error, big_h > 1.0_wp .and. big_e > 1.0e-8_wp, "the ice must exchange heat and vapour here")
+            if (allocated(error)) exit checks
+            call drop_engine(eng)
          end do
-         call check(error, big_h > 1.0_wp .and. big_e > 1.0e-8_wp, "the ice must exchange heat and vapour here")
-         call drop_engine(eng)
       end block checks
       call remove_synth_atm(ATM_NC, ATM_TXT)
    end subroutine test_gather_ice_engine
 
    subroutine test_diagnostics(error)
       type(error_type), allocatable, intent(out) :: error
-      character(len=*), parameter :: SPEC = "aslab_t,aslab_q,aslab_dt,aslab_dq,aslab_qrelax,aslab_shf,aslab_evap,aslab_cond"
+      character(len=*), parameter :: SPEC = "aslab_t,aslab_q,aslab_dt,aslab_dq,aslab_qrelax,aslab_shf,aslab_evap,aslab_cond,"// &
+                                     "aslab_shf_dep,aslab_evap_dep"
+      character(len=*), parameter :: REF = 'flux_reference = "file"'//NL//'ref_time_mode = "static"'//NL// &
+                                     'shf_ref_file = "'//REF_NC//'"'//NL//'evap_ref_file = "'//REF_NC//'"'//NL
+      real(wp) :: ones(12, 10, 1)
       type(ocean_engine_t), target :: eng
       type(config_t) :: cfg
       real(wp), allocatable :: buf(:, :, :), want(:, :)
@@ -1091,7 +1534,9 @@ contains
 
       checks: block
          call write_synth_atm("mixed", ATM_NC, ATM_TXT)
-         call run_engine(eng, cfg, basin_nml(slab_nml("21600.0")), 3, ok)
+         ones = 1.0_wp
+         call write_reference(REF_NC, [0.0_wp], 30.0_wp*ones, 1.0e-5_wp*ones)
+         call run_engine(eng, cfg, basin_nml(slab_nml("21600.0")//REF), 3, ok)
          call check(error, ok, "the coupled run failed")
          if (allocated(error)) exit checks
          call register_default_diags(eng%state, dt_out=3600.0_wp)
@@ -1128,6 +1573,10 @@ contains
                   want = sl%evap
                case ("aslab_cond")
                   want = sl%cond
+               case ("aslab_shf_dep")
+                  want = sl%shf - 30.0_wp
+               case ("aslab_evap_dep")
+                  want = sl%evap - 1.0e-5_wp
                case default
                   cycle
                end select
@@ -1144,16 +1593,32 @@ contains
             end do
          end associate
          !$acc exit data delete(buf)
-         call check(error, seen == 8, "eight slab diagnostics must register when named")
+         call check(error, seen == 10, "ten slab diagnostics must register when named")
          if (allocated(error)) exit checks
          call drop_engine(eng)
       end block checks
+      call remove_file(REF_NC)
       call remove_synth_atm(ATM_NC, ATM_TXT)
    end subroutine test_diagnostics
 
    subroutine test_refusals(error)
       type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: REF_ON = 'flux_reference = "file"'//NL, REF_SHF = 'shf_ref_file = "a.nc"'//NL, &
+                                     REF_EVAP = 'evap_ref_file = "a.nc"'//NL
 
+      call expect(error, slab_nml("21600.0")//REF_ON//REF_SHF//REF_EVAP, .true., "a reference with its files")
+      if (allocated(error)) return
+      call expect(error, slab_nml("0.0")//REF_ON//REF_SHF//REF_EVAP, .true., "a reference with a held slab")
+      if (allocated(error)) return
+      call expect(error, slab_nml("21600.0")//REF_ON//REF_SHF, .false., "a reference without evap_ref_file")
+      if (allocated(error)) return
+      call expect(error, slab_nml("21600.0")//REF_ON//REF_EVAP, .false., "a reference without shf_ref_file")
+      if (allocated(error)) return
+      call expect(error, slab_nml("21600.0")//REF_ON//REF_SHF//REF_EVAP//'shf_ref_var = ""'//NL, .false., &
+                  "a reference without a variable name")
+      if (allocated(error)) return
+      call expect(error, slab_nml("21600.0")//REF_SHF, .false., "a reference file that nothing reads")
+      if (allocated(error)) return
       call expect(error, slab_nml("21600.0"), .true., "the slab under the prescribed atmosphere")
       if (allocated(error)) return
       call expect(error, slab_nml("21600.0")//cice_nml(), .true., "the slab with the CICE-port ice")

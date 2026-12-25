@@ -565,7 +565,8 @@ contains
    subroutine ocean_data_input_register_2d(this, file, var, grid, dest_n1, dest_n2, &
                                            dest_i0, dest_j0, id, time_mode, cycle_period, &
                                            t_offset, t_scale, scale, add_offset, oor, &
-                                           nx_extra, ny_extra, clim_start_date, clim_axis, whole_grid, ierr)
+                                           nx_extra, ny_extra, clim_start_date, clim_axis, whole_grid, &
+                                           start_date, ierr)
       !! Register a 2-D time-varying field `f(x, y, t)`.  Opens the file now and keeps the handle
       !! for the run.  See the module docstring for the destination-offset contract.
       !! `clim_start_date` (date of model `t = 0`, "YYYY-MM-DD[ hh:mm:ss]") selects the calendar-year cyclic
@@ -590,6 +591,8 @@ contains
       logical, intent(in), optional :: whole_grid
          !! `.true.`: refuse a file whose horizontal extents are not those of the global grid. A file of a larger
          !! grid is otherwise cropped to its lower-left corner in silence.
+      character(len=*), intent(in), optional :: start_date
+         !! Dates the axis, see `register_common`.
       integer, intent(out), optional :: ierr
          !! Non-zero (`OCEAN_STATUS_ERR_SETUP`/`OCEAN_STATUS_ERR_IO`) on a registry/file/dimension
          !! failure when present; absent => `error stop`.
@@ -615,7 +618,8 @@ contains
                            grid%nx_phys + nxe, grid%ny_phys + nye, 1, &
                            dest_i0, dest_j0, dest_n1, dest_n2, 1, &
                            time_mode, cycle_period, t_offset, t_scale, scale, add_offset, oor, id, &
-                           clim_start_date=clim_start_date, clim_axis=clim_axis, nx_file=nx_file, ny_file=ny_file, ierr=ierr)
+                           clim_start_date=clim_start_date, clim_axis=clim_axis, nx_file=nx_file, ny_file=ny_file, &
+                           start_date=start_date, ierr=ierr)
    end subroutine ocean_data_input_register_2d
 
    subroutine ocean_data_input_register_3d(this, file, var, grid, nz_src, dest_n1, dest_n2, &
