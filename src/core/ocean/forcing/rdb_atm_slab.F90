@@ -1,28 +1,29 @@
 !! Slab atmosphere: one well-mixed layer of air with prognostic temperature and humidity.
 module rdb_atm_slab
-    !! A layer of constant height `h` lies over every cell and carries a temperature `T` (K) and a
-    !! specific humidity `q` (kg/kg), after Deremble, Wienders and Dewar (2013, Mon. Wea. Rev.,
-    !! CheapAML):
+    !! A layer of constant height `h` over every cell carries a temperature `T` (K) and a specific humidity `q`
+    !! (kg/kg), after Deremble, Wienders and Dewar (2013, Mon. Wea. Rev., CheapAML):
     !!
     !!     dT/dt + u.grad(T) = H/(rho cp h) + (L_v/cp) C - (T - T_r)/tau
     !!     dq/dt + u.grad(q) = E/(rho h)    - C          - (q - q_r)/tau
     !!
-    !! `T_r`, `q_r` are the file `tas`/`huss`, `tau` is `relax_time`, `rho` the ideal-gas density of the
-    !! slab at the file `psl`. `H` (W/m^2) and `E` (kg/m^2/s) are POSITIVE UPWARD, into the air:
-    !!     H = -(sf%q_sens + ice fsens),   E = -(sf%evap + ice evap),
-    !! this step's values per cell area (the ocean part already carries the open-water weight). `C` removes
-    !! what exceeds saturation over water; it is reported, not rained out onto the ocean or the ice.
-    !!
+    !! `T_r`, `q_r` are the file `tas`/`huss`, `tau` is `relax_time`, `rho` the ideal-gas density at the file `psl`.
+    !! `H` (W/m^2) and `E` (kg/m^2/s) are POSITIVE UPWARD, into the air, this step's values per cell area:
+    !!     H = -(sf%q_sens + ice fsens),   E = -(sf%evap + ice evap).
+    !! `C` removes what exceeds saturation over water; it is reported, not rained out onto the ocean or the ice.
     !! With `flux_reference = "file"` the forcing is `H - H_ref`, `E - E_ref` (`rdb_atm_slab_input` reads them), so
-    !! flux differences alone push the slab off `T_r`, `q_r`; `C` still acts on the full state. The wind still
-    !! carries the full `T`, `q`: where they vary along the wind or in time the slab keeps an offset from the files.
+    !! flux differences alone push the slab off `T_r`, `q_r`. The wind still carries the full `T`, `q`: where they
+    !! vary along the wind or in time the slab keeps an offset from the files.
     !!
-    !! Seam: `atm_slab_publish` runs right after `atm_state_update` and overwrites `atm%tas`/`atm%huss`, so
-    !! every consumer reads the slab through the same two arrays. `atm_slab_advance` runs after the ice step.
+    !! Seam: `atm_slab_publish` runs right after `atm_state_update` and overwrites `atm%tas`/`atm%huss`, so every
+    !! consumer reads the slab there. `atm_slab_advance` runs after the ice step: fluxes, advection, condensation,
+    !! relaxation. The fluxes come first because they were computed from the published air: then
+    !! `E = rho C_E U (q_s - q)` cannot carry `q` past `q_s` while `C_E U dt/h < 1` (`validate_config` checks it).
+    !! `q >= 0` if the file `huss` is: a flux takes at most the vapour the cell holds (`atm_slab_flux_impl`), and no
+    !! later part goes below 0.
     !!
-    !! `T` stands in for `tas` as it is: no adiabatic or profile correction between the slab and the bulk
-    !! reference height. Radiation, wind, pressure and precipitation stay prescribed.
-    !! Not related to the "slab-atmosphere restoring filler" of `rdb_ice_atm_forcing`.
+    !! `T` stands in for `tas` as it is: no adiabatic or profile correction to the bulk reference height. Radiation,
+    !! wind, pressure and precipitation stay prescribed. Not the "slab-atmosphere restoring filler" of
+    !! `rdb_ice_atm_forcing`.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
@@ -56,8 +57,6 @@ module rdb_atm_slab
    real(wp), parameter, public :: ATM_SLAB_CFL = 0.5_wp
       !! Largest Courant number per direction of a sub-step at the wind `wind_max`. At 1/2 a cell with
       !! outflow or inflow through both faces of a direction still gains no new extremum.
-   real(wp), parameter :: LAG_TRANSFER_COEF = 2.0e-3_wp
-      !! Transfer coefficient of the explicit-lag warning (`atm_slab_configure`): the upper end of `C_H`.
 
    type :: atm_slab_t
       !! Slab state and per-step scratch. Every array is `(nx_total, ny_total)`, allocated and
@@ -101,6 +100,11 @@ module rdb_atm_slab
          !! Heat the relaxation added this step (W/m^2, + warms the air). Diagnostic.
       real(wp), allocatable :: cond(:, :)
          !! Water condensed this step (kg/m^2/s). Diagnostic; 0 without `condensation`.
+      real(wp), allocatable :: evap_clip(:, :)
+         !! Vapour (kg/m^2/s, >= 0) withheld from a downward flux that asks for more than the cell holds. Diagnostic:
+         !! the slab is given `evap + evap_clip` (`evap_dep + evap_clip` with a reference).
+      real(wp), allocatable :: mass(:, :)
+         !! Air mass `rho h` (kg/m^2) of the published air. Scratch of `atm_slab_advance`.
       logical :: has_ref = .false.
          !! `[ocean.atm_slab] flux_reference = "file"`: the next four arrays exist.
       integer :: shf_ref_id = 0, evap_ref_id = 0
@@ -150,7 +154,7 @@ contains
       type(atm_slab_t), intent(inout) :: this
       if (.not. this%enable) return
       !$acc enter data copyin(this%temp, this%humi, this%temp_ref, this%humi_ref, this%active)
-      !$acc enter data copyin(this%shf, this%evap, this%relax_heat, this%cond)
+      !$acc enter data copyin(this%shf, this%evap, this%relax_heat, this%cond, this%evap_clip, this%mass)
       if (this%advection) then
          !$acc enter data copyin(this%u_c, this%v_c, this%uflx, this%vflx, this%work)
       end if
@@ -182,7 +186,7 @@ contains
       if (this%has_ref) then
          !$acc exit data delete(this%shf_ref, this%evap_ref, this%shf_dep, this%evap_dep)
       end if
-      !$acc exit data delete(this%shf, this%evap, this%relax_heat, this%cond)
+      !$acc exit data delete(this%shf, this%evap, this%relax_heat, this%cond, this%evap_clip, this%mass)
       !$acc exit data delete(this%temp, this%humi, this%temp_ref, this%humi_ref, this%active)
       this%on_device = .false.
    end subroutine atm_slab_exit_data_impl
@@ -197,7 +201,8 @@ contains
                + arr_bytes(this%evap) + arr_bytes(this%relax_heat) + arr_bytes(this%cond) &
                + arr_bytes(this%u_c) + arr_bytes(this%v_c) + arr_bytes(this%uflx) &
                + arr_bytes(this%vflx) + arr_bytes(this%work) + arr_bytes(this%shf_ref) &
-               + arr_bytes(this%evap_ref) + arr_bytes(this%shf_dep) + arr_bytes(this%evap_dep)
+               + arr_bytes(this%evap_ref) + arr_bytes(this%shf_dep) + arr_bytes(this%evap_dep) &
+               + arr_bytes(this%evap_clip) + arr_bytes(this%mass)
    end function atm_slab_bytes
 
    subroutine atm_slab_destroy(this)
@@ -212,6 +217,8 @@ contains
       if (allocated(this%evap)) deallocate (this%evap)
       if (allocated(this%relax_heat)) deallocate (this%relax_heat)
       if (allocated(this%cond)) deallocate (this%cond)
+      if (allocated(this%evap_clip)) deallocate (this%evap_clip)
+      if (allocated(this%mass)) deallocate (this%mass)
       if (allocated(this%u_c)) deallocate (this%u_c)
       if (allocated(this%v_c)) deallocate (this%v_c)
       if (allocated(this%uflx)) deallocate (this%uflx)
@@ -265,6 +272,8 @@ contains
       allocate (this%evap(nx, ny), source=0.0_wp)
       allocate (this%relax_heat(nx, ny), source=0.0_wp)
       allocate (this%cond(nx, ny), source=0.0_wp)
+      allocate (this%evap_clip(nx, ny), source=0.0_wp)
+      allocate (this%mass(nx, ny), source=0.0_wp)
       if (this%advection) then
          allocate (this%u_c(nx, ny), source=0.0_wp)
          allocate (this%v_c(nx, ny), source=0.0_wp)
@@ -295,11 +304,6 @@ contains
 
       if (.not. this%enable) return
       ng = grid%nghost
-      if (rank == 0 .and. LAG_TRANSFER_COEF*20.0_wp*this%dt_max > this%height) then
-         call logger%warning("[ocean.atm_slab] height = "//to_string(this%height)//" m is thin for dt = "// &
-                             to_string(this%dt_max)//" s: at 20 m/s the air exchanges more than its own heat "// &
-                             "content with the surface in one step, and the explicit coupling oscillates")
-      end if
       do j = ng + 1, ng + grid%ny_phys
          do i = ng + 1, ng + grid%nx_phys
             if (metrics%wet_T(i, j) > 0.5_wp) this%active(i, j) = 1.0_wp
@@ -381,9 +385,9 @@ contains
       !! and before `engine_step_finalize` (which replaces the flux components by their interval means
       !! at `dt_therm_ratio > 1`). The air therefore answers the surface with a lag of one step.
       !!
-      !! Order: advection, surface fluxes, condensation, relaxation. With `relax_time = 0` the result is the
-      !! reference, so the advection is skipped. Collective with advection.
-      !! `shf` and `evap` always hold the full fluxes; with `has_ref` the column step is given `shf_dep`, `evap_dep`.
+      !! Order: surface fluxes, advection, condensation, relaxation (module header). With `relax_time = 0` the
+      !! result is the reference, so the advection is skipped. Collective with advection.
+      !! `shf` and `evap` always hold the full fluxes; with `has_ref` the slab is given `shf_dep`, `evap_dep`.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_bc_state_t), intent(in) :: bc
@@ -399,7 +403,7 @@ contains
          !! `OCEAN_STATUS_ERR_SETUP`, on every rank, when the wind exceeds `wind_max` anywhere or `dt` the
          !! configured step; the slab is then unchanged. Absent: `error stop`.
       integer :: nx, ny, ng, nxp, nyp
-      logical :: ok
+      logical :: ok, moves
       real(wp) :: decay
 
       if (present(ierr)) ierr = 0
@@ -410,8 +414,9 @@ contains
       nxp = grid%nx_phys
       nyp = grid%ny_phys
 
-      if (this%advection .and. this%relax_time > 0.0_wp) then
-         call atm_slab_advect(grid, metrics, bc, atm, dt, this, ok, ierr)
+      moves = this%advection .and. this%relax_time > 0.0_wp
+      if (moves) then      ! before anything changes: a refused step leaves the slab alone
+         call atm_slab_wind(grid, metrics, bc, atm, dt, this, ok, ierr)
          if (.not. ok) return
       end if
 
@@ -421,36 +426,32 @@ contains
                                        this%shf, this%evap)
       end if
 
-      decay = 0.0_wp
-      if (this%relax_time > 0.0_wp) decay = safe_exp(-dt/this%relax_time)
       if (this%has_ref) then
          call atm_slab_depart_impl(nx, ny, ng, nxp, nyp, this%active, this%shf, this%evap, &
                                    this%shf_ref, this%evap_ref, this%shf_dep, this%evap_dep)
-         call atm_slab_column_impl(nx, ny, ng, nxp, nyp, dt, this%height, this%relax_time <= 0.0_wp, decay, &
-                                   this%condensation, this%active, atm%psl, this%shf_dep, this%evap_dep, &
-                                   this%temp_ref, this%humi_ref, this%temp, this%humi, this%relax_heat, this%cond)
+         call atm_slab_flux_impl(nx, ny, ng, nxp, nyp, dt, this%height, this%active, atm%psl, this%shf_dep, &
+                                 this%evap_dep, this%temp, this%humi, this%mass, this%evap_clip)
       else
-         call atm_slab_column_impl(nx, ny, ng, nxp, nyp, dt, this%height, this%relax_time <= 0.0_wp, decay, &
-                                   this%condensation, this%active, atm%psl, this%shf, this%evap, &
-                                   this%temp_ref, this%humi_ref, this%temp, this%humi, this%relax_heat, this%cond)
+         call atm_slab_flux_impl(nx, ny, ng, nxp, nyp, dt, this%height, this%active, atm%psl, this%shf, &
+                                 this%evap, this%temp, this%humi, this%mass, this%evap_clip)
       end if
+
+      if (moves) call atm_slab_advect(grid, metrics, bc, dt, this)
+
+      decay = 0.0_wp
+      if (this%relax_time > 0.0_wp) decay = safe_exp(-dt/this%relax_time)
+      call atm_slab_column_impl(nx, ny, ng, nxp, nyp, dt, this%relax_time <= 0.0_wp, decay, this%condensation, &
+                                this%active, atm%psl, this%mass, this%temp_ref, this%humi_ref, &
+                                this%temp, this%humi, this%relax_heat, this%cond)
    end subroutine atm_slab_advance
 
    ! ======================================================================
    ! Advection
    ! ======================================================================
 
-   subroutine atm_slab_advect(grid, metrics, bc, atm, dt, this, ok, ierr)
-      !! Carry `temp` and `humi` with the wind of this step, held over the `n_sub` sub-steps.
-      !!
-      !! `ds/dt = -(div(U s) - s div(U))/A` with `U` the face wind times the face length: a constant field stays
-      !! constant to the bit under any wind. Each sub-step is an x and a y sweep, their order alternating with
-      !! the sub-step index, of the van Leer limited, time-centred face value (`atm_slab_face_value`): second
-      !! order on smooth fields, and no new extremum at a Courant number of at most 1/2 per direction.
-      !! It conserves the sum over cells exactly only when the wind is uniform along the grid lines.
-      !!
-      !! The first sweep also covers two ghost lines on either side, so one centre exchange per field and
-      !! sub-step is enough. Ghosts beyond the edge of the domain hold the reference of the nearest owned cell.
+   subroutine atm_slab_wind(grid, metrics, bc, atm, dt, this, ok, ierr)
+      !! The face winds of this step (`uflx`, `vflx`), after the check that the sub-steps were sized for this wind
+      !! and this step. `ok = .false.`, on every rank, when they were not.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_bc_state_t), intent(in) :: bc
@@ -459,8 +460,8 @@ contains
       type(atm_slab_t), intent(inout) :: this
       logical, intent(out) :: ok
       integer, intent(out), optional :: ierr
-      integer :: nx, ny, ng, nxp, nyp, isub
-      real(wp) :: speed_loc, speed, dt_sub
+      integer :: nx, ny, ng, nxp, nyp
+      real(wp) :: speed_loc, speed
 
       if (present(ierr)) ierr = 0
       ok = .false.
@@ -491,9 +492,32 @@ contains
       call ocean_halo_centre(this%v_c)
       call ocean_fold_wrap_centre_vector_pair(grid, bc, this%u_c, this%v_c)
       call atm_slab_transport_impl(nx, ny, metrics%dyCu, metrics%dxCv, this%u_c, this%v_c, this%uflx, this%vflx)
-      call atm_slab_extend_impl(nx, ny, ng, nxp, nyp, this%temp_ref, this%temp)
-      call atm_slab_extend_impl(nx, ny, ng, nxp, nyp, this%humi_ref, this%humi)
+      ok = .true.
+   end subroutine atm_slab_wind
 
+   subroutine atm_slab_advect(grid, metrics, bc, dt, this)
+      !! Carry `temp` and `humi` with the wind of this step (`atm_slab_wind`), held over the `n_sub` sub-steps.
+      !!
+      !! `ds/dt = -(div(U s) - s div(U))/A` with `U` the face wind times the face length: a constant field stays
+      !! constant to the bit under any wind. Each sub-step is an x and a y sweep, their order alternating with
+      !! the sub-step index, of the van Leer limited, time-centred face value (`atm_slab_face_value`): second
+      !! order on smooth fields, and no new extremum at a Courant number of at most 1/2 per direction.
+      !! It conserves the sum over cells exactly only when the wind is uniform along the grid lines.
+      !!
+      !! The first sweep also covers two ghost lines on either side, so one centre exchange per field and
+      !! sub-step is enough. Ghosts beyond the edge of the domain hold the reference of the nearest owned cell.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_metrics_t), intent(in) :: metrics
+      type(ocean_bc_state_t), intent(in) :: bc
+      real(wp), intent(in) :: dt
+      type(atm_slab_t), intent(inout) :: this
+      integer :: isub
+      real(wp) :: dt_sub
+
+      call atm_slab_extend_impl(grid%nx_total, grid%ny_total, grid%nghost, grid%nx_phys, grid%ny_phys, &
+                                this%temp_ref, this%temp)
+      call atm_slab_extend_impl(grid%nx_total, grid%ny_total, grid%nghost, grid%nx_phys, grid%ny_phys, &
+                                this%humi_ref, this%humi)
       dt_sub = dt/real(this%n_sub, wp)
       do isub = 1, this%n_sub
          call ocean_halo_exchange_centre_field(this%temp, grid, bc)
@@ -503,7 +527,6 @@ contains
          call atm_slab_sweeps(grid, metrics, dt_sub, mod(isub, 2) == 1, this%active, this%uflx, this%vflx, &
                               this%work, this%humi)
       end do
-      ok = .true.
    end subroutine atm_slab_advect
 
    subroutine atm_slab_sweeps(grid, metrics, dt, x_first, active, uflx, vflx, work, s)
@@ -734,34 +757,60 @@ contains
       end do
    end subroutine atm_slab_depart_impl
 
-   pure subroutine atm_slab_column_impl(nx, ny, ng, nxp, nyp, dt, height, hold, decay, condensation, &
-                                        active, psl, shf, evap, temp_ref, humi_ref, temp, humi, relax_heat, cond)
-      !! One column step: surface fluxes or their departures (forward Euler), condensation, then the relaxation
-      !! (exact). `rho` is taken once, before the fluxes, so the heat gained is `rho cp h dT = H dt`.
+   pure subroutine atm_slab_flux_impl(nx, ny, ng, nxp, nyp, dt, height, active, psl, shf, evap, temp, humi, &
+                                      mass, evap_clip)
+      !! Surface fluxes or their departures, forward Euler. `mass = rho h` is that of the air before them, so the
+      !! heat gained is `mass cp dT = H dt`. A downward vapour flux takes at most what the cell holds; the rest is
+      !! `evap_clip`. That acts almost only on `E - E_ref`, which knows nothing of `q`: a calm hour under a windy
+      !! daily mean asks cold air for more than it has. A NaN is not caught here: it must stay visible.
+      integer, intent(in) :: nx, ny, ng, nxp, nyp
+      real(wp), intent(in) :: dt, height
+      real(wp), intent(in) :: active(nx, ny), psl(nx, ny), shf(nx, ny), evap(nx, ny)
+      real(wp), intent(inout) :: temp(nx, ny), humi(nx, ny), mass(nx, ny), evap_clip(nx, ny)
+      integer :: i, j
+      real(wp) :: rho, q_new
+
+      do concurrent(j=ng + 1:ng + nyp, i=ng + 1:ng + nxp) local(rho, q_new)
+         evap_clip(i, j) = 0.0_wp
+         if (active(i, j) > 0.5_wp) then
+            rho = psl(i, j)/(BULK_GAS_CONST_AIR*temp(i, j)*(1.0_wp + BULK_TVQ_AIR*humi(i, j)))
+            mass(i, j) = rho*height
+            temp(i, j) = temp(i, j) + dt*shf(i, j)/(mass(i, j)*BULK_CP_AIR)
+            q_new = humi(i, j) + dt*evap(i, j)/mass(i, j)
+            if (q_new < 0.0_wp) then
+               evap_clip(i, j) = -q_new*mass(i, j)/dt
+               q_new = 0.0_wp
+            end if
+            humi(i, j) = q_new
+         end if
+      end do
+   end subroutine atm_slab_flux_impl
+
+   pure subroutine atm_slab_column_impl(nx, ny, ng, nxp, nyp, dt, hold, decay, condensation, active, psl, mass, &
+                                        temp_ref, humi_ref, temp, humi, relax_heat, cond)
+      !! Condensation, then the relaxation (exact).
       !!
       !! Condensation is one linearised step, `dq = (q - q_s)/(1 + (L_v/cp) dq_s/dT)`, warming the air by
       !! `(L_v/cp) dq`; over water at every temperature. `q_s(T)` is convex, so the step lands on or slightly
       !! below saturation; only the change of `rho` with humidity can leave it above, by less than `0.61 q_s dq`.
       integer, intent(in) :: nx, ny, ng, nxp, nyp
-      real(wp), intent(in) :: dt, height
+      real(wp), intent(in) :: dt
       logical, intent(in) :: hold
          !! `relax_time = 0`: assign the reference (no arithmetic on it).
       real(wp), intent(in) :: decay
          !! `exp(-dt/tau)`, formed on the host.
       logical, intent(in) :: condensation
-      real(wp), intent(in) :: active(nx, ny), psl(nx, ny), shf(nx, ny), evap(nx, ny)
+      real(wp), intent(in) :: active(nx, ny), psl(nx, ny), mass(nx, ny)
       real(wp), intent(in) :: temp_ref(nx, ny), humi_ref(nx, ny)
       real(wp), intent(inout) :: temp(nx, ny), humi(nx, ny), relax_heat(nx, ny), cond(nx, ny)
       integer :: i, j
-      real(wp) :: rho, mass, t_new, q_new, t_rel, q_rel, q_sat, dq
+      real(wp) :: rho, t_new, q_new, t_rel, q_rel, q_sat, dq
 
       do concurrent(j=ng + 1:ng + nyp, i=ng + 1:ng + nxp) &
-         local(rho, mass, t_new, q_new, t_rel, q_rel, q_sat, dq)
+         local(rho, t_new, q_new, t_rel, q_rel, q_sat, dq)
          if (active(i, j) > 0.5_wp) then
-            rho = psl(i, j)/(BULK_GAS_CONST_AIR*temp(i, j)*(1.0_wp + BULK_TVQ_AIR*humi(i, j)))
-            mass = rho*height
-            t_new = temp(i, j) + dt*shf(i, j)/(mass*BULK_CP_AIR)
-            q_new = humi(i, j) + dt*evap(i, j)/mass
+            t_new = temp(i, j)
+            q_new = humi(i, j)
             dq = 0.0_wp
             if (condensation) then
                rho = psl(i, j)/(BULK_GAS_CONST_AIR*t_new*(1.0_wp + BULK_TVQ_AIR*q_new))
@@ -773,7 +822,7 @@ contains
                   t_new = t_new + (BULK_LATENT_VAPORIZATION/BULK_CP_AIR)*dq
                end if
             end if
-            cond(i, j) = mass*dq/dt
+            cond(i, j) = mass(i, j)*dq/dt
             if (hold) then
                t_rel = temp_ref(i, j)
                q_rel = humi_ref(i, j)
@@ -781,7 +830,7 @@ contains
                t_rel = temp_ref(i, j) + (t_new - temp_ref(i, j))*decay
                q_rel = humi_ref(i, j) + (q_new - humi_ref(i, j))*decay
             end if
-            relax_heat(i, j) = mass*BULK_CP_AIR*(t_rel - t_new)/dt
+            relax_heat(i, j) = mass(i, j)*BULK_CP_AIR*(t_rel - t_new)/dt
             temp(i, j) = t_rel
             humi(i, j) = q_rel
          else

@@ -618,6 +618,12 @@ them in ``diags``.
    * - ``aslab_cond``
      - kg m-2 s-1
      - Water condensed in the slab. It is not added to the precipitation.
+   * - ``aslab_evap_clip``
+     - kg m-2 s-1
+     - Vapour withheld from a downward flux that asks for more than the slab
+       holds, so that the humidity stays at or above zero. The slab receives
+       ``aslab_evap`` (or ``aslab_evap_dep``) plus this. Zero nearly everywhere
+       without a reference.
 
 Biogeochemistry (WOMBAT-lite)
 -----------------------------
