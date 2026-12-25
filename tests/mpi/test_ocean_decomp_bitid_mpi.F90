@@ -288,12 +288,14 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(289) = [character(len=24) :: &
+   character(len=*), parameter :: SHADJ_SPREAD = "spread = true"//new_line("a")
+      !! In the input of `closures_shadj_opts`; `check_shadj_spread` takes it out again.
+   character(len=24), parameter :: CASES(290) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
                                    "obc_sponge_east", "closures", "closures_lb", "closures_win", "closures_shadj", "file_readers", &
-                                                 "closures_shadj_opts", &
+                                                 "closures_shadj_max", "closures_shadj_opts", &
                                                  "file_readers_zstar_full", "file_readers_zstar", "sea_ice", &
                                                  "sea_ice_transport", "tripolar", "visc_rem_chain", "sea_ice_fold", &
                                                  "sea_ice_fold_nodyn", "sss_restore", "gm_ebt_struct", "gm_fgnv", &
@@ -2762,7 +2764,7 @@ contains
       case ("spherical", "closures", "closures_lb", "closures_win", "closures_shadj", "gm_ebt_struct", "gm_fgnv", "meke_gm_work", "meke_ku_visc", &
             "hvisc_om3_floors", "vmix_no_interior", "tidal_files", "tidal_polzin", &
             "bbl_lotw", "hvisc_kh_points", "diabatic_end", "hvisc_thin_layer", &
-            "hvisc_biharm_stress", "eulz_epbl_mle", "body_tide_nodal", "closures_shadj_opts")
+            "hvisc_biharm_stress", "eulz_epbl_mle", "body_tide_nodal", "closures_shadj_max", "closures_shadj_opts")
          ! Lon-lat sector, spoon basin, Wright EOS.  "closures" adds the
          ! lateral and vertical parameterisation set on top (EPBL instead of
          ! KPP, Fox-Kemper MLE, GM + MEKE, Redi, kappa-shear, tidal mixing,
@@ -2831,16 +2833,19 @@ contains
             ! step-search refinement trials (column-local, so decomposition-exact like the rest).
             ks_extra = "diag_counters = true"//NL
             ! closures_shadj: the same set with cascade shear adjustment in the place of kappa-shear,
-            ! combined with ePBL by "max_shear" (its merge then runs ahead of the ePBL merge).
+            ! added to ePBL (the default `combine`).
             ! A strong wind over weak stratification, because the others leave every interface stable.
-            ! closures_shadj_opts: with the options of shear adjustment (`bulk_length`, `spread`) on.
+            ! closures_shadj_max: combined with ePBL by "max_shear" (its merge then runs ahead of the
+            ! ePBL merge). closures_shadj_opts: the same with `bulk_length` and `spread` on. `spread`
+            ! acts (`check_shadj_spread`); `bulk_length` runs but changes no kd here: its effect is tested
+            ! in `test_ocean_shear_adjust` only.
             shear_table = "[ocean.kappa_shear]"
             epbl_extra = ""
             if (index(label, "closures_shadj") == 1) then
                shear_table = "[ocean.shear_adjust]"
-               epbl_extra = 'combine = "max_shear"'//NL
+               if (label /= "closures_shadj") epbl_extra = 'combine = "max_shear"'//NL
                ks_extra = ""
-               if (label == "closures_shadj_opts") ks_extra = "bulk_length = true"//NL//"spread = true"//NL
+               if (label == "closures_shadj_opts") ks_extra = "bulk_length = true"//NL//SHADJ_SPREAD
             end if
             if (label == "closures_win") ks_extra = "active_window = true"//NL//"dt_refine_trials = 2"//NL
             nml = nml// &
@@ -6498,6 +6503,7 @@ contains
          call check_cavity_counters(ref, label, trim(label)//"/"//scheme)
       if (is_fw_mass_label(label)) call check_fw_mass_nonvacuous(ref, label, trim(label)//"/"//scheme)
       if (index(label, "closures_shadj") == 1) call check_shadj_nonvacuous(ref, trim(label)//"/"//scheme)
+      if (label == "closures_shadj_opts") call check_shadj_spread(ref, scheme)
 
       nbud = 0
       n_layouts_run = 0
@@ -6932,6 +6938,31 @@ contains
          n_fail = n_fail + 1
       end if
    end subroutine check_shadj_nonvacuous
+
+   subroutine check_shadj_spread(ref, scheme)
+      !! `spread` must act in the reference of `closures_shadj_opts`: the same serial run without it
+      !! must end with another `kd_int`.
+      type(snap_t), intent(in) :: ref
+      character(len=*), intent(in) :: scheme
+      type(snap_t) :: without
+      logical :: ok
+      integer :: n
+      real(wp) :: diff
+
+      call run_one(splice_first(case_nml("closures_shadj_opts", scheme, 1, 1), SHADJ_SPREAD, ""), 1, 0, without, ok)
+      diff = 0.0_wp
+      if (ok) then
+         do n = 1, ref%n
+            if (trim(ref%f(n)%tag) == "shadj_kd_int") diff = maxval(abs(ref%f(n)%a - without%f(n)%a))
+         end do
+      end if
+      if (rank == 0) write (*, '(3a,es12.4)') "case closures_shadj_opts/", scheme, &
+         ": without spread kd changes by up to ", diff
+      if (.not. (diff > 1.0e-6_wp)) then
+         write (*, '(3a)') "FAIL closures_shadj_opts/", scheme, ": spread does not act in the reference (vacuous)"
+         n_fail = n_fail + 1
+      end if
+   end subroutine check_shadj_spread
 
    subroutine check_fw_mass_nonvacuous(ref, label, tag)
       !! Non-vacuity of a `freshwater='mass'` case on the serial reference: the flux snapshot is
