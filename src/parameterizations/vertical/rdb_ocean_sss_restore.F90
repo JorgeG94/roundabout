@@ -150,33 +150,29 @@ contains
       e5 = 0_int64
       e6 = 0_int64
       epoison = 0_int64
-      !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
-      !$acc&         private(f, pw, ow, val, kt, d1, d2, d3, d4, d5, d6, dpoison) &
-      !$acc&         present(c, h_layer, tgt, wet, cover, areaT, k_top)
-      do j = ng + 1, ny - ng
-         do i = ng + 1, nx - ng
-            kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
-            ow = wet(i, j)
-            if (use_cover) ow = ow*(1.0_wp - cover(i, j))
-            call sss_cell_flux(c(i, j, kt), tgt(i, j), ow, &
-                               coef, max_delta, convert_sp, f, pw)
-            select case (mode)
-            case (SUM_POS)
-               val = areaT(i, j)*max(f, 0.0_wp)
-            case (SUM_NEG)
-               val = areaT(i, j)*min(f, 0.0_wp)
-            case default
-               val = areaT(i, j)*pw
-            end select
-            call efp_decompose_impl(real(val, real64), d1, d2, d3, d4, d5, d6, dpoison)
-            e1 = e1 + d1
-            e2 = e2 + d2
-            e3 = e3 + d3
-            e4 = e4 + d4
-            e5 = e5 + d5
-            e6 = e6 + d6
-            epoison = epoison + dpoison
-         end do
+      do concurrent(j=ng + 1:ny - ng, i=ng + 1:nx - ng) local(f, pw, ow, val, kt, d1, d2, d3, d4, d5, d6, dpoison) &
+         reduce(+:e1, e2, e3, e4, e5, e6, epoison)
+         kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
+         ow = wet(i, j)
+         if (use_cover) ow = ow*(1.0_wp - cover(i, j))
+         call sss_cell_flux(c(i, j, kt), tgt(i, j), ow, &
+                            coef, max_delta, convert_sp, f, pw)
+         select case (mode)
+         case (SUM_POS)
+            val = areaT(i, j)*max(f, 0.0_wp)
+         case (SUM_NEG)
+            val = areaT(i, j)*min(f, 0.0_wp)
+         case default
+            val = areaT(i, j)*pw
+         end select
+         call efp_decompose_impl(real(val, real64), d1, d2, d3, d4, d5, d6, dpoison)
+         e1 = e1 + d1
+         e2 = e2 + d2
+         e3 = e3 + d3
+         e4 = e4 + d4
+         e5 = e5 + d5
+         e6 = e6 + d6
+         epoison = epoison + dpoison
       end do
       bins = [e1, e2, e3, e4, e5, e6]
       call efp_carry(bins)
@@ -202,17 +198,13 @@ contains
       integer :: i, j, kt
       real(wp) :: f, pw, ow
       fmax = 0.0_wp
-      !$acc parallel loop collapse(2) reduction(max:fmax) private(f, pw, ow, kt) &
-      !$acc&         present(c, h_layer, tgt, wet, cover, k_top)
-      do j = ng + 1, ny - ng
-         do i = ng + 1, nx - ng
-            kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
-            ow = wet(i, j)
-            if (use_cover) ow = ow*(1.0_wp - cover(i, j))
-            call sss_cell_flux(c(i, j, kt), tgt(i, j), ow, &
-                               coef, max_delta, convert_sp, f, pw)
-            fmax = max(fmax, abs(f))
-         end do
+      do concurrent(j=ng + 1:ny - ng, i=ng + 1:nx - ng) local(f, pw, ow, kt) reduce(max:fmax)
+         kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
+         ow = wet(i, j)
+         if (use_cover) ow = ow*(1.0_wp - cover(i, j))
+         call sss_cell_flux(c(i, j, kt), tgt(i, j), ow, &
+                            coef, max_delta, convert_sp, f, pw)
+         fmax = max(fmax, abs(f))
       end do
    end function sss_flux_maxabs
 

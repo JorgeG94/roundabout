@@ -279,12 +279,12 @@ contains
       !! GPU<->host copies. Uses the persistent module-level `hs_buf_*` buffers (no per-call
       !! cudaMalloc/cudaFree), lazy-allocated by `halo_sync_buffers_ensure` (normally called from
       !! `solver_enter_data`; a guard here keeps the routine self-contained).
-      real(wp), intent(inout) :: fld(:, :)
-         !! 2D field with ghost cells (present on device)
       type(decomp_t), intent(in) :: decomp
       integer, intent(in) :: nghost
       integer, intent(in) :: nx_local
       integer, intent(in) :: ny_local
+      real(wp), intent(inout) :: fld(nx_local + 2*nghost, ny_local + 2*nghost)
+         !! 2D field with ghost cells (present on device)
 
       type(comm_t) :: comm
       integer :: nx_total, ny_total
@@ -306,45 +306,29 @@ contains
       ! --- Pack on device ---
       if (.not. decomp%has_west) then
          rank_west = decomp_rank_from_coords(decomp%px, decomp%rx - 1, decomp%ry)
-         ! acc-kept: assumed-shape dummy fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2) present(hs_buf_send_west, fld)
-         do j = 1, ny_total
-            do k = 1, nghost
-               hs_buf_send_west((j - 1)*nghost + k) = fld(nghost + k, j)
-            end do
+         do concurrent(j=1:ny_total, k=1:nghost)
+            hs_buf_send_west((j - 1)*nghost + k) = fld(nghost + k, j)
          end do
       end if
 
       if (.not. decomp%has_east) then
          rank_east = decomp_rank_from_coords(decomp%px, decomp%rx + 1, decomp%ry)
-         ! acc-kept: assumed-shape dummy fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2) present(hs_buf_send_east, fld)
-         do j = 1, ny_total
-            do k = 1, nghost
-               hs_buf_send_east((j - 1)*nghost + k) = fld(nghost + nx_local - nghost + k, j)
-            end do
+         do concurrent(j=1:ny_total, k=1:nghost)
+            hs_buf_send_east((j - 1)*nghost + k) = fld(nghost + nx_local - nghost + k, j)
          end do
       end if
 
       if (.not. decomp%has_south) then
          rank_south = decomp_rank_from_coords(decomp%px, decomp%rx, decomp%ry - 1)
-         ! acc-kept: assumed-shape dummy fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2) present(hs_buf_send_south, fld)
-         do k = 1, nghost
-            do i = 1, nx_total
-               hs_buf_send_south((k - 1)*nx_total + i) = fld(i, nghost + k)
-            end do
+         do concurrent(k=1:nghost, i=1:nx_total)
+            hs_buf_send_south((k - 1)*nx_total + i) = fld(i, nghost + k)
          end do
       end if
 
       if (.not. decomp%has_north) then
          rank_north = decomp_rank_from_coords(decomp%px, decomp%rx, decomp%ry + 1)
-         ! acc-kept: assumed-shape dummy fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2) present(hs_buf_send_north, fld)
-         do k = 1, nghost
-            do i = 1, nx_total
-               hs_buf_send_north((k - 1)*nx_total + i) = fld(i, nghost + ny_local - nghost + k)
-            end do
+         do concurrent(k=1:nghost, i=1:nx_total)
+            hs_buf_send_north((k - 1)*nx_total + i) = fld(i, nghost + ny_local - nghost + k)
          end do
       end if
 
@@ -391,42 +375,26 @@ contains
 
       ! --- Unpack on device ---
       if (.not. decomp%has_west) then
-         ! acc-kept: assumed-shape dummy fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2) present(hs_buf_recv_west, fld)
-         do j = 1, ny_total
-            do k = 1, nghost
-               fld(k, j) = hs_buf_recv_west((j - 1)*nghost + k)
-            end do
+         do concurrent(j=1:ny_total, k=1:nghost)
+            fld(k, j) = hs_buf_recv_west((j - 1)*nghost + k)
          end do
       end if
 
       if (.not. decomp%has_east) then
-         ! acc-kept: assumed-shape dummy fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2) present(hs_buf_recv_east, fld)
-         do j = 1, ny_total
-            do k = 1, nghost
-               fld(nghost + nx_local + k, j) = hs_buf_recv_east((j - 1)*nghost + k)
-            end do
+         do concurrent(j=1:ny_total, k=1:nghost)
+            fld(nghost + nx_local + k, j) = hs_buf_recv_east((j - 1)*nghost + k)
          end do
       end if
 
       if (.not. decomp%has_south) then
-         ! acc-kept: assumed-shape dummy fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2) present(hs_buf_recv_south, fld)
-         do k = 1, nghost
-            do i = 1, nx_total
-               fld(i, k) = hs_buf_recv_south((k - 1)*nx_total + i)
-            end do
+         do concurrent(k=1:nghost, i=1:nx_total)
+            fld(i, k) = hs_buf_recv_south((k - 1)*nx_total + i)
          end do
       end if
 
       if (.not. decomp%has_north) then
-         ! acc-kept: assumed-shape dummy fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2) present(hs_buf_recv_north, fld)
-         do k = 1, nghost
-            do i = 1, nx_total
-               fld(i, nghost + ny_local + k) = hs_buf_recv_north((k - 1)*nx_total + i)
-            end do
+         do concurrent(k=1:nghost, i=1:nx_total)
+            fld(i, nghost + ny_local + k) = hs_buf_recv_north((k - 1)*nx_total + i)
          end do
       end if
 
@@ -570,6 +538,7 @@ contains
       !! cells (not touching ghosts) can be computed while the exchange is in flight. Buffers are
       !! module-level (`ha_buf_*`) so OpenACC resolves present() without derived-type traversal.
       type(halo_async_t), intent(inout) :: ha
+      ! assumed-shape-ok: the extents live in `ha`; no caller in the tree.
       real(wp), intent(in) :: h(:, :), hu(:, :), hv(:, :), b_fld(:, :)
 
       type(comm_t) :: comm
@@ -586,58 +555,42 @@ contains
 
       ! --- Pack all 4 fields into combined buffers on device ---
       if (.not. ha%decomp%has_west) then
-         ! acc-kept: assumed-shape dummy h/hu/hv/b_fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2)
-         do j = 1, nyt
-            do k = 1, ng
-               base = (j - 1)*ng + k
-               ha_buf_send_west(base) = h(ng + k, j)
-               ha_buf_send_west(base + ng*nyt) = hu(ng + k, j)
-               ha_buf_send_west(base + 2*ng*nyt) = hv(ng + k, j)
-               ha_buf_send_west(base + 3*ng*nyt) = b_fld(ng + k, j)
-            end do
+         do concurrent(j=1:nyt, k=1:ng) local(base)
+            base = (j - 1)*ng + k
+            ha_buf_send_west(base) = h(ng + k, j)
+            ha_buf_send_west(base + ng*nyt) = hu(ng + k, j)
+            ha_buf_send_west(base + 2*ng*nyt) = hv(ng + k, j)
+            ha_buf_send_west(base + 3*ng*nyt) = b_fld(ng + k, j)
          end do
       end if
 
       if (.not. ha%decomp%has_east) then
-         ! acc-kept: assumed-shape dummy h/hu/hv/b_fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2)
-         do j = 1, nyt
-            do k = 1, ng
-               base = (j - 1)*ng + k
-               ha_buf_send_east(base) = h(ng + nxl - ng + k, j)
-               ha_buf_send_east(base + ng*nyt) = hu(ng + nxl - ng + k, j)
-               ha_buf_send_east(base + 2*ng*nyt) = hv(ng + nxl - ng + k, j)
-               ha_buf_send_east(base + 3*ng*nyt) = b_fld(ng + nxl - ng + k, j)
-            end do
+         do concurrent(j=1:nyt, k=1:ng) local(base)
+            base = (j - 1)*ng + k
+            ha_buf_send_east(base) = h(ng + nxl - ng + k, j)
+            ha_buf_send_east(base + ng*nyt) = hu(ng + nxl - ng + k, j)
+            ha_buf_send_east(base + 2*ng*nyt) = hv(ng + nxl - ng + k, j)
+            ha_buf_send_east(base + 3*ng*nyt) = b_fld(ng + nxl - ng + k, j)
          end do
       end if
 
       if (.not. ha%decomp%has_south) then
-         ! acc-kept: assumed-shape dummy h/hu/hv/b_fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2)
-         do k = 1, ng
-            do i = 1, nxt
-               base = (k - 1)*nxt + i
-               ha_buf_send_south(base) = h(i, ng + k)
-               ha_buf_send_south(base + nxt*ng) = hu(i, ng + k)
-               ha_buf_send_south(base + 2*nxt*ng) = hv(i, ng + k)
-               ha_buf_send_south(base + 3*nxt*ng) = b_fld(i, ng + k)
-            end do
+         do concurrent(k=1:ng, i=1:nxt) local(base)
+            base = (k - 1)*nxt + i
+            ha_buf_send_south(base) = h(i, ng + k)
+            ha_buf_send_south(base + nxt*ng) = hu(i, ng + k)
+            ha_buf_send_south(base + 2*nxt*ng) = hv(i, ng + k)
+            ha_buf_send_south(base + 3*nxt*ng) = b_fld(i, ng + k)
          end do
       end if
 
       if (.not. ha%decomp%has_north) then
-         ! acc-kept: assumed-shape dummy h/hu/hv/b_fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2)
-         do k = 1, ng
-            do i = 1, nxt
-               base = (k - 1)*nxt + i
-               ha_buf_send_north(base) = h(i, ng + nyl - ng + k)
-               ha_buf_send_north(base + nxt*ng) = hu(i, ng + nyl - ng + k)
-               ha_buf_send_north(base + 2*nxt*ng) = hv(i, ng + nyl - ng + k)
-               ha_buf_send_north(base + 3*nxt*ng) = b_fld(i, ng + nyl - ng + k)
-            end do
+         do concurrent(k=1:ng, i=1:nxt) local(base)
+            base = (k - 1)*nxt + i
+            ha_buf_send_north(base) = h(i, ng + nyl - ng + k)
+            ha_buf_send_north(base + nxt*ng) = hu(i, ng + nyl - ng + k)
+            ha_buf_send_north(base + 2*nxt*ng) = hv(i, ng + nyl - ng + k)
+            ha_buf_send_north(base + 3*nxt*ng) = b_fld(i, ng + nyl - ng + k)
          end do
       end if
 
@@ -684,6 +637,7 @@ contains
       !! Wait for MPI to complete and unpack received ghost cells. Buffers are the module-level
       !! `ha_buf_*` arrays (see halo_exchange_begin).
       type(halo_async_t), intent(inout) :: ha
+      ! assumed-shape-ok: the extents live in `ha`; no caller in the tree.
       real(wp), intent(inout) :: h(:, :), hu(:, :), hv(:, :), b_fld(:, :)
 
       type(MPI_Status) :: stats(MAX_REQS)
@@ -702,58 +656,42 @@ contains
 
       ! --- Unpack all 4 fields from combined buffers on device ---
       if (.not. ha%decomp%has_west) then
-         ! acc-kept: assumed-shape dummy h/hu/hv/b_fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2)
-         do j = 1, nyt
-            do k = 1, ng
-               base = (j - 1)*ng + k
-               h(k, j) = ha_buf_recv_west(base)
-               hu(k, j) = ha_buf_recv_west(base + ng*nyt)
-               hv(k, j) = ha_buf_recv_west(base + 2*ng*nyt)
-               b_fld(k, j) = ha_buf_recv_west(base + 3*ng*nyt)
-            end do
+         do concurrent(j=1:nyt, k=1:ng) local(base)
+            base = (j - 1)*ng + k
+            h(k, j) = ha_buf_recv_west(base)
+            hu(k, j) = ha_buf_recv_west(base + ng*nyt)
+            hv(k, j) = ha_buf_recv_west(base + 2*ng*nyt)
+            b_fld(k, j) = ha_buf_recv_west(base + 3*ng*nyt)
          end do
       end if
 
       if (.not. ha%decomp%has_east) then
-         ! acc-kept: assumed-shape dummy h/hu/hv/b_fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2)
-         do j = 1, nyt
-            do k = 1, ng
-               base = (j - 1)*ng + k
-               h(ng + nxl + k, j) = ha_buf_recv_east(base)
-               hu(ng + nxl + k, j) = ha_buf_recv_east(base + ng*nyt)
-               hv(ng + nxl + k, j) = ha_buf_recv_east(base + 2*ng*nyt)
-               b_fld(ng + nxl + k, j) = ha_buf_recv_east(base + 3*ng*nyt)
-            end do
+         do concurrent(j=1:nyt, k=1:ng) local(base)
+            base = (j - 1)*ng + k
+            h(ng + nxl + k, j) = ha_buf_recv_east(base)
+            hu(ng + nxl + k, j) = ha_buf_recv_east(base + ng*nyt)
+            hv(ng + nxl + k, j) = ha_buf_recv_east(base + 2*ng*nyt)
+            b_fld(ng + nxl + k, j) = ha_buf_recv_east(base + 3*ng*nyt)
          end do
       end if
 
       if (.not. ha%decomp%has_south) then
-         ! acc-kept: assumed-shape dummy h/hu/hv/b_fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2)
-         do k = 1, ng
-            do i = 1, nxt
-               base = (k - 1)*nxt + i
-               h(i, k) = ha_buf_recv_south(base)
-               hu(i, k) = ha_buf_recv_south(base + nxt*ng)
-               hv(i, k) = ha_buf_recv_south(base + 2*nxt*ng)
-               b_fld(i, k) = ha_buf_recv_south(base + 3*nxt*ng)
-            end do
+         do concurrent(k=1:ng, i=1:nxt) local(base)
+            base = (k - 1)*nxt + i
+            h(i, k) = ha_buf_recv_south(base)
+            hu(i, k) = ha_buf_recv_south(base + nxt*ng)
+            hv(i, k) = ha_buf_recv_south(base + 2*nxt*ng)
+            b_fld(i, k) = ha_buf_recv_south(base + 3*nxt*ng)
          end do
       end if
 
       if (.not. ha%decomp%has_north) then
-         ! acc-kept: assumed-shape dummy h/hu/hv/b_fld(:,:) (dc-assumed-shape)
-         !$acc parallel loop collapse(2)
-         do k = 1, ng
-            do i = 1, nxt
-               base = (k - 1)*nxt + i
-               h(i, ng + nyl + k) = ha_buf_recv_north(base)
-               hu(i, ng + nyl + k) = ha_buf_recv_north(base + nxt*ng)
-               hv(i, ng + nyl + k) = ha_buf_recv_north(base + 2*nxt*ng)
-               b_fld(i, ng + nyl + k) = ha_buf_recv_north(base + 3*nxt*ng)
-            end do
+         do concurrent(k=1:ng, i=1:nxt) local(base)
+            base = (k - 1)*nxt + i
+            h(i, ng + nyl + k) = ha_buf_recv_north(base)
+            hu(i, ng + nyl + k) = ha_buf_recv_north(base + nxt*ng)
+            hv(i, ng + nyl + k) = ha_buf_recv_north(base + 2*nxt*ng)
+            b_fld(i, ng + nyl + k) = ha_buf_recv_north(base + 3*nxt*ng)
          end do
       end if
 

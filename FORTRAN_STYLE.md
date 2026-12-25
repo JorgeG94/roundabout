@@ -629,11 +629,11 @@ NVHPC `-stdpar=gpu -acc=gpu` and `-gpu=...,mem:separate`. This gives us:
 
 - data-parallel loops in portable Fortran (`do concurrent`): the same source
   runs serially, on multicore (`-stdpar=multicore`) and on the GPU;
-- OpenACC directives (`!$acc enter data`, `!$acc update`,
-  `!$acc parallel loop reduction(...)`) for what `do concurrent` can't
-  express: explicit device data management and reductions. They are inert
-  comments on compilers built without `-acc`, so they are written directly,
-  with no `#ifdef`.
+- reductions as `do concurrent ... reduce(op:var)` (F2023);
+- OpenACC directives (`!$acc enter data`, `!$acc update`) for what
+  `do concurrent` can't express: explicit device data management. They are
+  inert comments on compilers built without `-acc`, so they are written
+  directly, with no `#ifdef`.
 
 NVHPC has matured a lot, and much older folklore no longer applies. This
 section records what is true of the current (26.x) compiler.
@@ -704,7 +704,7 @@ cryptically.
   cleanly and coalesces well.
 - **`!$acc update self/device`** for in-place host↔device sync, with no
   exit/enter round trip.
-- **Reductions with `!$acc parallel loop collapse(n) reduction(...)`**, e.g.
+- **Reductions with `do concurrent (...) local(...) reduce(op:var)`**, e.g.
   the console sums in `src/core/ocean/diag/rdb_ocean_console_stats.F90`.
 
 ```fortran
@@ -887,7 +887,7 @@ end do
   not be free elsewhere.
 - **`-gpu=managed` is banned.** A host-allocated scratch written in a
   `do concurrent` and read back with `sum()` silently returns 0 under managed
-  memory. Use `!$acc parallel loop reduction(...)` for reductions over fresh
+  memory. Use `do concurrent ... reduce(...)` for reductions over fresh
   scratch.
 - **Don't split a `present(optional)` test into two `do concurrent` loops.**
   NVHPC compiled the no-optional branch of a split remap about 25× slower.
@@ -981,20 +981,21 @@ device-resident, and one more reason the residency rules are not optional.
 
 - No `exit`, `cycle`, `return` or `goto` in the body (a language rule).
 - No side effects: I/O, logging and impure calls are undefined behaviour.
-- Reductions use `!$acc parallel loop reduction(...)`, not the loop alone.
+- Reductions name every accumulator in `reduce(op:var)` and every per-iteration
+  scalar in `local(...)`.
 
 ### Rule of thumb
 
 - **Default to `do concurrent` + `local(...)`** for data-parallel kernels.
-- **Drop to `!$acc parallel loop`** for reductions, explicit collapse, or the
-  constructs `do concurrent` mis-compiles (above).
-- **Never rely on `do concurrent` for a reduction or an ordered operation.**
-  F2023's `do concurrent (...) reduce(+:s)` is legal, but we don't use it:
-  `!$acc parallel loop reduction(...)` is an inert comment to compilers
-  without `-acc`, so the same source is a correct serial reduction on
-  gfortran and ifx and a GPU reduction on NVHPC, while `reduce` support is new
-  and uneven across the three. A plain `do concurrent` with `s = s + ...` and
-  no clause is a data race.
+- **Write reductions as `do concurrent (...) reduce(op:var)`.** The same source
+  is a serial reduction on gfortran and ifx and a GPU reduction on NVHPC.
+  `test_dc_reduce` checks the compiler's `reduce` against sequential references.
+- **Drop to `!$acc parallel loop`** only for what `do concurrent` mis-compiles
+  (above). Today that is `transfer()`, in the two `rdb_ocean_chksum` reductions.
+- `do concurrent` has no `present(...)` clause: an array that was never mapped
+  is copied by the runtime instead of stopping the run, so check the mapping.
+- **Never write a reduction without its clause, or an ordered operation, in
+  `do concurrent`.** `s = s + ...` with no `reduce(+:s)` is a data race.
 
 ## Compiler Portability
 

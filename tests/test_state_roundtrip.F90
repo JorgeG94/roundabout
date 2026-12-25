@@ -13,7 +13,7 @@
 !! through `state_t`) so they exercise just the bound `enter_data` /
 !! `exit_data` plumbing without dragging in the rest of the solver.
 !! Mirrors the device-cycle pattern in `test_state` and the
-!! `!$acc parallel loop present(state)` pattern in
+!! device-side `do concurrent` over a mapped state pattern in
 !! `test_ml_dynamics_unstr`.
 module test_state_roundtrip
    use testdrive, only: new_unittest, unittest_type, error_type, check
@@ -171,29 +171,17 @@ contains
       ! Mutate every cell-centred slot, every east face, every north
       ! face — three loops with distinct shapes so a stride bug in
       ! any of them stands out.
-      !$acc parallel loop collapse(2) present(bs)
-      do j = 1, ny
-         do i = 1, nx
-            bs%h(i, j) = real(100*i + j, wp)
-         end do
+      do concurrent(j=1:ny, i=1:nx)
+         bs%h(i, j) = real(100*i + j, wp)
       end do
-      !$acc end parallel loop
 
-      !$acc parallel loop collapse(2) present(bs)
-      do j = 1, ny
-         do i = 1, nx + 1
-            bs%u_face_x(i, j) = real(1000*i + j, wp)
-         end do
+      do concurrent(j=1:ny, i=1:nx + 1)
+         bs%u_face_x(i, j) = real(1000*i + j, wp)
       end do
-      !$acc end parallel loop
 
-      !$acc parallel loop collapse(2) present(bs)
-      do j = 1, ny + 1
-         do i = 1, nx
-            bs%v_face_y(i, j) = real(10000*i + j, wp)
-         end do
+      do concurrent(j=1:ny + 1, i=1:nx)
+         bs%v_face_y(i, j) = real(10000*i + j, wp)
       end do
-      !$acc end parallel loop
 
       call bs%exit_data()
       !$acc exit data delete(bs)
@@ -376,62 +364,32 @@ contains
       call ms%enter_data()
 
       ! h_layer at cell centres, shape (nx, ny, nz)
-      !$acc parallel loop collapse(3) present(ms)
-      do k = 1, NZ
-         do j = 1, ny
-            do i = 1, nx
-               ms%h_layer(i, j, k) = real(10000*k + 100*i + j, wp)
-            end do
-         end do
+      do concurrent(k=1:NZ, j=1:ny, i=1:nx)
+         ms%h_layer(i, j, k) = real(10000*k + 100*i + j, wp)
       end do
-      !$acc end parallel loop
 
       ! u_face_x_layer at east faces, shape (nx+1, ny, nz)
-      !$acc parallel loop collapse(3) present(ms)
-      do k = 1, NZ
-         do j = 1, ny
-            do i = 1, nx + 1
-               ms%u_face_x_layer(i, j, k) = real(20000*k + 100*i + j, wp)
-            end do
-         end do
+      do concurrent(k=1:NZ, j=1:ny, i=1:nx + 1)
+         ms%u_face_x_layer(i, j, k) = real(20000*k + 100*i + j, wp)
       end do
-      !$acc end parallel loop
 
       ! v_face_y_layer at north faces, shape (nx, ny+1, nz)
-      !$acc parallel loop collapse(3) present(ms)
-      do k = 1, NZ
-         do j = 1, ny + 1
-            do i = 1, nx
-               ms%v_face_y_layer(i, j, k) = real(30000*k + 100*i + j, wp)
-            end do
-         end do
+      do concurrent(k=1:NZ, j=1:ny + 1, i=1:nx)
+         ms%v_face_y_layer(i, j, k) = real(30000*k + 100*i + j, wp)
       end do
-      !$acc end parallel loop
 
       ! w_interface at layer interfaces, shape (nx, ny, nz+1)
-      !$acc parallel loop collapse(3) present(ms)
-      do k = 1, NZ + 1
-         do j = 1, ny
-            do i = 1, nx
-               ms%w_interface(i, j, k) = real(40000*k + 100*i + j, wp)
-            end do
-         end do
+      do concurrent(k=1:NZ + 1, j=1:ny, i=1:nx)
+         ms%w_interface(i, j, k) = real(40000*k + 100*i + j, wp)
       end do
-      !$acc end parallel loop
 
       ! Salinity hTr at cell centres, shape (nx, ny, nz).  Exercises
       ! the two-step tracer-registry attach (parent array descriptor
       ! + per-element hTr) at the deepest level the ocean ml state
       ! reaches.
-      !$acc parallel loop collapse(3) present(ms)
-      do k = 1, NZ
-         do j = 1, ny
-            do i = 1, nx
-               ms%tracers(idx_s)%c(i, j, k) = real(50000*k + 100*i + j, wp)
-            end do
-         end do
+      do concurrent(k=1:NZ, j=1:ny, i=1:nx)
+         ms%tracers(idx_s)%c(i, j, k) = real(50000*k + 100*i + j, wp)
       end do
-      !$acc end parallel loop
 
       call ms%exit_data()
       !$acc exit data delete(ms)

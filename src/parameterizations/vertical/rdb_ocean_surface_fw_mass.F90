@@ -309,13 +309,13 @@ contains
       end do
    end subroutine fw_mass_dilute_impl
 
-   function fw_mass_volume_efp(nx, ny, nghost, scale, dh, areaT) result(tot)
-      !! RANK-LOCAL tracked mass source: `sum(scale * dh * areaT)` over the OWNED cells
+   function fw_mass_volume_efp(nx, ny, nghost, mass_scale, dh, areaT) result(tot)
+      !! RANK-LOCAL tracked mass source: `sum(mass_scale * dh * areaT)` over the OWNED cells
       !! (`nghost+1 .. n-nghost`) as an EFP reproducing sum (layout-independent once the ranks'
-      !! values are added).  Device: one small `!$acc parallel loop` reduction with the console's
+      !! values are added).  Device: one small `do concurrent ... reduce` loop with the console's
       !! proven seven-accumulator footprint.  A NaN/Inf summand sets `poison`.
       integer, intent(in) :: nx, ny, nghost
-      real(wp), intent(in) :: scale
+      real(wp), intent(in) :: mass_scale
          !! `weight*RHO_WATER`.
       real(wp), intent(in) :: dh(nx, ny)
          !! Applied thickness change per column (m).
@@ -341,20 +341,17 @@ contains
       e5 = 0_int64
       e6 = 0_int64
       epoison = 0_int64
-      !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
-      !$acc&         private(val, d1, d2, d3, d4, d5, d6, dpoison) present(dh, areaT)
-      do j = j_lo, j_hi
-         do i = i_lo, i_hi
-            val = real(scale, real64)*real(dh(i, j), real64)*real(areaT(i, j), real64)
-            call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-            e1 = e1 + d1
-            e2 = e2 + d2
-            e3 = e3 + d3
-            e4 = e4 + d4
-            e5 = e5 + d5
-            e6 = e6 + d6
-            epoison = epoison + dpoison
-         end do
+      do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(val, d1, d2, d3, d4, d5, d6, dpoison) &
+         reduce(+:e1, e2, e3, e4, e5, e6, epoison)
+         val = real(mass_scale, real64)*real(dh(i, j), real64)*real(areaT(i, j), real64)
+         call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+         e1 = e1 + d1
+         e2 = e2 + d2
+         e3 = e3 + d3
+         e4 = e4 + d4
+         e5 = e5 + d5
+         e6 = e6 + d6
+         epoison = epoison + dpoison
       end do
       bins = [e1, e2, e3, e4, e5, e6]
       call efp_carry(bins)

@@ -253,9 +253,8 @@ contains
 
    pure subroutine ice_max_speed_impl(u_ice, v_ice, nghost, nx_phys, ny_phys, nx, ny, vmax)
       !! Max |u_ice|/|v_ice| over PHYSICAL faces only (the array-edge
-      !! ghost faces carry no meaning here).  `!$acc parallel loop
-      !! reduction` (inert comment on non-OpenACC compilers) — GPU-safe
-      !! max reduction for the zero-velocity exact no-op gate.
+      !! ghost faces carry no meaning here).  `do concurrent ... reduce(max:)`:
+      !! the device-side max reduction for the zero-velocity exact no-op gate.
       integer, intent(in) :: nghost, nx_phys, ny_phys, nx, ny
       real(wp), intent(in) :: u_ice(nx + 1, ny)
       real(wp), intent(in) :: v_ice(nx, ny + 1)

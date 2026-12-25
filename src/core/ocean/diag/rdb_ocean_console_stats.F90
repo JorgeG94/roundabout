@@ -115,7 +115,7 @@ contains
           !! `.true.` routes every reduction (totals, ice areas, mass out/src and the salt/heat
           !! budget terms) and its cross-rank combine through the order-invariant EFP path
           !! (`rdb_efp` + `halo_allreduce_efp_list`, ONE collective) instead of the FP
-          !! `!$acc parallel loop reduction(+:acc)` kernels + one `halo_allreduce_sum` per slot.
+          !! `do concurrent ... reduce(+:acc)` kernels + one `halo_allreduce_sum` per slot.
           !! Absent / `.false.` runs the FP path. Every printed number is independent of the
           !! rank count on the EFP path; the primary totals feeding the
           !! `Error` residual use `efp_real_diff`. The cumulative `mass_out` is accumulated per
@@ -435,11 +435,11 @@ contains
 
    function compute_total_h(h_layer, areaT, nghost) result(total)
       !! `Σ h_layer(i,j,k)·areaT(i,j)` over PHYSICAL cells (ghosts
-      !! excluded). Explicit OpenACC reduction — the `sum()` intrinsic on
+      !! excluded). Explicit `reduce` loop — the `sum()` intrinsic on
       !! a present-mapped array silently runs host-side under NVHPC
       !! non-managed mode and returns the stale host shadow.
-      real(wp), intent(in) :: h_layer(:, :, :)
-      real(wp), intent(in) :: areaT(:, :)
+      real(wp), intent(in) :: h_layer(:, :, :)  ! assumed-shape-ok: console cadence
+      real(wp), intent(in) :: areaT(:, :)  ! assumed-shape-ok: console cadence
       integer, intent(in) :: nghost
       real(wp) :: total
       real(wp) :: acc
@@ -452,14 +452,8 @@ contains
       j_lo = nghost + 1
       j_hi = ny - nghost
       acc = 0.0_wp
-      ! acc-kept: assumed-shape dummy h_layer/areaT (dc-assumed-shape)
-      !$acc parallel loop collapse(3) reduction(+:acc) present(h_layer, areaT)
-      do k = 1, nz
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               acc = acc + h_layer(i, j, k)*areaT(i, j)
-            end do
-         end do
+      do concurrent(k=1:nz, j=j_lo:j_hi, i=i_lo:i_hi) reduce(+:acc)
+         acc = acc + h_layer(i, j, k)*areaT(i, j)
       end do
       total = acc
    end function compute_total_h
@@ -467,11 +461,11 @@ contains
    function compute_total_tracer(c, h, areaT, nghost) result(total)
       !! `Σ h(i,j,k)·c(i,j,k)·areaT(i,j)` over PHYSICAL cells (ghosts excluded).
       !! Same explicit-reduction pattern as `compute_total_h`.
-      real(wp), intent(in) :: c(:, :, :)
+      real(wp), intent(in) :: c(:, :, :)  ! assumed-shape-ok: console cadence
          !! Tracer concentration `c`.
-      real(wp), intent(in) :: h(:, :, :)
+      real(wp), intent(in) :: h(:, :, :)  ! assumed-shape-ok: console cadence
          !! Layer thickness; the total is `Σ h·c·areaT`.
-      real(wp), intent(in) :: areaT(:, :)
+      real(wp), intent(in) :: areaT(:, :)  ! assumed-shape-ok: console cadence
       integer, intent(in) :: nghost
       real(wp) :: total
       real(wp) :: acc, p
@@ -484,15 +478,9 @@ contains
       j_lo = nghost + 1
       j_hi = ny - nghost
       acc = 0.0_wp
-      ! acc-kept: assumed-shape dummy c/areaT (dc-assumed-shape)
-      !$acc parallel loop collapse(3) reduction(+:acc) present(c, h, areaT)
-      do k = 1, nz
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               p = h(i, j, k)*c(i, j, k)
-               acc = acc + p*areaT(i, j)
-            end do
-         end do
+      do concurrent(k=1:nz, j=j_lo:j_hi, i=i_lo:i_hi) local(p) reduce(+:acc)
+         p = h(i, j, k)*c(i, j, k)
+         acc = acc + p*areaT(i, j)
       end do
       total = acc
    end function compute_total_tracer
@@ -500,8 +488,8 @@ contains
    function compute_total_content(content, areaT, nghost) result(total)
       !! `Σ content(i,j,k)·areaT(i,j)` over PHYSICAL cells (ghosts excluded).
       !! Same explicit-reduction pattern as `compute_total_h`.
-      real(wp), intent(in) :: content(:, :, :)
-      real(wp), intent(in) :: areaT(:, :)
+      real(wp), intent(in) :: content(:, :, :)  ! assumed-shape-ok: console cadence
+      real(wp), intent(in) :: areaT(:, :)  ! assumed-shape-ok: console cadence
       integer, intent(in) :: nghost
       real(wp) :: total
       real(wp) :: acc
@@ -514,14 +502,8 @@ contains
       j_lo = nghost + 1
       j_hi = ny - nghost
       acc = 0.0_wp
-      ! acc-kept: assumed-shape dummy content/areaT (dc-assumed-shape)
-      !$acc parallel loop collapse(3) reduction(+:acc) present(content, areaT)
-      do k = 1, nz
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               acc = acc + content(i, j, k)*areaT(i, j)
-            end do
-         end do
+      do concurrent(k=1:nz, j=j_lo:j_hi, i=i_lo:i_hi) reduce(+:acc)
+         acc = acc + content(i, j, k)*areaT(i, j)
       end do
       total = acc
    end function compute_total_content
@@ -530,9 +512,9 @@ contains
                                  wet_area, ci_area, hi_area)
        !! Σ wet_T·areaT, Σ aice·areaT and Σ vice·areaT over PHYSICAL cells (ghosts excluded) on WET
        !! cells; `aice`/`vice` are the scheme-neutral cell aggregates (`ice_aggregates_fill`, which
-       !! owns the category gather). One pass, three `reduction(+:)` accumulators.
-      real(wp), intent(in) :: wet_T(:, :), areaT(:, :)
-      real(wp), intent(in) :: aice(:, :), vice(:, :)
+       !! owns the category gather). One pass, three `reduce(+:)` accumulators.
+      real(wp), intent(in) :: wet_T(:, :), areaT(:, :)  ! assumed-shape-ok: console cadence
+      real(wp), intent(in) :: aice(:, :), vice(:, :)  ! assumed-shape-ok: console cadence
       integer, intent(in) :: nghost
       real(wp), intent(out) :: wet_area, ci_area, hi_area
       real(wp) :: acc_w, acc_c, acc_h
@@ -548,17 +530,12 @@ contains
       acc_w = 0.0_wp
       acc_c = 0.0_wp
       acc_h = 0.0_wp
-      ! acc-kept: assumed-shape dummy wet_T/areaT/aice/vice (dc-assumed-shape)
-      !$acc parallel loop collapse(2) reduction(+:acc_w, acc_c, acc_h) &
-      !$acc&         present(wet_T, areaT, aice, vice)
-      do j = j_lo, j_hi
-         do i = i_lo, i_hi
-            acc_w = acc_w + wet_T(i, j)*areaT(i, j)
-            if (wet_T(i, j) > 0.5_wp) then
-               acc_c = acc_c + aice(i, j)*areaT(i, j)
-               acc_h = acc_h + vice(i, j)*areaT(i, j)
-            end if
-         end do
+      do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) reduce(+:acc_w, acc_c, acc_h)
+         acc_w = acc_w + wet_T(i, j)*areaT(i, j)
+         if (wet_T(i, j) > 0.5_wp) then
+            acc_c = acc_c + aice(i, j)*areaT(i, j)
+            acc_h = acc_h + vice(i, j)*areaT(i, j)
+         end if
       end do
       wet_area = acc_w
       ci_area = acc_c
@@ -567,10 +544,10 @@ contains
 
    function compute_total_ke(h_layer, u_face, v_face, areaT, nghost) result(total)
       !! Σ 0.5·h·(u_c²+v_c²)·areaT over PHYSICAL cells (ghosts excluded),
-      !! using cell-centred face averages. Direct OpenACC reduction.
-      real(wp), intent(in) :: h_layer(:, :, :)
-      real(wp), intent(in) :: u_face(:, :, :), v_face(:, :, :)
-      real(wp), intent(in) :: areaT(:, :)
+      !! using cell-centred face averages. One `reduce(+:)` loop.
+      real(wp), intent(in) :: h_layer(:, :, :)  ! assumed-shape-ok: console cadence
+      real(wp), intent(in) :: u_face(:, :, :), v_face(:, :, :)  ! assumed-shape-ok: console cadence
+      real(wp), intent(in) :: areaT(:, :)  ! assumed-shape-ok: console cadence
       integer, intent(in) :: nghost
       real(wp) :: total
       real(wp) :: acc, uc, vc
@@ -583,17 +560,10 @@ contains
       j_lo = nghost + 1
       j_hi = ny - nghost
       acc = 0.0_wp
-      ! acc-kept: assumed-shape dummy h_layer/u_face/v_face/areaT (dc-assumed-shape)
-      !$acc parallel loop collapse(3) reduction(+:acc) &
-      !$acc&         private(uc, vc) present(h_layer, u_face, v_face, areaT)
-      do k = 1, nz
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               uc = 0.5_wp*(u_face(i, j, k) + u_face(i + 1, j, k))
-               vc = 0.5_wp*(v_face(i, j, k) + v_face(i, j + 1, k))
-               acc = acc + 0.5_wp*h_layer(i, j, k)*(uc*uc + vc*vc)*areaT(i, j)
-            end do
-         end do
+      do concurrent(k=1:nz, j=j_lo:j_hi, i=i_lo:i_hi) local(uc, vc) reduce(+:acc)
+         uc = 0.5_wp*(u_face(i, j, k) + u_face(i + 1, j, k))
+         vc = 0.5_wp*(v_face(i, j, k) + v_face(i, j + 1, k))
+         acc = acc + 0.5_wp*h_layer(i, j, k)*(uc*uc + vc*vc)*areaT(i, j)
       end do
       total = acc
    end function compute_total_ke
@@ -605,13 +575,13 @@ contains
 
    function compute_total_h_efp(h_layer, areaT, nghost) result(total)
        !! EFP twin of `compute_total_h`: order-invariant fixed-point Sigma h_layer*areaT over
-       !! PHYSICAL cells. K-SLAB BLOCKED: a host loop over `k`, one device `reduction(+:e1..e6)`
+       !! PHYSICAL cells. K-SLAB BLOCKED: a host loop over `k`, one device `reduce(+:e1..e6)`
        !! per slab, then a host-side `efp_carry` into the running total, which keeps each device
        !! reduction within `EFP_MAX_SUMMANDS` (MOM6's i/j block partition is not ported; the
        !! k-slab suffices at `EFP_PREC_WIDTH = 36`). Ghost exclusion + extent clamping match
        !! `compute_total_h`; a divergence would change what is summed between the FP and EFP paths.
-      real(wp), intent(in) :: h_layer(:, :, :)
-      real(wp), intent(in) :: areaT(:, :)
+      real(wp), intent(in) :: h_layer(:, :, :)  ! assumed-shape-ok: console cadence
+      real(wp), intent(in) :: areaT(:, :)  ! assumed-shape-ok: console cadence
       integer, intent(in) :: nghost
       type(efp_t) :: total
       integer :: i, j, k, nx, ny, nz, i_lo, i_hi, j_lo, j_hi
@@ -639,21 +609,17 @@ contains
          e5 = 0_int64
          e6 = 0_int64
          epoison = 0_int64
-         ! acc-kept: EFP reproducing-sum path, left exactly as-is + assumed-shape dummy
-         !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
-         !$acc&         private(val, d1, d2, d3, d4, d5, d6, dpoison) present(h_layer, areaT)
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               val = real(h_layer(i, j, k), real64)*real(areaT(i, j), real64)
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
-            end do
+         do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(val, d1, d2, d3, d4, d5, d6, dpoison) &
+            reduce(+:e1, e2, e3, e4, e5, e6, epoison)
+            val = real(h_layer(i, j, k), real64)*real(areaT(i, j), real64)
+            call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+            e1 = e1 + d1
+            e2 = e2 + d2
+            e3 = e3 + d3
+            e4 = e4 + d4
+            e5 = e5 + d5
+            e6 = e6 + d6
+            epoison = epoison + dpoison
          end do
          slab_e = [e1, e2, e3, e4, e5, e6]
          call efp_carry(slab_e)
@@ -666,11 +632,11 @@ contains
    function compute_total_tracer_efp(c, h, areaT, nghost) result(total)
        !! EFP twin of `compute_total_tracer`; see `compute_total_h_efp` for the k-slab blocking.
        !! Ghost exclusion + extent clamping match `compute_total_tracer`.
-      real(wp), intent(in) :: c(:, :, :)
+      real(wp), intent(in) :: c(:, :, :)  ! assumed-shape-ok: console cadence
          !! Tracer concentration `c`.
-      real(wp), intent(in) :: h(:, :, :)
+      real(wp), intent(in) :: h(:, :, :)  ! assumed-shape-ok: console cadence
          !! Layer thickness; the total is `Σ h·c·areaT`.
-      real(wp), intent(in) :: areaT(:, :)
+      real(wp), intent(in) :: areaT(:, :)  ! assumed-shape-ok: console cadence
       integer, intent(in) :: nghost
       type(efp_t) :: total
       integer :: i, j, k, nx, ny, nz, i_lo, i_hi, j_lo, j_hi
@@ -698,21 +664,17 @@ contains
          e5 = 0_int64
          e6 = 0_int64
          epoison = 0_int64
-         ! acc-kept: EFP reproducing-sum path, left exactly as-is + assumed-shape dummy
-         !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
-         !$acc&         private(val, d1, d2, d3, d4, d5, d6, dpoison) present(c, h, areaT)
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               val = real(h(i, j, k)*c(i, j, k), real64)*real(areaT(i, j), real64)
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
-            end do
+         do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(val, d1, d2, d3, d4, d5, d6, dpoison) &
+            reduce(+:e1, e2, e3, e4, e5, e6, epoison)
+            val = real(h(i, j, k)*c(i, j, k), real64)*real(areaT(i, j), real64)
+            call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+            e1 = e1 + d1
+            e2 = e2 + d2
+            e3 = e3 + d3
+            e4 = e4 + d4
+            e5 = e5 + d5
+            e6 = e6 + d6
+            epoison = epoison + dpoison
          end do
          slab_e = [e1, e2, e3, e4, e5, e6]
          call efp_carry(slab_e)
@@ -725,8 +687,8 @@ contains
    function compute_total_content_efp(content, areaT, nghost) result(total)
        !! EFP twin of `compute_total_content`; see `compute_total_h_efp` for the k-slab blocking.
        !! Ghost exclusion + extent clamping match `compute_total_content`.
-      real(wp), intent(in) :: content(:, :, :)
-      real(wp), intent(in) :: areaT(:, :)
+      real(wp), intent(in) :: content(:, :, :)  ! assumed-shape-ok: console cadence
+      real(wp), intent(in) :: areaT(:, :)  ! assumed-shape-ok: console cadence
       integer, intent(in) :: nghost
       type(efp_t) :: total
       integer :: i, j, k, nx, ny, nz, i_lo, i_hi, j_lo, j_hi
@@ -754,21 +716,17 @@ contains
          e5 = 0_int64
          e6 = 0_int64
          epoison = 0_int64
-         ! acc-kept: EFP reproducing-sum path, left exactly as-is + assumed-shape dummy
-         !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
-         !$acc&         private(val, d1, d2, d3, d4, d5, d6, dpoison) present(content, areaT)
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               val = real(content(i, j, k), real64)*real(areaT(i, j), real64)
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
-            end do
+         do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(val, d1, d2, d3, d4, d5, d6, dpoison) &
+            reduce(+:e1, e2, e3, e4, e5, e6, epoison)
+            val = real(content(i, j, k), real64)*real(areaT(i, j), real64)
+            call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+            e1 = e1 + d1
+            e2 = e2 + d2
+            e3 = e3 + d3
+            e4 = e4 + d4
+            e5 = e5 + d5
+            e6 = e6 + d6
+            epoison = epoison + dpoison
          end do
          slab_e = [e1, e2, e3, e4, e5, e6]
          call efp_carry(slab_e)
@@ -781,9 +739,9 @@ contains
    function compute_total_ke_efp(h_layer, u_face, v_face, areaT, nghost) result(total)
        !! EFP twin of `compute_total_ke`; see `compute_total_h_efp` for the k-slab blocking.
        !! Face averaging + extent clamping match `compute_total_ke`.
-      real(wp), intent(in) :: h_layer(:, :, :)
-      real(wp), intent(in) :: u_face(:, :, :), v_face(:, :, :)
-      real(wp), intent(in) :: areaT(:, :)
+      real(wp), intent(in) :: h_layer(:, :, :)  ! assumed-shape-ok: console cadence
+      real(wp), intent(in) :: u_face(:, :, :), v_face(:, :, :)  ! assumed-shape-ok: console cadence
+      real(wp), intent(in) :: areaT(:, :)  ! assumed-shape-ok: console cadence
       integer, intent(in) :: nghost
       type(efp_t) :: total
       integer :: i, j, k, nx, ny, nz, i_lo, i_hi, j_lo, j_hi
@@ -812,24 +770,19 @@ contains
          e5 = 0_int64
          e6 = 0_int64
          epoison = 0_int64
-         ! acc-kept: EFP reproducing-sum path, left exactly as-is + assumed-shape dummy
-         !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
-         !$acc&         private(val, uc, vc, d1, d2, d3, d4, d5, d6, dpoison) &
-         !$acc&         present(h_layer, u_face, v_face, areaT)
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               uc = 0.5_wp*(u_face(i, j, k) + u_face(i + 1, j, k))
-               vc = 0.5_wp*(v_face(i, j, k) + v_face(i, j + 1, k))
-               val = real(0.5_wp*h_layer(i, j, k)*(uc*uc + vc*vc)*areaT(i, j), real64)
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
-            end do
+         do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(val, uc, vc, d1, d2, d3, d4, d5, d6, dpoison) &
+            reduce(+:e1, e2, e3, e4, e5, e6, epoison)
+            uc = 0.5_wp*(u_face(i, j, k) + u_face(i + 1, j, k))
+            vc = 0.5_wp*(v_face(i, j, k) + v_face(i, j + 1, k))
+            val = real(0.5_wp*h_layer(i, j, k)*(uc*uc + vc*vc)*areaT(i, j), real64)
+            call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+            e1 = e1 + d1
+            e2 = e2 + d2
+            e3 = e3 + d3
+            e4 = e4 + d4
+            e5 = e5 + d5
+            e6 = e6 + d6
+            epoison = epoison + dpoison
          end do
          slab_e = [e1, e2, e3, e4, e5, e6]
          call efp_carry(slab_e)
@@ -848,8 +801,8 @@ contains
        !! explicit `!$acc loop seq` on any inner serial loop are required.
        !! Gate: `test_ocean_console_stats_efp` / `test_ice_totals_efp_many_accumulators`, which
        !! pins the values against `compute_ice_totals` on every backend.
-      real(wp), intent(in) :: wet_T(:, :), areaT(:, :)
-      real(wp), intent(in) :: aice(:, :), vice(:, :)
+      real(wp), intent(in) :: wet_T(:, :), areaT(:, :)  ! assumed-shape-ok: console cadence
+      real(wp), intent(in) :: aice(:, :), vice(:, :)  ! assumed-shape-ok: console cadence
       integer, intent(in) :: nghost
       type(efp_t), intent(out) :: wet_area_efp, ci_area_efp, hi_area_efp
       integer :: i, j, nx, ny, i_lo, i_hi, j_lo, j_hi
@@ -876,21 +829,17 @@ contains
       ew5 = 0_int64
       ew6 = 0_int64
       ewp = 0_int64
-      ! acc-kept: EFP reproducing-sum path, left exactly as-is + assumed-shape dummy
-      !$acc parallel loop collapse(2) reduction(+:ew1,ew2,ew3,ew4,ew5,ew6,ewp) &
-      !$acc&    private(val_w, dw1, dw2, dw3, dw4, dw5, dw6, dwp) present(wet_T, areaT)
-      do j = j_lo, j_hi
-         do i = i_lo, i_hi
-            val_w = real(wet_T(i, j)*areaT(i, j), real64)
-            call efp_decompose_impl(val_w, dw1, dw2, dw3, dw4, dw5, dw6, dwp)
-            ew1 = ew1 + dw1
-            ew2 = ew2 + dw2
-            ew3 = ew3 + dw3
-            ew4 = ew4 + dw4
-            ew5 = ew5 + dw5
-            ew6 = ew6 + dw6
-            ewp = ewp + dwp
-         end do
+      do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(val_w, dw1, dw2, dw3, dw4, dw5, dw6, dwp) &
+         reduce(+:ew1, ew2, ew3, ew4, ew5, ew6, ewp)
+         val_w = real(wet_T(i, j)*areaT(i, j), real64)
+         call efp_decompose_impl(val_w, dw1, dw2, dw3, dw4, dw5, dw6, dwp)
+         ew1 = ew1 + dw1
+         ew2 = ew2 + dw2
+         ew3 = ew3 + dw3
+         ew4 = ew4 + dw4
+         ew5 = ew5 + dw5
+         ew6 = ew6 + dw6
+         ewp = ewp + dwp
       end do
       wet_area_efp%v = [ew1, ew2, ew3, ew4, ew5, ew6]
       wet_area_efp%poison = ewp
@@ -905,24 +854,19 @@ contains
       ec5 = 0_int64
       ec6 = 0_int64
       ecp = 0_int64
-      ! acc-kept: EFP reproducing-sum path, left exactly as-is + assumed-shape dummy
-      !$acc parallel loop collapse(2) reduction(+:ec1,ec2,ec3,ec4,ec5,ec6,ecp) &
-      !$acc&    private(ci, val_w, dw1, dw2, dw3, dw4, dw5, dw6, dwp) &
-      !$acc&    present(wet_T, areaT, aice)
-      do j = j_lo, j_hi
-         do i = i_lo, i_hi
-            ci = 0.0_wp
-            if (wet_T(i, j) > 0.5_wp) ci = aice(i, j)
-            val_w = real(ci*areaT(i, j), real64)
-            call efp_decompose_impl(val_w, dw1, dw2, dw3, dw4, dw5, dw6, dwp)
-            ec1 = ec1 + dw1
-            ec2 = ec2 + dw2
-            ec3 = ec3 + dw3
-            ec4 = ec4 + dw4
-            ec5 = ec5 + dw5
-            ec6 = ec6 + dw6
-            ecp = ecp + dwp
-         end do
+      do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(ci, val_w, dw1, dw2, dw3, dw4, dw5, dw6, dwp) &
+         reduce(+:ec1, ec2, ec3, ec4, ec5, ec6, ecp)
+         ci = 0.0_wp
+         if (wet_T(i, j) > 0.5_wp) ci = aice(i, j)
+         val_w = real(ci*areaT(i, j), real64)
+         call efp_decompose_impl(val_w, dw1, dw2, dw3, dw4, dw5, dw6, dwp)
+         ec1 = ec1 + dw1
+         ec2 = ec2 + dw2
+         ec3 = ec3 + dw3
+         ec4 = ec4 + dw4
+         ec5 = ec5 + dw5
+         ec6 = ec6 + dw6
+         ecp = ecp + dwp
       end do
       ci_area_efp%v = [ec1, ec2, ec3, ec4, ec5, ec6]
       ci_area_efp%poison = ecp
@@ -936,24 +880,19 @@ contains
       eh5 = 0_int64
       eh6 = 0_int64
       ehp = 0_int64
-      ! acc-kept: EFP reproducing-sum path, left exactly as-is + assumed-shape dummy
-      !$acc parallel loop collapse(2) reduction(+:eh1,eh2,eh3,eh4,eh5,eh6,ehp) &
-      !$acc&    private(mice, val_w, dw1, dw2, dw3, dw4, dw5, dw6, dwp) &
-      !$acc&    present(wet_T, areaT, vice)
-      do j = j_lo, j_hi
-         do i = i_lo, i_hi
-            mice = 0.0_wp
-            if (wet_T(i, j) > 0.5_wp) mice = vice(i, j)
-            val_w = real(mice*areaT(i, j), real64)
-            call efp_decompose_impl(val_w, dw1, dw2, dw3, dw4, dw5, dw6, dwp)
-            eh1 = eh1 + dw1
-            eh2 = eh2 + dw2
-            eh3 = eh3 + dw3
-            eh4 = eh4 + dw4
-            eh5 = eh5 + dw5
-            eh6 = eh6 + dw6
-            ehp = ehp + dwp
-         end do
+      do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(mice, val_w, dw1, dw2, dw3, dw4, dw5, dw6, dwp) &
+         reduce(+:eh1, eh2, eh3, eh4, eh5, eh6, ehp)
+         mice = 0.0_wp
+         if (wet_T(i, j) > 0.5_wp) mice = vice(i, j)
+         val_w = real(mice*areaT(i, j), real64)
+         call efp_decompose_impl(val_w, dw1, dw2, dw3, dw4, dw5, dw6, dwp)
+         eh1 = eh1 + dw1
+         eh2 = eh2 + dw2
+         eh3 = eh3 + dw3
+         eh4 = eh4 + dw4
+         eh5 = eh5 + dw5
+         eh6 = eh6 + dw6
+         ehp = ehp + dwp
       end do
       hi_area_efp%v = [eh1, eh2, eh3, eh4, eh5, eh6]
       hi_area_efp%poison = ehp
@@ -983,12 +922,12 @@ contains
        !! its face-averaged velocity spike should not trigger a CFL panic. Absent ⇒ un-gated.
        !!
        !! The gated and un-gated forms are separate loops, dispatched before the
-       !! `!$acc parallel loop`, to keep absent optionals out of the parallel body.
-      real(wp), intent(in) :: u_face(:, :, :), v_face(:, :, :)
-      real(wp), intent(in) :: idxT(:, :), idyT(:, :)
+       !! `do concurrent`, to keep absent optionals out of the loop body.
+      real(wp), intent(in) :: u_face(:, :, :), v_face(:, :, :)  ! assumed-shape-ok: console cadence
+      real(wp), intent(in) :: idxT(:, :), idyT(:, :)  ! assumed-shape-ok: console cadence
       real(wp), intent(in) :: dt
       integer, intent(in) :: nghost
-      real(wp), intent(in), optional :: h_layer(:, :, :)
+      real(wp), intent(in), optional :: h_layer(:, :, :)  ! assumed-shape-ok: console cadence
          !! Centre-cell thickness (m). Required together with `vanish_tol`.
       real(wp), intent(in), optional :: vanish_tol
          !! Cells with h_layer <= vanish_tol are excluded. Required
@@ -1009,39 +948,25 @@ contains
 
       if (gate) then
          ! Gated path: skip cells where h_layer <= vanish_tol.
-         ! Separate loop so the compiler keeps the !$acc parallel region clean
-         ! (no absent-optional reference inside the parallel body).
+         ! Separate loop so the compiler keeps the device kernel clean
+         ! (no absent-optional reference inside the loop body).
          acc = 0.0_wp
-         ! acc-kept: assumed-shape dummy u_face/v_face/h_layer/idxT/idyT (dc-assumed-shape)
-         !$acc parallel loop collapse(3) reduction(max:acc) &
-         !$acc&         present(u_face, v_face, h_layer, idxT, idyT)
-         do k = 1, nz
-            do j = j_lo, j_hi
-               do i = i_lo, i_hi
-                  if (h_layer(i, j, k) > vanish_tol) then
-                     acc = max(acc, cfl_cell_value( &
-                               u_face(i, j, k), u_face(i + 1, j, k), &
-                               v_face(i, j, k), v_face(i, j + 1, k), &
-                               idxT(i, j), idyT(i, j), dt))
-                  end if
-               end do
-            end do
+         do concurrent(k=1:nz, j=j_lo:j_hi, i=i_lo:i_hi) reduce(max:acc)
+            if (h_layer(i, j, k) > vanish_tol) then
+               acc = max(acc, cfl_cell_value( &
+                         u_face(i, j, k), u_face(i + 1, j, k), &
+                         v_face(i, j, k), v_face(i, j + 1, k), &
+                         idxT(i, j), idyT(i, j), dt))
+            end if
          end do
       else
          ! Un-gated path: all layers contribute.
          acc = 0.0_wp
-         ! acc-kept: assumed-shape dummy u_face/v_face/idxT/idyT (dc-assumed-shape)
-         !$acc parallel loop collapse(3) reduction(max:acc) &
-         !$acc&         present(u_face, v_face, idxT, idyT)
-         do k = 1, nz
-            do j = j_lo, j_hi
-               do i = i_lo, i_hi
-                  acc = max(acc, cfl_cell_value( &
-                            u_face(i, j, k), u_face(i + 1, j, k), &
-                            v_face(i, j, k), v_face(i, j + 1, k), &
-                            idxT(i, j), idyT(i, j), dt))
-               end do
-            end do
+         do concurrent(k=1:nz, j=j_lo:j_hi, i=i_lo:i_hi) reduce(max:acc)
+            acc = max(acc, cfl_cell_value( &
+                      u_face(i, j, k), u_face(i + 1, j, k), &
+                      v_face(i, j, k), v_face(i, j + 1, k), &
+                      idxT(i, j), idyT(i, j), dt))
          end do
       end if
       max_cfl = acc

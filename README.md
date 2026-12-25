@@ -131,8 +131,8 @@ No vendor-specific extensions — the same source compiles with NVHPC (GPU + mul
 
 | Build mode | Compiler | Flags | `do concurrent` | Reductions |
 |------------|----------|-------|-----------------|------------|
-| **GPU** | nvfortran | `-stdpar=gpu -acc=gpu` | GPU | `!$acc parallel loop` |
-| **Multicore** | nvfortran | `-stdpar=multicore -acc=multicore` | threaded | sequential |
+| **GPU** | nvfortran | `-stdpar=gpu -acc=gpu` | GPU | GPU (`reduce`) |
+| **Multicore** | nvfortran | `-stdpar=multicore -acc=multicore` | threaded | threaded (`reduce`) |
 | **Serial** | nvfortran | (none) | sequential | sequential |
 | **CPU (gcc)** | gfortran | `-ftree-parallelize-loops=N` | threaded | sequential |
 

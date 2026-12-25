@@ -736,21 +736,16 @@ contains
 
    subroutine wl_carbonate_count_failed(nx, ny, nz, ia, ib, ja, jb, status, nfail)
       !! Number of cells of the window whose `status` is 1 (failed solve). Kept to one
-      !! accumulator (docs/codebase/GOTCHAS.md, "Keep `!$acc parallel loop reduction` kernels
-      !! small": wide reduction kernels silently corrupt on the OpenACC build).
+      !! accumulator (docs/codebase/GOTCHAS.md, "Keep reduction kernels small":
+      !! a kernel with 21 accumulators was silently corrupted on the NVHPC GPU build).
       integer, intent(in) :: nx, ny, nz, ia, ib, ja, jb
       integer(int32), intent(in) :: status(nx, ny, nz)
       integer, intent(out) :: nfail
       integer :: i, j, k
 
       nfail = 0
-      !$acc parallel loop collapse(3) reduction(+:nfail) present(status)
-      do k = 1, nz
-         do j = ja, jb
-            do i = ia, ib
-               if (status(i, j, k) == 1_int32) nfail = nfail + 1
-            end do
-         end do
+      do concurrent(k=1:nz, j=ja:jb, i=ia:ib) reduce(+:nfail)
+         if (status(i, j, k) == 1_int32) nfail = nfail + 1
       end do
    end subroutine wl_carbonate_count_failed
 
@@ -815,15 +810,10 @@ contains
       integer :: i, j, k
 
       nfail = 0
-      !$acc parallel loop collapse(3) reduction(+:nfail)
-      do k = 1, nz
-         do j = js, je
-            do i = is, ie
-               if (rdb_vl_is_live(h_layer(i, j, k))) then
-                  if (.not. ieee_is_finite(htotal(i, j, k))) nfail = nfail + 1
-               end if
-            end do
-         end do
+      do concurrent(k=1:nz, j=js:je, i=is:ie) reduce(+:nfail)
+         if (rdb_vl_is_live(h_layer(i, j, k))) then
+            if (.not. ieee_is_finite(htotal(i, j, k))) nfail = nfail + 1
+         end if
       end do
    end subroutine wl_carbonate_count_nonfinite
 

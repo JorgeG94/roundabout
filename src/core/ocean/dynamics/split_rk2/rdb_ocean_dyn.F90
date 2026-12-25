@@ -1196,8 +1196,8 @@ contains
       ! halves each stage's contribution); vertical advection + ALE remap only
       ! redistribute within a column, so they don't affect the column-mass
       ! budget.  Closes the ocean mass Error to round-off with open BCs.
-      call ocean_accumulate_mass_out(ms, ms%flux_h_layer, metrics%areaT, &
-                                     grid%nghost, dt, 0.5_wp)
+      call ocean_accumulate_mass_out(ms, grid%nx_total, grid%ny_total, ms%nz_ml, &
+                                     ms%flux_h_layer, metrics%areaT, grid%nghost, dt, 0.5_wp)
       call compute_w_from_continuity(grid, va, ms)
       call tracer_advect_vertical(grid, va, ms, therm_dt, active=therm_active)
 
@@ -2501,7 +2501,7 @@ contains
       end do
    end subroutine rst_restore_impl
 
-   subroutine ocean_accumulate_mass_out(ms, flux_h_layer, areaT, nghost, dt, weight)
+   subroutine ocean_accumulate_mass_out(ms, nx, ny, nz, flux_h_layer, areaT, nghost, dt, weight)
       !! Accumulate the net mass (kg) that left the domain this RK stage into
       !! `ms%mass_out`.  `flux_h_layer` is the total horizontal divergence
       !! (`h_layer -= dt·flux_h_layer`), so `-Σ_interior(−flux_h_layer)·areaT`
@@ -2509,32 +2509,24 @@ contains
       !! theorem), and it is the SAME field the thickness update consumes, so
       !! with the RK2 stage weight this closes the mass budget to round-off.
       type(multilayer_state_t), intent(inout) :: ms
-      real(wp), intent(in) :: flux_h_layer(:, :, :)
-      real(wp), intent(in) :: areaT(:, :)
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: flux_h_layer(nx, ny, nz)
+      real(wp), intent(in) :: areaT(nx, ny)
       integer, intent(in) :: nghost
       real(wp), intent(in) :: dt, weight
-      integer :: i, j, k, nz, nx, ny, i_lo, i_hi, j_lo, j_hi
+      integer :: i, j, k, i_lo, i_hi, j_lo, j_hi
       real(wp) :: acc
       integer(int64) :: e1, e2, e3, e4, e5, e6, epoison, d1, d2, d3, d4, d5, d6, dpoison
       integer(int64) :: slab_e(EFP_DIGITS)
-      real(real64) :: val, scale, colsum
+      real(real64) :: val, mass_scale, colsum
 
-      nx = min(size(flux_h_layer, 1), size(areaT, 1))
-      ny = min(size(flux_h_layer, 2), size(areaT, 2))
-      nz = size(flux_h_layer, 3)
       i_lo = nghost + 1
       i_hi = nx - nghost
       j_lo = nghost + 1
       j_hi = ny - nghost
       acc = 0.0_wp
-      ! acc-kept: assumed-shape dummy flux_h_layer/areaT (dc-assumed-shape)
-      !$acc parallel loop collapse(3) reduction(+:acc) present(flux_h_layer, areaT)
-      do k = 1, nz
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               acc = acc + flux_h_layer(i, j, k)*areaT(i, j)
-            end do
-         end do
+      do concurrent(k=1:nz, j=j_lo:j_hi, i=i_lo:i_hi) reduce(+:acc)
+         acc = acc + flux_h_layer(i, j, k)*areaT(i, j)
       end do
       ! h_layer -= dt·flux_h_layer ⇒ mass change = −dt·ρ·Σ; outflux (positive
       ! = leaving) is its negative.
@@ -2546,7 +2538,7 @@ contains
          ! fixed-point bins, and the bins added exactly -- one 2-D reduction
          ! per call, so the running sum depends on neither the decomposition
          ! nor the reduction order.
-         scale = real(weight*dt*RHO_WATER, real64)
+         mass_scale = real(weight*dt*RHO_WATER, real64)
          e1 = 0_int64
          e2 = 0_int64
          e3 = 0_int64
@@ -2554,26 +2546,22 @@ contains
          e5 = 0_int64
          e6 = 0_int64
          epoison = 0_int64
-         ! acc-kept: EFP reproducing-sum path, left exactly as-is + assumed-shape dummy
-         !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
-         !$acc&  private(val, colsum, d1, d2, d3, d4, d5, d6, dpoison) present(flux_h_layer, areaT)
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               colsum = 0.0_real64
-               !$acc loop seq
-               do k = 1, nz
-                  colsum = colsum + real(flux_h_layer(i, j, k), real64)
-               end do
-               val = scale*colsum*real(areaT(i, j), real64)
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
+         do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(val, colsum, d1, d2, d3, d4, d5, d6, dpoison, k) &
+            reduce(+:e1, e2, e3, e4, e5, e6, epoison)
+            colsum = 0.0_real64
+            !$acc loop seq
+            do k = 1, nz
+               colsum = colsum + real(flux_h_layer(i, j, k), real64)
             end do
+            val = mass_scale*colsum*real(areaT(i, j), real64)
+            call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+            e1 = e1 + d1
+            e2 = e2 + d2
+            e3 = e3 + d3
+            e4 = e4 + d4
+            e5 = e5 + d5
+            e6 = e6 + d6
+            epoison = epoison + dpoison
          end do
          slab_e = [e1, e2, e3, e4, e5, e6]
          call efp_carry(slab_e)
@@ -3870,8 +3858,8 @@ contains
       end if
       ! Mass budget: flux_h_layer now holds the total horizontal divergence;
       ! accumulate the boundary outflux for this RK2 stage (weight 0.5).
-      call ocean_accumulate_mass_out(ms, ms%flux_h_layer, metrics%areaT, &
-                                     grid%nghost, dt, mass_out_weight)
+      call ocean_accumulate_mass_out(ms, grid%nx_total, grid%ny_total, ms%nz_ml, &
+                                     ms%flux_h_layer, metrics%areaT, grid%nghost, dt, mass_out_weight)
       call profiler_stop("ocean_continuity")
       call probe_dS(grid, ms, "after continuity_tracer_split", stage_id, step_id)
 

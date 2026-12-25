@@ -206,8 +206,7 @@ contains
       real(wp), intent(in) :: a(n)
       integer(int64) :: nbad, i
       nbad = 0_int64
-      !$acc parallel loop reduction(+:nbad) present(a)
-      do i = 1, n
+      do concurrent(i=1:n) reduce(+:nbad)
          if (ieee_is_finite(a(i))) nbad = nbad + 1_int64
       end do
    end function count_finite
@@ -218,8 +217,7 @@ contains
       integer, intent(in) :: a(n)
       integer(int64) :: nbad, i
       nbad = 0_int64
-      !$acc parallel loop reduction(+:nbad) present(a)
-      do i = 1, n
+      do concurrent(i=1:n) reduce(+:nbad)
          if (a(i) /= -huge(0)) nbad = nbad + 1_int64
       end do
    end function count_not_poison
@@ -231,8 +229,7 @@ contains
       real(wp), intent(in) :: val
       integer(int64) :: nbad, i
       nbad = 0_int64
-      !$acc parallel loop reduction(+:nbad) present(a)
-      do i = 1, n
+      do concurrent(i=1:n) reduce(+:nbad)
          if (a(i) /= val) nbad = nbad + 1_int64
       end do
    end function count_not_value
