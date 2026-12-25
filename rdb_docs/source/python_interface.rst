@@ -160,8 +160,8 @@ reproduce a double-precision one and nothing else will tell you.
 numpy is optional
 -----------------
 
-The package imports no third-party module anywhere, including in the array
-plumbing. A :class:`~rdb.Field` exposes ``__array_interface__``, which numpy
+The package needs no third-party module; it uses numpy where it is installed.
+A :class:`~rdb.Field` exposes ``__array_interface__``, which numpy
 consumes zero-copy when it is present:
 
 .. code-block:: python
@@ -169,15 +169,19 @@ consumes zero-copy when it is present:
    import numpy as np
    arr = np.asarray(model.h)        # a view, not a copy
 
-Without numpy, ``field[...]`` and ``field.copy()`` return nested Python
-lists, and a full integer index returns a float. What is *not* available
-without numpy is general slicing — ``field[:, :, -1]`` raises
-:class:`~rdb.RdbUnsupportedError` with that advice in the message. When numpy
-is importable the same expression works, because the field quietly hands
-numpy its own buffer and lets numpy do the slicing.
+Without numpy, ``field[...]``, ``field.copy()`` and slices such as
+``field[:, :, -1]`` return nested Python lists, and a full integer index
+returns a float. With numpy a slice returns a numpy view;
+``field[...]`` and ``field.copy()`` return nested lists either way. Only numpy's own
+index forms (masks, index arrays) need numpy.
 
-Writes (``field[...] = x``, ``set_wind``, ``stage_bathymetry``) accept nested
-lists or any object exposing ``__array_interface__`` (``<f8``, ``<f4``,
+In-place forms (``field[0] += 1``) raise, because the view is read-only: write
+``field[0] = field[0] + 1``. A view made by ``np.asarray(field)`` or by slicing points into solver memory.
+Once the model is closed that memory is gone, so copy what you keep with
+``np.array(field)``.
+
+Writes (``field[...] = x``, ``set_wind``, ``stage_bathymetry``) accept one
+number, which fills the whole array, nested lists, or any object exposing ``__array_interface__`` (``<f8``, ``<f4``,
 ``<i4``, ``<i8``; any strides; absent ``strides`` means C order, as in numpy).
 A little-endian float64 array that is already Fortran-contiguous
 (``np.asfortranarray(a)``) is handed to the library by address with no copy;
@@ -1059,17 +1063,21 @@ Writing goes through the field's own narrow Fortran setter instead:
 
 .. code-block:: python
 
-   nx, ny, nz = model.temperature.shape
-   model.temperature[...] = [[[18.0] * nz for _ in range(ny)]
-                             for _ in range(nx)]
+   model.temperature[...] = 18.0             # everywhere
+   model.temperature[:, :, -1] = 20.0        # the surface layer
+   warm = model.temperature[10:20, 5, :] + 0.5  # with numpy
+   model.temperature[10:20, 5, :] = warm
+   model.temperature[...] = [4.0, 10.0, 18.0]   # with numpy: one per layer
 
    model.set_wind(tau_x, tau_y)          # the two components together
+   model.set_wind(0.1, 0.0)              # a uniform wind
 
-Each setter pushes only what changed, and does the bookkeeping that write
-implies — flushing the tracer window before a tracer write, recomputing
-density after one, re-deriving the barotropic reference depth after a
-bathymetry write. A broad push would rewind live device state to a stale host
-snapshot, which is why there is no "write everything" call.
+Every write sends the whole field, a partial one after reading it back, so
+write a slice rather than its cells one by one. Each setter does the
+bookkeeping that write implies — flushing the tracer window before a tracer
+write, recomputing density after one, re-deriving the barotropic reference
+depth after a bathymetry write. A broad push would rewind live device state to
+a stale host snapshot, which is why there is no "write everything" call.
 
 Post-create writes to ``h``, ``u``, ``v`` and tracers also leave the
 setup-time snapshots (sponge reference, pseudo-salt, land-face mask) describing
@@ -1092,20 +1100,16 @@ integer index outside the interior raises ``IndexError``.
 Reading without numpy
 ---------------------
 
-Three access patterns work with no dependencies:
-
 .. code-block:: python
 
    model.h[...]          # nested lists, numpy-style indexing: a[i][j][k]
    model.h.copy()        # the same thing, named for what it is
    model.h[3, 2, 0]      # a full integer index -> one float
+   model.h[:, :, -1]     # integers and slices -> nested lists
 
-Anything else — ``model.h[:, :, -1]``, a mix of ints and slices, fewer
-indices than dimensions — is handed to numpy over the same zero-copy
-``__array_interface__``, when numpy is importable. When it is not, it raises
-:class:`~rdb.RdbUnsupportedError` and says which of the three forms above to
-use instead. The nested lists index the way numpy does, so
-``full[i][j][k]`` and ``arr[i, j, k]`` agree.
+The nested lists index the way numpy does, so ``full[i][j][k]`` and
+``arr[i, j, k]`` agree. A mask or an index array raises
+:class:`~rdb.RdbUnsupportedError` when numpy is missing.
 
 
 Stepping
@@ -1449,7 +1453,7 @@ The hierarchy
    * - ``RdbUnsupportedError``
      - —
      - A real concept with no Roundabout analogue, or a deliberate refusal —
-       ``z=``, ``Topology.FLAT``, partial slicing without numpy,
+       ``z=``, ``Topology.FLAT``, mask indexing without numpy,
        ``write_diagnostics()``.
    * - ``UnknownKnobError``
      - 1

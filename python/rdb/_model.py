@@ -874,12 +874,17 @@ class Model:
         diag manager uses). eta is the raw bt_work%bt_eta diagnostic;
         prefer this for "is the free surface where I expect".
         """
-        h = self.h.copy()
-        b = self.bathymetry.copy()
-        nx, ny, nz = self.h.shape
-        out = [[sum(h[i][j][k] for k in range(nz)) - b[i][j]
-                for j in range(ny)] for i in range(nx)]
-        return out
+        h = self.h
+        flat, n = h._flat(), h.shape[0] * h.shape[1]
+        total = [0.0] * n
+        for k in range(h.shape[2]):
+            layer = flat[k * n:(k + 1) * n]
+            total = [a + b for a, b in zip(total, layer)]
+        out = [a - b for a, b in zip(total, self.bathymetry._flat())]
+        return _ffi.nest_flat(out, h.shape[:2])
+
+    def __dir__(self):
+        return sorted(set(object.__dir__(self)) | _FIELD_NAMES)
 
     # Post-create writes to h/u/v/temperature/salinity/tracers leave the
     # setup-time snapshots (sponge reference, pseudo-salt, land-face mask)
@@ -901,8 +906,9 @@ class Model:
     })
 
     def set_wind(self, tau_x, tau_y):
-        """Overwrite wind stress. Two arrays together -- the ABI has no
-        single-component wind setter, so `tau_x`/`tau_y` are read-only
+        """Overwrite wind stress (N/m^2): an array on the u faces and one on
+        the v faces, or one number each for a uniform wind. Both together --
+        the ABI has no single-component wind setter, so `tau_x`/`tau_y` are read-only
         Fields and this is the writer. The wind holds until the next call.
 
         Pass the atmosphere's stress only. Under moving sea ice the ocean
