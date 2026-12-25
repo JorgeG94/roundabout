@@ -3780,8 +3780,11 @@ module rdb_config
       !! `enable = .false.` allocates nothing => bit-identical.
       logical :: enable = .false.
          !! Master switch.  Needs `[ocean.atm_forcing] enable`.
-      real(wp) :: height = 500.0_wp
-         !! Height of the layer (m), constant in space and time.
+      real(wp) :: height = 2000.0_wp
+         !! Height of the layer (m), constant in space and time. Without a
+         !! reference the slab settles off the file air by about
+         !! `flux * relax_time / (rho * height)`, so a thin layer needs
+         !! `flux_reference = "file"`.
       real(wp) :: relax_time = 21600.0_wp
          !! Relaxation time (s) towards the file `tas`/`huss`.  0 holds the
          !! slab at the file values: the prescribed atmosphere, bit for bit.
