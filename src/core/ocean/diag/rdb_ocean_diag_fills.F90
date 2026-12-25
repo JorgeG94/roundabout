@@ -75,6 +75,7 @@ module rdb_ocean_diag_fills
    public :: fill_u_centre, fill_v_centre, fill_ke
    public :: fill_mld_epbl, fill_kd_epbl, fill_sst, fill_sss
    public :: fill_kd_kshear
+   public :: fill_kd_shear_adjust
    public :: fill_kd_tidal
    public :: fill_ice_conc, fill_ice_thick
    public :: fill_ice_hs, fill_ice_tsfc, fill_ice_congel, fill_ice_frazil
@@ -146,7 +147,7 @@ module rdb_ocean_diag_fills
    real(wp), allocatable, save :: diag_remap_dzn(:, :, :)
       !! Target cell thickness, clipped to the column (`(nx,ny,nz_out)`).
 
-   integer, parameter :: N_CANONICAL_DIAGS = 129
+   integer, parameter :: N_CANONICAL_DIAGS = 130
    real(wp), parameter :: CM_DAY_PER_M_S = 8.64e6_wp
       !! Unit conversion for the CICE thickness-rate diagnostics: m/s -> cm/day
       !! (86400 s/day x 100 cm/m). CICE writes every thickness-tendency field
@@ -179,7 +180,8 @@ module rdb_ocean_diag_fills
                                     "caco3", "dic", "alk", "fe", "pchl", &
                                     "fast_ind", "fast_prod", "fast_taux", "fast_tauy", "fast_hold", "fast_hi", &
                                     "fast_map", "fast_open", &
-                                    "frazil_conc", "supercooling", "frazil_inv", "frazil_rise"]
+                                    "frazil_conc", "supercooling", "frazil_inv", "frazil_rise", &
+                                    "Kd_SHEAR_ADJUST"]
        !! New names are APPENDED: the C-ABI catalog indices of the existing ones never move. The
        !! single source of truth for `is_canonical_diag_name` AND the discoverability getters
        !! (`canonical_diag_catalog_size`/`_name`, wrapped by the C ABI as `rdb_ocean_canonical_*`).
@@ -3031,6 +3033,17 @@ contains
       end select
    end subroutine fill_kd_kshear
 
+   subroutine fill_kd_shear_adjust(state_handle, buf)
+      !! Cascade-shear-adjustment interface diffusivity (m^2/s), at the bottom interface of each
+      !! layer; the surface interface it leaves out is identically zero.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_kd_epbl_impl(state%shadj%kd_int, buf)
+      end select
+   end subroutine fill_kd_shear_adjust
+
    subroutine register_ks_counter(state, specs, dcoord, dtout, name, fill, long_name)
       !! Register one kappa-shear run-counter diagnostic, only when named in `diags` (opt-in).
       type(ocean_state_t), intent(inout), target :: state
@@ -3352,6 +3365,11 @@ contains
          call register_one_canonical(state, specs, dcoord, dtout, "Kd_KSHEAR", "m2 s-1", &
                                      fill_kd_kshear, nz, DIAG_OP_MEAN, &
                                      "kappa_shear_diffusivity_at_layer_bottom_interface")
+      end if
+      if (state%shadj%enable) then
+         call register_one_canonical(state, specs, dcoord, dtout, "Kd_SHEAR_ADJUST", "m2 s-1", &
+                                     fill_kd_shear_adjust, nz, DIAG_OP_MEAN, &
+                                     "shear_adjustment_diffusivity_at_layer_bottom_interface")
       end if
       if (state%kshear%enable .and. state%kshear%diag_counters) then
          ! Opt-in run counters (cumulative since the start of the run; instantaneous at each output).
@@ -3725,6 +3743,8 @@ contains
          hint = "[ocean.epbl] enable"
       case ("Kd_KSHEAR")
          hint = "[ocean.kappa_shear] enable"
+      case ("Kd_SHEAR_ADJUST")
+         hint = "[ocean.shear_adjust] enable"
       case ("ks_calls", "ks_active_calls", "ks_iters_sum", "ks_iters_max", "ks_substeps_sum", &
             "ks_trials_sum", "ks_cap_hits", "ks_cap_substeps", "ks_minri", "ks_src_ifaces", "ks_weak_ifaces")
          hint = "[ocean.kappa_shear] enable + diag_counters"

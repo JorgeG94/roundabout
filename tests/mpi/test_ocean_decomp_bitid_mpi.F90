@@ -288,11 +288,11 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(287) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(288) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
-                                                 "obc_sponge_east", "closures", "closures_lb", "closures_win", "file_readers", &
+                                                 "obc_sponge_east", "closures", "closures_lb", "closures_win", "closures_shadj", "file_readers", &
                                                  "file_readers_zstar_full", "file_readers_zstar", "sea_ice", &
                                                  "sea_ice_transport", "tripolar", "visc_rem_chain", "sea_ice_fold", &
                                                  "sea_ice_fold_nodyn", "sss_restore", "gm_ebt_struct", "gm_fgnv", &
@@ -720,7 +720,7 @@ contains
       !! The input of one case on a px x py process grid.
       character(len=*), intent(in) :: label, scheme
       integer, intent(in) :: px, py
-      character(len=:), allocatable :: nml, ks_extra
+      character(len=:), allocatable :: nml, ks_extra, shear_table
       character(len=*), parameter :: NL = new_line("a")
       character(len=16) :: spx, spy, snx, sny, sng, snz
       character(len=:), allocatable :: common, bt_extra, bt_head, ice_dyn, hv_extra, drain_extra, sph_bc
@@ -1210,7 +1210,7 @@ contains
                "initial_temperature = 12.0"//NL// &
                "initial_salinity = 35.0"//NL// &
                "T_init_surface = 20.0"//NL// &
-               "T_init_bottom = 4.0"//NL// &
+               "T_init_bottom = "//trim(str_merge("19.5", "4.0 ", label == "closures_shadj"))//NL// &
                "[ocean.bt]"//NL// &
                bt_head// &
                'split_scheme = "'//scheme//'"'//NL// &
@@ -2758,7 +2758,7 @@ contains
                   "khtr = 2.0e6"//NL// &
                   "check_diffusive_cfl = true"//NL
          end if
-      case ("spherical", "closures", "closures_lb", "closures_win", "gm_ebt_struct", "gm_fgnv", "meke_gm_work", "meke_ku_visc", &
+      case ("spherical", "closures", "closures_lb", "closures_win", "closures_shadj", "gm_ebt_struct", "gm_fgnv", "meke_gm_work", "meke_ku_visc", &
             "hvisc_om3_floors", "vmix_no_interior", "tidal_files", "tidal_polzin", &
             "bbl_lotw", "hvisc_kh_points", "diabatic_end", "hvisc_thin_layer", &
             "hvisc_biharm_stress", "eulz_epbl_mle", "body_tide_nodal")
@@ -2792,7 +2792,7 @@ contains
                "edge_depth = 300.0"//NL// &
                "slope_scale = 300000.0"//NL// &
                'wind_config = "2gyre"'//NL// &
-               "taux_magnitude = 0.1"//NL
+               "taux_magnitude = "//trim(str_merge("2.0", "0.1", label == "closures_shadj"))//NL
          ! `body_tide_nodal`: the equilibrium body tide (four constituents, with the
          ! nodal correction, per-cell `tides_build_struct` sin/cos on the lon-lat
          ! tile) plus a tidal west edge on the same four constituents with
@@ -2822,13 +2822,20 @@ contains
                      'north = "wall"'//NL
          end if
          nml = nml//sph_bc
-         if (label == "closures" .or. label == "closures_win") then
+         if (label == "closures" .or. label == "closures_win" .or. label == "closures_shadj") then
             ! closures: diag_counters, the kappa-shear run counters and their end-of-run collectives
             ! (`counters_report`, from engine_exit_data) on every rank count; diagnostic only, so
             ! the fields stay bitwise the serial run.
             ! closures_win: the same set with the kappa-shear active-window Picard sweeps and two
             ! step-search refinement trials (column-local, so decomposition-exact like the rest).
             ks_extra = "diag_counters = true"//NL
+            ! closures_shadj: the same set with cascade shear adjustment in the place of kappa-shear.
+            ! A strong wind over weak stratification, because the others leave every interface stable.
+            shear_table = "[ocean.kappa_shear]"
+            if (label == "closures_shadj") then
+               shear_table = "[ocean.shear_adjust]"
+               ks_extra = ""
+            end if
             if (label == "closures_win") ks_extra = "active_window = true"//NL//"dt_refine_trials = 2"//NL
             nml = nml// &
                   "[ocean.vmix]"//NL// &
@@ -2846,7 +2853,7 @@ contains
                   "[ocean.redi]"//NL// &
                   "enable = true"//NL// &
                   "khtr = 100.0"//NL// &
-                  "[ocean.kappa_shear]"//NL// &
+                  shear_table//NL// &
                   "enable = true"//NL//ks_extra// &
                   "[ocean.tidal_mixing]"//NL// &
                   "enable = true"//NL// &
@@ -6484,6 +6491,7 @@ contains
       if (index(label, "cavity_") == 1 .or. index(label, "icecav_") == 1) &
          call check_cavity_counters(ref, label, trim(label)//"/"//scheme)
       if (is_fw_mass_label(label)) call check_fw_mass_nonvacuous(ref, label, trim(label)//"/"//scheme)
+      if (label == "closures_shadj") call check_shadj_nonvacuous(ref, trim(label)//"/"//scheme)
 
       nbud = 0
       n_layouts_run = 0
@@ -6685,7 +6693,7 @@ contains
       character(len=*), intent(in) :: label
       auto_must_be_wide = label == "island_basin" .or. label == "spherical" .or. label == "tripolar" .or. &
           label == "periodic_channel_zstar" .or. label == "closures" .or. label == "closures_lb" .or. label == "closures_win" .or. &
-                          label == "eulz_periodic"
+                          label == "closures_shadj" .or. label == "eulz_periodic"
    end function auto_must_be_wide
 
    subroutine check_auto_resolution(dec, label, tag, nbad, px, case_wide)
@@ -6900,6 +6908,24 @@ contains
          snap%dw_min = min(snap%dw_min, dw)
       end if
    end subroutine track_mass_range
+
+   subroutine check_shadj_nonvacuous(ref, tag)
+      !! The serial reference must mix by shear adjustment: a zero `kd_int` is trivially identical.
+      type(snap_t), intent(in) :: ref
+      character(len=*), intent(in) :: tag
+      integer :: n
+      real(wp) :: kd_max
+
+      kd_max = 0.0_wp
+      do n = 1, ref%n
+         if (trim(ref%f(n)%tag) == "shadj_kd_int") kd_max = maxval(ref%f(n)%a)
+      end do
+      if (rank == 0) write (*, '(3a,es12.4)') "case ", tag, ": shear-adjustment kd max = ", kd_max
+      if (.not. (kd_max > 1.0e-6_wp)) then
+         write (*, '(3a)') "FAIL ", tag, ": shear adjustment never mixes in the reference (vacuous)"
+         n_fail = n_fail + 1
+      end if
+   end subroutine check_shadj_nonvacuous
 
    subroutine check_fw_mass_nonvacuous(ref, label, tag)
       !! Non-vacuity of a `freshwater='mass'` case on the serial reference: the flux snapshot is

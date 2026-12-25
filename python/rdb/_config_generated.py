@@ -1183,6 +1183,47 @@ class OceanKappaShear(Group):
     )
 
 
+class OceanShearAdjust(Group):
+    """`[ocean.shear_adjust]` -- Cascade shear adjustment: fixed-work interior shear mixing (alternative to kappa-shear)."""
+
+    _group = 'ocean_shear_adjust'
+    _table = 'ocean.shear_adjust'
+
+    enable = Bool(
+        'enable',
+        doc='Master switch (requires use_closure + thermodynamics; excludes [ocean.kappa_shear])',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    ri_m = Real(
+        'ri_m',
+        doc='Marginal Richardson number the mixing restores (> 0)',
+        units='nondim',
+        required=False,
+        default=0.25,
+    )
+
+    c_r = Real(
+        'c_r',
+        doc='Growth-rate constant of the diffusivity cap c_r S l^2 (> 0)',
+        units='nondim',
+        required=False,
+        default=0.089,
+    )
+
+    coarsest_factor = Int(
+        'coarsest_factor',
+        doc='Layers merged on the coarsest grid, a power of two; the grids are coarsest_factor, ..., 2, 1, 1',
+        units='',
+        required=False,
+        default=8,
+        has_min=True,
+        vmin=1,
+    )
+
+
 class OceanSlopes(Group):
     """`[ocean.slopes]` -- Isopycnal (neutral) slope diagnostics (Griffies 1998)."""
 
@@ -9601,6 +9642,7 @@ GENERATED_GROUPS = {
     'initial_condition': InitialCondition,
     'nonhydrostatic': Nonhydrostatic,
     'ocean_kappa_shear': OceanKappaShear,
+    'ocean_shear_adjust': OceanShearAdjust,
     'ocean_slopes': OceanSlopes,
     'ocean_gm': OceanGm,
     'ocean_redi': OceanRedi,
@@ -9663,5 +9705,5 @@ GENERATED_GROUPS = {
     'ocean_bc': OceanBc,
 }
 
-N_GROUPS = 73
-N_KNOBS = 1059
+N_GROUPS = 74
+N_KNOBS = 1063

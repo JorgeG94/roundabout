@@ -55,7 +55,7 @@ module rdb_config
              ocean_vdiff_config_t, &
              ocean_epbl_config_t, ocean_wave_speed_config_t, &
              ocean_foxkemper_config_t, &
-             ocean_kappa_shear_config_t, &
+             ocean_kappa_shear_config_t, ocean_shear_adjust_config_t, &
              ocean_gm_config_t, ocean_varmix_config_t, &
              ocean_meke_config_t, &
              ocean_tidal_mixing_config_t, ocean_bbl_mixing_config_t, ocean_conv_config_t, ocean_tides_config_t, &
@@ -2442,6 +2442,21 @@ module rdb_config
          !! mean (MOM6 VERTEX_SHEAR_GEOMETRIC_MEAN_KDMIN; inert unless
          !! `vertex_geometric_mean`).  OM5 configs use 1e-9.
    end type ocean_kappa_shear_config_t
+
+   type :: ocean_shear_adjust_config_t
+      !! `[ocean.shear_adjust]`: cascade shear adjustment, a fixed-work alternative to kappa-shear
+      !! (`rdb_ocean_shear_adjust`). Added to the interior diffusivities. Default off ⇒ bit-identical.
+      logical :: enable = .false.
+         !! Master switch. Requires `vmix%use_closure` + thermodynamics; excludes `[ocean.kappa_shear]`.
+      real(wp) :: ri_m = 0.25_wp
+         !! Marginal Richardson number the mixing restores (> 0).
+      real(wp) :: c_r = 0.089_wp
+         !! Growth-rate constant of the diffusivity cap `c_r S l**2` (> 0).
+      integer :: coarsest_factor = 8
+         !! Layers merged on the coarsest grid of the cascade: a power of two >= 1. The grids are
+         !! `coarsest_factor`, ..., 2, 1, 1.
+   end type ocean_shear_adjust_config_t
+
    type :: ocean_slopes_config_t
       !! `[ocean.slopes]`: isopycnal (neutral) slope diagnostics (Griffies
       !! 1998) at C-grid interfaces.  Foundational gate for GM/Redi/VarMix.
@@ -4032,6 +4047,7 @@ module rdb_config
       type(ocean_wave_speed_config_t) :: wavespeed
       type(ocean_foxkemper_config_t)  :: foxkemper
       type(ocean_kappa_shear_config_t) :: kshear
+      type(ocean_shear_adjust_config_t) :: shadj
       type(ocean_slopes_config_t)     :: slopes
       type(ocean_gm_config_t)         :: gm
       type(ocean_redi_config_t)       :: redi
@@ -4813,6 +4829,13 @@ module rdb_config
          type(config_t), target, intent(in) :: cfg
          type(nml_schema_t), intent(inout) :: schema
       end subroutine register_kappa_shear
+
+      module subroutine register_shear_adjust(cfg, schema)
+            !! See submodule [[rdb_config_register_vmix]].
+         implicit none
+         type(config_t), target, intent(in) :: cfg
+         type(nml_schema_t), intent(inout) :: schema
+      end subroutine register_shear_adjust
 
       module subroutine register_slopes(cfg, schema)
             !! See submodule [[rdb_config_register_lateral]].

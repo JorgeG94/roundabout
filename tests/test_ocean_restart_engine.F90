@@ -115,6 +115,7 @@ contains
                                test_engine_bit_exact_visc_rem), &
                   new_unittest("restart_engine_bit_exact_visc_rem_kshear_vertex", &
                                test_engine_bit_exact_visc_rem_kshear_vertex), &
+                  new_unittest("restart_engine_bit_exact_shear_adjust", test_engine_bit_exact_shear_adjust), &
                   new_unittest("restart_engine_bit_exact_bkgnd_profile", &
                                test_engine_bit_exact_bkgnd_profile), &
                   new_unittest("restart_engine_bkgnd_full_reseed_on_restart", &
@@ -161,7 +162,7 @@ contains
       end if
    end subroutine ensure_comm
 
-   function case_nml(label) result(nml)
+   recursive function case_nml(label) result(nml)
       !! The input of one variant (see the module docstring).
       character(len=*), intent(in) :: label
       character(len=:), allocatable :: nml
@@ -172,6 +173,14 @@ contains
       end if
       if (label == "wl_sink") then
          nml = wl_sink_nml(1, .true.)
+         return
+      end if
+      if (label == "shear_adjust_r2") then
+         ! The wind-driven seamount channel of the kappa-shear case with cascade shear adjustment in
+         ! its place, solved every second step only.
+         nml = swap(case_nml_kshear(), "[ocean.kappa_shear]"//NL//"enable = true"//NL//"at_vertex = true"//NL, &
+                    "[ocean.shear_adjust]"//NL//"enable = true"//NL)
+         nml = swap(nml, "use_closure = true"//NL, "use_closure = true"//NL//"dt_therm_ratio = 2"//NL)
          return
       end if
       if (label == "wl_sink_def") then
@@ -943,6 +952,12 @@ contains
       if (label == "sea_ice_components_bulk_fw_ratio1") nml = swap(nml, "dt_therm_ratio = 2", "dt_therm_ratio = 1")
    end function case_nml
 
+   function case_nml_kshear() result(nml)
+      !! The kappa-shear vertex case, for the cases derived from it.
+      character(len=:), allocatable :: nml
+      nml = case_nml("seamount_periodic_zstar_visc_rem_kshear_vertex")
+   end function case_nml_kshear
+
    function swap(s, a, b) result(r)
       !! `s` with the first `a` replaced by `b` (error stop when absent).
       character(len=*), intent(in) :: s, a, b
@@ -1654,6 +1669,51 @@ contains
       integer :: n_ice
       call run_round_trip(error, "seamount_periodic_zstar_visc_rem_kshear_vertex", 12, 12, n_ice)
    end subroutine test_engine_bit_exact_visc_rem_kshear_vertex
+
+   subroutine test_engine_bit_exact_shear_adjust(error)
+      !! Cascade shear adjustment at `dt_therm_ratio = 2`, checkpoint between two solves: the first
+      !! resumed step merges the cached `kd_int`, so it must come back from the checkpoint. Checked
+      !! on the field itself (non-zero, bitwise) and by the round trip.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: ea, eb
+      type(config_t) :: cfg_a, cfg_b
+      real(wp), allocatable :: kd_written(:, :, :)
+      real(wp) :: t_a, t_b
+      integer :: step_b, ierr, n_ice
+      logical :: ok
+      integer, parameter :: N_WRITE = 11
+
+      checks: block
+         call make_engine(ea, cfg_a, case_nml("shear_adjust_r2"), ok)
+         call check(error, ok, "engine A setup failed")
+         if (allocated(error)) exit checks
+         t_a = 0.0_wp
+         call advance(ea, cfg_a, t_a, N_WRITE, ok)
+         call check(error, ok, "engine A failed before the checkpoint")
+         if (allocated(error)) exit checks
+         call ocean_state_restart_write(ea%state, ea%grid, ea%decomp, FN, t_a, N_WRITE, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "checkpoint write failed")
+         if (allocated(error)) exit checks
+         !$acc update self(ea%state%shadj%kd_int)
+         kd_written = ea%state%shadj%kd_int
+         call engine_exit_data(ea)
+         call engine_teardown(ea)
+         call check(error, maxval(kd_written) > 1.0e-6_wp, "the closure must be mixing at the checkpoint")
+         if (allocated(error)) exit checks
+
+         call make_engine(eb, cfg_b, case_nml("shear_adjust_r2"), ok, restart_file=FN, t0=t_b, step0=step_b)
+         call check(error, ok, "engine B (warm restart) setup failed")
+         if (allocated(error)) exit checks
+         !$acc update self(eb%state%shadj%kd_int)
+         call check(error, all(kd_written(4:27, 4:19, :) == eb%state%shadj%kd_int(4:27, 4:19, :)), &
+                    "kd_int must be restored to the bit")
+         call engine_exit_data(eb)
+         call engine_teardown(eb)
+      end block checks
+      call delete_file(FN)
+      if (allocated(error)) return
+      call run_round_trip(error, "shear_adjust_r2", N_WRITE, 5, n_ice)
+   end subroutine test_engine_bit_exact_shear_adjust
 
    subroutine test_engine_bit_exact_bkgnd_profile(error)
       !! PR-2 review fix: `vmix_seed_backgrounds`'s FULL round trip under

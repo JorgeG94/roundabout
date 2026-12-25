@@ -356,7 +356,8 @@ contains
                                   bbl_form, cfg%ocean%bdrag%cd, cfg%ocean%bdrag%r, &
                                   bbl_hbbl, cfg%ocean%bdrag%bg_vel, &
                                   cfg%ocean%bdrag%bbl_thick_min, &
-                                  cfg%ocean%kshear%enable, ocean_state%eos%rho0, &
+                                  cfg%ocean%kshear%enable .or. cfg%ocean%shadj%enable, &
+                                  ocean_state%eos%rho0, &
                                   cfg%ocean%vmix%pp81_nu_bg)
       end block
       if (compute_rank == 0 .and. cfg%ocean%vdiff%hvel_mom6 &
@@ -842,6 +843,22 @@ contains
       end associate
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine configure_ocean_kappa_shear
+
+   module subroutine configure_ocean_shear_adjust(cfg, ocean_state)
+      !! Copy the `[ocean.shear_adjust]` knobs and the equation of state onto the slot. Every rule
+      !! on the knobs is in `validate_config` (`validate_shear_adjust`).
+      type(config_t), intent(in) :: cfg
+      type(ocean_state_t), intent(inout) :: ocean_state
+
+      ocean_state%shadj%enable = cfg%ocean%shadj%enable
+      if (.not. cfg%ocean%shadj%enable) return
+      ocean_state%shadj%ri_m = cfg%ocean%shadj%ri_m
+      ocean_state%shadj%c_r = cfg%ocean%shadj%c_r
+      ocean_state%shadj%coarsest_factor = cfg%ocean%shadj%coarsest_factor
+      ! The same EOS handle the dyn-core runs, so N2 is the model's own stratification.
+      ocean_state%shadj%eos = ocean_state%eos
+      ocean_state%shadj%rho0 = ocean_state%eos%rho0
+   end subroutine configure_ocean_shear_adjust
 
    module subroutine configure_ocean_tidal_mixing(cfg, ocean_state, grid, compute_rank, ierr)
       !! Copy the `[ocean.tidal_mixing]` knobs onto the tidal-mixing slot, every field end to

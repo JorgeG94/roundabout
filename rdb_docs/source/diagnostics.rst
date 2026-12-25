@@ -80,6 +80,8 @@ It also includes every canonical field whose feature is switched on:
      - ``[ocean.epbl] enable``
    * - ``Kd_KSHEAR``
      - ``[ocean.kappa_shear] enable``
+   * - ``Kd_SHEAR_ADJUST``
+     - ``[ocean.shear_adjust] enable``
    * - ``Kd_TIDAL``
      - ``[ocean.tidal_mixing] enable``
    * - ``Kd_BBL``
@@ -399,6 +401,11 @@ total diffusivity that is actually applied to temperature, see
      - interface
      - Kappa-shear diffusivity.
      - ``[ocean.kappa_shear] enable``
+   * - ``Kd_SHEAR_ADJUST``
+     - m2 s-1
+     - interface
+     - Cascade-shear-adjustment diffusivity.
+     - ``[ocean.shear_adjust] enable``
    * - ``Kd_TIDAL``
      - m2 s-1
      - interface

@@ -52,6 +52,7 @@ contains
       call validate_barotropic(cfg, has_error)
       call validate_vmix_tide(cfg, has_error)
       call validate_surface_pressure(cfg, has_error)
+      call validate_shear_adjust(cfg, has_error)
       call validate_pgf_zinit(cfg, has_error)
       call validate_cavity_trim(cfg, has_error)
       call validate_cavity_geometry(cfg, has_error)
@@ -2117,6 +2118,56 @@ contains
       end if
    end subroutine validate_surface_pressure
 
+   subroutine validate_shear_adjust(cfg, has_error)
+      !! Every rule of `[ocean.shear_adjust]` (inert, so unchecked, while the closure is off).
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+      integer :: factor
+
+      if (.not. cfg%ocean%shadj%enable) return
+
+      if (cfg%ocean%shadj%ri_m <= 0.0_wp) then
+         call logger%error("[ocean.shear_adjust] ri_m must be > 0")
+         has_error = .true.
+      end if
+      if (cfg%ocean%shadj%c_r <= 0.0_wp) then
+         call logger%error("[ocean.shear_adjust] c_r must be > 0")
+         has_error = .true.
+      end if
+      ! A power of two has one bit set: each grid halves the merge factor of the one before.
+      factor = cfg%ocean%shadj%coarsest_factor
+      if (factor < 1 .or. iand(factor, factor - 1) /= 0) then
+         call logger%error("[ocean.shear_adjust] coarsest_factor must be a power of two >= 1")
+         has_error = .true.
+      end if
+      if (cfg%ocean%kshear%enable) then
+         call logger%error("[ocean.shear_adjust] enable=true and [ocean.kappa_shear] enable=true are "// &
+                           "mutually exclusive: both close the same shear-driven mixing and would "// &
+                           "count it twice")
+         has_error = .true.
+      end if
+      if (.not. cfg%ocean%vmix%use_closure) then
+         call logger%error("[ocean.shear_adjust] enable=true requires [ocean.vmix] use_closure=true "// &
+                           "(its diffusivity is added to the interior closure's kv/kt)")
+         has_error = .true.
+      end if
+      if (.not. cfg%ocean%thermo%enable_thermodynamics) then
+         call logger%error("[ocean.shear_adjust] enable=true requires active thermodynamics (it reads T, S)")
+         has_error = .true.
+      end if
+      if (cfg%ocean%epbl%enable .and. trim(adjustl(cfg%ocean%epbl%combine)) == "max_shear") then
+         call logger%error("[ocean.epbl] combine='max_shear' is not supported with [ocean.shear_adjust] "// &
+                           "enable=true: that mode is defined against kappa-shear; use 'add' or 'max'")
+         has_error = .true.
+      end if
+      if (cfg%ocean%psurf%in_eos) then
+         call logger%error("[ocean.psurf] in_eos=true is not supported with [ocean.shear_adjust] "// &
+                           "enable=true: the closure builds its interface pressure from 0 Pa at the surface")
+         has_error = .true.
+      end if
+   end subroutine validate_shear_adjust
+
    subroutine validate_pgf_zinit(cfg, has_error)
       !! Kappa-shear balancing, in-EOS pressure, z initial state and PGF.
       type(config_t), intent(in) :: cfg
@@ -2814,6 +2865,14 @@ contains
                                  "k_top (P6.3/P6.4), which routes the FORCING "// &
                                  "sites; a column solver wants the compacted "// &
                                  "column rdb_massless already builds.")
+               has_error = .true.
+            end if
+            if (cfg%ocean%shadj%enable) then
+               call logger%error("[ocean.shear_adjust] enable=true is refused "// &
+                                 "with vcoord_type='z_fixed' under a cavity: the "// &
+                                 "column solve starts at k = nz, which on a covered "// &
+                                 "column is an inert filler inside the ice draft, so "// &
+                                 "its shear across the ice base is not a flow shear.")
                has_error = .true.
             end if
             if (cfg%ocean%tidal_mixing%enable) then

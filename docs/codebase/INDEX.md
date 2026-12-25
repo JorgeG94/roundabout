@@ -67,6 +67,7 @@ rdb/
 │   ├── parameterizations/
 │   │   ├── vertical/                    rdb_ocean_vmix (PP81+KPP), rdb_ocean_vdiff,
 │   │   │                                rdb_ocean_epbl, rdb_ocean_kappa_shear,
+│   │   │                                rdb_ocean_shear_adjust,
 │   │   │                                rdb_ocean_tidal_mixing, rdb_ocean_bottom_drag,
 │   │   │                                rdb_ocean_surface_{stress,flux}, rdb_ocean_geothermal
 │   │   └── lateral/                     rdb_ocean_lateral_mix (Leith/Smag),

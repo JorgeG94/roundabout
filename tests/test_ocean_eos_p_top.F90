@@ -671,6 +671,16 @@ contains
          call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, &
                     "in_eos with kappa-shear (still an unported in-situ "// &
                     "pressure builder) must be refused")
+         if (allocated(error)) exit checks
+         call parse_case(cfg, "[ocean.psurf]"//new_line("a")// &
+                         "enable = true"//new_line("a")// &
+                         "in_eos = true"//new_line("a")// &
+                         "[ocean.shear_adjust]"//new_line("a")// &
+                         "enable = true"//new_line("a"))
+         ierr = -999
+         call validate_config(cfg, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, &
+                    "in_eos with shear adjustment must be refused")
       end block checks
    end subroutine test_validate_config
 

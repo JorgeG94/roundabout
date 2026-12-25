@@ -269,6 +269,9 @@ contains
          call configure_ocean_kappa_shear(cfg, ocean_state, grid, compute_rank)
       end if
 
+      ! Cascade shear adjustment: the fixed-work alternative to kappa-shear (excluded together).
+      call configure_ocean_shear_adjust(cfg, ocean_state)
+
       ! Tidal mixing, St-Laurent/Simmons internal-tide INTERIOR closure. Coexists with
       ! KPP/EPBL and PP81/background/kappa-shear; its Kd is added to the interior
       ! diffusivities.

@@ -2403,6 +2403,7 @@ contains
                                    bc=engine%state%bc, sp=engine%state%sponge, &
                                    lateral_mix=engine%state%lateral_mix, &
                                    epbl=engine%state%epbl, kshear=engine%state%kshear, &
+                                   shadj=engine%state%shadj, &
                                    mle=engine%state%mle, slopes=engine%state%slopes, &
                                    gm=engine%state%gm, varmix=engine%state%varmix, &
                                    wavespeed=engine%state%wavespeed, &
@@ -2427,7 +2428,7 @@ contains
                              geo=engine%geo, &
                              lateral_mix=engine%state%lateral_mix, &
                              epbl=engine%state%epbl, kshear=engine%state%kshear, &
-                             slopes=engine%state%slopes, &
+                             shadj=engine%state%shadj, slopes=engine%state%slopes, &
                              vmix_tidal=engine%state%vmix_tidal, &
                              bc=engine%state%bc, t=t, td=engine%state%tdrag, &
                              cav=engine%state%cavity_flux, &

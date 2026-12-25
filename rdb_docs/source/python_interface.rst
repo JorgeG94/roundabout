@@ -328,7 +328,7 @@ The modules, and what each covers:
        ``DoubleDrake``, ``Neverworld2``, ``BathymetryFile``.
    * - ``rdb.closures``
      - Vertical: ``PacanowskiPhilander``, ``KPP``, ``EPBL``, ``Langmuir``,
-       ``KappaShear``, ``TidalMixing``, ``ConvectiveAdjustment``,
+       ``KappaShear``, ``ShearAdjust``, ``TidalMixing``, ``ConvectiveAdjustment``,
        ``DoubleDiffusion``, ``BryanLewisBackground``, ``HenyeyBackground``,
        ``ConstantBackground``, ``ImplicitVerticalFriction``,
        ``DiffusivityLimits``, ``ThermoSubcycling``. Lateral:
