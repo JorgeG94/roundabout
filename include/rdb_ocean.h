@@ -348,6 +348,23 @@ void rdb_flush_logs(void);
  */
 int rdb_ocean_refresh_host(rdb_ocean_handle handle);
 
+/* A 2D array by name. Same contract as the getters below. The extents give
+ * the stagger: one more than a cell field's on an axis means faces or
+ * corners there.
+ *
+ *   geolon, geolat                 cell centres, degrees (0 on a Cartesian grid)
+ *   geolon_corner, geolat_corner   cell corners, degrees (0 on a Cartesian grid)
+ *   dx, dy, area                   cell widths (m) and area (m^2)
+ *   dy_u, dx_v                     open widths of the u and v faces (m), 0 on land
+ *
+ * RDB_OCEAN_ERR_NOT_FOUND for any other name. */
+int rdb_ocean_get_field2d_ptr(rdb_ocean_handle handle, const char *name,
+                              int name_len, void **ptr, int *nx, int *ny,
+                              int *generation);
+
+/* 1 when the grid has longitudes and latitudes, 0 on a Cartesian grid. */
+int rdb_ocean_get_has_lonlat(rdb_ocean_handle handle, int *on_out);
+
 /* ---- P2: getters ------------------------------------------------------
  * Raw pointers into the live host arrays — FULL extent, ghosts included
  * (see rdb_ocean_get_grid_info for nghost). Never refreshed by the

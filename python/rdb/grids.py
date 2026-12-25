@@ -118,8 +118,8 @@ class RectilinearGrid(_GridBase):
     ``extent=(Lx, Ly[, Lz])`` or ``x=(lo, hi), y=(lo, hi)`` -- in
     METRES under the default ``axis_units="meters"``, in DEGREES under
     ``axis_units="degrees"`` (see below; a non-zero ``x=``/``y=`` origin
-    is recorded for `repr()` only -- Roundabout's cartesian metric has no
-    origin). Both route to ``[ocean.grid] len_lon=Lx, len_lat=Ly``,
+    only shifts what ``field.nodes()`` returns -- Roundabout's cartesian
+    metric has no origin). Both route to ``[ocean.grid] len_lon=Lx, len_lat=Ly``,
     from which the Fortran itself derives ``dx``/``dy`` -- this object
     never computes them, so there is one source of truth for the
     derivation. ``Lz`` (from a 3-element ``extent``), if given, is
@@ -178,6 +178,15 @@ class RectilinearGrid(_GridBase):
             raise ValueError("give extent=(Lx, Ly[, Lz]) or x=(lo, hi), "
                               "y=(lo, hi)")
         self.len_lon, self.len_lat = Lx, Ly
+
+    @property
+    def origin_m(self):
+        """The ``x=``, ``y=`` start in metres; (0, 0) with ``extent=``."""
+        unit = {"meters": 1.0, "km": 1000.0,
+                "degrees": math.radians(
+                    6.378e6 if self.radius is None else self.radius)}
+        x0, y0 = self.origin or (0.0, 0.0)
+        return (x0 * unit[self.axis_units], y0 * unit[self.axis_units])
 
     def apply(self, config):
         config.ocean_grid.grid_config = "cartesian"
@@ -302,44 +311,63 @@ class TripolarGrid(_GridBase):
 
 
 class SupergridGrid(_GridBase):
-    """MOM6 mosaic-backed grid. -> `grid_config="supergrid"`.
+    """A curvilinear or stretched grid, from a MOM6 mosaic file or arrays.
 
-    ``SupergridGrid(*, size, file, halo=None, z=None)``
+    ``SupergridGrid(*, size, file=None, x=None, y=None, dx=None, dy=None,
+    area=None, topology=(BOUNDED, BOUNDED), north_fold=False, halo=None)``
 
-    The in-memory array form (`x, y, dx, dy, area` arrays, the ONLY route
-    to a stretched horizontal mesh) needs
-    `metrics_assemble_from_supergrid_arrays`
-    (`rdb_ocean_metrics.F90:1061`) exported past `private` -- a one-line
-    Fortran change out of scope for this (pure-Python) phase, so it raises
-    here. Only `file=` works today.
+    ``file=`` reads a mosaic NetCDF (`grid_config="supergrid"`). The array
+    form is the same supergrid in memory, at twice the resolution of the
+    model, for ``size=(nx, ny, nz)``:
+
+    - ``x``, ``y``: longitude and latitude in degrees, (2nx+1, 2ny+1);
+    - ``dx``: metres along x, (2nx, 2ny+1); ``dy``: along y, (2nx+1, 2ny);
+    - ``area``: m^2, (2nx, 2ny).
+
+    A global grid takes ``topology=(PERIODIC, BOUNDED)``, and
+    ``north_fold=True`` when its last row is a tripolar seam.
     """
 
     def __init__(self, *, size, file=None, x=None, y=None, dx=None, dy=None,
-                 area=None, halo=None, z=None):
+                 area=None, topology=(Topology.BOUNDED, Topology.BOUNDED),
+                 north_fold=False, halo=None, z=None):
         _reject_z(z)
-        if any(v is not None for v in (x, y, dx, dy, area)):
-            raise RdbUnsupportedError(
-                "SupergridGrid's in-memory array form needs "
-                "metrics_assemble_from_supergrid_arrays "
-                "(rdb_ocean_metrics.F90:1061) exported past `private` -- a "
-                "one-line Fortran change not made in this (pure-Python) "
-                "phase. Use file= (a MOM6 mosaic NetCDF) instead.")
-        if file is None:
-            raise ValueError("SupergridGrid requires file=")
-        p = Path(file)
-        if not p.is_file():
-            raise RdbIOError(f"supergrid file not found: {file}")
         if len(size) != 3:
             raise ValueError("size must be (nx, ny, nz)")
         self.nx, self.ny, self.nz = size
-        self.file = str(p)
-        self.requested_halo = halo
-        self.periodic_x = False
+        arrays = (x, y, dx, dy, area)
+        given = [a is not None for a in arrays]
+        if (file is not None) == any(given) or any(given) != all(given):
+            raise ValueError("SupergridGrid takes file= or all five arrays "
+                             "x=, y=, dx=, dy=, area=")
+        self.file = self.metrics = None
+        if file is not None:
+            if not Path(file).is_file():
+                raise RdbIOError(f"supergrid file not found: {file}")
+            self.file = str(file)
+        else:
+            self.metrics = (x, y, dx, dy, area, 2 * self.nx + 1,
+                            2 * self.ny + 1, 2 * self.nx, 2 * self.ny)
+        self.topology = _check_topology(topology)
+        self.periodic_x = self.topology[0] is Topology.PERIODIC
         self.periodic_y = False
+        if self.topology[1] is Topology.PERIODIC:
+            raise RdbUnsupportedError(
+                "PERIODIC latitude is not representable on a SupergridGrid; "
+                "a global grid closes in the north with north_fold=True")
+        self.tripolar_fold = bool(north_fold)
+        if self.tripolar_fold and not self.periodic_x:
+            raise ValueError("north_fold=True needs "
+                             "topology=(PERIODIC, BOUNDED)")
+        self.requested_halo = halo
+        self.forced_edges = ({"west": "periodic", "east": "periodic",
+                              "north": "tripolar_fold"}
+                             if self.tripolar_fold else {})
 
     def apply(self, config):
-        config.ocean_grid.grid_config = "supergrid"
-        config.ocean_grid.supergrid_file = self.file
+        if self.file is not None:
+            config.ocean_grid.grid_config = "supergrid"
+            config.ocean_grid.supergrid_file = self.file
         config.grid.nx = self.nx
         config.grid.ny = self.ny
         config.nonhydrostatic.nz_layers = self.nz

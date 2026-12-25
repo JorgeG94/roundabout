@@ -327,6 +327,13 @@ def _declare_prototypes(lib):
         f.argtypes = _getter_2d
         f.restype = c_int
 
+    lib.rdb_ocean_get_field2d_ptr.argtypes = [
+        HANDLE, c_char_p, c_int, p_void_p, p_int, p_int, p_int]
+    lib.rdb_ocean_get_field2d_ptr.restype = c_int
+
+    lib.rdb_ocean_get_has_lonlat.argtypes = [HANDLE, p_int]
+    lib.rdb_ocean_get_has_lonlat.restype = c_int
+
     # ---- Tracers by name ----
     lib.rdb_ocean_get_tracer_count.argtypes = [HANDLE, p_int]
     lib.rdb_ocean_get_tracer_count.restype = c_int
