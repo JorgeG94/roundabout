@@ -23,7 +23,8 @@ from pathlib import Path
 from . import _compose, _ffi
 from ._config import Config
 from ._errors import (AlreadyExistsError, NotInitialisedError,
-                       RdbReadOnlyError, RdbUnsupportedError, check)
+                      RdbReadOnlyError, RdbUnsupportedError,
+                      TracerNotFoundError, check)
 from ._field import DiagnosticField, Field, Loc
 from ._toml_load import (config_from_toml_text, merge_explicit,
                           resolve_relative_file_paths)
@@ -138,6 +139,16 @@ _NAMED_2D = {
              "open width of the u faces, for transports; 0 on land"),
     "dx_v": ("dx_v", (C, F), "m",
              "open width of the v faces, for transports; 0 on land"),
+    "ice_concentration": ("ice_concentration", (C, C), "1",
+                          "sea-ice area fraction"),
+    "ice_volume": ("ice_volume", (C, C), "m",
+                   "sea-ice volume per cell area (cell-mean thickness)"),
+    "snow_volume": ("snow_volume", (C, C), "m",
+                    "snow volume per cell area, on the sea ice"),
+    "ice_u": ("ice_u", (F, C), "m/s", "sea-ice x-velocity"),
+    "ice_v": ("ice_v", (C, F), "m/s", "sea-ice y-velocity"),
+    "ice_shelf_draft": ("ice_shelf_draft", (C, C), "m",
+                        "depth of the ice-shelf base, 0 in open water"),
 }
 
 
@@ -893,10 +904,18 @@ class Model:
         enc = fname.encode("utf-8")
         ptr = ctypes.c_void_p()
         nx, ny, gen = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
-        check(self._lib.rdb_ocean_get_field2d_ptr(
-            self._handle, enc, len(enc), ctypes.byref(ptr),
-            ctypes.byref(nx), ctypes.byref(ny), ctypes.byref(gen)),
-            "rdb_ocean_get_field2d_ptr")
+        try:
+            check(self._lib.rdb_ocean_get_field2d_ptr(
+                self._handle, enc, len(enc), ctypes.byref(ptr),
+                ctypes.byref(nx), ctypes.byref(ny), ctypes.byref(gen)),
+                "rdb_ocean_get_field2d_ptr")
+        except TracerNotFoundError as exc:
+            needs = ("an ice shelf ([ocean.cavity_dyn] enable)"
+                     if name == "ice_shelf_draft"
+                     else "sea ice ([ocean.ice] enable)")
+            raise RdbUnsupportedError(
+                f"model.{name}: this run has none; it needs {needs}"
+            ) from exc
         return Field(self, name, ptr.value, (nx.value, ny.value), gen.value,
                      loc, units=units, long_name=long_name)
 
