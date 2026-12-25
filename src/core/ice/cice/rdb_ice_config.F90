@@ -29,6 +29,7 @@ module rdb_ice_config
    use rdb_config, only: config_t, ocean_ice_atm_config_t, ocean_ice_obc_edge_config_t
    use rdb_constants, only: wp
    use rdb_eos, only: parse_eos_variant, EOS_VARIANT_LINEAR
+   use rdb_error_ring, only: error_ring_push
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX
    use rdb_ice_frazil_suspended, only: FRAZIL_RADIUS_MAX, FRAZIL_RADIUS_MIN, FRAZIL_ASPECT_MIN
    use rdb_ice_params, only: ICE_ADVECT_UPWIND, ICE_ADVECT_REMAP, &
@@ -829,7 +830,7 @@ contains
    end function unit_closed
 
    subroutine ice_config_validate(cfg, has_error)
-      !! Log every refusal from `ice_config_check` and set `has_error`.
+      !! Log every refusal from `ice_config_check`, keep it in the error ring and set `has_error`.
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
       character(len=ICE_CONFIG_MSG_LEN) :: msgs(ICE_CONFIG_MAX_MSGS)
@@ -837,6 +838,7 @@ contains
 
       call ice_config_check(cfg, msgs, n)
       do i = 1, n
+         call error_ring_push(trim(msgs(i)))
          call logger%error(trim(msgs(i)))
       end do
       if (n > 0) has_error = .true.

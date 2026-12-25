@@ -140,7 +140,7 @@ def _curated_classes():
         for name, cls in inspect.getmembers(mod, inspect.isclass):
             if cls.__module__ != mod.__name__ or not hasattr(cls, "apply"):
                 continue
-            needs_args = any(
+            needs_args = cls is boundaries.OceanEdgeFiles or any(
                 p.default is p.empty and p.kind == p.POSITIONAL_OR_KEYWORD
                 for p in inspect.signature(cls).parameters.values())
             if not needs_args:

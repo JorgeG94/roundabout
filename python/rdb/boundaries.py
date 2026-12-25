@@ -19,7 +19,10 @@ last-writer-wins bug the raw config has no way to catch).
 
 from __future__ import annotations
 
-from ._errors import ConfigConflictError, RdbUnsupportedError
+from pathlib import Path
+
+from ._errors import ConfigConflictError, RdbIOError, RdbUnsupportedError
+from ._options import check_options, write_options
 
 _EDGES = ("west", "east", "south", "north")
 
@@ -289,3 +292,81 @@ class SpongeMap:
             setattr(config.ocean_sponge, f"{edge}_width", int(width))
             setattr(config.ocean_sponge, f"{edge}_strength",
                     float(strength))
+
+
+class OceanEdgeFiles:
+    """The ocean beyond the open edges, from NetCDF files.
+    -> `[ocean.obc_data]`.
+
+    ``OceanEdgeFiles(west=None, east=None, south=None, north=None,
+    **options)``: a file per edge, as ``tools/ocean_edge_to_model.f90``
+    writes them, next to ``Boundaries(...)``, which says what kind of open
+    edge it is. ``options`` are the other knobs of the group (``var_temp``,
+    ``ssh_offset``, ...); a variable name of ``""`` is not read.
+    """
+
+    def __init__(self, west=None, east=None, south=None, north=None,
+                 **options):
+        files = _edge_files("OceanEdgeFiles", west, east, south, north)
+        if not files:
+            raise ValueError("OceanEdgeFiles needs a file for an edge")
+        self.options = check_options("OceanEdgeFiles", "ocean_obc_data",
+                                     dict(options, **files))
+
+    def apply(self, config):
+        write_options(config, "ocean_obc_data", self.options)
+
+
+class IceInflow:
+    """Sea ice beyond an open edge, for `IceBoundaries`: ``IceInflow(
+    concentration, thickness, snow=None, temperature=None)``."""
+
+    def __init__(self, concentration, thickness, snow=None,
+                 temperature=None):
+        self.values = {"conc": concentration, "h_ice": thickness,
+                       "h_snow": snow, "t_ice": temperature}
+
+
+class IceBoundaries:
+    """What the sea ice does at an open ocean edge. -> `[ocean.ice_obc]`.
+
+    ``IceBoundaries(west=None, east=None, south=None, north=None,
+    **options)``. An edge is ``"closed"`` (land for the ice),
+    ``"zero_gradient"`` (ice leaves and returns as it is at the edge), an
+    `IceInflow`, or the path of a file from ``tools/ice_edge_to_model.f90``.
+    Goes in ``boundaries=`` next to ``Boundaries(...)``; the model asks for
+    one on every open edge of a run with moving ice.
+    """
+
+    def __init__(self, west=None, east=None, south=None, north=None,
+                 **options):
+        given = dict(options)
+        for edge, value in (("west", west), ("east", east),
+                            ("south", south), ("north", north)):
+            if value is None:
+                continue
+            if isinstance(value, IceInflow):
+                given[edge] = "prescribed"
+                given.update({f"{edge}_{k}": v
+                              for k, v in value.values.items()})
+            elif value in ("closed", "zero_gradient"):
+                given[edge] = value
+            else:
+                given[edge] = "file"
+                given.update(_edge_files("IceBoundaries", **{edge: value}))
+        self.options = check_options("IceBoundaries", "ocean_ice_obc", given)
+
+    def apply(self, config):
+        write_options(config, "ocean_ice_obc", self.options)
+
+
+def _edge_files(owner, west=None, east=None, south=None, north=None):
+    out = {}
+    for edge, path in (("west", west), ("east", east), ("south", south),
+                       ("north", north)):
+        if path is None:
+            continue
+        if not Path(path).is_file():
+            raise RdbIOError(f"{owner}: {edge} file not found: {path}")
+        out[f"{edge}_file"] = str(path)
+    return out

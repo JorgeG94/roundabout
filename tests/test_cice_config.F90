@@ -11,6 +11,7 @@ module test_cice_config
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_CONFIG_VALIDATE
+   use rdb_error_ring, only: error_ring_clear, error_ring_count
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX
    use rdb_ice_params, only: ICE_ADVECT_UPWIND, ICE_ADVECT_REMAP, ice_params_t, ICE_CONSTANTS_ICEPACK, ICE_CONSTANTS_CESM, &
                              ICE_TFRZ_LINEAR_SALT, ICE_TFRZ_CONSTANT, ICE_TFRZ_MINUS1P8, &
@@ -18,7 +19,7 @@ module test_cice_config
    use rdb_ice_shortwave, only: ice_albedo_fhtan, ice_albedos_ccsm3, ice_absorbed_ccsm3, &
                                 ICE_ALBICEV_DEFAULT, ICE_ALBICEI_DEFAULT, ICE_ALBSNOWV_DEFAULT, &
                                 ICE_ALBSNOWI_DEFAULT, ICE_AHMAX_DEFAULT, ICE_SNOWPATCH_DEFAULT
-   use rdb_ice_config, only: ice_params_from_config, ice_config_check, &
+   use rdb_ice_config, only: ice_params_from_config, ice_config_check, ice_config_validate, &
                              ICE_CONFIG_MSG_LEN, ICE_CONFIG_MAX_MSGS
    implicit none
    private
@@ -50,6 +51,7 @@ contains
                   new_unittest("bound_salinity_floor_below_freezing", test_bound_salinity_floor), &
                   new_unittest("ahmax_nonpositive_refused", test_ahmax), &
                   new_unittest("all_reasons_reported", test_all_reasons), &
+                  new_unittest("reasons_kept_for_the_c_api", test_refusal_is_kept), &
                   new_unittest("constants_sets_select", test_constants_sets), &
                   new_unittest("params_round_trip", test_round_trip), &
                   new_unittest("ridge_atm_floe_defaults_are_upstream", test_ridge_atm_defaults), &
@@ -141,6 +143,22 @@ contains
       end do
       call check(error, found, "refusal containing '"//needle//"' for: "//extra)
    end subroutine expect_refusal
+
+   subroutine test_refusal_is_kept(error)
+      !! `ice_config_validate` leaves each reason in the error ring, where the C API reads it.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      logical :: refused
+
+      call parse("[ocean.ice]"//new_line('a')//'enable = true'//new_line('a')// &
+                 'scheme = "cice"'//new_line('a')//'dynamics = false'//new_line('a'), cfg, error)
+      if (allocated(error)) return
+      call error_ring_clear()
+      refused = .false.
+      call ice_config_validate(cfg, refused)
+      call check(error, refused .and. error_ring_count() == count_msgs(cfg), &
+                 "every refusal is in the error ring")
+   end subroutine test_refusal_is_kept
 
    subroutine test_defaults(error)
       type(error_type), allocatable, intent(out) :: error

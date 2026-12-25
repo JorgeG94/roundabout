@@ -277,21 +277,21 @@ int rdb_ocean_stage_balance(rdb_ocean_handle handle, int mode, int ref_level);
 int rdb_ocean_create_finalize(rdb_ocean_handle *handle);
 
 /* Stateless (no handle — like rdb_working_precision()): the minimum
- * nghost for a given scheme/topology selection, folding the library's six
+ * nghost for a given scheme/topology selection, folding the library's
  * scattered minimum-nghost rules (PV-advection WENO order, tracer
  * reconstruction WENO order, periodic topology, tripolar fold,
- * MPI-decomposed run, kappa-shear vertex form) behind ONE query, so a
+ * MPI-decomposed run, kappa-shear vertex form, CICE sea ice) behind ONE query, so a
  * caller sizing a grid's halo before create() agrees with what
  * create_finalize() will itself enforce. A zero-length scheme string
  * means "unset" (baseline 2, the centered/PPM/non-periodic/single-rank
- * floor). Nonzero = true for the four topology/scheme flags. Always
+ * floor). Nonzero = true for the five topology/scheme flags. Always
  * succeeds (returns a halo width, never a status code). */
 int rdb_ocean_required_halo(const char *pv_adv_scheme,
                                int pv_adv_scheme_len,
                                const char *tracer_recon,
                                int tracer_recon_len, int periodic,
                                int tripolar_fold, int decomposed,
-                               int kappa_shear_at_vertex);
+                               int kappa_shear_at_vertex, int ice_cice);
 
 /* ---- Queries -------------------------------------------------------
  * Every query below returns RDB_OCEAN_ERR_BAD_HANDLE on a bad handle and
