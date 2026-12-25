@@ -1,9 +1,9 @@
-"""P5 D2.1/D2.2/D2.3 -- topology, grids, and the immersed bottom (bathymetry).
+"""Topology, grids, and the immersed bottom (bathymetry).
 
-Every class here is a WRITER over the P4 generated `Config` (D2.0 rule 1):
+Every class here is a WRITER over the generated `Config`:
 its only effect is `.apply(config)` setting named knobs, or -- for the one
 array-shaped object, `Bathymetry` -- carrying a normalised interior array
-plus enough metadata for `rdb._compose` to stage it through the P2.5
+plus enough metadata for `rdb._compose` to stage it through the
 pending/finalize window. This module states the mapping
 and the guards, not the rationale.
 
@@ -34,21 +34,21 @@ def _reject_z(z):
             "z= is not supported: Roundabout has no explicit vertical-grid "
             "input in any form (no interface list) -- only nz_layers + "
             "vcoord_type + scalar family parameters. Use nz= (on the grid's "
-            "`size`) and vcoord= (on Model(...)) instead. See D6.4.")
+            "`size`) and vcoord= (on Model(...)) instead.")
 
 
 class Topology(enum.Enum):
     """Per-dimension domain topology (mirrors Oceananigans Periodic/Bounded).
 
     PERIODIC wraps BOTH edges by construction (the config's per-edge
-    'periodic' spelling collapses to this single per-dimension flag,
-    D2.1). BOUNDED has two physical ends; what happens there is a
+    'periodic' spelling collapses to this single per-dimension
+    flag). BOUNDED has two physical ends; what happens there is a
     `boundaries=` condition, set separately on `Model(...)`.
 
     There is no FLAT -- Oceananigans' Flat is compile-time dispatch to
     zero/identity operators; Roundabout's ny=1 still runs live differencing.
     The string "flat" (any case) in a topology tuple raises
-    RdbUnsupportedError (D6.5).
+    RdbUnsupportedError.
     """
     PERIODIC = "periodic"
     BOUNDED = "bounded"
@@ -64,8 +64,7 @@ def _check_topology(topology):
                 "Topology.FLAT has no analogue: Oceananigans' Flat is "
                 "compile-time dispatch to zero/identity operators; "
                 "Roundabout's ny=1 (or nx=1) still runs live differencing "
-                "kernels. Use a size-1 dimension with BOUNDED, not Flat. "
-                "See D6.5.")
+                "kernels. Use a size-1 dimension with BOUNDED, not Flat.")
         if isinstance(t, Topology):
             out.append(t)
         else:
@@ -81,7 +80,7 @@ def required_halo(*, periodic=False, pv_advection="centered",
     queried directly from the Fortran (`rdb_ocean_required_halo`, a
     stateless ABI call, no handle needed) so this NEVER re-implements the
     scattered minimum-nghost rules in Python, where they would drift
-    (D2.2). `halo=None` on a grid derives through this; `halo=` given and
+    `halo=None` on a grid derives through this; `halo=` given and
     short raises, naming the binding rule.
     """
     lib = _ffi.get_lib()
@@ -115,7 +114,7 @@ class RectilinearGrid(_GridBase):
     axis_units="meters", radius=None)``
 
     ``size=(nx, ny, nz)`` -- nz is a LAYER COUNT (-> `[nonhydrostatic]
-    nz_layers`), not an interface list (D6.4). Give exactly one of
+    nz_layers`), not an interface list. Give exactly one of
     ``extent=(Lx, Ly[, Lz])`` or ``x=(lo, hi), y=(lo, hi)`` -- in
     METRES under the default ``axis_units="meters"``, in DEGREES under
     ``axis_units="degrees"`` (see below; a non-zero ``x=``/``y=`` origin
@@ -393,7 +392,7 @@ class Bathymetry:
     never by the caller.
 
     ``convention`` is REQUIRED, no default -- the single most dangerous
-    argument in this API (D6.2): ``"depth_positive_down"`` is Roundabout's own
+    argument in this API: ``"depth_positive_down"`` is Roundabout's own
     ``%barotropic%b`` (a 4000 m deep cell is +4000.0);
     ``"height_positive_up"`` is GEBCO/ETOPO/Oceananigans (the same cell is
     -4000.0). Getting this backwards makes every cell read as land -- a
@@ -412,7 +411,7 @@ class Bathymetry:
         if convention not in _CONVENTIONS:
             raise ValueError(
                 f"convention must be one of {_CONVENTIONS!r} (no default "
-                f"exists -- see D6.2), got {convention!r}")
+                f"exists), got {convention!r}")
         self.convention = convention
         self.land_threshold = land_threshold
         self.minimum_depth = minimum_depth
@@ -450,7 +449,7 @@ class Bathymetry:
                 f"convention={convention!r} (median depth {median!r} m, "
                 f"land_threshold={land_threshold} m). This is almost "
                 f"always the sign convention read backwards -- try "
-                f"convention={other!r}. See D6.2.")
+                f"convention={other!r}.")
         if wet_fraction < 0.01:
             warnings.warn(
                 f"Bathymetry: only {wet_fraction * 100:.3f}% wet cells "

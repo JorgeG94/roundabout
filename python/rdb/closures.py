@@ -1,13 +1,13 @@
-"""P5 D2.7-D2.9 -- vertical closures, lateral closures, and bottom drag: one
+"""Vertical closures, lateral closures, and bottom drag: one
 composed ``closures=[...]`` list on `Model(...)`.
 
-Every object here writes only its own knobs (D2.0 rule 1); the CROSS-object
+Every object here writes only its own knobs; the CROSS-object
 compose-time checks (KPP xor EPBL, Bryan-Lewis xor Henyey, Henyey needs a
 non-cartesian grid, MEKE backscatter needs a non-zero biharmonic backstop,
 `ImplicitVerticalFriction(bbl_glue=True)`'s three-prerequisite chain) live in
 `rdb._compose._compose_closures`, because they need two (or three)
 objects -- and, for Henyey, the grid -- in view at once, which no single
-object's `apply()` can see. See 06_python_surface_design.md D2.7/D2.8.
+object's `apply()` can see.
 """
 
 from __future__ import annotations

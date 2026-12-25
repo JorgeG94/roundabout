@@ -235,6 +235,20 @@ site's per-compiler MPI module, conda-forge's `openmpi` (a gfortran-15 build,
 resolved in the same solve as the compiler), or NVHPC's bundled HPC-X, whose
 modules are nvfortran-built.
 
+## Python
+
+`python/rdb` drives the model from Python: it builds the configuration, steps
+the solver in the same process and reads and writes its fields. It needs the
+shared library and no Python package. One process, one model, no MPI.
+
+```bash
+cmake -B build_shared -S . -DRDB_BUILD_SHARED=ON && cmake --build build_shared
+export PYTHONPATH=$PWD/python
+python3 -c "import rdb; print(rdb.available_diagnostics())"
+```
+
+The guide is [`rdb_docs/source/python_interface.rst`](rdb_docs/source/python_interface.rst).
+
 ## Project Layout
 
 ```
@@ -246,7 +260,9 @@ src/
   ALE/  tracer/  equation_of_state/  pressure_force/  parameterizations/  framework/   shared physics
   bgc/             WOMBAT-lite ocean biogeochemistry (opt-in, [ocean.wombatlite])
   driver/  io/  comm/    lifecycle, NetCDF I/O, MPI facade
+  api/             the C interface (include/rdb_ocean.h), used by Python
 app/main.F90       thin entry — calls driver_run
+python/rdb/        the Python driver
 tests/  benchmarks/  validation_examples/  docs/
 ```
 

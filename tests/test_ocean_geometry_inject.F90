@@ -1,10 +1,9 @@
-!! Unit tests for P2.5 pre-create geometry injection: the two-phase
+!! Unit tests for pre-create geometry injection: the two-phase
 !! create (`rdb_ocean_create_pending` -> `rdb_ocean_stage_*` ->
 !! `rdb_ocean_create_finalize`), bathymetry sign validation + ghost
 !! fill (`rdb_ocean_bathymetry_inject`), grid-owns-periodicity topology
 !! injection (`ocean_bc_state_set_topology`), and the folded
-!! `required_halo` query. See `docs/ocean_python_api_plan.md` S5b/S6 and
-!! `tmp_local_artifacts/python_ffi_scope/06_python_surface_design.md` D6.2.
+!! `required_halo` query.
 !!
 !! Mixed style, deliberately: the create()-path tests drive the real
 !! `bind(c)` ABI (the same entry points a Python/C caller uses), while the
@@ -267,7 +266,7 @@ contains
       !! (create_pending -> stage_bathymetry -> create_finalize) and
       !! assert the resulting `%barotropic%b` interior matches, cell for
       !! cell, what `topo_config="seamount"` produces through the ordinary
-      !! config path — same field, two routes (the headline P2.5 test).
+      !! config path — same field, two routes.
       type(error_type), allocatable, intent(out) :: error
       type(c_ptr) :: handle, ptr
       character(len=:), allocatable :: nml
@@ -531,7 +530,7 @@ contains
    end subroutine test_bad_shape_deferred
 
    subroutine test_topology_injection(error)
-      !! `ocean_bc_state_set_topology` (P2.5): forces per-dimension
+      !! `ocean_bc_state_set_topology`: forces per-dimension
       !! periodicity and back-fills the edge tags on the periodic axis
       !! ONLY -- the non-periodic axis keeps whatever it already had.
       type(error_type), allocatable, intent(out) :: error

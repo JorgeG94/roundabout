@@ -1,4 +1,4 @@
-"""D3 — field/state access: interior-by-default, lazy-sync, read-only views.
+"""Field and state access: interior-by-default, lazy-sync, read-only views.
 
 Implements five decisions, under the stdlib-only constraint (numpy
 is used where it is installed and never required):
@@ -87,7 +87,7 @@ class Field:
 
     def _fresh(self):
         """Bring the host buffer up to date if the solver has moved on.
-        Silent re-sync; never raises for staleness (D3.4) -- see module
+        Silent re-sync; never raises for staleness -- see module
         docstring point 4."""
         self._alive()
         # ALWAYS ask the library: `rdb_ocean_refresh_host` is gated on the
@@ -377,7 +377,7 @@ def _offsets(axes, shape):
 
 class DiagnosticField(Field):
     """A read-only view onto the diag manager's OWN ``output_buffer`` for
-    one registered diagnostic (P7) — no NetCDF round-trip.
+    one registered diagnostic — no NetCDF round-trip.
 
     Unlike :class:`Field`, the generation is the diagnostic's own
     per-fire counter, not the outer step count, and needs no separate

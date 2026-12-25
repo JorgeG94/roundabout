@@ -1,5 +1,5 @@
 !! Named status codes for the ocean solver-creation path's optional `ierr`
-!! out-arguments (`docs/ocean_python_api_plan.md`).
+!! out-arguments.
 module rdb_ocean_status
    !! A library cannot abort its host process. Every procedure on the solver-creation path
    !! (config parse/validate, the `configure_ocean_*` setup chain, IC seeding) takes an

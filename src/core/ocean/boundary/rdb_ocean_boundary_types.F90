@@ -738,7 +738,7 @@ contains
 
    subroutine ocean_bc_state_set_topology(this, periodic_x, periodic_y, ierr)
       !! Pre-create grid topology injection: force per-dimension periodicity
-      !! (the grid owns periodicity, see `docs/ocean_python_api_plan.md` S5b)
+      !! (the grid owns periodicity)
       !! instead of the per-edge `[ocean.bc]` tags. Sets `periodic_x`/`periodic_y`
       !! and back-fills both edge tags on each periodic axis, so a west/east or
       !! south/north mismatch cannot be expressed. Other axes keep the tags

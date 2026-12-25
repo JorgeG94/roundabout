@@ -97,7 +97,7 @@ class LandfastIce:
 class SuspendedFrazil:
     """Frazil crystals carried by the water, which become sea ice where they
     surface. -> `[ocean.ice_frazil] enable=true`; the arguments are its knobs,
-    for example ``SuspendedFrazil(radius=5e-4)``."""
+    for example ``SuspendedFrazil(radius=5e-4)``. Needs ``SeaIce("cice")``."""
 
     def __init__(self, **options):
         self.options = check_options("SuspendedFrazil", "ocean_ice_frazil",

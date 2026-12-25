@@ -1,6 +1,5 @@
 """Library discovery, working_precision, and the create/step/destroy
-lifecycle, including the P0/P2/P2.5 hard-constraints from
-docs/ocean_python_api_plan.md S2."""
+lifecycle."""
 
 import rdb
 

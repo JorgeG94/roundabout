@@ -261,6 +261,13 @@ if(RDB_BUILD_SHARED)
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   install(FILES ${PROJECT_SOURCE_DIR}/include/rdb_ocean.h
           DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  # The Python package finds the library one directory up from its own.
+  install(
+    DIRECTORY ${PROJECT_SOURCE_DIR}/python/rdb
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/python
+    FILES_MATCHING
+    PATTERN "*.py"
+    PATTERN "__pycache__" EXCLUDE)
 endif()
 
 # Distributable core linked by the app + FFI: a SHARED .so when requested, else

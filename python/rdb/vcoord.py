@@ -1,5 +1,7 @@
-"""P5 D2.10 -- vertical coordinate. `[vcoord]`. NOT spelled `z=` -- see
-D6.4: Roundabout has no explicit vertical-grid input in any form.
+"""The vertical coordinate. `[vcoord]`.
+
+It is not called `z=`: Roundabout takes no list of levels in any form, only a
+number of layers, a kind of coordinate and its parameters.
 
 A parameter left out is not written, so it follows the model's default if that
 ever changes. Give it to pin it.
@@ -84,7 +86,7 @@ class ZStarFull:
     NOT offered: `stretching` / `n_surf`. `[vcoord] zstar_stretching`
     (default `"log"`) and `zstar_n_surf` are registered on the schema but
     never copied onto `ocean_state%vcoord` -- the ocean path always runs
-    `STRETCH_UNIFORM` / `n_surf=0` regardless (D5.6). Offering them here
+    `STRETCH_UNIFORM` / `n_surf=0` regardless. Offering them here
     would expose two dead knobs as live; use
     `model.config.vcoord.zstar_stretching` directly if you want the
     `RdbDeadKnobWarning` documenting exactly this.
