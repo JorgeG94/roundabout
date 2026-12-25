@@ -465,16 +465,17 @@ contains
 
    subroutine ocean_data_input_init(this, cfg)
       !! Allocate the field registry.  `cfg` is optional so `ocean_state_init` (called by many
-      !! tests with no `config_t`) builds a default-sized (16 slots, quiet) reader;
+      !! tests with no `config_t`) builds a reader of the `ocean_data_config_t` defaults;
       !! `ocean_state_init_from_config` re-calls this with the real `cfg%ocean%data`, which is
       !! safe because nothing is registered between the two calls.
       class(ocean_data_input_t), intent(inout) :: this
       type(ocean_data_config_t), intent(in), optional :: cfg
+      type(ocean_data_config_t) :: defaults
       integer :: max_fields
       logical :: verbose
 
-      max_fields = 16
-      verbose = .false.
+      max_fields = defaults%max_fields
+      verbose = defaults%verbose
       if (present(cfg)) then
          max_fields = cfg%max_fields
          verbose = cfg%verbose

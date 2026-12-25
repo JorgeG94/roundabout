@@ -26,7 +26,7 @@ module test_ocean_data_input
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_status, only: OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
    use rdb_ocean_data_input, only: ocean_data_input_t, &
                                    ocean_data_input_register_2d, &
                                    ocean_data_input_register_3d, &
@@ -64,6 +64,7 @@ contains
                   new_unittest("data_input_on_grid_exact", test_on_grid_exact), &
                   new_unittest("data_input_cyclic_wraparound", test_cyclic_wraparound), &
                   new_unittest("data_input_static_mode", test_static_mode), &
+                  new_unittest("data_input_default_capacity", test_default_capacity), &
                   new_unittest("data_input_scale_offset", test_scale_offset), &
                   new_unittest("data_input_oor_behaviour", test_oor_behaviour), &
                   new_unittest("data_input_bad_mode_aborts", test_bad_mode), &
@@ -455,6 +456,40 @@ contains
 
       call reader%destroy()
    end subroutine test_static_mode
+
+   ! ======================================================================
+   ! A default-sized registry holds an OM3 input plus the slab's reference
+   ! ======================================================================
+
+   subroutine test_default_capacity(error)
+      type(error_type), allocatable, intent(out) :: error
+
+      integer, parameter :: NX = 2, NY = 2, NT = 1
+      integer, parameter :: N_OM3 = 15, N_SLAB_REF = 2
+         !! Fields of `om3_1deg_75L.toml`, and those of `[ocean.atm_slab] flux_reference = "file"`.
+      type(ocean_data_input_t) :: reader
+      type(hgrid_t) :: grid
+      character(len=*), parameter :: FNAME = "test_data_input_capacity.nc"
+      real(wp) :: t_axis(NT), f(NX, NY, NT)
+      integer :: n, id, ierr
+
+      t_axis = 0.0_wp
+      f = 1.0_wp
+      call write_2d_time_file(FNAME, NX, NY, NT, t_axis, f)
+      grid = make_grid(NX, NY)
+
+      call reader%init()
+      do n = 1, N_OM3 + N_SLAB_REF
+         call ocean_data_input_register_2d(reader, FNAME, "field", grid, NX, NY, 1, 1, id, &
+                                           time_mode="static", ierr=ierr)
+         call check(error, ierr, OCEAN_STATUS_OK, &
+                    "the default registry must hold an OM3 input and the slab reference")
+         if (allocated(error)) return
+         call check(error, id, n, "fields are numbered in the order of registration")
+         if (allocated(error)) return
+      end do
+      call reader%destroy()
+   end subroutine test_default_capacity
 
    ! =================================================================
    ! T5 — scale/add_offset applied once at read.
