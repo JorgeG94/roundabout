@@ -1223,6 +1223,32 @@ class OceanShearAdjust(Group):
         vmin=1,
     )
 
+    bulk_length = Bool(
+        'bulk_length',
+        doc='Let the length l of the cap grow to the bulk length ri_m dU^2/dB of the layer being mixed (for coarse vertical grids)',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    spread = Bool(
+        'spread',
+        doc='Spread the diffusivity past the edges of the mixing layers over the decay length of their turbulence',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    c_q = Real(
+        'c_q',
+        doc='Factor on the turbulent kinetic energy that sets the decay length (inert unless spread)',
+        units='nondim',
+        required=False,
+        default=1.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
 
 class OceanSlopes(Group):
     """`[ocean.slopes]` -- Isopycnal (neutral) slope diagnostics (Griffies 1998)."""
@@ -9706,4 +9732,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 74
-N_KNOBS = 1063
+N_KNOBS = 1066

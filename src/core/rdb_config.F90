@@ -2455,6 +2455,15 @@ module rdb_config
       integer :: coarsest_factor = 8
          !! Layers merged on the coarsest grid of the cascade: a power of two >= 1. The grids are
          !! `coarsest_factor`, ..., 2, 1, 1.
+      logical :: bulk_length = .false.
+         !! Let the length `l` of the cap grow to the bulk length `ri_m dU**2/dB` of the layer being
+         !! mixed (`dU`, `dB` its velocity and buoyancy differences).
+      logical :: spread = .false.
+         !! Spread the diffusivity past the edges of the mixing layers over the decay length of their
+         !! turbulence (Jackson, Hallberg & Legg 2008).
+      real(wp) :: c_q = 1.0_wp
+         !! Factor on the turbulent kinetic energy that sets the decay length (>= 0). Inert unless
+         !! `spread`.
    end type ocean_shear_adjust_config_t
 
    type :: ocean_slopes_config_t

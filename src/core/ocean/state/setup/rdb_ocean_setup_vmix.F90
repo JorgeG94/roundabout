@@ -855,6 +855,9 @@ contains
       ocean_state%shadj%ri_m = cfg%ocean%shadj%ri_m
       ocean_state%shadj%c_r = cfg%ocean%shadj%c_r
       ocean_state%shadj%coarsest_factor = cfg%ocean%shadj%coarsest_factor
+      ocean_state%shadj%bulk_length = cfg%ocean%shadj%bulk_length
+      ocean_state%shadj%spread = cfg%ocean%shadj%spread
+      ocean_state%shadj%c_q = cfg%ocean%shadj%c_q
       ! The same EOS handle the dyn-core runs, so N2 is the model's own stratification.
       ocean_state%shadj%eos = ocean_state%eos
       ocean_state%shadj%rho0 = ocean_state%eos%rho0

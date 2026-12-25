@@ -222,6 +222,9 @@ Cascade shear adjustment: fixed-work interior shear mixing (alternative to kappa
 | `ri_m` | `0.25` | nondim | Marginal Richardson number the mixing restores (> 0) |
 | `c_r` | `0.089` | nondim | Growth-rate constant of the diffusivity cap c_r S l^2 (> 0) |
 | `coarsest_factor` | `8` |  | Layers merged on the coarsest grid, a power of two; the grids are coarsest_factor, ..., 2, 1, 1 |
+| `bulk_length` | `false` |  | Let the length l of the cap grow to the bulk length ri_m dU^2/dB of the layer being mixed (for coarse vertical grids) |
+| `spread` | `false` |  | Spread the diffusivity past the edges of the mixing layers over the decay length of their turbulence |
+| `c_q` | `1.0` | nondim | Factor on the turbulent kinetic energy that sets the decay length (inert unless spread) |
 
 ### [ocean.slopes]
 

@@ -147,6 +147,15 @@ contains
       pi => cfg%ocean%shadj%coarsest_factor
       call g%add(nml_int("coarsest_factor", pi, "Layers merged on the coarsest grid, a power of two; "// &
                          "the grids are coarsest_factor, ..., 2, 1, 1", min=1))
+      pl => cfg%ocean%shadj%bulk_length
+      call g%add(nml_logical("bulk_length", pl, "Let the length l of the cap grow to the bulk length "// &
+                             "ri_m dU^2/dB of the layer being mixed (for coarse vertical grids)"))
+      pl => cfg%ocean%shadj%spread
+      call g%add(nml_logical("spread", pl, "Spread the diffusivity past the edges of the mixing layers "// &
+                             "over the decay length of their turbulence"))
+      pr => cfg%ocean%shadj%c_q
+      call g%add(nml_real("c_q", pr, "Factor on the turbulent kinetic energy that sets the decay "// &
+                          "length (inert unless spread)", units="nondim", min=0.0_wp))
 
       call schema%add_group(g)
    end subroutine register_shear_adjust
