@@ -136,6 +136,7 @@ question. These consumers must NOT go through `rdb_vl_column_conc`; add any new 
 | diagnostic output-vcoord remap | zero weight | a NaN would be smeared over the target cells |
 | `rdb_ocean_cavity_flux` sampler | `cycle` | a filler carries no water to melt against |
 | `rdb_ocean_kappa_shear` | massless merge | the solve needs a well-conditioned grid |
+| `rdb_ocean_shear_adjust` | left out of the solved column | the donor's `c` would put the whole jump between two live layers on one of them, over half their distance |
 | `rdb_ocean_pressure_force` (`linear_dpa_face`) | the two-column average for the whole face | the exact form would multiply a filler's `rho0` by the live side's thickness |
 
 **Kernels stay diagnostic-agnostic.** No `diag%send` in a kernel. New derived quantities go into the diag

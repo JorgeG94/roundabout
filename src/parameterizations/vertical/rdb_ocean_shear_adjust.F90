@@ -12,6 +12,7 @@ module rdb_ocean_shear_adjust
    !! to `ri_m` (`sa_adjust`), at most `c_r S l**2` with `l` the thickness of the layer being mixed.
    !! The coarse grids carry the mixing across thick unstable layers, which one pass over thin
    !! layers cannot. There is no convergence loop and no state kept between steps.
+   !! Vanished layers are left out of the column that is solved (`sa_column_kernel`).
    !!
    !! Two options, both off by default: `bulk_length` lets `l` grow to the thickness the layer will
    !! have at `ri_m`, for grids that resolve it with one interface (`sa_adjust`); `spread` carries
@@ -22,9 +23,9 @@ module rdb_ocean_shear_adjust
    !! adds it to `kt` and `kv` (turbulent Prandtl number 1) every stage. Tracer points only.
    !! `kd_int(:,:,k)` is the bottom interface of layer `k`: bed (`1`) and surface (`nz+1`) are 0.
 #ifdef LFORTRAN_PASSING
-   use rdb_constants, only: wp, GRAVITY, H_DIV_EPS
+   use rdb_constants, only: wp, GRAVITY, H_VANISHED
 #else
-   use rdb_constants, only: WS_LANES, wp, GRAVITY, H_DIV_EPS
+   use rdb_constants, only: WS_LANES, wp, GRAVITY, H_VANISHED
 #endif
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
    use, intrinsic :: iso_fortran_env, only: int64
@@ -101,7 +102,7 @@ module rdb_ocean_shear_adjust
       !! Ratio of the decay length to the buoyancy length `sqrt(Q)/N`.
 
    ! Column workspace slots of `ws(SA_WL, SA_NSLOT, nz + 1, nblk)`, a region of `rdb_column_pool`.
-   ! Layer slots hold 1..nz, interface slots 1..nz+1, all bottom-up.
+   ! Layer slots hold 1..nz, interface slots 1..nz+1, all bottom-up, `nz` the live layers only.
    ! -- the gathered start-of-step column
    integer, parameter :: S_H = 1
    integer, parameter :: S_U = 2
@@ -344,6 +345,12 @@ contains
       !! One `do concurrent` over `nwork` workers; worker `w` solves columns `w, w + nwork, ...` in
       !! its lane of `ws`. A column with no unstable interface costs one sweep, any other the same
       !! fixed work, so a fixed schedule balances. Dry columns get 0.
+      !!
+      !! Only the live layers (`rdb_vl_is_live`) are gathered and solved. A vanished layer holds no
+      !! water and keeps an old velocity, T and S, whose jumps over its thickness would read as an
+      !! arbitrarily strong shear or stratification. All interfaces between two live layers take the
+      !! diffusivity of the one interface the two share in the solve; below the lowest and above the
+      !! highest live layer it is 0.
       integer, intent(in) :: nx, ny, nz
       integer, intent(in) :: nwork, nzw, nblk
          !! Workers; levels and blocks of `ws`.
@@ -363,10 +370,12 @@ contains
       real(wp), intent(inout) :: ws(SA_WL, SA_NSLOT, nzw, nblk)
 
       integer :: w, lane, blk, cell, i, j, k
+      integer :: n_live
+         !! Live layers of the column; when scattering, those below interface `k`.
       logical :: active
 
       !$acc data present(ws)
-      do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, active)
+      do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, n_live, active)
          lane = mod(w - 1, SA_WL) + 1
          blk = (w - 1)/SA_WL + 1
          !$acc loop seq
@@ -375,24 +384,31 @@ contains
             j = (cell - 1)/nx + 1
             active = wet_mask(i, j) > 0.0_wp
             if (active) then
-               ! Velocities averaged to the tracer point. The thickness is only guarded against 0:
-               ! a vanished layer keeps its own (negligible) weight.
+               ! Velocities averaged to the tracer point.
+               n_live = 0
                !$acc loop seq
                do k = 1, nz
-                  ws(lane, S_H, k, blk) = max(h_layer(i, j, k), H_DIV_EPS)
-                  ws(lane, S_U, k, blk) = 0.5_wp*(u_face(i, j, k) + u_face(i + 1, j, k))
-                  ws(lane, S_V, k, blk) = 0.5_wp*(v_face(i, j, k) + v_face(i, j + 1, k))
-                  ws(lane, S_T, k, blk) = t_conc(i, j, k)
-                  ws(lane, S_S, k, blk) = s_conc(i, j, k)
+                  if (rdb_vl_is_live(h_layer(i, j, k))) then
+                     n_live = n_live + 1
+                     ws(lane, S_H, n_live, blk) = h_layer(i, j, k)
+                     ws(lane, S_U, n_live, blk) = 0.5_wp*(u_face(i, j, k) + u_face(i + 1, j, k))
+                     ws(lane, S_V, n_live, blk) = 0.5_wp*(v_face(i, j, k) + v_face(i, j + 1, k))
+                     ws(lane, S_T, n_live, blk) = t_conc(i, j, k)
+                     ws(lane, S_S, n_live, blk) = s_conc(i, j, k)
+                  end if
                end do
-               call sa_find_unstable(nzw, ws(lane, 1, 1, blk), nz, ri_m, rho0, eos, active)
+               call sa_find_unstable(nzw, ws(lane, 1, 1, blk), n_live, ri_m, rho0, eos, active)
             end if
             if (active) then
-               call sa_cascade(nzw, ws(lane, 1, 1, blk), nz, dt, ri_m, c_r, coarsest, nlev, use_bulk, rho0, eos)
-               if (use_spread) call sa_spread(nzw, ws(lane, 1, 1, blk), nz, c_q)
+               call sa_cascade(nzw, ws(lane, 1, 1, blk), n_live, dt, ri_m, c_r, coarsest, nlev, use_bulk, rho0, eos)
+               if (use_spread) call sa_spread(nzw, ws(lane, 1, 1, blk), n_live, c_q)
+               ! Interface `n + 1` of the solved column lies on top of its `n`th layer.
+               n_live = 0
+               kd_int(i, j, 1) = 0.0_wp
                !$acc loop seq
-               do k = 1, nz + 1
-                  kd_int(i, j, k) = ws(lane, S_KD, k, blk)
+               do k = 1, nz
+                  if (rdb_vl_is_live(h_layer(i, j, k))) n_live = n_live + 1
+                  kd_int(i, j, k + 1) = ws(lane, S_KD, n_live + 1, blk)
                end do
             else
                !$acc loop seq
@@ -829,5 +845,6 @@ contains
 #include "rdb_safe_math_core.inc"
 #include "rdb_teos10_ct.inc"
 #include "rdb_eos_specvol_derivs.inc"
+#include "rdb_vanished_layer.inc"
 
 end module rdb_ocean_shear_adjust
