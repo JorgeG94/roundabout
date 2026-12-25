@@ -87,8 +87,6 @@ module rdb_ocean_dyn
    use rdb_ocean_isopycnal_slopes, only: ocean_slopes_t, ocean_slopes_compute
    use rdb_ocean_kappa_shear, only: ocean_kappa_shear_t, kappa_shear_compute, &
                                     kappa_shear_merge_into_kv_kt
-   use rdb_ocean_shear_adjust, only: ocean_shear_adjust_t, shear_adjust_compute, &
-                                     shear_adjust_merge_into_kv_kt
    use rdb_ocean_ke_probe, only: ke_probe_t, ke_probe_sample, ke_probe_coradv_split
    use rdb_ocean_lateral_mix, only: ocean_lateral_mix_t, ocean_lateral_mix_compute
    use rdb_ocean_meke, only: ocean_meke_t, meke_step, meke_backscatter_apply
@@ -119,6 +117,8 @@ module rdb_ocean_dyn
    use rdb_ocean_remap, only: ocean_apply_ale_remap_step, &
                               ocean_remap_scan_preconditions, &
                               OCEAN_REMAP_PRECOND_RTOL
+   use rdb_ocean_shear_adjust, only: ocean_shear_adjust_t, shear_adjust_compute, &
+                                     shear_adjust_merge_into_kv_kt
    use rdb_ocean_sponge, only: ocean_sponge_apply, ocean_sponge_apply_tracers, &
                                ocean_sponge_apply_maps, ocean_sponge_t
    use rdb_ocean_sss_restore, only: ocean_sss_restore_apply

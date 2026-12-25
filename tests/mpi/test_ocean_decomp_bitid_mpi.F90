@@ -292,7 +292,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
-                                                 "obc_sponge_east", "closures", "closures_lb", "closures_win", "closures_shadj", "file_readers", &
+                                   "obc_sponge_east", "closures", "closures_lb", "closures_win", "closures_shadj", "file_readers", &
                                                  "file_readers_zstar_full", "file_readers_zstar", "sea_ice", &
                                                  "sea_ice_transport", "tripolar", "visc_rem_chain", "sea_ice_fold", &
                                                  "sea_ice_fold_nodyn", "sss_restore", "gm_ebt_struct", "gm_fgnv", &

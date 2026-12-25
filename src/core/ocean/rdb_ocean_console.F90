@@ -509,7 +509,7 @@ contains
          end if
       end if
       if (cfg%ocean%shadj%enable) then
-         write (factor_text, '(i0)') cfg%ocean%shadj%coarsest_factor
+         write (factor_text, "(i0)") cfg%ocean%shadj%coarsest_factor
          call print_startup_detail("Shear adjustment", "interior closure enabled (ri_m="// &
                                    trim(format_startup_real(cfg%ocean%shadj%ri_m))// &
                                    "; c_r="//trim(format_startup_real(cfg%ocean%shadj%c_r))// &

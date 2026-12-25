@@ -43,7 +43,6 @@ module rdb_ocean_state
    use rdb_ocean_horizontal_viscosity, only: ocean_horizontal_viscosity_t
    use rdb_ocean_isopycnal_slopes, only: ocean_slopes_t
    use rdb_ocean_kappa_shear, only: ocean_kappa_shear_t
-   use rdb_ocean_shear_adjust, only: ocean_shear_adjust_t
    use rdb_ocean_lateral_mix, only: ocean_lateral_mix_t
    use rdb_ocean_load_tracers, only: ocean_load_tracers_register, ocean_load_tracers_seed
    use rdb_ocean_meke, only: ocean_meke_t
@@ -57,6 +56,7 @@ module rdb_ocean_state
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_register, ocean_pseudo_salt_seed
    use rdb_ocean_redi, only: ocean_redi_t
    use rdb_ocean_restart, only: ocean_restart_t, restart_registry_t
+   use rdb_ocean_shear_adjust, only: ocean_shear_adjust_t
    use rdb_ocean_sponge, only: ocean_sponge_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t
