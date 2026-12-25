@@ -48,6 +48,7 @@ module test_ocean_restart_engine
    character(len=*), parameter :: LOADS_RUNOFF = "rsw_loads_runoff.nc"
    character(len=*), parameter :: LOADS_SSS = "rsw_loads_sss.nc"
    character(len=*), parameter :: DUST_FILE = "rsw_dust.nc"
+   character(len=*), parameter :: SLAB_REF_FILE = "rsw_slab_ref.nc"
    character(len=*), parameter :: ATM_FILE = "rsw_atm.nc"
    character(len=*), parameter :: ATM_LIST = "rsw_atm.list"
    character(len=*), parameter :: ATM_SW0_FILE = "rsw_atm_sw0.nc"
@@ -95,6 +96,7 @@ contains
                   new_unittest("restart_engine_bit_exact_cice_bulk_freshwater", test_engine_bit_exact_cice_fw), &
                   new_unittest("restart_engine_bit_exact_atm_slab", test_engine_bit_exact_atm_slab), &
                   new_unittest("restart_engine_bit_exact_cice_atm_slab", test_engine_bit_exact_cice_atm_slab), &
+                  new_unittest("restart_engine_bit_exact_atm_slab_reference", test_engine_bit_exact_atm_slab_ref), &
                   new_unittest("restart_engine_atm_slab_from_older_file", test_engine_atm_slab_older_file), &
                   new_unittest("restart_engine_bit_exact_fw_mass_ratio1", test_engine_bit_exact_fw_mass_r1), &
                   new_unittest("restart_engine_bit_exact_fw_mass_ssp_rk2", test_engine_bit_exact_fw_mass_ssp), &
@@ -195,6 +197,11 @@ contains
       end if
       if (label == "wl_dust_def") then
          nml = wl_dust_nml(4, .false.)
+         return
+      end if
+      if (label == "fw_mass_atm_slab_ref") then
+         nml = case_nml("fw_mass_atm_slab")//'flux_reference = "file"'//NL//'shf_ref_file = "'//SLAB_REF_FILE//'"'//NL// &
+               'evap_ref_file = "'//SLAB_REF_FILE//'"'//NL
          return
       end if
       if (label == "fw_mass_atm_slab" .or. label == "cice_atm_slab") then
@@ -2339,6 +2346,37 @@ contains
       type(error_type), allocatable, intent(out) :: error
       call fw_mass_round_trip(error, "fw_mass_atm_slab", 3)
    end subroutine test_engine_bit_exact_atm_slab
+
+   subroutine test_engine_bit_exact_atm_slab_ref(error)
+      !! The same with reference fluxes that grow in time: they are not in the checkpoint, the reader brings them back.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 12, NY = 10
+      real(wp) :: f(NX, NY, 2)
+      integer :: ncid, dx_, dy_, dt_, v(3), i, j, e1, e2
+
+      do j = 1, NY
+         do i = 1, NX
+            f(i, j, 1) = 20.0_wp + 7.0_wp*real(mod(3*i + 5*j, 7), wp)
+         end do
+      end do
+      f(:, :, 2) = 40.0_wp*f(:, :, 1)
+      call nc_create_file(SLAB_REF_FILE, ncid)
+      call nc_def_dim(ncid, "x", NX, dx_)
+      call nc_def_dim(ncid, "y", NY, dy_)
+      call nc_def_dim(ncid, "time", 2, dt_)
+      call nc_def_var_3d(ncid, "aslab_shf", [dx_, dy_, dt_], v(1))
+      call nc_def_var_3d(ncid, "aslab_evap", [dx_, dy_, dt_], v(2))
+      call rdb_def_var_1d(ncid, "time", dt_, v(3))
+      call nc_put_att(ncid, v(3), "units", "seconds since 2000-01-01 00:00:00")
+      call nc_enddef(ncid)
+      e1 = nf90_put_var(ncid, v(1), f)
+      e2 = nf90_put_var(ncid, v(2), 1.0e-7_wp*f)
+      call rdb_put_var_1d(ncid, v(3), [0.0_wp, 86400.0_wp])
+      call nc_close(ncid)
+      call check(error, e1 == 0 .and. e2 == 0, "the reference file could not be written")
+      if (.not. allocated(error)) call fw_mass_round_trip(error, "fw_mass_atm_slab_ref", 3)
+      call delete_file(SLAB_REF_FILE)
+   end subroutine test_engine_bit_exact_atm_slab_ref
 
    subroutine test_engine_bit_exact_cice_atm_slab(error)
       !! The same over the CICE-port ice.

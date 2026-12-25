@@ -3791,6 +3791,23 @@ module rdb_config
       logical :: condensation = .true.
          !! Remove humidity above saturation and warm the slab by its latent
          !! heat.  The water is a diagnostic; it is not added to the rain.
+      character(len=8) :: flux_reference = "none"
+         !! `"none"`: the slab receives the whole surface flux. `"file"`: it
+         !! receives the flux minus the reference in `shf_ref_file` and
+         !! `evap_ref_file` (`rdb_atm_slab_input`).
+      character(len=256) :: shf_ref_file = ""
+         !! Model-grid NetCDF file of the reference sensible heat (W/m^2, +
+         !! upward, cell mean over water and ice), as `aslab_shf`.
+      character(len=256) :: evap_ref_file = ""
+         !! The same for the reference vapour flux (kg/m^2/s, + upward), as
+         !! `aslab_evap`; may be the file of the sensible heat.
+      character(len=64) :: shf_ref_var = "aslab_shf"
+         !! Variable of `shf_ref_file`, `(x, y, time)`.
+      character(len=64) :: evap_ref_var = "aslab_evap"
+         !! Variable of `evap_ref_file`, `(x, y, time)`.
+      character(len=16) :: ref_time_mode = "linear"
+         !! `"linear"`: records read at their dates. `"cyclic"`: one year of
+         !! records, repeated by calendar date. `"static"`: record 1 throughout.
    end type ocean_atm_slab_config_t
 
    type :: ocean_diag_config_t

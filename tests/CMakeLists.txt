@@ -1568,6 +1568,26 @@ if(RDB_ENABLE_NETCDF)
                                               "OMP_NUM_THREADS=1")
 endif()
 
+# tools/slab_reference_from_diag.f90 self-test: synthetic diagnostic files of
+# two ranks and a resumed run -> the reference fluxes of the slab atmosphere.
+# Host Fortran + NetCDF only.
+if(RDB_ENABLE_NETCDF)
+  add_executable(slab_reference_from_diag
+                 "${PROJECT_SOURCE_DIR}/tools/slab_reference_from_diag.f90")
+  target_link_libraries(slab_reference_from_diag PRIVATE netCDF::netcdff)
+  set_target_properties(
+    slab_reference_from_diag
+    PROPERTIES Fortran_MODULE_DIRECTORY
+               ${CMAKE_CURRENT_BINARY_DIR}/slab_reference_mod)
+  add_test(
+    NAME rdb_slab_reference_from_diag_selftest
+    COMMAND slab_reference_from_diag --selftest
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/tmp_local_artifacts)
+  set_tests_properties(
+    rdb_slab_reference_from_diag_selftest PROPERTIES LABELS "ocean" ENVIRONMENT
+                                                     "OMP_NUM_THREADS=1")
+endif()
+
 # tools/ocean_edge_to_model.f90 self-test: a coarse synthetic ocean -> the line
 # of an open edge. Host Fortran + NetCDF only.
 if(RDB_ENABLE_NETCDF)

@@ -4655,6 +4655,23 @@ contains
             has_error = .true.
          end if
       end if
+      ! ([time] start_date and the NetCDF build, which the reference needs too, are required by
+      ! [ocean.atm_forcing] above.)
+      if (trim(cfg%ocean%atm_slab%flux_reference) == "file") then
+         if (len_trim(cfg%ocean%atm_slab%shf_ref_file) == 0 .or. len_trim(cfg%ocean%atm_slab%evap_ref_file) == 0) then
+            call logger%error("[ocean.atm_slab] flux_reference='file' requires shf_ref_file and evap_ref_file "// &
+                              "(docs/howto/prepare_slab_reference_files.md)")
+            has_error = .true.
+         end if
+         if (len_trim(cfg%ocean%atm_slab%shf_ref_var) == 0 .or. len_trim(cfg%ocean%atm_slab%evap_ref_var) == 0) then
+            call logger%error("[ocean.atm_slab] flux_reference='file' requires shf_ref_var and evap_ref_var")
+            has_error = .true.
+         end if
+      else if (len_trim(cfg%ocean%atm_slab%shf_ref_file) > 0 .or. len_trim(cfg%ocean%atm_slab%evap_ref_file) > 0) then
+         call logger%error("[ocean.atm_slab] a reference file is set but flux_reference='none' would not read it; "// &
+                           "set flux_reference='file' or remove the file")
+         has_error = .true.
+      end if
    end subroutine atm_slab_validate
 
    subroutine wombatlite_validate(cfg, has_error)

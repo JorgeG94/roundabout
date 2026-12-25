@@ -305,6 +305,7 @@ if(RDB_ENABLE_NETCDF)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_ocean_sw_chl.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_atm_state.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_atm_slab.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_atm_slab_input.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_ocean_bulk_forcing.F90
     # WOMBATlite atmospheric CO2 series: host NetCDF read + run-span check.
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_co2_file.F90

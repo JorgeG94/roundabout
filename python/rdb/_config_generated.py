@@ -8971,6 +8971,60 @@ class OceanAtmSlab(Group):
         default=True,
     )
 
+    flux_reference = Enum(
+        'flux_reference',
+        doc='none: the slab receives the whole surface flux; file: the flux minus the reference in shf_ref_file and evap_ref_file',
+        units='',
+        required=False,
+        default='none',
+        allowed=('none', 'file'),
+    )
+
+    shf_ref_file = Str(
+        'shf_ref_file',
+        doc='Model-grid file of the reference sensible heat (W/m2, positive upward); required with flux_reference=file',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    evap_ref_file = Str(
+        'evap_ref_file',
+        doc='Model-grid file of the reference vapour flux (kg/m2/s, positive upward); may be shf_ref_file',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    shf_ref_var = Str(
+        'shf_ref_var',
+        doc='Variable name inside shf_ref_file',
+        units='',
+        required=False,
+        default='aslab_shf',
+        max_len=64,
+    )
+
+    evap_ref_var = Str(
+        'evap_ref_var',
+        doc='Variable name inside evap_ref_file',
+        units='',
+        required=False,
+        default='aslab_evap',
+        max_len=64,
+    )
+
+    ref_time_mode = Enum(
+        'ref_time_mode',
+        doc='linear: records at their dates; cyclic: one year of records repeated by calendar date; static: record 1 throughout',
+        units='',
+        required=False,
+        default='linear',
+        allowed=('linear', 'cyclic', 'static'),
+    )
+
 
 class OceanBulkFlux(Group):
     """`[ocean.bulk_flux]` -- Monin-Obukhov bulk-flux kernel (Large & Yeager 2004/2009)."""
@@ -9735,4 +9789,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 74
-N_KNOBS = 1066
+N_KNOBS = 1072
