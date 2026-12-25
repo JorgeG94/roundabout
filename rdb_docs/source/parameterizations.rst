@@ -329,6 +329,43 @@ interface to :math:`\mathrm{Ri}_m` exactly; the second is a turbulent growth
 rate, and the answer where :math:`N^2 \le 0`. The coarse grids carry the
 mixing across thick unstable layers, which one pass over thin layers cannot.
 
+Two options are off by default. ``bulk_length`` is for grids that hold the
+shear layer in one or two interfaces, where the thickness of the unstable
+interfaces says little about the layer that forms. It raises :math:`l` to at
+least the thickness the layer has once it is mixed to :math:`\mathrm{Ri}_m`,
+
+.. math::
+   :label: eq-shear-adjust-bulk
+
+   l_b = \frac{\mathrm{Ri}_m \, \bigl( \sum S \, \delta z \bigr)^2}
+              {\sum N^2 \, \delta z} ,
+
+the sums over the neighbouring interfaces that mix. It acts only where the cap
+binds, so mostly at short time steps.
+
+``spread`` lets the mixing reach past the edges of the unstable layer, as the
+turbulence of Jackson, Hallberg & Legg does. Where the column mixes, their
+local energy balance gives the turbulent kinetic energy that belongs to
+:math:`K_d`, with the gradients of the start-of-step column,
+
+.. math::
+   :label: eq-shear-adjust-spread
+
+   Q = c_q \, \frac{K_d \, S \, (1 - \mathrm{Ri})_+}
+                   {c_N \sqrt{\mathrm{Ri}} + c_S} ,
+   \qquad
+   \lambda = \min \Bigl( \lambda_0 \frac{\sqrt{Q}}{N} ,\; d \Bigr) ,
+   \qquad
+   K - \frac{\partial}{\partial z} \Bigl( \lambda^2
+       \frac{\partial K}{\partial z} \Bigr) = K_d ,
+
+with :math:`d` the distance to bed or surface, :math:`c_N = 0.24`,
+:math:`c_S = 0.14` and :math:`\lambda_0 = 0.82` the constants of kappa-shear.
+:math:`Q` is carried away from the interfaces that mix, up and down, with the
+decay :math:`e^{-\delta z / \lambda}`, and one tridiagonal solve, with
+:math:`K = 0` at bed and surface, gives the :math:`K` that replaces
+:math:`K_d`.
+
 The merge is **additive** into :math:`k_t` and :math:`k_v` (turbulent Prandtl
 number 1); with ``[ocean.epbl] combine = "max_shear"`` ePBL then adds only what
 exceeds it. Tracer points only; the constants are provisional.

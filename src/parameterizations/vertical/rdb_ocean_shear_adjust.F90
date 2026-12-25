@@ -13,6 +13,10 @@ module rdb_ocean_shear_adjust
    !! The coarse grids carry the mixing across thick unstable layers, which one pass over thin
    !! layers cannot. There is no convergence loop and no state kept between steps.
    !!
+   !! Two options, both off by default: `bulk_length` lets `l` grow to the thickness the layer will
+   !! have at `ri_m`, for grids that resolve it with one interface (`sa_adjust`); `spread` carries
+   !! the result past the edges of the mixing layers as their turbulence would (`sa_spread`).
+   !!
    !! Opt-in alternative to kappa-shear (`[ocean.shear_adjust]`; the two exclude each other), same
    !! seam: `shear_adjust_compute` at thermo cadence fills `kd_int`, `shear_adjust_merge_into_kv_kt`
    !! adds it to `kt` and `kv` (turbulent Prandtl number 1) every stage. Tracer points only.
@@ -22,6 +26,7 @@ module rdb_ocean_shear_adjust
 #else
    use rdb_constants, only: WS_LANES, wp, GRAVITY, H_DIV_EPS
 #endif
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
@@ -86,6 +91,15 @@ module rdb_ocean_shear_adjust
    integer, parameter :: SA_MIN_COARSE_LAYERS = 3
       !! A merged grid with fewer layers than this is skipped.
 
+   ! Constants of `sa_spread`: the 2008 set of Jackson, Hallberg & Legg (2008), J. Phys. Oceanogr. 38,
+   ! 1033-1053, as in the kappa-shear defaults (nondimensional).
+   real(wp), parameter :: SA_C_N = 0.24_wp
+      !! Decay of turbulent kinetic energy by stratification, `c_N N Q`.
+   real(wp), parameter :: SA_C_S = 0.14_wp
+      !! Decay of turbulent kinetic energy by shear, `c_S S Q`.
+   real(wp), parameter :: SA_LAMBDA = 0.82_wp
+      !! Ratio of the decay length to the buoyancy length `sqrt(Q)/N`.
+
    ! Column workspace slots of `ws(SA_WL, SA_NSLOT, nz + 1, nblk)`, a region of `rdb_column_pool`.
    ! Layer slots hold 1..nz, interface slots 1..nz+1, all bottom-up.
    ! -- the gathered start-of-step column
@@ -122,6 +136,20 @@ module rdb_ocean_shear_adjust
    integer, parameter :: S_N2 = 24
    integer, parameter :: SA_NSLOT = 24
       !! Number of workspace slots.
+   ! -- `bulk_length`: the projection is done with its super-diagonal when the gradients are formed
+   integer, parameter :: S_LB = S_CP
+      !! Bulk length of the run an interface belongs to.
+   ! -- `spread`: the slots of the last grid of the cascade, which is finished
+   integer, parameter :: S_DIST = S_HC
+      !! Distance to the nearer of bed and surface.
+   integer, parameter :: S_NF = S_UC
+      !! Buoyancy frequency of the start-of-step column.
+   integer, parameter :: S_Q = S_VC
+      !! Turbulent kinetic energy at its source.
+   integer, parameter :: S_QUP = S_TC
+      !! The same, carried upward.
+   integer, parameter :: S_LAM2 = S_SC
+      !! Square of the decay length.
 
    type :: ocean_shear_adjust_t
       logical :: is_init = .false.
@@ -134,6 +162,12 @@ module rdb_ocean_shear_adjust
          !! Growth-rate constant of the diffusivity cap `c_r S l**2` (nondimensional, > 0).
       integer :: coarsest_factor = 8
          !! Layers merged on the coarsest grid: a power of two >= 1 (1: the full column, twice).
+      logical :: bulk_length = .false.
+         !! Let `l` of the cap grow to the bulk length of the layer being mixed.
+      logical :: spread = .false.
+         !! Spread the diffusivity past the edges of the mixing layers.
+      real(wp) :: c_q = 1.0_wp
+         !! Factor on the turbulent kinetic energy `spread` takes from the diffusivity (>= 0).
       type(eos_t) :: eos
          !! Value copy of the run's equation of state, set at configure.
       real(wp) :: rho0 = 1035.0_wp
@@ -155,6 +189,9 @@ module rdb_ocean_shear_adjust
       procedure, non_overridable :: exit_data => ocean_shear_adjust_exit_data
       procedure, non_overridable :: bytes => ocean_shear_adjust_bytes
    end type ocean_shear_adjust_t
+
+   ! Position-independent exp (`rdb_sm_*`), so a decomposed run is bitwise the one-rank run.
+#include "rdb_safe_math_consts.inc"
 
 contains
 
@@ -294,15 +331,16 @@ contains
       call profiler_start("shadj_column_kernel")
       call sa_column_kernel(grid%nx_total, grid%ny_total, ms%nz_ml, this%nwork, this%ws_nzw, &
                             this%ws_nblk, dt, this%ri_m, this%c_r, this%coarsest_factor, &
-                            trailz(this%coarsest_factor) + 2, this%rho0, this%eos, ms%wet_mask, &
-                            ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, &
+                            trailz(this%coarsest_factor) + 2, this%bulk_length, this%spread, &
+                            this%c_q, this%rho0, this%eos, ms%wet_mask, ms%h_layer, &
+                            ms%u_face_x_layer, ms%v_face_y_layer, &
                             ms%tracers(ms%idx_temperature)%c, s_rho, this%kd_int, col_pool)
       call profiler_stop("shadj_column_kernel")
    end subroutine shear_adjust_compute
 
-   pure subroutine sa_column_kernel(nx, ny, nz, nwork, nzw, nblk, dt, ri_m, c_r, coarsest, nlev, rho0, &
-                                    eos, wet_mask, h_layer, u_face, v_face, t_conc, s_conc, kd_int, &
-                                    ws)
+   pure subroutine sa_column_kernel(nx, ny, nz, nwork, nzw, nblk, dt, ri_m, c_r, coarsest, nlev, use_bulk, &
+                                    use_spread, c_q, rho0, eos, wet_mask, h_layer, u_face, v_face, &
+                                    t_conc, s_conc, kd_int, ws)
       !! One `do concurrent` over `nwork` workers; worker `w` solves columns `w, w + nwork, ...` in
       !! its lane of `ws`. A column with no unstable interface costs one sweep, any other the same
       !! fixed work, so a fixed schedule balances. Dry columns get 0.
@@ -312,6 +350,8 @@ contains
       real(wp), intent(in) :: dt, ri_m, c_r
       integer, intent(in) :: coarsest, nlev
          !! Merge factor of the first grid and number of grids.
+      logical, intent(in) :: use_bulk, use_spread
+      real(wp), intent(in) :: c_q
       real(wp), intent(in) :: rho0
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: wet_mask(nx, ny)
@@ -348,7 +388,8 @@ contains
                call sa_find_unstable(nzw, ws(lane, 1, 1, blk), nz, ri_m, rho0, eos, active)
             end if
             if (active) then
-               call sa_cascade(nzw, ws(lane, 1, 1, blk), nz, dt, ri_m, c_r, coarsest, nlev, rho0, eos)
+               call sa_cascade(nzw, ws(lane, 1, 1, blk), nz, dt, ri_m, c_r, coarsest, nlev, use_bulk, rho0, eos)
+               if (use_spread) call sa_spread(nzw, ws(lane, 1, 1, blk), nz, c_q)
                !$acc loop seq
                do k = 1, nz + 1
                   kd_int(i, j, k) = ws(lane, S_KD, k, blk)
@@ -424,7 +465,7 @@ contains
       end do
    end subroutine sa_buoyancy_derivs
 
-   pure subroutine sa_cascade(nzw, wsl, nz, dt, ri_m, c_r, coarsest, nlev, rho0, eos)
+   pure subroutine sa_cascade(nzw, wsl, nz, dt, ri_m, c_r, coarsest, nlev, use_bulk, rho0, eos)
       !! Run the fixed list of grids, factors `coarsest`, ..., 2, 1, 1. The full column comes twice:
       !! its first pass adds what the coarser grids could not see, its second removes the overshoot.
       !! On return slot `S_KD` holds the diffusivity on the full column.
@@ -434,6 +475,7 @@ contains
       integer, intent(in) :: nz
       real(wp), intent(in) :: dt, ri_m, c_r
       integer, intent(in) :: coarsest, nlev
+      logical, intent(in) :: use_bulk
       real(wp), intent(in) :: rho0
       type(eos_t), intent(in) :: eos
       integer :: il, m, m_prev, nc
@@ -446,7 +488,7 @@ contains
             if (m /= m_prev) call sa_restrict(nzw, wsl, nz, nc, m, rho0, eos)
             call sa_prolong(nzw, wsl, nc, m, m_prev)
             call sa_project(nzw, wsl, nc, dt)
-            call sa_adjust(nzw, wsl, nc, dt, ri_m, c_r)
+            call sa_adjust(nzw, wsl, nc, dt, ri_m, c_r, use_bulk)
             m_prev = m
          end if
          m = max(m/2, 1)
@@ -581,7 +623,7 @@ contains
       end do
    end subroutine sa_project
 
-   pure subroutine sa_adjust(nzw, wsl, nc, dt, ri_m, c_r)
+   pure subroutine sa_adjust(nzw, wsl, nc, dt, ri_m, c_r, use_bulk)
       !! New diffusivity of the grid from its projection. Diffusing an isolated interface over `dt`
       !! divides its jumps, and multiplies its Ri, by `1 + kd/kw` with `kw = dz hm hp/(dt (hm + hp))`.
       !! The projection already used `k0`, so the total that ends at `ri_m` is `kd = R (kw + k0) - kw`,
@@ -589,17 +631,23 @@ contains
       !! the cap is the answer; without shear it is 0 (also for a NaN, which the state itself keeps).
       !!
       !! `l` is the thickness of the run of neighbouring interfaces that are unstable or already
-      !! mixing, at least the interface's own `dz`, at most its distance to bed and surface.
+      !! mixing, at least the interface's own `dz`, at most its distance to bed and surface. With
+      !! `use_bulk` also at least `ri_m dU**2/dB` (no limit where `dB <= 0`), the thickness of the run
+      !! once it is mixed to `ri_m`; `dU` and `dB` are the sums of `S dz` and `N2 dz` over the run.
       !$acc routine seq
       integer, intent(in) :: nzw
       real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
       integer, intent(in) :: nc
       real(wp), intent(in) :: dt, ri_m, c_r
+      logical, intent(in) :: use_bulk
       integer :: k
       real(wp) :: hm, hp, dz, idz, s2, n2, run, run_above, z_bed, z_surf, l_mix, kd_cap, kw
+      real(wp) :: du_run, db_run, l_bulk, l_bulk_above
 
-      ! Upward: gradients, and the thickness of the run up to each interface.
+      ! Upward: gradients, and the thickness (and bulk length) of the run up to each interface.
       run = 0.0_wp
+      du_run = 0.0_wp
+      db_run = 0.0_wp
       z_bed = 0.0_wp
       do k = 2, nc
          hm = wsl(1, S_HC, k - 1)
@@ -617,12 +665,26 @@ contains
          wsl(1, S_S2, k) = s2
          wsl(1, S_N2, k) = n2
          wsl(1, S_RUN, k) = run
+         if (use_bulk) then
+            l_bulk = 0.0_wp
+            if (run > 0.0_wp) then
+               du_run = du_run + sqrt(s2)*dz
+               db_run = db_run + n2*dz
+               l_bulk = huge(1.0_wp)
+               if (db_run > 0.0_wp) l_bulk = ri_m*du_run*du_run/db_run
+            else
+               du_run = 0.0_wp
+               db_run = 0.0_wp
+            end if
+            wsl(1, S_LB, k) = l_bulk
+         end if
       end do
 
-      ! Downward: every interface of a run takes the run's full thickness, then the new kd.
+      ! Downward: every interface of a run takes the values of the full run, then the new kd.
       wsl(1, S_KD, 1) = 0.0_wp
       wsl(1, S_KD, nc + 1) = 0.0_wp
       run_above = 0.0_wp
+      l_bulk_above = 0.0_wp
       z_surf = 0.0_wp
       do k = nc, 2, -1
          hm = wsl(1, S_HC, k - 1)
@@ -630,11 +692,17 @@ contains
          s2 = wsl(1, S_S2, k)
          n2 = wsl(1, S_N2, k)
          run = wsl(1, S_RUN, k)
-         if (run > 0.0_wp .and. run_above > 0.0_wp) run = run_above
+         l_bulk = 0.0_wp
+         if (use_bulk) l_bulk = wsl(1, S_LB, k)
+         if (run > 0.0_wp .and. run_above > 0.0_wp) then
+            run = run_above
+            l_bulk = l_bulk_above
+         end if
          run_above = run
+         l_bulk_above = l_bulk
          z_surf = z_surf + hp
          dz = 0.5_wp*(hm + hp)
-         l_mix = min(max(run, dz), z_bed, z_surf)
+         l_mix = min(max(run, dz, l_bulk), z_bed, z_surf)
          z_bed = z_bed - hm
          kd_cap = c_r*sqrt(s2)*l_mix*l_mix
          wsl(1, S_KD, k) = 0.0_wp
@@ -649,6 +717,116 @@ contains
       end do
    end subroutine sa_adjust
 
+   pure subroutine sa_spread(nzw, wsl, nz, c_q)
+      !! Spread `S_KD` of the full column as Jackson, Hallberg & Legg (2008) spread their diffusivity:
+      !! `ks - d/dz(lam**2 dks/dz) = kd`, `ks = 0` at bed and surface, `lam` their decay length.
+      !!
+      !! Their turbulent kinetic energy is not solved for. Where the column mixes it is taken from the
+      !! local balance of production and decay, `Q = c_q kd S (1 - Ri)/(c_N sqrt(Ri) + c_S)` with the
+      !! gradients of the start-of-step column, and carried away up and down with the decay
+      !! `exp(-dz/lam)`. An interface takes the larger of the two.
+      !$acc routine seq
+      integer, intent(in) :: nzw
+      real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: c_q
+         !! Factor on the energy (nondimensional, >= 0).
+      integer :: k
+      real(wp) :: hm, hk, dz, idz, s2, n2, ri, kd, q, z_bed, z_surf
+      real(wp) :: a_lo, a_hi, bd, ipiv, d1, ks
+
+      ! Downward: the energy at its source.
+      z_surf = 0.0_wp
+      do k = nz, 2, -1
+         hk = wsl(1, S_H, k)
+         dz = 0.5_wp*(wsl(1, S_H, k - 1) + hk)
+         idz = 1.0_wp/dz
+         z_surf = z_surf + hk
+         s2 = ((wsl(1, S_U, k) - wsl(1, S_U, k - 1))**2 + (wsl(1, S_V, k) - wsl(1, S_V, k - 1))**2)*idz*idz
+         n2 = max(0.0_wp, (wsl(1, S_BT, k)*(wsl(1, S_T, k) - wsl(1, S_T, k - 1)) &
+                           + wsl(1, S_BS, k)*(wsl(1, S_S, k) - wsl(1, S_S, k - 1)))*idz)
+         kd = wsl(1, S_KD, k)
+         q = 0.0_wp
+         if (kd > 0.0_wp .and. s2 > 0.0_wp) then
+            ri = n2/s2
+            q = c_q*kd*sqrt(s2)*max(1.0_wp - ri, 0.0_wp)/(SA_C_N*sqrt(ri) + SA_C_S)
+         end if
+         wsl(1, S_NF, k) = sqrt(n2)
+         wsl(1, S_Q, k) = q
+         wsl(1, S_DIST, k) = z_surf
+      end do
+
+      ! Upward, then downward: the energy carried away from its source, and the decay length.
+      z_bed = 0.0_wp
+      q = 0.0_wp
+      do k = 2, nz
+         hm = wsl(1, S_H, k - 1)
+         z_bed = z_bed + hm
+         wsl(1, S_DIST, k) = min(z_bed, wsl(1, S_DIST, k))
+         q = sa_carried_energy(q, wsl(1, S_NF, k), wsl(1, S_DIST, k), 0.5_wp*(hm + wsl(1, S_H, k)))
+         q = max(wsl(1, S_Q, k), q)
+         wsl(1, S_QUP, k) = q
+      end do
+      wsl(1, S_LAM2, 1) = 0.0_wp
+      wsl(1, S_LAM2, nz + 1) = 0.0_wp
+      q = 0.0_wp
+      do k = nz, 2, -1
+         dz = 0.5_wp*(wsl(1, S_H, k - 1) + wsl(1, S_H, k))
+         q = sa_carried_energy(q, wsl(1, S_NF, k), wsl(1, S_DIST, k), dz)
+         q = max(wsl(1, S_Q, k), q)
+         wsl(1, S_LAM2, k) = sa_decay_length(max(wsl(1, S_QUP, k), q), wsl(1, S_NF, k), wsl(1, S_DIST, k))**2
+      end do
+
+      ! The solve, on the control volumes between layer centres. `d1` as in `sa_project`.
+      a_lo = 0.5_wp*(wsl(1, S_LAM2, 1) + wsl(1, S_LAM2, 2))/wsl(1, S_H, 1)
+      d1 = 1.0_wp
+      ks = 0.0_wp
+      do k = 2, nz
+         hk = wsl(1, S_H, k)
+         dz = 0.5_wp*(wsl(1, S_H, k - 1) + hk)
+         a_hi = 0.5_wp*(wsl(1, S_LAM2, k) + wsl(1, S_LAM2, k + 1))/hk
+         bd = dz + d1*a_lo
+         ipiv = 1.0_wp/(bd + a_hi)
+         d1 = bd*ipiv
+         wsl(1, S_CP, k) = a_hi*ipiv
+         ks = (dz*wsl(1, S_KD, k) + a_lo*ks)*ipiv
+         wsl(1, S_KD, k) = ks
+         a_lo = a_hi
+      end do
+      do k = nz - 1, 2, -1
+         ks = wsl(1, S_KD, k) + wsl(1, S_CP, k)*ks
+         wsl(1, S_KD, k) = ks
+      end do
+   end subroutine sa_spread
+
+   pure function sa_decay_length(q, nf, dist) result(lam)
+      !! Decay length of turbulent kinetic energy `q` (m^2/s^2): the buoyancy length `sqrt(q)/nf`
+      !! times `SA_LAMBDA`, at most the distance to the nearer boundary.
+      !$acc routine seq
+      real(wp), intent(in) :: q
+      real(wp), intent(in) :: nf
+         !! Buoyancy frequency (1/s).
+      real(wp), intent(in) :: dist
+         !! Distance to the nearer of bed and surface (m).
+      real(wp) :: lam
+
+      lam = dist
+      if (nf > 0.0_wp) lam = min(SA_LAMBDA*sqrt(q)/nf, dist)
+   end function sa_decay_length
+
+   pure function sa_carried_energy(q, nf, dist, dz) result(q_next)
+      !! What is left of `q` one interface further on, `dz` (m) away; `nf`, `dist` are those there.
+      !$acc routine seq
+      real(wp), intent(in) :: q, nf, dist, dz
+      real(wp) :: q_next
+      real(wp) :: lam
+
+      q_next = 0.0_wp
+      lam = sa_decay_length(q, nf, dist)
+      if (lam > 0.0_wp) q_next = q*rdb_sm_exp(-dz/lam)
+   end function sa_carried_energy
+
+#include "rdb_safe_math_core.inc"
 #include "rdb_teos10_ct.inc"
 #include "rdb_eos_specvol_derivs.inc"
 

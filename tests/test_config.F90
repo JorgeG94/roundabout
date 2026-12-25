@@ -74,6 +74,7 @@ contains
                   new_unittest("chapman_bt_halo_refused", test_chapman_bt_halo_refused), &
                   new_unittest("kshear_load_balance_combos_refused", test_kshear_load_balance_refused), &
                   new_unittest("shear_adjust_refusals", test_shear_adjust_refusals), &
+                  new_unittest("shear_adjust_options", test_shear_adjust_options), &
                   new_unittest("tidal_edge_bt_halo_refused", test_tidal_edge_bt_halo_refused), &
                   new_unittest("periodic_y_needs_uniform_grid", test_periodic_y_needs_uniform_grid), &
                   new_unittest("diag_requests_z", test_diag_requests_z), &
@@ -602,6 +603,8 @@ contains
       if (allocated(error)) return
       call expect(error, .false., SA//"c_r = -0.1"//NL)
       if (allocated(error)) return
+      call expect(error, .true., SA//"bulk_length = true"//NL//"spread = true"//NL//"c_q = 0.0"//NL)
+      if (allocated(error)) return
       call expect(error, .true., SA//EPBL//"combine = 'max'"//NL)
       if (allocated(error)) return
       call expect(error, .true., SA//EPBL//"combine = 'max_shear'"//NL)
@@ -650,6 +653,28 @@ contains
          call expect(error, .false., extra//SA)
       end subroutine expect_only_off
    end subroutine test_shear_adjust_refusals
+
+   subroutine test_shear_adjust_options(error)
+      !! `bulk_length` and `spread` are off unless asked for, are read, and `c_q` is refused below 0.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: SA = "[ocean.shear_adjust]"//NL//"enable = true"//NL
+      type(config_t) :: cfg
+      integer :: ierr
+
+      call read_config_from_toml_string(SIM_GRID//SA, cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK .and. .not. cfg%ocean%shadj%bulk_length .and. &
+                 .not. cfg%ocean%shadj%spread .and. cfg%ocean%shadj%c_q == 1.0_wp, &
+                 "bulk_length and spread must default to off, c_q to 1")
+      if (allocated(error)) return
+      call read_config_from_toml_string(SIM_GRID//SA//"bulk_length = true"//NL//"spread = true"//NL// &
+                                        "c_q = 0.5"//NL, cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK .and. cfg%ocean%shadj%bulk_length .and. &
+                 cfg%ocean%shadj%spread .and. cfg%ocean%shadj%c_q == 0.5_wp, &
+                 "bulk_length, spread and c_q must be read")
+      if (allocated(error)) return
+      call read_config_from_toml_string(SIM_GRID//SA//"spread = true"//NL//"c_q = -0.5"//NL, cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_PARSE, "c_q < 0 must be refused")
+   end subroutine test_shear_adjust_options
 
    subroutine test_chapman_bt_halo_refused(error)
       !! A chapman OBC edge excludes the wide-halo BT march-in: AUTO resolves

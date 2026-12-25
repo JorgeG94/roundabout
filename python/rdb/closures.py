@@ -153,20 +153,27 @@ class ShearAdjust:
     """Cascade shear adjustment: fixed-work interior shear mixing, the
     alternative to `KappaShear` (never both). -> `[ocean.shear_adjust]`
 
-    ``ShearAdjust(ri_m=0.25, c_r=0.089, coarsest_factor=8)``
+    ``ShearAdjust(ri_m=0.25, c_r=0.089, coarsest_factor=8,
+    bulk_length=False, spread=False, c_q=1.0)``
 
-    `coarsest_factor` is a power of two. The constants are provisional.
+    `coarsest_factor` is a power of two; `c_q` is inert unless `spread`. The
+    constants are provisional.
     """
 
-    def __init__(self, ri_m=0.25, c_r=0.089, coarsest_factor=8):
+    def __init__(self, ri_m=0.25, c_r=0.089, coarsest_factor=8,
+                 bulk_length=False, spread=False, c_q=1.0):
         self.ri_m, self.c_r = ri_m, c_r
         self.coarsest_factor = coarsest_factor
+        self.bulk_length, self.spread, self.c_q = bulk_length, spread, c_q
 
     def apply(self, config):
         config.ocean_shear_adjust.enable = True
         config.ocean_shear_adjust.ri_m = float(self.ri_m)
         config.ocean_shear_adjust.c_r = float(self.c_r)
         config.ocean_shear_adjust.coarsest_factor = int(self.coarsest_factor)
+        config.ocean_shear_adjust.bulk_length = bool(self.bulk_length)
+        config.ocean_shear_adjust.spread = bool(self.spread)
+        config.ocean_shear_adjust.c_q = float(self.c_q)
 
 
 class KappaShear:

@@ -385,6 +385,7 @@ contains
       type(ocean_engine_t), intent(in) :: engine
 
       character(len=32) :: kv_max_text, kd_max_text, factor_text
+      character(len=64) :: option_text
       integer :: n
 
       call logger%info("")
@@ -510,10 +511,15 @@ contains
       end if
       if (cfg%ocean%shadj%enable) then
          write (factor_text, "(i0)") cfg%ocean%shadj%coarsest_factor
+         option_text = ""
+         if (cfg%ocean%shadj%bulk_length) option_text = "; bulk_length"
+         if (cfg%ocean%shadj%spread) then
+            option_text = trim(option_text)//"; spread, c_q="//trim(format_startup_real(cfg%ocean%shadj%c_q))
+         end if
          call print_startup_detail("Shear adjustment", "interior closure enabled (ri_m="// &
                                    trim(format_startup_real(cfg%ocean%shadj%ri_m))// &
                                    "; c_r="//trim(format_startup_real(cfg%ocean%shadj%c_r))// &
-                                   "; coarsest_factor="//trim(factor_text)//")")
+                                   "; coarsest_factor="//trim(factor_text)//trim(option_text)//")")
       end if
       if (cfg%ocean%bbl_mixing%enable) then
          call print_startup_detail("BBL mixing", "law-of-the-wall diffusivity enabled (effic="// &
