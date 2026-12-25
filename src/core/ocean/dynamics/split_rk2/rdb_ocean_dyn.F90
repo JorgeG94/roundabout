@@ -1407,11 +1407,14 @@ contains
       if (present(shadj)) shadj_active = shadj%enable
       tidal_active = .false.
       if (present(vmix_tidal)) tidal_active = vmix_tidal%enable
-      ! combine="max_shear": kappa-shear must be merged BEFORE the ePBL
-      ! merge so the ePBL step can subtract it (the "add"/"max" order is
-      ! unchanged).  Without kappa-shear the mode is plain "add".
+      ! combine="max_shear": the shear closure (kappa-shear or shear
+      ! adjustment, never both) must be merged BEFORE the ePBL merge so the
+      ! ePBL step can subtract it (the "add"/"max" order is unchanged).
+      ! Without a shear closure the mode is plain "add".
       shear_first = .false.
-      if (epbl_active .and. kshear_active) shear_first = (epbl%combine_mode == EPBL_COMBINE_MAX_SHEAR)
+      if (epbl_active .and. (kshear_active .or. shadj_active)) then
+         shear_first = (epbl%combine_mode == EPBL_COMBINE_MAX_SHEAR)
+      end if
 
       call profiler_start("ocean_vmix_compute")
       if (vmix%interior_closure == VMIX_INTERIOR_PP81) then
@@ -1452,11 +1455,17 @@ contains
          if (refresh_slow) then
             call epbl_compute(grid, epbl, ms, ss, dyn%therm_dt(dt), sf)
          end if
-         if (shear_first) then
+         if (shear_first .and. kshear_active) then
             call kshear_stage_merge(grid, dyn, vmix, ms, kshear, dt, refresh_slow, metrics)
             call epbl_merge_max_shear(epbl, size(vmix%kt, 1), size(vmix%kt, 2), &
                                       size(vmix%kt, 3), vmix%kv, vmix%kt, &
                                       kshear%kd_int, merge(0.0_wp, kshear%prandtl_turb, kshear%at_vertex))
+         else if (shear_first) then
+            ! Shear adjustment merges into kv at Prandtl number 1.
+            call shadj_stage_merge(grid, dyn, vmix, ms, shadj, dt, refresh_slow)
+            call epbl_merge_max_shear(epbl, size(vmix%kt, 1), size(vmix%kt, 2), &
+                                      size(vmix%kt, 3), vmix%kv, vmix%kt, &
+                                      shadj%kd_int, 1.0_wp)
          else
             call epbl_merge_into_kv_kt(epbl, size(vmix%kt, 1), size(vmix%kt, 2), &
                                        size(vmix%kt, 3), vmix%kv, vmix%kt)
@@ -1482,12 +1491,8 @@ contains
          call kappa_shear_merge_into_kv_kt(kshear, size(vmix%kt, 1), size(vmix%kt, 2), &
                                            size(vmix%kt, 3), vmix%kv, vmix%kt)
       end if
-      if (shadj_active) then
-         if (refresh_slow) then
-            call shear_adjust_compute(grid, shadj, ms, dyn%therm_dt(dt))
-         end if
-         call shear_adjust_merge_into_kv_kt(shadj, size(vmix%kt, 1), size(vmix%kt, 2), &
-                                            size(vmix%kt, 3), vmix%kv, vmix%kt)
+      if (shadj_active .and. .not. shear_first) then
+         call shadj_stage_merge(grid, dyn, vmix, ms, shadj, dt, refresh_slow)
       end if
       if (tidal_active) then
          if (refresh_slow) then
@@ -1595,7 +1600,8 @@ contains
       type(ocean_shear_adjust_t), intent(inout), optional :: shadj
          !! Cascade-shear-adjustment slot.  When present and enabled, `shear_adjust_compute`
          !! refreshes `kd_int` at thermo cadence and the additive merge into `vmix%kv` / `vmix%kt`
-         !! runs every stage, at the kappa-shear position (the two are mutually exclusive).
+         !! runs every stage, at the kappa-shear position (the two are mutually exclusive): after
+         !! the EPBL merge, or before it under `[ocean.epbl] combine="max_shear"`.
       type(ocean_tidal_mixing_t), intent(inout), optional :: vmix_tidal
          !! St-Laurent/Simmons tidal-mixing interior closure slot.  When
          !! present and enabled, `tidal_mixing_compute` refreshes `kd_int`
@@ -1815,6 +1821,24 @@ contains
       call kappa_shear_merge_into_kv_kt(kshear, size(vmix%kt, 1), size(vmix%kt, 2), &
                                         size(vmix%kt, 3), vmix%kv, vmix%kt)
    end subroutine kshear_stage_merge
+
+   subroutine shadj_stage_merge(grid, dyn, vmix, ms, shadj, dt, refresh_slow)
+      !! Shear-adjustment refresh (thermo cadence, stage 1) + additive merge into `vmix%kv/kt`.
+      !! Runs ahead of the ePBL merge under `combine="max_shear"`, after it under "add"/"max".
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_dyn_t), intent(in) :: dyn
+      type(ocean_vmix_t), intent(inout) :: vmix
+      type(multilayer_state_t), intent(inout) :: ms
+      type(ocean_shear_adjust_t), intent(inout) :: shadj
+      real(wp), intent(in) :: dt
+      logical, intent(in) :: refresh_slow
+
+      if (refresh_slow) then
+         call shear_adjust_compute(grid, shadj, ms, dyn%therm_dt(dt))
+      end if
+      call shear_adjust_merge_into_kv_kt(shadj, size(vmix%kt, 1), size(vmix%kt, 2), &
+                                         size(vmix%kt, 3), vmix%kv, vmix%kt)
+   end subroutine shadj_stage_merge
 
    subroutine visc_rem_precompute(grid, bt_work, vmix, vd, ss, bd, ms, dt, kshear, &
                                   lambda_top_u, lambda_top_v, cover_u, cover_v, bc, &

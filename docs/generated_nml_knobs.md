@@ -530,7 +530,7 @@ RH18 energetics-based planetary boundary layer.
 | `omega` | `7.2921e-5` | 1/s | Earth rotation rate |
 | `omega_frac` | `0.0` |  | Blend abs(f) with 2*Omega |
 | `prandtl` | `1.0` |  | Kv = prandtl*Kd into the momentum solve |
-| `combine` | `"add"` |  | Combine vs interior closure kv/kt: add, max, or max_shear (bg + max(epbl, kappa-shear)) |
+| `combine` | `"add"` |  | Combine vs interior closure kv/kt: add, max, or max_shear (bg + max(epbl, shear)) |
 | `tke_diags` | `false` |  | Compute per-column TKE budget diagnostics |
 | `use_lt` | `false` |  | Langmuir-turbulence enhancement (LF17 wind-only) |
 | `lt_scheme` | `"rescale"` |  | Langmuir enhancement scheme |

@@ -720,7 +720,7 @@ contains
       !! The input of one case on a px x py process grid.
       character(len=*), intent(in) :: label, scheme
       integer, intent(in) :: px, py
-      character(len=:), allocatable :: nml, ks_extra, shear_table
+      character(len=:), allocatable :: nml, ks_extra, shear_table, epbl_extra
       character(len=*), parameter :: NL = new_line("a")
       character(len=16) :: spx, spy, snx, sny, sng, snz
       character(len=:), allocatable :: common, bt_extra, bt_head, ice_dyn, hv_extra, drain_extra, sph_bc
@@ -2829,11 +2829,14 @@ contains
             ! closures_win: the same set with the kappa-shear active-window Picard sweeps and two
             ! step-search refinement trials (column-local, so decomposition-exact like the rest).
             ks_extra = "diag_counters = true"//NL
-            ! closures_shadj: the same set with cascade shear adjustment in the place of kappa-shear.
+            ! closures_shadj: the same set with cascade shear adjustment in the place of kappa-shear,
+            ! combined with ePBL by "max_shear" (its merge then runs ahead of the ePBL merge).
             ! A strong wind over weak stratification, because the others leave every interface stable.
             shear_table = "[ocean.kappa_shear]"
+            epbl_extra = ""
             if (label == "closures_shadj") then
                shear_table = "[ocean.shear_adjust]"
+               epbl_extra = 'combine = "max_shear"'//NL
                ks_extra = ""
             end if
             if (label == "closures_win") ks_extra = "active_window = true"//NL//"dt_refine_trials = 2"//NL
@@ -2841,7 +2844,7 @@ contains
                   "[ocean.vmix]"//NL// &
                   "use_kpp = false"//NL// &
                   "[ocean.epbl]"//NL// &
-                  "enable = true"//NL// &
+                  "enable = true"//NL//epbl_extra// &
                   "[ocean.foxkemper]"//NL// &
                   "enable = true"//NL// &
                   "[ocean.slopes]"//NL// &

@@ -583,6 +583,7 @@ VALUE_PATHS.update({
     ("vmix_bl", "kpp"): list(_VMIX),
     ("vmix_bl", "pp81"): list(_VMIX),
     ("vmix_bl", "epbl"): _VMIX + [_P + "vertical/rdb_ocean_epbl.F90"],
+    ("vmix_bl", "epbl_max_shear"): _VMIX + [_P + "vertical/rdb_ocean_epbl.F90"],
     ("vmix_extra", "kappa_shear"): [_P + "vertical/rdb_ocean_kappa_shear.F90"],
     ("vmix_extra", "kappa_shear_vertex"): [_P + "vertical/rdb_ocean_kappa_shear.F90"],
     ("vmix_extra", "shear_adjust"): [_P + "vertical/rdb_ocean_shear_adjust.F90"],

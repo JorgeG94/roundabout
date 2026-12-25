@@ -22,6 +22,8 @@ PP81 interior (vmix_compute_pp81)
   → KPP overlay (vmix_apply_kpp_overlay)  XOR  EPBL merge (epbl_merge_into_kv_kt)
   → kappa-shear additive merge (kappa_shear_merge_into_kv_kt)
     XOR  shear-adjustment additive merge (shear_adjust_merge_into_kv_kt)
+    (either one runs BEFORE the EPBL merge, then epbl_merge_max_shear, under
+    [ocean.epbl] combine = "max_shear")
   → tidal-mixing additive merge (tidal_mixing_merge_into_kt)
   → KV_ML_INVZ2 surface band (vmix_add_kv_ml_invz2)
   → convective adjustment (vmix_apply_convection)

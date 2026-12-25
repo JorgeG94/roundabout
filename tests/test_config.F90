@@ -604,11 +604,11 @@ contains
       if (allocated(error)) return
       call expect(error, .true., SA//EPBL//"combine = 'max'"//NL)
       if (allocated(error)) return
+      call expect(error, .true., SA//EPBL//"combine = 'max_shear'"//NL)
+      if (allocated(error)) return
 
       ! The combinations.
       call expect_only_off(error, "[ocean.kappa_shear]"//NL//"enable = true"//NL)
-      if (allocated(error)) return
-      call expect_only_off(error, EPBL//"combine = 'max_shear'"//NL)
       if (allocated(error)) return
       call expect_only_off(error, "[ocean.vmix]"//NL//"use_closure = false"//NL)
       if (allocated(error)) return

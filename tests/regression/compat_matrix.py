@@ -350,6 +350,10 @@ AXES = [
                   "ocean_epbl_nml": {"enable": True, "mstar_scheme": "om4",
                                      "mld_use_prev_guess": True}}),
         ("pp81", {"ocean_vmix_nml": {"use_closure": True, "use_kpp": False}}),
+        ("epbl_max_shear", {"ocean_vmix_nml": {"use_closure": True, "use_kpp": False},
+                            "ocean_epbl_nml": {"enable": True, "mstar_scheme": "om4",
+                                               "mld_use_prev_guess": True,
+                                               "combine": "max_shear"}}),
     ]),
     ("vmix_extra", [
         ("none", {}),

@@ -628,7 +628,7 @@ contains
          end if
          if (epbl%combine_mode == EPBL_COMBINE_MAX_SHEAR .and. cfg%ocean%vmix%use_kpp) then
             call fail("[ocean.epbl]: combine='max_shear' is refused with use_kpp=true "// &
-                      "(the max-with-kappa-shear combine is defined against the "// &
+                      "(the max-with-shear combine is defined against the "// &
                       "ePBL-only surface scheme); set use_kpp=false", ierr, OCEAN_STATUS_ERR_SETUP)
             return
          end if

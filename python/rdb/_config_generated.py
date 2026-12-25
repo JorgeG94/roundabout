@@ -2987,7 +2987,7 @@ class OceanEpbl(Group):
 
     combine = Enum(
         'combine',
-        doc='Combine vs interior closure kv/kt: add, max, or max_shear (bg + max(epbl, kappa-shear))',
+        doc='Combine vs interior closure kv/kt: add, max, or max_shear (bg + max(epbl, shear))',
         units='',
         required=False,
         default='add',
