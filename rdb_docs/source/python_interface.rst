@@ -317,6 +317,15 @@ The keyword names are fixed and exhaustive — ``grid``, ``bathymetry``,
 ``tracers``, ``initial_condition``, ``barotropic``, ``continuity``,
 ``diagnostics``, ``restart``, ``duration`` — so a misspelling is a
 ``TypeError`` at the call rather than a setting that silently did nothing.
+Except ``grid``, ``bathymetry`` and ``timestep``, each takes one object or a
+list of them, which is how the objects that modify another one are used:
+
+.. code-block:: python
+
+   vcoord=[ZStar(), ALE(remap="ppm_h4")],
+   pressure=[FiniteVolumeMOM6(), VelocityTruncation(maxvel=6.0)],
+   barotropic=[BarotropicSolver(auto=True), WetDry()],
+   boundaries=[Boundaries(west=Flather()), SpongeMap()],
 
 The modules, and what each covers:
 
@@ -354,7 +363,7 @@ The modules, and what each covers:
    * - ``rdb.boundaries``
      - ``Wall``, ``Flather``, ``Clamped``, ``Chapman``, ``Sponge``,
        ``TidalBoundary``, ``Radiation``, ``Nudging``, and ``Boundaries``,
-       which holds one per edge.
+       which holds one per edge; ``SpongeMap``.
    * - ``rdb.vcoord``
      - ``Sigma``, ``ZSigma``, ``ZStar``, ``ZStarSigma``, ``ZStarFull``,
        ``Isopycnal``, ``Hycom``, ``Lagrangian``, ``ALE``.

@@ -260,7 +260,8 @@ class Boundaries:
 
 
 class SpongeMap:
-    """Map-driven sponge. -> `[ocean.sponge] enable=true`
+    """Map-driven sponge. -> `[ocean.sponge] enable=true`. Goes in
+    ``boundaries=``, alone or next to ``Boundaries(...)``.
 
     ``SpongeMap(damp_source="band", target_source="ic", relax_uv=True,
     relax_tracers=True, widths=None)``
