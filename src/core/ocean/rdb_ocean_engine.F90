@@ -2920,9 +2920,11 @@ contains
          call surface_flux_diag_components(engine%state%surface_flux, engine%state%multilayer, &
                                            assembling, engine%state%metrics%cover_frac)
          ! The state is final for this step, so the density outputs share one set of class depths.
+         call profiler_start("ocean_diag_step")
          call diag_density_share_begin()
          call engine%state%diag%step(engine%state, dt, t + dt)
          call diag_density_share_end()
+         call profiler_stop("ocean_diag_step")
       end if
    end subroutine engine_step_finalize
 
