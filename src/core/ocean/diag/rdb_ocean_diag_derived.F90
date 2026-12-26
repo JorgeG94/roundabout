@@ -843,11 +843,13 @@ contains
                base="salt_flux")
       call add("total_salt_Flux_In", "Area integrated surface salt flux at surface from coupler", "kg s-1", reduce_total, &
                base="salt_flux_ice")
-      call add("total_salt_Flux_Added", "Area integrated surface salt flux due to restoring or flux adjustment", "kg s-1", reduce_total, &
+      call add("total_salt_Flux_Added", "Area integrated surface salt flux due to restoring or flux adjustment", &
+               "kg s-1", reduce_total, &
                base="salt_flux_added")
       call add("salt_flux_global_restoring_adjustment", "Adjustment needed to balance net global salt flux into ocean at surface", "kg m-2 s-1", reduce_area_mean, &
                fill=fill_global_salt_adjust, requires=DERIVED_REQ_RESTORE_S)
-      call add("total_wfo", "Area integrated net surface water flux (precip+melt+liq runoff+ice calving-evap)", "kg s-1", reduce_total, &
+      call add("total_wfo", "Area integrated net surface water flux (precip+melt+liq runoff+ice calving-evap)", &
+               "kg s-1", reduce_total, &
                fill=fill_global_wfo, requires=DERIVED_REQ_FLUX_COMPONENTS)
       call add("total_PRCmE", "Area integrated net surface water flux (precip+melt+liq runoff+ice calving-evap)", "kg s-1", reduce_total, &
                fill=fill_global_wfo, requires=DERIVED_REQ_FLUX_COMPONENTS)
@@ -877,7 +879,8 @@ contains
                base="net_massin")
       call add("total_hfevapds", "Area integrated heat content (relative to 0C) of water leaving ocean", "W", reduce_total, &
                fill=fill_global_massout_heat, requires=DERIVED_REQ_FLUX_COMPONENTS)
-      call add("total_heat_content_massin", "Area integrated heat content (relative to 0C) of water entering ocean", "W", reduce_total, &
+      call add("total_heat_content_massin", "Area integrated heat content (relative to 0C) of water entering ocean", &
+               "W", reduce_total, &
                fill=fill_global_massin_heat, requires=DERIVED_REQ_FLUX_COMPONENTS)
       call add("total_hfds", "Area integrated surface heat flux into the ocean, with frazil and restoring", "W", reduce_total, &
                base="hfds")
