@@ -502,6 +502,8 @@ contains
          call ms%init(grid)
          call setup_tm(tm, grid, NZ_G, E_G, -1.0_wp)
          call fill_const_n2_column(ms, NZ_G, DZ_G, N2_CONST_G)
+         deallocate (tm%work)
+         allocate (tm%work, mold=ms%h_layer)
 
          call tidal_mixing_compute(grid, tm, ms, 1800.0_wp)
 
@@ -519,6 +521,12 @@ contains
          rel = abs(deposited - target_e)/abs(target_e)
          call check(error, rel < 1.0e-12_wp, &
                     "energy conservation: Sum(TKE_lay) != gamma*mu*E")
+         if (allocated(error)) return
+         call check(error, abs(sum(tm%work(1, 1, :)) - target_e) < 1.0e-12_wp*target_e, &
+                    "Kd_Itidal_Work: the layers must take gamma*mu*E")
+         if (allocated(error)) return
+         call check(error, maxval(abs(tm%work(1, 1, :) - tke_lay)) < 1.0e-12_wp*target_e, &
+                    "Kd_Itidal_Work: wrong share of the power")
          if (allocated(error)) return
 
          ! Sanity: the kernel actually deposited something (non-trivial).

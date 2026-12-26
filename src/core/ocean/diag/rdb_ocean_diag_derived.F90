@@ -19,7 +19,10 @@ module rdb_ocean_diag_derived
                                    coord_remap_proc, diag_mask_vanished_is_on, &
                                    canonical_diag_gate_hint, canonical_diag_catalog_size, &
                                    canonical_diag_catalog_name
-   use rdb_ocean_diag_mom6, only: fill_tob, fill_pbo, fill_pso, fill_speed, fill_zos, &
+   use rdb_ocean_diag_mom6, only: request_mom6_storage, fill_khh, fill_ahh, fill_kv_u, fill_kv_v, &
+                                  fill_taux_bot, fill_tauy_bot, fill_mstar, fill_mstar_lt, &
+                                  fill_kd_itidal_work, fill_rsdoabsorb, &
+                                  fill_tob, fill_pbo, fill_pso, fill_speed, fill_zos, &
                                   fill_zossq, fill_rhopot0, fill_rhopot2, fill_e, fill_difvso, &
                                   fill_kd_bkgnd, fill_meke_ku, fill_kv_bbl_u, fill_kv_bbl_v, fill_chl_opac, &
                                   fill_sw_pen, fill_friver, fill_ficeberg, fill_fsitherm, fill_precip, &
@@ -84,6 +87,14 @@ module rdb_ocean_diag_derived
       !! Needs `[ocean.thermo] sw_scheme = "manizza05"`.
    integer, parameter, public :: DERIVED_REQ_QSW = 14
       !! Needs `[ocean.thermo] sw_source = "q_sw"`.
+   integer, parameter, public :: DERIVED_REQ_HVISC_BIHARM = 15
+      !! Needs a biharmonic lateral viscosity.
+   integer, parameter, public :: DERIVED_REQ_EPBL = 16
+      !! Needs `[ocean.epbl] enable`.
+   integer, parameter, public :: DERIVED_REQ_TIDAL = 17
+      !! Needs `[ocean.tidal_mixing] enable`.
+   integer, parameter, public :: DERIVED_REQ_SW = 18
+      !! Needs penetrating shortwave.
 
    type :: derived_entry_t
       !! One entry in the static catalog.  Buffer layout is implicit
@@ -121,7 +132,7 @@ module rdb_ocean_diag_derived
       !! Entries listed one by one in `ensure_catalog_initialised`.
    integer, parameter :: N_SURFACE_FLUX = 14
       !! Entries of `add_surface_flux_entries`, after the `N_BASE` first ones.
-   integer, parameter :: N_MOM6 = 28
+   integer, parameter :: N_MOM6 = 38
       !! Entries of `add_mom6_entries`, the last ones.
    integer, parameter :: N_CATALOG = N_BASE + N_SURFACE_FLUX + N_MOM6
    type(derived_entry_t) :: CATALOG(N_CATALOG)
@@ -682,6 +693,67 @@ contains
                              units="kg s-1", &
                              standard_name="ocean_mass_y_transport_vertical_sum", &
                              fill=fill_vmo_2d, is_layered=.false.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 29) = derived_entry_t( &
+                             name="Khh", &
+                             long_name="Laplacian Horizontal Viscosity at h Points", &
+                             units="m2 s-1", &
+                             fill=fill_khh, is_layered=.true., &
+                             requires=DERIVED_REQ_NONE)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 30) = derived_entry_t( &
+                             name="Ahh", &
+                             long_name="Biharmonic Horizontal Viscosity at h Points", &
+                             units="m4 s-1", &
+                             fill=fill_ahh, is_layered=.true., &
+                             requires=DERIVED_REQ_HVISC_BIHARM)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 31) = derived_entry_t( &
+                             name="Kv_u", &
+                             long_name="Total vertical viscosity at u-points", &
+                             units="m2 s-1", &
+                             fill=fill_kv_u, is_layered=.true., &
+                             requires=DERIVED_REQ_BBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 32) = derived_entry_t( &
+                             name="Kv_v", &
+                             long_name="Total vertical viscosity at v-points", &
+                             units="m2 s-1", &
+                             fill=fill_kv_v, is_layered=.true., &
+                             requires=DERIVED_REQ_BBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 33) = derived_entry_t( &
+                             name="taux_bot", &
+                             long_name="Zonal Bottom Stress from Ocean to Earth", &
+                             units="Pa", &
+                             fill=fill_taux_bot, is_layered=.false., &
+                             requires=DERIVED_REQ_BBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 34) = derived_entry_t( &
+                             name="tauy_bot", &
+                             long_name="Meridional Bottom Stress from Ocean to Earth", &
+                             units="Pa", &
+                             fill=fill_tauy_bot, is_layered=.false., &
+                             requires=DERIVED_REQ_BBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 35) = derived_entry_t( &
+                             name="MSTAR", &
+                             long_name="Total mstar that is used.", &
+                             units="nondim", &
+                             fill=fill_mstar, is_layered=.false., &
+                             requires=DERIVED_REQ_EPBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 36) = derived_entry_t( &
+                             name="MSTAR_LT", &
+                             long_name="Increase in mstar due to Langmuir Turbulence.", &
+                             units="nondim", &
+                             fill=fill_mstar_lt, is_layered=.false., &
+                             requires=DERIVED_REQ_EPBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 37) = derived_entry_t( &
+                             name="Kd_Itidal_Work", &
+                             long_name="Work done by Internal Tide Diapycnal Mixing", &
+                             units="W m-2", &
+                             fill=fill_kd_itidal_work, is_layered=.true., &
+                             requires=DERIVED_REQ_TIDAL, is_extensive=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 38) = derived_entry_t( &
+                             name="rsdoabsorb", &
+                             long_name="Convergence of Penetrative Shortwave Flux in Sea Water Layer", &
+                             units="W m-2", &
+                             standard_name="net_rate_of_absorption_of_shortwave_energy_in_ocean_layer", &
+                             fill=fill_rsdoabsorb, is_layered=.true., &
+                             requires=DERIVED_REQ_SW, is_extensive=.true.)
    end subroutine add_mom6_entries
 
    function derived_catalog_size() result(n)
@@ -829,6 +901,26 @@ contains
             call derived_requires_fail(trim(entry%name), '[ocean.thermo] sw_source = "q_sw"', &
                                        "the shortwave that enters the water", ierr)
          end if
+      case (DERIVED_REQ_HVISC_BIHARM)
+         if (.not. state%hvisc%diag_biharm) then
+            call derived_requires_fail(trim(entry%name), &
+                                       '[ocean.hvisc] nu_4 > 0, smag_ah, biharm_stress or lateral_closure = "leith_biharm"', &
+                                       "the biharmonic viscosity", ierr)
+         end if
+      case (DERIVED_REQ_EPBL)
+         if (.not. state%epbl%enable) then
+            call derived_requires_fail(trim(entry%name), "[ocean.epbl] enable", "the mixed-layer energetics", ierr)
+         end if
+      case (DERIVED_REQ_TIDAL)
+         if (.not. state%vmix_tidal%enable) then
+            call derived_requires_fail(trim(entry%name), "[ocean.tidal_mixing] enable", "the internal-tide power", ierr)
+         end if
+      case (DERIVED_REQ_SW)
+         if (.not. state%surface_flux%diag_sw) then
+            call derived_requires_fail(trim(entry%name), &
+                                       '[ocean.thermo] sw_pen_frac > 0 or sw_scheme = "manizza05"', &
+                                       "the penetrating shortwave", ierr)
+         end if
       case default
          continue
       end select
@@ -849,6 +941,7 @@ contains
          end if
          call surface_flux_diag_request(state%surface_flux, state%multilayer, nx, ny, entry%flux_slot)
       end if
+      call request_mom6_storage(state, trim(entry%name))
       n3 = nz
       if (.not. entry%is_layered) n3 = 1
 

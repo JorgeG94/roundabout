@@ -179,6 +179,9 @@ module rdb_ocean_tidal_mixing
       real(wp), allocatable :: kd_int(:, :, :)
          !! Tidal diffusivity at interfaces (m^2/s), (nx,ny,nz+1),
          !! global bottom-up: zero at bed (K=1) and surface (K=nz+1).
+      real(wp), allocatable :: work(:, :, :)
+         !! Internal-tide power each layer takes (W/m2), for the `Kd_Itidal_Work` diagnostic:
+         !! `(nx,ny,nz)` when it is requested, else a `(1,1,1)` placeholder the kernel leaves alone.
    contains
       procedure, non_overridable :: init => ocean_tidal_mixing_init
       procedure, non_overridable :: destroy => ocean_tidal_mixing_destroy
@@ -257,6 +260,7 @@ contains
       allocate (this%h2(nx, ny), source=0.0_wp)
       allocate (this%c_e(nx, ny), source=0.0_wp)
       allocate (this%kd_int(nx, ny, nz + 1), source=0.0_wp)
+      allocate (this%work(1, 1, 1), source=0.0_wp)
       call column_pool_reserve(tm_ws_elems(nz, ws_balanced_nwork(nx*ny, TM_NWORK_CAP)))
 
       this%is_init = .true.
@@ -270,6 +274,7 @@ contains
       if (allocated(this%h2)) deallocate (this%h2)
       if (allocated(this%c_e)) deallocate (this%c_e)
       if (allocated(this%kd_int)) deallocate (this%kd_int)
+      if (allocated(this%work)) deallocate (this%work)
    end subroutine ocean_tidal_mixing_destroy
 
    subroutine ocean_tidal_mixing_enter_data(this)
@@ -295,7 +300,7 @@ contains
          !$acc enter data copyin(this%c_e)
       end if
       if (allocated(this%kd_int)) then
-         !$acc enter data copyin(this%kd_int)
+         !$acc enter data copyin(this%kd_int, this%work)
       end if
    end subroutine ocean_tidal_mixing_enter_data_impl
 
@@ -310,7 +315,7 @@ contains
    subroutine ocean_tidal_mixing_exit_data_impl(this)
       type(ocean_tidal_mixing_t), intent(inout) :: this
       if (allocated(this%kd_int)) then
-         !$acc exit data delete(this%kd_int)
+         !$acc exit data delete(this%work, this%kd_int)
       end if
       if (allocated(this%c_e)) then
          !$acc exit data delete(this%c_e)
@@ -564,7 +569,8 @@ contains
                           this%polzin, this%use_fields, this%e_max, this%frac_rough, this%h2_rough, &
                           this%kappa_h2, this%kappa_itides, this%min_zbot, this%nbotref_polzin, &
                           this%nu_polzin, this%polzin_decay_scale_factor, this%polzin_min_decay_scale, &
-                          this%polzin_scale_max_factor, this%utide)
+                          this%polzin_scale_max_factor, this%utide, size(this%work, 1), &
+                          size(this%work, 2), size(this%work, 3), size(this%work) > 1, this%work)
    end subroutine tidal_mixing_column_kernel
 
    pure subroutine tm_column_impl(nx, ny, nz, nwork, nblk, hT, hS, ws, gamma_l, mu_l, kd_max_l, &
@@ -573,7 +579,8 @@ contains
                                   n2_bot_rough_avg, n2_mean_interfaces, polzin, use_fields, e_max, &
                                   frac_rough, h2_rough, kappa_h2, kappa_itides, min_zbot, &
                                   nbotref_polzin, nu_polzin, polzin_decay_scale_factor, &
-                                  polzin_min_decay_scale, polzin_scale_max_factor, utide)
+                                  polzin_min_decay_scale, polzin_scale_max_factor, utide, &
+                                  nxw, nyw, nzw, do_work, work)
       !! Flat explicit-shape impl of `tidal_mixing_column_kernel` (ifx re-maps a parent object on
       !! every launch of a loop indexing its components).  `eos` is a flat POD, passed whole.
       integer, intent(in) :: nx
@@ -618,6 +625,10 @@ contains
       real(wp), intent(in) :: polzin_min_decay_scale
       real(wp), intent(in) :: polzin_scale_max_factor
       real(wp), intent(in) :: utide
+      integer, intent(in) :: nxw, nyw, nzw
+      logical, intent(in) :: do_work
+         !! `work` is a full field: store the power taken.
+      real(wp), intent(inout) :: work(nxw, nyw, nzw)
 
       integer :: i, j, k, kbed, w, lane, blk, cell
       real(wp) :: e_col, h_tot, n_bot, tke_coef, h2c, e_cap
@@ -648,6 +659,12 @@ contains
             do k = 1, nz + 1
                kd_int(i, j, k) = 0.0_wp
             end do
+            if (do_work) then
+               !$acc loop seq
+               do k = 1, nz
+                  work(i, j, k) = 0.0_wp
+               end do
+            end if
 
             if (wet_mask(i, j) > 0.0_wp) then
                kbed = k_bot(i, j)
@@ -855,6 +872,7 @@ contains
                      end if
                   end if
                   tke_rem = tke_rem - tke_used
+                  if (do_work) work(i, j, k) = tke_used
                   kd_lay = tke_used/denom
                   ! Per-layer physical cap.  Default (`energy_limiter = "clamp"`): a bare Kd_max clip
                   ! that DISCARDS the clipped power; the energy invariant is asserted on the PRE-clip
@@ -909,7 +927,8 @@ contains
                + arr_bytes(this%tideamp) &
                + arr_bytes(this%h2) &
                + arr_bytes(this%c_e) &
-               + arr_bytes(this%kd_int)
+               + arr_bytes(this%kd_int) &
+               + arr_bytes(this%work)
    end function ocean_tidal_mixing_bytes
 
 end module rdb_ocean_tidal_mixing

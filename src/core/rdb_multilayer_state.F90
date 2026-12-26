@@ -254,6 +254,9 @@ module rdb_multilayer_state
       real(wp), allocatable :: salt_budget_surface(:, :, :)
          !! Content `h*c` (PSU m) change per cell per step attributed to the surface salt-flux
          !! kernel. Same shape + indexing convention as `heat_budget_surface`.
+      real(wp), allocatable :: sw_absorb(:, :, :)
+         !! Penetrating shortwave each layer absorbed over the last thermodynamic step (W/m2), for the
+         !! `rsdoabsorb` diagnostic. Allocated only when it is requested.
       real(wp), allocatable :: heat_budget_restore(:, :)
          !! Column content (K m) the SST restoring added, a part of `heat_budget_surface`. Allocated
          !! only when its diagnostic is requested (`rdb_ocean_surface_flux_diag`).
@@ -480,6 +483,7 @@ contains
       if (allocated(this%mass_budget_continuity)) deallocate (this%mass_budget_continuity)
       if (allocated(this%heat_budget_surface)) deallocate (this%heat_budget_surface)
       if (allocated(this%salt_budget_surface)) deallocate (this%salt_budget_surface)
+      if (allocated(this%sw_absorb)) deallocate (this%sw_absorb)
       if (allocated(this%heat_budget_restore)) deallocate (this%heat_budget_restore)
       if (allocated(this%salt_budget_restore)) deallocate (this%salt_budget_restore)
       if (allocated(this%heat_budget_geothermal)) deallocate (this%heat_budget_geothermal)
@@ -534,7 +538,7 @@ contains
                + arr_bytes(this%k_bot_v) &
                + arr_bytes(this%mass_budget_continuity) &
                + arr_bytes(this%heat_budget_surface) + arr_bytes(this%salt_budget_surface) &
-               + arr_bytes(this%heat_budget_restore) + arr_bytes(this%salt_budget_restore) &
+               + arr_bytes(this%sw_absorb) + arr_bytes(this%heat_budget_restore) + arr_bytes(this%salt_budget_restore) &
                + arr_bytes(this%heat_budget_geothermal) &
                + arr_bytes(this%heat_budget_sponge) + arr_bytes(this%salt_budget_sponge) &
                + arr_bytes(this%heat_budget_vert_adv) + arr_bytes(this%salt_budget_vert_adv) &
@@ -651,6 +655,9 @@ contains
       !$acc&                  this%mass_budget_remap, this%heat_budget_remap, &
       !$acc&                  this%salt_budget_remap, this%wet_mask)
       !$acc enter data copyin(this%fw_dh, this%fw_passdown, this%fw_dhT)
+      if (allocated(this%sw_absorb)) then
+         !$acc enter data copyin(this%sw_absorb)
+      end if
       if (allocated(this%heat_budget_restore)) then
          !$acc enter data copyin(this%heat_budget_restore)
       end if
@@ -720,6 +727,9 @@ contains
       !$acc&                 this%mass_budget_remap, this%heat_budget_remap, &
       !$acc&                 this%salt_budget_remap, this%wet_mask)
       !$acc exit data delete(this%fw_dh, this%fw_passdown, this%fw_dhT)
+      if (allocated(this%sw_absorb)) then
+         !$acc exit data delete(this%sw_absorb)
+      end if
       if (allocated(this%heat_budget_restore)) then
          !$acc exit data delete(this%heat_budget_restore)
       end if
