@@ -11,8 +11,8 @@ module rdb_ocean_shear_adjust
    !! step, and resets the diffusivity at every interface to the one that would bring that interface
    !! to `ri_m` (`sa_adjust`), at most `c_r S l**2` with `l` the thickness of the layer being mixed.
    !! The coarse grids carry the mixing across thick unstable layers, which one pass over thin
-   !! layers cannot. There is no convergence loop and no state kept between steps.
-   !! Vanished layers are left out of the column that is solved (`sa_column_kernel`).
+   !! layers cannot. There is no convergence loop and no state kept between steps. Vanished layers
+   !! (`sa_column_kernel`) and those out of the mixing's reach (`sa_find_unstable`) are left out.
    !!
    !! Options, all off by default: `bulk_length` lets `l` grow to the thickness the layer will
    !! have at `ri_m`, for grids that resolve it with one interface (`sa_adjust`); `cap_start_shear`
@@ -153,7 +153,7 @@ module rdb_ocean_shear_adjust
    integer, parameter :: S_Q = S_VC
       !! Turbulent kinetic energy at its source.
    integer, parameter :: S_QUP = S_TC
-      !! The same, carried upward, then carried both ways; with `spread_energy` in the end the solved one.
+      !! The same, carried down, then carried both ways; with `spread_energy` in the end the solved one.
    integer, parameter :: S_LAM2 = S_SC
       !! Square of the decay length.
    integer, parameter :: S_KSRC = S_K0
@@ -354,8 +354,8 @@ contains
                                     use_start_shear, use_spread, use_energy, c_q, rho0, eos, wet_mask, h_layer, &
                                     u_face, v_face, t_conc, s_conc, kd_int, ws)
       !! One `do concurrent` over `nwork` workers; worker `w` solves columns `w, w + nwork, ...` in
-      !! its lane of `ws`. A column with no unstable interface costs one sweep, any other the same
-      !! fixed work, so a fixed schedule balances. Dry columns get 0.
+      !! its lane of `ws`. A column with no unstable interface costs one sweep, any other fixed work per
+      !! layer it can mix, so a fixed schedule balances. Dry columns get 0.
       !!
       !! Only the live layers (`rdb_vl_is_live`) are gathered and solved. A vanished layer holds no
       !! water and keeps an old velocity, T and S, whose jumps over its thickness would read as an
@@ -383,10 +383,14 @@ contains
       integer :: w, lane, blk, cell, i, j, k
       integer :: n_live
          !! Live layers of the column; when scattering, those below interface `k`.
+      integer :: k_lo, k_hi
+         !! Layers the cascade solves.
       logical :: active
+      real(wp) :: z_below, z_above
+         !! Thickness of the layers below and above those (m).
 
       !$acc data present(ws)
-      do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, n_live, active)
+      do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, n_live, k_lo, k_hi, active, z_below, z_above)
          lane = mod(w - 1, SA_WL) + 1
          blk = (w - 1)/SA_WL + 1
          !$acc loop seq
@@ -408,12 +412,17 @@ contains
                      ws(lane, S_S, n_live, blk) = s_conc(i, j, k)
                   end if
                end do
-               call sa_find_unstable(nzw, ws(lane, 1, 1, blk), n_live, ri_m, rho0, eos, active)
+               call sa_find_unstable(nzw, ws(lane, 1, 1, blk), n_live, coarsest, ri_m, rho0, eos, active, k_lo, k_hi, &
+                                     z_below, z_above)
             end if
             if (active) then
-               call sa_cascade(nzw, ws(lane, 1, 1, blk), n_live, dt, ri_m, c_r, coarsest, nlev, use_bulk, &
-                               use_start_shear, rho0, eos)
-               if (use_spread) call sa_spread(nzw, ws(lane, 1, 1, blk), n_live, c_q, use_energy)
+               !$acc loop seq
+               do k = 1, n_live + 1
+                  ws(lane, S_KD, k, blk) = 0.0_wp
+               end do
+               call sa_cascade(nzw - k_lo + 1, ws(lane, 1, k_lo, blk), k_hi - k_lo + 1, n_live, z_below, z_above, dt, &
+                               ri_m, c_r, coarsest, nlev, use_bulk, use_start_shear, rho0, eos)
+               if (use_spread) call sa_spread(nzw, ws(lane, 1, 1, blk), n_live, k_lo, c_q, use_energy)
                ! Interface `n + 1` of the solved column lies on top of its `n`th layer.
                n_live = 0
                kd_int(i, j, 1) = 0.0_wp
@@ -437,7 +446,7 @@ contains
    ! Column solve. `wsl` is one lane of the workspace, read `wsl(1, slot, k)`.
    ! =================================================================
 
-   pure subroutine sa_find_unstable(nzw, wsl, nz, ri_m, rho0, eos, unstable)
+   pure subroutine sa_find_unstable(nzw, wsl, nz, coarsest, ri_m, rho0, eos, unstable, k_lo, k_hi, z_below, z_above)
       !! Fill the full column's buoyancy derivatives and say whether any interface has Ri < `ri_m`.
       !! If none has, no merged grid has either: the Ri of thickness-weighted means is never below
       !! the smallest Ri they were formed from (up to the change of the buoyancy derivatives within
@@ -447,26 +456,50 @@ contains
       integer, intent(in) :: nzw
          !! Level extent of the workspace.
       real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
-      integer, intent(in) :: nz
+      integer, intent(in) :: nz, coarsest
       real(wp), intent(in) :: ri_m, rho0
       type(eos_t), intent(in) :: eos
       logical, intent(out) :: unstable
+      integer, intent(out) :: k_lo, k_hi
+         !! The layers the cascade can reach, rounded out to whole groups of its first grid.
+      real(wp), intent(out) :: z_below, z_above
+         !! Thickness of the layers below `k_lo` and above `k_hi` (m).
       integer :: k
       real(wp) :: dz, db, du2
 
-      call sa_buoyancy_derivs(nzw, wsl, nz, S_H, S_T, S_S, S_BT, S_BS, rho0, eos)
+      call sa_buoyancy_derivs(nzw, wsl, nz, S_H, S_T, S_S, S_BT, S_BS, 0.0_wp, rho0, eos)
       unstable = .false.
+      k_lo = nz + 1
+      k_hi = 0
       do k = 2, nz
          ! Ri < ri_m multiplied through by dz**2.
          dz = 0.5_wp*(wsl(1, S_H, k - 1) + wsl(1, S_H, k))
          db = wsl(1, S_BT, k)*(wsl(1, S_T, k) - wsl(1, S_T, k - 1)) &
               + wsl(1, S_BS, k)*(wsl(1, S_S, k) - wsl(1, S_S, k - 1))
          du2 = (wsl(1, S_U, k) - wsl(1, S_U, k - 1))**2 + (wsl(1, S_V, k) - wsl(1, S_V, k - 1))**2
-         if (ieee_is_finite(db) .and. ieee_is_finite(du2) .and. db*dz < ri_m*du2) unstable = .true.
+         if (ieee_is_finite(db) .and. ieee_is_finite(du2) .and. db*dz < ri_m*du2) then
+            unstable = .true.
+            k_lo = min(k_lo, k)
+            k_hi = k
+         end if
+      end do
+      z_below = 0.0_wp
+      z_above = 0.0_wp
+      if (.not. unstable) return
+      ! The first grid, of factor `m`, can mix up to `m` layers from an unstable interface. Each finer
+      ! one reaches at most two of its own interfaces further, one by `sa_prolong` and one by the edge
+      ! layer the projection has changed. Together that is under `3 m` layers.
+      k_lo = (max(k_lo - 1 - 3*coarsest, 1) - 1)/coarsest*coarsest + 1
+      k_hi = min((k_hi + 3*coarsest + coarsest - 1)/coarsest*coarsest, nz)
+      do k = 1, k_lo - 1
+         z_below = z_below + wsl(1, S_H, k)
+      end do
+      do k = nz, k_hi + 1, -1
+         z_above = z_above + wsl(1, S_H, k)
       end do
    end subroutine sa_find_unstable
 
-   pure subroutine sa_buoyancy_derivs(nzw, wsl, nc, s_hh, s_tt, s_ss, s_dt, s_ds, rho0, eos)
+   pure subroutine sa_buoyancy_derivs(nzw, wsl, nc, s_hh, s_tt, s_ss, s_dt, s_ds, z_above, rho0, eos)
       !! Derivatives of buoyancy with respect to T and S at interfaces 2..nc of a column, at the mean
       !! T, S of the two layers and the hydrostatic pressure from 0 Pa at the surface. Held fixed
       !! while the column is projected, so N2 is linear in T and S.
@@ -478,12 +511,14 @@ contains
          !! Slots of thickness, T, S.
       integer, intent(in) :: s_dt, s_ds
          !! Slots of the two results.
+      real(wp), intent(in) :: z_above
+         !! Thickness of the water above the top layer (m).
       real(wp), intent(in) :: rho0
       type(eos_t), intent(in) :: eos
       integer :: k
       real(wp) :: p_int, dsv_dt, dsv_ds
 
-      p_int = 0.0_wp
+      p_int = GRAVITY*rho0*z_above
       do k = nc, 2, -1
          p_int = p_int + GRAVITY*rho0*wsl(1, s_hh, k)
          call rdb_svd_eos_specvol_derivs(eos, 0.5_wp*(wsl(1, s_tt, k - 1) + wsl(1, s_tt, k)), &
@@ -494,14 +529,19 @@ contains
       end do
    end subroutine sa_buoyancy_derivs
 
-   pure subroutine sa_cascade(nzw, wsl, nz, dt, ri_m, c_r, coarsest, nlev, use_bulk, use_start_shear, rho0, eos)
+   pure subroutine sa_cascade(nzw, wsl, nz, nz_col, z_below, z_above, dt, &
+                              ri_m, c_r, coarsest, nlev, use_bulk, use_start_shear, rho0, eos)
       !! Run the fixed list of grids, factors `coarsest`, ..., 2, 1, 1. The full column comes twice:
       !! its first pass adds what the coarser grids could not see, its second removes the overshoot.
-      !! On return slot `S_KD` holds the diffusivity on the full column.
+      !! `wsl` starts at the lowest of the `nz` layers to solve; the mixing does not reach their two
+      !! outer faces (`sa_find_unstable`). On return `S_KD` holds the diffusivity of their interfaces.
       !$acc routine seq
       integer, intent(in) :: nzw
       real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
-      integer, intent(in) :: nz
+      integer, intent(in) :: nz, nz_col
+         !! Layers to solve, and of the whole column.
+      real(wp), intent(in) :: z_below, z_above
+         !! Thickness of the layers below and above those (m).
       real(wp), intent(in) :: dt, ri_m, c_r
       integer, intent(in) :: coarsest, nlev
       logical, intent(in) :: use_bulk, use_start_shear
@@ -513,25 +553,25 @@ contains
       m_prev = 0
       do il = 1, nlev
          nc = (nz + m - 1)/m
-         if (m == 1 .or. nc >= SA_MIN_COARSE_LAYERS) then
-            if (m /= m_prev) call sa_restrict(nzw, wsl, nz, nc, m, rho0, eos)
+         if (m == 1 .or. (nz_col + m - 1)/m >= SA_MIN_COARSE_LAYERS) then
+            if (m /= m_prev) call sa_restrict(nzw, wsl, nz, nc, m, z_above, rho0, eos)
             call sa_prolong(nzw, wsl, nc, m, m_prev)
             call sa_project(nzw, wsl, nc, dt)
-            call sa_adjust(nzw, wsl, nc, dt, ri_m, c_r, use_bulk, use_start_shear)
+            call sa_adjust(nzw, wsl, nc, z_below, z_above, dt, ri_m, c_r, use_bulk, use_start_shear)
             m_prev = m
          end if
          m = max(m/2, 1)
       end do
    end subroutine sa_cascade
 
-   pure subroutine sa_restrict(nzw, wsl, nz, nc, m, rho0, eos)
+   pure subroutine sa_restrict(nzw, wsl, nz, nc, m, z_above, rho0, eos)
       !! The start-of-step column on the grid of factor `m`: thickness-weighted means over groups of
       !! `m` layers from the bed (the top group may be smaller), and its buoyancy derivatives.
       !$acc routine seq
       integer, intent(in) :: nzw
       real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
       integer, intent(in) :: nz, nc, m
-      real(wp), intent(in) :: rho0
+      real(wp), intent(in) :: z_above, rho0
       type(eos_t), intent(in) :: eos
       integer :: k, kf
       real(wp) :: hf, h_sum, u_sum, v_sum, t_sum, s_sum
@@ -570,7 +610,7 @@ contains
          wsl(1, S_TC, k) = t_sum/h_sum
          wsl(1, S_SC, k) = s_sum/h_sum
       end do
-      call sa_buoyancy_derivs(nzw, wsl, nc, S_HC, S_TC, S_SC, S_BTC, S_BSC, rho0, eos)
+      call sa_buoyancy_derivs(nzw, wsl, nc, S_HC, S_TC, S_SC, S_BTC, S_BSC, z_above, rho0, eos)
    end subroutine sa_restrict
 
    pure subroutine sa_prolong(nzw, wsl, nc, m, m_prev)
@@ -652,7 +692,7 @@ contains
       end do
    end subroutine sa_project
 
-   pure subroutine sa_adjust(nzw, wsl, nc, dt, ri_m, c_r, use_bulk, use_start_shear)
+   pure subroutine sa_adjust(nzw, wsl, nc, z_below, z_above, dt, ri_m, c_r, use_bulk, use_start_shear)
       !! New diffusivity of the grid from its projection. Diffusing an isolated interface over `dt`
       !! divides its jumps, and multiplies its Ri, by `1 + kd/kw` with `kw = dz hm hp/(dt (hm + hp))`.
       !! The projection already used `k0`, so the total that ends at `ri_m` is `kd = R (kw + k0) - kw`,
@@ -667,7 +707,7 @@ contains
       integer, intent(in) :: nzw
       real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
       integer, intent(in) :: nc
-      real(wp), intent(in) :: dt, ri_m, c_r
+      real(wp), intent(in) :: z_below, z_above, dt, ri_m, c_r
       logical, intent(in) :: use_bulk, use_start_shear
       integer :: k
       real(wp) :: hm, hp, dz, idz, s2, n2, run, run_above, z_bed, z_surf, l_mix, kd_cap, kw
@@ -677,7 +717,7 @@ contains
       run = 0.0_wp
       du_run = 0.0_wp
       db_run = 0.0_wp
-      z_bed = 0.0_wp
+      z_bed = z_below
       do k = 2, nc
          hm = wsl(1, S_HC, k - 1)
          dz = 0.5_wp*(hm + wsl(1, S_HC, k))
@@ -719,7 +759,7 @@ contains
       wsl(1, S_KD, nc + 1) = 0.0_wp
       run_above = 0.0_wp
       l_bulk_above = 0.0_wp
-      z_surf = 0.0_wp
+      z_surf = z_above
       do k = nc, 2, -1
          hm = wsl(1, S_HC, k - 1)
          hp = wsl(1, S_HC, k)
@@ -759,7 +799,7 @@ contains
       end do
    end subroutine sa_adjust
 
-   pure subroutine sa_spread(nzw, wsl, nz, c_q, use_energy)
+   pure subroutine sa_spread(nzw, wsl, nz, k_lo, c_q, use_energy)
       !! Spread `S_KD` of the full column as Jackson, Hallberg & Legg (2008) spread their diffusivity:
       !! `ks - d/dz(lam**2 dks/dz) = kd`, `ks = 0` at bed and surface, `lam` their decay length.
       !!
@@ -773,15 +813,24 @@ contains
       !$acc routine seq
       integer, intent(in) :: nzw
       real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
-      integer, intent(in) :: nz
+      integer, intent(in) :: nz, k_lo
+         !! Layers, and the lowest one the cascade solved: `kd` is 0 at its lower face and below.
       real(wp), intent(in) :: c_q
          !! Factor on the energy (nondimensional, >= 0).
       logical, intent(in) :: use_energy
-      integer :: k
-      real(wp) :: hm, hk, dz, idz, s2, n2, ri, kd, q, z_bed, z_surf
+      integer :: k, k_bot
+      real(wp) :: hk, dz, idz, s2, n2, ri, kd, q, z_col, z_surf
 
-      ! Downward: the energy at its source.
+      z_col = 0.0_wp
+      do k = 1, nz
+         z_col = z_col + wsl(1, S_H, k)
+      end do
+      ! Downward: the energy at its source and carried down from there. Below the mixing the decay
+      ! length shrinks with the energy, which so ends at a finite depth: nothing is left to spread
+      ! under interface `k_bot`.
+      k_bot = 1
       z_surf = 0.0_wp
+      q = 0.0_wp
       do k = nz, 2, -1
          hk = wsl(1, S_H, k)
          dz = 0.5_wp*(wsl(1, S_H, k - 1) + hk)
@@ -796,33 +845,29 @@ contains
             n2 = 0.0_wp
          end if
          n2 = max(0.0_wp, n2)
-         kd = wsl(1, S_KD, k)
-         q = 0.0_wp
-         if (kd > 0.0_wp .and. s2 > 0.0_wp) then
-            ri = n2/s2
-            q = c_q*kd*sqrt(s2)*max(1.0_wp - ri, 0.0_wp)/(SA_C_N*sqrt(ri) + SA_C_S)
-         end if
          wsl(1, S_S2, k) = s2
          wsl(1, S_NF, k) = sqrt(n2)
-         wsl(1, S_Q, k) = q
-         wsl(1, S_DIST, k) = z_surf
-      end do
-
-      ! Upward, then downward: the energy carried away from its source, and the decay length.
-      z_bed = 0.0_wp
-      q = 0.0_wp
-      do k = 2, nz
-         hm = wsl(1, S_H, k - 1)
-         z_bed = z_bed + hm
-         wsl(1, S_DIST, k) = min(z_bed, wsl(1, S_DIST, k))
-         q = sa_carried_energy(q, wsl(1, S_NF, k), wsl(1, S_DIST, k), 0.5_wp*(hm + wsl(1, S_H, k)))
+         wsl(1, S_DIST, k) = min(z_col - z_surf, z_surf)
+         q = sa_carried_energy(q, wsl(1, S_NF, k), wsl(1, S_DIST, k), dz)
+         kd = wsl(1, S_KD, k)
+         wsl(1, S_Q, k) = 0.0_wp
+         if (kd > 0.0_wp .and. s2 > 0.0_wp) then
+            ri = n2/s2
+            wsl(1, S_Q, k) = c_q*kd*sqrt(s2)*max(1.0_wp - ri, 0.0_wp)/(SA_C_N*sqrt(ri) + SA_C_S)
+         end if
          q = max(wsl(1, S_Q, k), q)
          wsl(1, S_QUP, k) = q
+         if (k <= k_lo .and. q < SA_Q_TINY) then
+            k_bot = k
+            exit
+         end if
       end do
-      wsl(1, S_LAM2, 1) = 0.0_wp
+
+      ! Upward: the energy carried up, and the decay length.
+      wsl(1, S_LAM2, k_bot) = 0.0_wp
       wsl(1, S_LAM2, nz + 1) = 0.0_wp
       q = 0.0_wp
-      do k = nz, 2, -1
+      do k = k_bot + 1, nz
          dz = 0.5_wp*(wsl(1, S_H, k - 1) + wsl(1, S_H, k))
          q = sa_carried_energy(q, wsl(1, S_NF, k), wsl(1, S_DIST, k), dz)
          q = max(wsl(1, S_Q, k), q)
@@ -831,17 +876,17 @@ contains
       end do
 
       if (use_energy) then
-         do k = 1, nz + 1
+         do k = k_bot, nz + 1
             wsl(1, S_KSRC, k) = wsl(1, S_KD, k)
          end do
       end if
-      call sa_solve_spread(nzw, wsl, nz)
+      call sa_solve_spread(nzw - k_bot + 1, wsl(1, 1, k_bot), nz - k_bot + 1)
       if (use_energy) then
-         call sa_solve_energy(nzw, wsl, nz, c_q)
-         do k = 1, nz + 1
+         call sa_solve_energy(nzw - k_bot + 1, wsl(1, 1, k_bot), nz - k_bot + 1, c_q)
+         do k = k_bot, nz + 1
             wsl(1, S_KD, k) = wsl(1, S_KSRC, k)
          end do
-         call sa_solve_spread(nzw, wsl, nz)
+         call sa_solve_spread(nzw - k_bot + 1, wsl(1, 1, k_bot), nz - k_bot + 1)
       end if
    end subroutine sa_spread
 

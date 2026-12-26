@@ -46,6 +46,8 @@ contains
                   new_unittest("shadj_golden_options_coarse", test_golden_options_coarse), &
                   new_unittest("shadj_golden_options_uneven", test_golden_options_uneven), &
                   new_unittest("shadj_golden_mixed_column", test_golden_mixed), &
+                  new_unittest("shadj_golden_tall_column", test_golden_tall), &
+                  new_unittest("shadj_far_layers_do_not_matter", test_far_layers), &
                   new_unittest("shadj_vanished_layers_are_left_out", test_vanished_left_out), &
                   new_unittest("shadj_nonlinear_eos_pressure", test_eos_pressure), &
                   new_unittest("shadj_non_finite_state_does_not_mix", test_non_finite), &
@@ -215,6 +217,23 @@ contains
       ri = huge(1.0_wp)
       if (du2 > 0.0_wp) ri = db*dz/du2
    end function interface_ri
+
+   subroutine set_tall_column(ms, nz)
+      !! Layers of 2 m, stable but for a shear layer 150 m above the bed and a patch of dense over light
+      !! water 110 m above it.
+      type(multilayer_state_t), intent(inout) :: ms
+      integer, intent(in) :: nz
+      integer :: k
+      real(wp) :: z, layer, patch
+
+      do k = 1, nz
+         z = 2.0_wp*(real(k, wp) - 0.5_wp)
+         layer = tanh((z - 150.0_wp)/4.0_wp)
+         patch = exp(-((z - 110.0_wp)/3.0_wp)**2)
+         call set_layer(ms, k, 2.0_wp, 0.25_wp*layer, 0.05_wp*patch, &
+                        10.0_wp + 0.1_wp*layer + 0.02_wp*z + 0.4_wp*patch, 35.0_wp)
+      end do
+   end subroutine set_tall_column
 
    subroutine check_golden(error, sa, nz, k_first, golden, tol_rel, label, tol_abs)
       !! Match of the probe column to `golden` from interface `k_first` up, within `tol_rel` of each
@@ -812,6 +831,79 @@ contains
       call sa%destroy()
       call ms%destroy()
    end subroutine test_golden_mixed
+
+   subroutine test_far_layers(error)
+      !! `set_tall_column` under the Wright equation of state, with and without a sheared interface next
+      !! to the bed and one next to the surface, which make the kernel solve the whole column. The mixing
+      !! in the middle must not notice: the pressure and distances of a partly solved column are those of
+      !! the whole one.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 160, K_1 = 40, K_2 = 120
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_shear_adjust_t) :: sa
+      real(wp) :: kd_part(NZ + 1, 2), diff
+      integer :: n, n_col
+      character(len=128) :: msg
+
+      call make_case(grid, ms, sa, NZ)
+      sa%eos%variant = EOS_VARIANT_WRIGHT_97
+      call set_tall_column(ms, NZ)
+      checks: do n_col = 1, 2
+         if (n_col == 2) then
+            ms%u_face_x_layer(:, :, 1) = ms%u_face_x_layer(:, :, 1) - 0.5_wp
+            ms%u_face_x_layer(:, :, NZ) = ms%u_face_x_layer(:, :, NZ) + 0.5_wp
+         end if
+         do n = 1, 2
+            sa%bulk_length = n == 2
+            sa%cap_start_shear = n == 2
+            call shear_adjust_compute(grid, sa, ms, 600.0_wp)
+            if (n_col == 1) then
+               kd_part(:, n) = sa%kd_int(IP, JP, :)
+               call check(error, kd_part(2, n) == 0.0_wp .and. kd_part(NZ, n) == 0.0_wp .and. &
+                          maxval(kd_part(K_1:K_2, n)) > 1.0e-3_wp, "only the middle must mix")
+            else
+               diff = maxval(abs(sa%kd_int(IP, JP, K_1:K_2) - kd_part(K_1:K_2, n)))/maxval(kd_part(:, n))
+               write (msg, '(a,i0,a,es10.2)') "options ", n, ": far layers changed kd by ", diff
+               call check(error, sa%kd_int(IP, JP, 2) > 0.0_wp .and. sa%kd_int(IP, JP, NZ) > 0.0_wp .and. &
+                          diff <= 1.0e-10_wp, trim(msg))
+            end if
+            if (allocated(error)) exit checks
+         end do
+      end do checks
+      call sa%destroy()
+      call ms%destroy()
+   end subroutine test_far_layers
+
+   subroutine test_golden_tall(error)
+      !! `set_tall_column`, dt 600 s: the kernel solves only the layers its mixing can reach, the reference
+      !! all 160. Options off, `bulk_length` (N2 < 0 gives no bulk length, so the distance to the bed is the
+      !! limit) and all options.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 160, N_CASE = 3
+      real(wp), parameter :: GOLDEN(NZ - 1, N_CASE) = reshape([G_TALL, G_TALL_BULK, G_TALL_ALL_ENERGY], &
+                                                              [NZ - 1, N_CASE])
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_shear_adjust_t) :: sa
+      integer :: n
+      character(len=32) :: label
+
+      call make_case(grid, ms, sa, NZ)
+      call set_tall_column(ms, NZ)
+      do n = 1, N_CASE
+         sa%bulk_length = n > 1
+         sa%spread = n > 2
+         sa%cap_start_shear = n > 2
+         sa%spread_energy = n > 2
+         call shear_adjust_compute(grid, sa, ms, 600.0_wp)
+         write (label, '(a,i0)') "tall column, case ", n
+         call check_golden(error, sa, NZ, 2, GOLDEN(:, n), TOL_GOLDEN, trim(label), tol_abs=1.0e-14_wp)
+         if (allocated(error)) exit
+      end do
+      call sa%destroy()
+      call ms%destroy()
+   end subroutine test_golden_tall
 
    subroutine test_vanished_left_out(error)
       !! Vanished layers at the bed, at the surface and as a pair amid 24 live ones, with an old velocity or

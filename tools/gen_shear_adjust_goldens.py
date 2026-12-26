@@ -271,6 +271,22 @@ def mixed():
     return h, u, v, t, s
 
 
+def tall():
+    """160 layers of 2 m, stable but for a shear layer and, below it, a patch of dense over light water,
+    both far from bed and surface: the Fortran leaves most of the column out of its solve, this does not."""
+    h, u, v, t, s = [], [], [], [], []
+    for k in range(1, 161):
+        z = 2.0*(k - 0.5)
+        layer = math.tanh((z - 150.0)/4.0)
+        patch = math.exp(-((z - 110.0)/3.0)**2)
+        h.append(2.0)
+        u.append(0.25*layer)
+        v.append(0.05*patch)
+        t.append(10.0 + 0.1*layer + 0.02*z + 0.4*patch)
+        s.append(35.0)
+    return h, u, v, t, s
+
+
 # ---------------------------------------------------------------- output
 def fortran(name, values, indent, per_line=3):
     rows = [values[i:i+per_line] for i in range(0, len(values), per_line)]
@@ -291,14 +307,19 @@ MIXED_CASES = [("G_MIXED", {}), ("G_MIXED_BULK", {"bulk": True}), ("G_MIXED_SPRE
                ("G_MIXED_ALL", {"bulk": True, "sprd": True, "start": True}),
                ("G_MIXED_ENERGY", {"sprd": True, "energy": True}),
                ("G_MIXED_ALL_ENERGY", {"bulk": True, "sprd": True, "start": True, "energy": True})]
+TALL_CASES = [("G_TALL", {}), ("G_TALL_BULK", {"bulk": True}),
+              ("G_TALL_ALL_ENERGY", {"bulk": True, "sprd": True, "start": True, "energy": True})]
 
 
 def emit_inc():
     print("! test_ocean_shear_adjust_golden.inc -- GENERATED reference diffusivities (m^2/s) for\n"
-          "! tests/test_ocean_shear_adjust.F90: interfaces 2..50 of `set_mixed_column`, dt 600 s.\n"
+          "! tests/test_ocean_shear_adjust.F90: interfaces 2..50 of `set_mixed_column` and\n"
+          "! 2..160 of `set_tall_column`, dt 600 s.\n"
           "! Regenerate only for a deliberate change: tools/gen_shear_adjust_goldens.py inc.")
     for name, opts in MIXED_CASES:
         print(fortran(name, solve(mixed(), MIXED_DT, **opts)[1:50], 3))
+    for name, opts in TALL_CASES:
+        print(fortran(name, solve(tall(), MIXED_DT, **opts)[1:160], 3))
 
 
 def emit_inline():
