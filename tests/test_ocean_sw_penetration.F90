@@ -56,7 +56,8 @@ contains
                   new_unittest("q_sw_source_penetrates_open_plus_ice_shortwave", test_open_plus_ice), &
                   new_unittest("sw_bed_residual_spread_over_minthick", test_bed_band), &
                   new_unittest("sw_bed_minthick_zero_is_one_layer_rule", test_bed_one_layer), &
-                  new_unittest("sw_bed_minthick_deep_column_bit_identity", test_bed_deep_bit_identity) &
+                  new_unittest("sw_bed_minthick_deep_column_bit_identity", test_bed_deep_bit_identity), &
+                  new_unittest("sw_absorbed_per_layer", test_absorbed) &
                   ]
    end subroutine collect_ocean_sw_penetration_tests
 
@@ -120,6 +121,59 @@ contains
       call sf%set_surface_flux_const(Q_HEAT, 0.0_wp)
       call sf%set_sw_penetration(frac, R, ZETA1, ZETA2)
    end subroutine setup
+
+   subroutine test_absorbed(error)
+      !! `rsdoabsorb`: the layers absorb what enters the water, in the closed-form profile, and asking
+      !! for it changes neither the temperature nor the heat ledger by a bit.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms, ms_ref
+      type(eos_t) :: eos, eos_ref
+      type(ocean_surface_flux_t) :: sf, sf_ref
+      real(wp) :: corr(NZ), want(NZ)
+      call make_grid(grid)
+      call setup(grid, ms, eos, sf, FRAC)
+      call setup(grid, ms_ref, eos_ref, sf_ref, FRAC)
+      ms%heat_budget_surface = 0.123_wp
+      ms_ref%heat_budget_surface = 0.123_wp
+      allocate (ms%sw_absorb, mold=ms%h_layer)
+      call run_ledger(grid, sf, ms)
+      call run_ledger(grid, sf_ref, ms_ref)
+      call analytic_correction(corr)
+      want = corr*1035.0_wp*3992.0_wp/DT
+      want(NZ) = want(NZ) + FRAC*Q_HEAT
+      call check(error, maxval(abs(ms%sw_absorb(4, 4, :) - want)) < 1.0e-9_wp, "absorbed shortwave has the wrong profile")
+      if (.not. allocated(error)) call check(error, abs(sum(ms%sw_absorb(4, 4, :)) - FRAC*Q_HEAT) < 1.0e-9_wp, &
+                                             "the column must absorb what enters")
+      if (.not. allocated(error)) call check(error, maxval(abs(ms%heat_budget_surface - ms_ref%heat_budget_surface)) &
+                                             <= 0.0_wp, "the heat ledger changed")
+      if (.not. allocated(error)) call check(error, maxval(abs(ms%tracers(ms%idx_temperature)%c - &
+                                                               ms_ref%tracers(ms_ref%idx_temperature)%c)) <= 0.0_wp, &
+                                             "the temperature changed")
+      call sf%destroy()
+      call sf_ref%destroy()
+      call ms%destroy()
+      call ms_ref%destroy()
+   end subroutine test_absorbed
+
+   subroutine run_ledger(grid, sf, ms)
+      !! The surface deposit and the penetration on the device, ledgers brought home.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_surface_flux_t), intent(inout) :: sf
+      type(multilayer_state_t), intent(inout) :: ms
+      !$acc enter data copyin(ms, sf)
+      call ms%enter_data()
+      call sf%enter_data()
+      call ocean_surface_flux_apply_tracers(grid, sf, ms, DT)
+      call ocean_surface_flux_apply_sw_penetration(grid, sf, ms, DT)
+      !$acc update self(ms%heat_budget_surface, ms%tracers(ms%idx_temperature)%c)
+      if (allocated(ms%sw_absorb)) then
+         !$acc update self(ms%sw_absorb)
+      end if
+      call sf%exit_data()
+      call ms%exit_data()
+      !$acc exit data delete(ms, sf)
+   end subroutine run_ledger
 
    !> Closed-form per-layer SW correction (K·m) in the same bottom-up
    !> sweep the kernel uses, so the analytic LHS is independent of it.

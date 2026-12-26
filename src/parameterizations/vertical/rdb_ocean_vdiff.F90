@@ -184,6 +184,12 @@ module rdb_ocean_vdiff
          !! `Kv_tot = Kv_tot + (kv_bbl − KV)·botfn` (`find_coupling_coef`) —
          !! the shear / boundary-layer contributions are kept.  Set from
          !! `[ocean.vmix] kv_bg`.
+      real(wp), allocatable :: kv_face_u(:, :, :), kv_face_v(:, :, :)
+         !! Vertical viscosity of each face layer as MOM6 reports it, `(a_below + a_above)/2 * h_face`
+         !! (m2/s), for the `Kv_u` / `Kv_v` diagnostics. This pair and the next are allocated together,
+         !! when one of the four is requested.
+      real(wp), allocatable :: tau_bed_u(:, :), tau_bed_v(:, :)
+         !! Stress of the water on the bed (Pa), for `taux_bot` / `tauy_bot`.
       real(wp), allocatable :: kv_bbl_u(:, :)
          !! BBL viscosity `kv_bbl` (m²/s) at u-faces, `(nx+1, ny)`.
       real(wp), allocatable :: kv_bbl_v(:, :)
@@ -265,6 +271,7 @@ contains
    subroutine ocean_vdiff_destroy(this)
       class(ocean_vdiff_t), intent(inout) :: this
       this%is_init = .false.
+      if (allocated(this%kv_face_u)) deallocate (this%kv_face_u, this%kv_face_v, this%tau_bed_u, this%tau_bed_v)
       if (allocated(this%kv_bbl_u)) deallocate (this%kv_bbl_u)
       if (allocated(this%kv_bbl_v)) deallocate (this%kv_bbl_v)
       if (allocated(this%bbl_thick_u)) deallocate (this%bbl_thick_u)
@@ -283,6 +290,9 @@ contains
    subroutine ocean_vdiff_enter_data_impl(this)
       type(ocean_vdiff_t), intent(inout) :: this
       !$acc enter data copyin(this%kv_bbl_u, this%kv_bbl_v, this%bbl_thick_u, this%bbl_thick_v)
+      if (allocated(this%kv_face_u)) then
+         !$acc enter data copyin(this%kv_face_u, this%kv_face_v, this%tau_bed_u, this%tau_bed_v)
+      end if
       if (this%bbl_mix%enable) call this%bbl_mix%enter_data()
    end subroutine ocean_vdiff_enter_data_impl
 
@@ -296,6 +306,9 @@ contains
 
    subroutine ocean_vdiff_exit_data_impl(this)
       type(ocean_vdiff_t), intent(inout) :: this
+      if (allocated(this%kv_face_u)) then
+         !$acc exit data delete(this%kv_face_u, this%kv_face_v, this%tau_bed_u, this%tau_bed_v)
+      end if
       !$acc exit data delete(this%kv_bbl_u, this%kv_bbl_v, this%bbl_thick_u, this%bbl_thick_v)
       if (this%bbl_mix%enable) call this%bbl_mix%exit_data()
    end subroutine ocean_vdiff_exit_data_impl
@@ -369,7 +382,7 @@ contains
          !! kappa-shear `prandtl_turb`).  Default 1.
 
       integer :: nx, ny, nx_face, ny_uface, nx_vface, ny_face, nz
-      logical :: do_stress, do_drag, do_remnant, solve_mom, do_corner, do_top, do_ice
+      logical :: do_stress, do_drag, do_remnant, solve_mom, do_corner, do_top, do_ice, keep_faces
       real(wp) :: rho0_l, corner_prandtl_l
       integer(int64) :: o_cu, o_ru, o_cv, o_rv, o_kv
       integer(int64) :: o(VDIFF_POOL_NFIELDS)
@@ -438,7 +451,10 @@ contains
       o_cv = o(7)
       o_rv = o(8)
       o_kv = o(9)
+      keep_faces = solve_mom .and. allocated(this%kv_face_u)
       if (present(kv_source)) then
+         if (keep_faces) call vdiff_keep_couplings(this, ms, nx, ny, nz, dt, kv_source, do_corner, &
+                                                   corner_prandtl_l, kv_corner_source)
          call diffuse_velocity_columns_impl( &
             nx_face, ny_uface, nz, dt, &
             ms%u_face_x_layer, ms%h_layer, kv_source, ms%wet_mask, &
@@ -468,6 +484,8 @@ contains
       else
          call fill_kv_scalar_buf(fld_pool(o_kv), &
                                  this%K_v_momentum, nx, ny, nz)
+         if (keep_faces) call vdiff_keep_couplings(this, ms, nx, ny, nz, dt, fld_pool(o_kv), do_corner, &
+                                                   corner_prandtl_l, kv_corner_source)
          call diffuse_velocity_columns_impl( &
             nx_face, ny_uface, nz, dt, &
             ms%u_face_x_layer, ms%h_layer, fld_pool(o_kv), ms%wet_mask, &
@@ -495,8 +513,178 @@ contains
             do_corner, corner_prandtl_l, kv_corner_source, &
             this%zlevel_faces, ms%k_top_v, ms%k_bot_v)
       end if
+      if (keep_faces) then
+         call vdiff_bed_stress_impl(nx_face, ny_uface, nz, nx, ny, .true., this%bbl_rho0, ms%h_layer, &
+                                    ms%k_bot_u, this%zlevel_faces, ms%u_face_x_layer, this%tau_bed_u)
+         call vdiff_bed_stress_impl(nx_vface, ny_face, nz, nx, ny, .false., this%bbl_rho0, ms%h_layer, &
+                                    ms%k_bot_v, this%zlevel_faces, ms%v_face_y_layer, this%tau_bed_v)
+      end if
       call field_pool_release("vdiff_momentum")
    end subroutine vdiff_apply_momentum
+
+   subroutine vdiff_keep_couplings(this, ms, nx, ny, nz, dt, kv, do_corner, kv_prandtl, kv_corner)
+      !! Store the face viscosities, and in `tau_bed_*` the bed piston velocity, of the solve about to
+      !! run. `vdiff_bed_stress_impl` turns the piston into a stress with the solved velocity.
+      type(ocean_vdiff_t), intent(inout) :: this
+      type(multilayer_state_t), intent(in) :: ms
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: kv(nx, ny, nz + 1)
+      logical, intent(in) :: do_corner
+      real(wp), intent(in) :: kv_prandtl
+      real(wp), intent(in), optional :: kv_corner(nx + 1, ny + 1, nz + 1)
+
+      call vdiff_couplings_impl(nx + 1, ny, nz, nx, ny, dt, .true., ms%u_face_x_layer, ms%h_layer, kv, ms%wet_mask, &
+                                this%use_harmonic, this%hvel_mom6, this%hbbl_visc, this%bbl_glue, this%hvel_upwind, &
+                                this%hvel_harmonic, this%kv_bbl_u, this%bbl_thick_u, this%kv_bbl_bg, do_corner, &
+                                kv_prandtl, kv_corner, this%zlevel_faces, ms%k_top_u, ms%k_bot_u, &
+                                this%kv_face_u, this%tau_bed_u)
+      call vdiff_couplings_impl(nx, ny + 1, nz, nx, ny, dt, .false., ms%v_face_y_layer, ms%h_layer, kv, ms%wet_mask, &
+                                this%use_harmonic, this%hvel_mom6, this%hbbl_visc, this%bbl_glue, this%hvel_upwind, &
+                                this%hvel_harmonic, this%kv_bbl_v, this%bbl_thick_v, this%kv_bbl_bg, do_corner, &
+                                kv_prandtl, kv_corner, this%zlevel_faces, ms%k_top_v, ms%k_bot_v, &
+                                this%kv_face_v, this%tau_bed_v)
+   end subroutine vdiff_keep_couplings
+
+   pure subroutine vdiff_couplings_impl(nu, nv, nz, nx, ny, dt, x_face, u_face, h_layer, kv_centre, wet_cell, &
+                                        use_harmonic, hvel_mom6, hbbl_visc, bbl_glue, hvel_upwind, hvel_harmonic, &
+                                        kv_bbl_face, bbl_thick_face, kv_bbl_bg, do_corner, kv_prandtl, kv_corner, &
+                                        zlevel_faces, k_top_face, k_bot_face, kv_face, piston)
+      !! The couplings `diffuse_velocity_columns_impl` forms on the same inputs (same helpers, same
+      !! order), kept instead of solved with. A face with a dry side gets zero.
+      integer, intent(in) :: nu, nv, nz, nx, ny
+      real(wp), intent(in) :: dt
+      logical, intent(in) :: x_face, use_harmonic, hvel_mom6, bbl_glue, hvel_upwind, hvel_harmonic
+      logical, intent(in) :: do_corner, zlevel_faces
+      real(wp), intent(in) :: u_face(nu, nv, nz), h_layer(nx, ny, nz), kv_centre(nx, ny, nz + 1)
+      real(wp), intent(in) :: wet_cell(nx, ny), kv_bbl_face(nu, nv), bbl_thick_face(nu, nv)
+      real(wp), intent(in) :: hbbl_visc, kv_bbl_bg, kv_prandtl
+      real(wp), intent(in), optional :: kv_corner(nx + 1, ny + 1, nz + 1)
+      integer, intent(in) :: k_top_face(nu, nv), k_bot_face(nu, nv)
+      real(wp), intent(inout) :: kv_face(nu, nv, nz)
+      real(wp), intent(inout) :: piston(nu, nv)
+         !! Bed coupling `kv_bbl/min(h/2, bbl_thick)` (m/s); 0 without the glue.
+      real(wp), parameter :: EPS_HVEL = 1.0e-30_wp
+      integer :: i, j, k, kb, kb_live, ktop, il, ir, jl, jr, i_c2, j_c2
+      real(wp) :: zacc, zcol_l, zcol_r, d_min, i_hbbl, kv_bbl, bbl_thick, kv_cnr
+      real(wp) :: hv_0, hv_p, zi_0, zi_p, num, dz, a_lo, a_up
+      logical :: cut
+
+      do concurrent(j=1:nv, i=1:nu) &
+         local(k, kb, kb_live, ktop, il, ir, jl, jr, i_c2, j_c2, zacc, zcol_l, zcol_r, d_min, i_hbbl, &
+               kv_bbl, bbl_thick, kv_cnr, hv_0, hv_p, zi_0, zi_p, num, dz, a_lo, a_up, cut)
+         if (x_face) then
+            il = max(1, i - 1)
+            ir = min(nx, i)
+            jl = j
+            jr = j
+            i_c2 = i
+            j_c2 = j + 1
+         else
+            il = i
+            ir = i
+            jl = max(1, j - 1)
+            jr = min(ny, j)
+            i_c2 = i + 1
+            j_c2 = j
+         end if
+         piston(i, j) = 0.0_wp
+         do k = 1, nz
+            kv_face(i, j, k) = 0.0_wp
+         end do
+         if (min(wet_cell(il, jl), wet_cell(ir, jr)) > 0.0_wp) then
+            kb = k_bot_face(i, j)
+            ktop = k_top_face(i, j)
+            kv_bbl = 0.0_wp
+            bbl_thick = hbbl_visc
+            if (bbl_glue) then
+               kv_bbl = kv_bbl_face(i, j)
+               bbl_thick = bbl_thick_face(i, j)
+            end if
+            i_hbbl = 1.0_wp/(bbl_thick + EPS_HVEL)
+            zacc = 0.0_wp
+            zcol_l = 0.0_wp
+            zcol_r = 0.0_wp
+            if (hvel_mom6 .and. .not. hvel_harmonic) then
+               do k = 1, nz
+                  zcol_l = zcol_l - h_layer(il, jl, k)
+                  zcol_r = zcol_r - h_layer(ir, jr, k)
+               end do
+            end if
+            d_min = min(-zcol_l, -zcol_r)
+            kb_live = kb
+            do k = kb, nz
+               if (rdb_blf_is_live(h_layer(il, jl, k), h_layer(ir, jr, k), zlevel_faces)) then
+                  kb_live = k
+                  exit
+               end if
+            end do
+            call vdiff_face_layer(h_layer(il, jl, 1), h_layer(ir, jr, 1), u_face(i, j, 1), 1, kb, hvel_mom6, &
+                                  hvel_harmonic, hvel_upwind, zlevel_faces, d_min, i_hbbl, zacc, zcol_l, zcol_r, &
+                                  hv_p, zi_p)
+            a_up = 0.0_wp
+            do k = 1, ktop
+               hv_0 = hv_p
+               zi_0 = zi_p
+               a_lo = a_up
+               a_up = 0.0_wp
+               if (k < nz) then
+                  call vdiff_face_layer(h_layer(il, jl, k + 1), h_layer(ir, jr, k + 1), u_face(i, j, k + 1), k + 1, &
+                                        kb, hvel_mom6, hvel_harmonic, hvel_upwind, zlevel_faces, d_min, i_hbbl, &
+                                        zacc, zcol_l, zcol_r, hv_p, zi_p)
+                  if (k >= kb_live .and. k < ktop) then
+                     kv_cnr = 0.0_wp
+                     if (do_corner) kv_cnr = kv_prandtl*(0.5_wp*(kv_corner(i, j, k + 1) + kv_corner(i_c2, j_c2, k + 1)))
+                     call vdiff_interface_coupling(hv_0, hv_p, zi_0, dt, hvel_mom6, use_harmonic, bbl_glue, kv_bbl, &
+                                                   kv_bbl_bg, bbl_thick, zlevel_faces, do_corner, kv_cnr, &
+                                                   kv_centre(il, jl, k + 1), kv_centre(ir, jr, k + 1), num, dz, cut)
+                     if (.not. cut) a_up = num/(dt*dz)
+                  end if
+               end if
+               if (k == kb_live .and. bbl_glue) then
+                  a_lo = kv_bbl/(min(0.5_wp*hv_0, bbl_thick) + EPS_HVEL)
+                  piston(i, j) = a_lo
+               end if
+               if (k >= kb_live) kv_face(i, j, k) = 0.5_wp*(a_lo + a_up)*hv_0
+            end do
+         end if
+      end do
+   end subroutine vdiff_couplings_impl
+
+   pure subroutine vdiff_bed_stress_impl(nu, nv, nz, nx, ny, x_face, rho0, h_layer, k_bot_face, zlevel_faces, &
+                                         u_face, tau)
+      !! `tau = rho0 * piston * u` with the velocity the implicit solve left in the bed row, which is
+      !! the momentum that row lost to the bed (MOM6 `taux_bot`).
+      integer, intent(in) :: nu, nv, nz, nx, ny
+      logical, intent(in) :: x_face, zlevel_faces
+      real(wp), intent(in) :: rho0
+      real(wp), intent(in) :: h_layer(nx, ny, nz), u_face(nu, nv, nz)
+      integer, intent(in) :: k_bot_face(nu, nv)
+      real(wp), intent(inout) :: tau(nu, nv)
+         !! In: the piston velocity (m/s). Out: the stress (Pa).
+      integer :: i, j, k, kb_live, il, ir, jl, jr
+      do concurrent(j=1:nv, i=1:nu) local(k, kb_live, il, ir, jl, jr)
+         il = i
+         ir = i
+         jl = j
+         jr = j
+         if (x_face) then
+            il = max(1, i - 1)
+            ir = min(nx, i)
+         else
+            jl = max(1, j - 1)
+            jr = min(ny, j)
+         end if
+         kb_live = k_bot_face(i, j)
+         do k = k_bot_face(i, j), nz
+            if (rdb_blf_is_live(h_layer(il, jl, k), h_layer(ir, jr, k), zlevel_faces)) then
+               kb_live = k
+               exit
+            end if
+         end do
+         tau(i, j) = rho0*tau(i, j)*u_face(i, j, kb_live)
+      end do
+   end subroutine vdiff_bed_stress_impl
 
    subroutine vdiff_bbl_configure(this, form, cd, r_linear, hbbl, bg_vel, &
                                   thick_min, rino_cap, rho0, kv_bg)
@@ -1836,6 +2024,8 @@ contains
       integer(int64) :: nbytes
       nbytes = this%bbl_mix%bytes() &
                + arr_bytes(this%kv_bbl_u) + arr_bytes(this%kv_bbl_v) &
+               + arr_bytes(this%kv_face_u) + arr_bytes(this%kv_face_v) &
+               + arr_bytes(this%tau_bed_u) + arr_bytes(this%tau_bed_v) &
                + arr_bytes(this%bbl_thick_u) + arr_bytes(this%bbl_thick_v)
       ! The solve scratch lives in the shared field pool, counted on its own report line.
    end function ocean_vdiff_bytes
