@@ -11,6 +11,7 @@
 !!   * SSH fill matches `h - b` on a stamped barotropic state.
 !!   * KE fill matches `0.5 * (u² + v²)` on uniform flow.
 module test_ocean_diag
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_quiet_nan, ieee_value
    use rdb_constants, only: wp, REMAP_PCM, REMAP_PPM, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
@@ -96,6 +97,7 @@ contains
                   new_unittest("mean_resets_after_fire", test_mean_reset), &
                   new_unittest("max_tracks_max_sample", test_max), &
                   new_unittest("min_tracks_min_sample", test_min), &
+                  new_unittest("missing_sample_makes_the_window_missing", test_missing_sample), &
                   new_unittest("instant_does_not_accumulate", test_instant_no_accum), &
                   new_unittest("mean_dt_weighted_varies_with_dt", test_mean_dt_weighted), &
                   new_unittest("integral_constant_rate", test_integral_constant_rate), &
@@ -1453,6 +1455,73 @@ contains
 
       call state%destroy()
    end subroutine test_min
+
+   subroutine gappy_fill(state_handle, buf)
+      !! Samples 1, 2, 3, ... except `(2, 2)`, missing at the second sample, and `(3, 2)`, always NaN.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      associate (unused => state_handle)
+      end associate
+      counting_fill_count = counting_fill_count + 1
+      call gappy_impl(size(buf, 1), size(buf, 2), real(counting_fill_count, wp), counting_fill_count == 2, &
+                      ieee_value(0.0_wp, ieee_quiet_nan), buf)
+   end subroutine gappy_fill
+
+   pure subroutine gappy_impl(n1, n2, val, gap, nan, buf)
+      integer, intent(in) :: n1, n2
+      real(wp), intent(in) :: val, nan
+      logical, intent(in) :: gap
+      real(wp), intent(inout) :: buf(n1, n2, 1)
+      integer :: i, j
+      do concurrent(j=1:n2, i=1:n1)
+         buf(i, j, 1) = val
+         if (i == 2 .and. j == 2 .and. gap) buf(i, j, 1) = DIAG_MISSING_VALUE
+         if (i == 3 .and. j == 2) buf(i, j, 1) = nan
+      end do
+   end subroutine gappy_impl
+
+   subroutine test_missing_sample(error)
+      !! One missing sample of four makes the cell missing for that window, under every operator and
+      !! with or without a region mask; the next window is clean, and NaN cells read NaN.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      integer, parameter :: OPS(4) = [DIAG_OP_MEAN, DIAG_OP_INTEGRAL, DIAG_OP_MAX, DIAG_OP_MIN]
+      real(wp), parameter :: FIRST(4) = [2.5_wp, 10.0_wp, 4.0_wp, 1.0_wp]
+      real(wp), parameter :: SECOND(4) = [6.5_wp, 26.0_wp, 8.0_wp, 5.0_wp]
+      real(wp) :: got(3, 2)
+      integer :: op, step, masked
+      do masked = 0, 1
+         do op = 1, 4
+            counting_fill_count = 0
+            call setup_state(grid, state)
+            if (masked == 1) then
+               call state%diag%register("foo", units="-", fill=gappy_fill, n1=grid%nx_total, n2=grid%ny_total, n3=1, &
+                                        time_op=OPS(op), dt_out=4.0_wp, mask=diag_mask_bbox(grid, 1, 5, 1, 3))
+            else
+               call state%diag%register("foo", units="-", fill=gappy_fill, n1=grid%nx_total, n2=grid%ny_total, n3=1, &
+                                        time_op=OPS(op), dt_out=4.0_wp)
+            end if
+            call ocean_state_enter_data(state)
+            do step = 1, 8
+               call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+               if (step == 4) got(:, 1) = state%diag%vars(1)%output_buffer(2:4, 2, 1)
+               if (step == 8) got(:, 2) = state%diag%vars(1)%output_buffer(2:4, 2, 1)
+            end do
+            call ocean_state_exit_data(state)
+            call state%destroy()
+            call check(error, got(1, 1) == DIAG_MISSING_VALUE, "a window with a missing sample must read missing")
+            if (allocated(error)) return
+            call check(error, abs(got(3, 1) - FIRST(op)) < 1.0e-12_wp .and. abs(got(3, 2) - SECOND(op)) < 1.0e-12_wp, &
+                       "a cell with water throughout must keep its value")
+            if (allocated(error)) return
+            call check(error, abs(got(1, 2) - SECOND(op)) < 1.0e-12_wp, "the next window must start clean")
+            if (allocated(error)) return
+            call check(error, all(ieee_is_nan(got(2, :))), "a NaN cell must read NaN, not the seed of the operator")
+            if (allocated(error)) return
+         end do
+      end do
+   end subroutine test_missing_sample
 
    subroutine test_instant_no_accum(error)
       !! INSTANT mode: fill must NOT run except on cadence-fire steps.
