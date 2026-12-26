@@ -1890,8 +1890,8 @@ def self_test():
     twins = [c for c in manifest.STABILITY_CASES if c.get("split_scheme")]
     n2 = sum(1 for c in manifest.STABILITY_CASES
              if not c["tier2"].get("skip"))
-    # 71 shipped inputs + the 2 Ocean0 E6 tier-1 variants (section Q,
-    # 73 non-matrix base cases) + the generated vertical-coordinate matrix: 115
+    # 73 shipped inputs + the 2 Ocean0 E6 tier-1 variants (section Q,
+    # 75 non-matrix base cases) + the generated vertical-coordinate matrix: 115
     # INVISCID cells (every family x geometry, the refusals, the N^2 = 0
     # controls, the Wright leg) and 88 VISCOUS cells (the runnable ones;
     # 90 until zstar left CAVITY_ACCEPTED, which turned its two cavity
@@ -1902,10 +1902,10 @@ def self_test():
     vcm = [c for c in base if c.get("matrix")]
     inv = [c for c in vcm if c["matrix"]["leg"] == "inviscid"]
     vis = [c for c in vcm if c["matrix"]["leg"] == "viscous"]
-    check("manifest covers 71 shipped inputs + 2 E6 variants + the "
+    check("manifest covers 73 shipped inputs + 2 E6 variants + the "
           "vcoord matrix ({} base cases, {} matrix cells = {} inviscid + {} viscous, {} at "
           "tier 2)".format(len(base), len(vcm), len(inv), len(vis), n2),
-          len(base) - len(vcm) == 73 and len(inv) == 115 and len(vis) == 88)
+          len(base) - len(vcm) == 75 and len(inv) == 115 and len(vis) == 88)
     # The two legs must differ in the dissipation and in NOTHING else: a
     # viscous input is its inviscid twin with the hvisc/bdrag groups
     # changed. Checked on the emitted files, which are what actually runs.
