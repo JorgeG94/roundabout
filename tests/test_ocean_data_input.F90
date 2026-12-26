@@ -26,7 +26,7 @@ module test_ocean_data_input
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_status, only: OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
    use rdb_ocean_data_input, only: ocean_data_input_t, &
                                    ocean_data_input_register_2d, &
                                    ocean_data_input_register_3d, &
@@ -73,6 +73,7 @@ contains
                   new_unittest("data_input_fill_static_host", test_fill_static_host), &
                   new_unittest("data_input_filelist_year_boundary", test_filelist_year_boundary), &
                   new_unittest("data_input_filelist_ryf_wrap", test_filelist_ryf_wrap), &
+                  new_unittest("data_input_filelist_ryf_start_must_match", test_filelist_ryf_start), &
                   new_unittest("data_input_filelist_oor_mapping", test_filelist_oor_mapping), &
                   new_unittest("data_input_filelist_window", test_filelist_window), &
                   new_unittest("data_input_filelist_window_bad", test_filelist_window_bad), &
@@ -983,6 +984,40 @@ contains
       !$acc exit data delete(reader)
       call reader%destroy()
    end subroutine test_filelist_ryf_wrap
+
+   subroutine test_filelist_ryf_start(error)
+      !! `ryf_start_date` must be the date of the first record. Files of 1991 are refused under 1958 and
+      !! one day out, and accepted under 1991 although their 3-hour means are stamped at 01:30.
+      type(error_type), allocatable, intent(out) :: error
+
+      integer, parameter :: NX = 1, NY = 1, NT = 3
+      character(len=10), parameter :: STARTS(4) = ["1958-01-01", "1991-01-02", "1990-12-31", "1991-01-01"]
+      type(ocean_data_input_t) :: reader
+      type(hgrid_t) :: grid
+      character(len=256) :: fname, files(1)
+      real(wp) :: field(NX, NY, NT)
+      integer :: id, ierr, k
+
+      field = 1.0_wp
+      fname = "tmp_local_artifacts/test_data_input_filelist_ryf_start.nc"
+      call write_2d_time_file(trim(fname), NX, NY, NT, [0.0625_wp, 0.1875_wp, 0.3125_wp], field, &
+                              tunits="days since 1991-01-01 00:00:00")
+      files(1) = fname
+      grid = make_grid(NX, NY)
+      do k = 1, 4
+         call reader%init()
+         call ocean_data_input_register_2d_filelist(reader, files, "field", grid, NX, NY, 1, 1, "1958-01-01", id, &
+                                                    time_mode="repeat_year", ryf_start_date=STARTS(k), &
+                                                    ryf_period_days=365.0_wp, ierr=ierr)
+         if (k < 4) then
+            call check(error, ierr == OCEAN_STATUS_ERR_SETUP, "must be refused: "//STARTS(k))
+         else
+            call check(error, ierr == OCEAN_STATUS_OK, "must be accepted: "//STARTS(k))
+         end if
+         call reader%destroy()
+         if (allocated(error)) return
+      end do
+   end subroutine test_filelist_ryf_start
 
    subroutine test_filelist_oor_mapping(error)
       !! `data_input_oor_from_iaf`: the IAF taxmode naming ("limit"/
