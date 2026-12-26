@@ -16,11 +16,11 @@ module rdb_ocean_diag_mom6
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use rdb_constants, only: wp, GRAVITY, H_VANISHED
+   use rdb_continuity, only: advection_diag_request
    use rdb_efp, only: efp_t, EFP_DIGITS, efp_carry, efp_to_real, efp_decompose_impl
    use rdb_eos, only: eos_t, eos_density_point, TS_CONS_ABS
    use rdb_halo, only: halo_allreduce_efp_list
    use rdb_ocean_density_salinity, only: density_salinity
-   use rdb_continuity, only: advection_diag_request
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_vmix, only: vmix_background_kt
    use rdb_teos10_convert, only: pt_from_ct
@@ -62,7 +62,7 @@ contains
       select type (state => state_handle)
       class is (ocean_state_t)
          call tob_impl(size(state%multilayer%h_layer, 1), size(state%multilayer%h_layer, 2), state%multilayer%nz_ml, state%multilayer%h_layer, &
-                       state%multilayer%tracers(state%multilayer%idx_temperature)%c, state%multilayer%tracers(state%multilayer%idx_salinity)%c, &
+          state%multilayer%tracers(state%multilayer%idx_temperature)%c, state%multilayer%tracers(state%multilayer%idx_salinity)%c, &
                        state%eos%ts_convention == TS_CONS_ABS, &
                        state%metrics%wet_T, ieee_value(0.0_wp, ieee_quiet_nan), buf)
       end select
@@ -148,7 +148,7 @@ contains
       class is (ocean_state_t)
          call speed_impl(size(state%multilayer%h_layer, 1), size(state%multilayer%h_layer, 2), state%multilayer%nz_ml, state%multilayer%h_layer, state%multilayer%k_top, &
                          state%multilayer%u_face_x_layer, state%multilayer%v_face_y_layer, &
-                       state%metrics%wet_T, ieee_value(0.0_wp, ieee_quiet_nan), buf)
+                         state%metrics%wet_T, ieee_value(0.0_wp, ieee_quiet_nan), buf)
       end select
    end subroutine fill_speed
 
@@ -646,7 +646,7 @@ contains
       real(wp), intent(in) :: fac
       real(wp), intent(inout) :: buf(:, :, :)
       call mass_side_impl(size(buf, 1), size(buf, 2), side == MASS_IN, fac, state%surface_flux%lprec, state%surface_flux%fprec, state%surface_flux%evap, &
-                          state%surface_flux%lrunoff, state%surface_flux%frunoff, state%surface_flux%vprec, state%surface_flux%seaice_melt, buf)
+              state%surface_flux%lrunoff, state%surface_flux%frunoff, state%surface_flux%vprec, state%surface_flux%seaice_melt, buf)
    end subroutine mass_side
 
    pure subroutine mass_side_impl(nx, ny, into, fac, lprec, fprec, evap, lrunoff, frunoff, vprec, melt, buf)
@@ -944,7 +944,8 @@ contains
    pure subroutine wet_layers_impl(nx, ny, nz, wet, src, qnan, buf)
       !! A layered cell field, NaN on land.
       integer, intent(in) :: nx, ny, nz
-      real(wp), intent(in) :: wet(nx, ny), src(nx, ny, nz), qnan
+      real(wp), intent(in) :: wet(nx, ny), src(nx, ny, nz)
+      real(wp), intent(in) :: qnan
       real(wp), intent(inout) :: buf(nx, ny, nz)
       integer :: i, j, k
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
