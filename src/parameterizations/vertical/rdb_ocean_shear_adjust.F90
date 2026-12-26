@@ -14,11 +14,12 @@ module rdb_ocean_shear_adjust
    !! layers cannot. There is no convergence loop and no state kept between steps.
    !! Vanished layers are left out of the column that is solved (`sa_column_kernel`).
    !!
-   !! Three options, all off by default: `bulk_length` lets `l` grow to the thickness the layer will
+   !! Options, all off by default: `bulk_length` lets `l` grow to the thickness the layer will
    !! have at `ri_m`, for grids that resolve it with one interface (`sa_adjust`); `cap_start_shear`
    !! keeps `S` from falling below its value at the start of the step, for steps as long as the time
    !! over which the shear is forced (`sa_adjust`); `spread` carries the result past the edges of the
-   !! mixing layers as their turbulence would (`sa_spread`).
+   !! mixing layers as their turbulence would (`sa_spread`), and with it `spread_energy` solves once for
+   !! the energy of that turbulence (`sa_solve_energy`).
    !!
    !! Opt-in alternative to kappa-shear (`[ocean.shear_adjust]`; the two exclude each other), same
    !! seam: `shear_adjust_compute` at thermo cadence fills `kd_int`, `shear_adjust_merge_into_kv_kt`
@@ -102,6 +103,8 @@ module rdb_ocean_shear_adjust
       !! Decay of turbulent kinetic energy by shear, `c_S S Q`.
    real(wp), parameter :: SA_LAMBDA = 0.82_wp
       !! Ratio of the decay length to the buoyancy length `sqrt(Q)/N`.
+   real(wp), parameter :: SA_Q_TINY = 1.0e-30_wp
+      !! Guard against division by a zero energy (m^2/s^2).
 
    ! Column workspace slots of `ws(SA_WL, SA_NSLOT, nz + 1, nblk)`, a region of `rdb_column_pool`.
    ! Layer slots hold 1..nz, interface slots 1..nz+1, all bottom-up, `nz` the live layers only.
@@ -150,9 +153,11 @@ module rdb_ocean_shear_adjust
    integer, parameter :: S_Q = S_VC
       !! Turbulent kinetic energy at its source.
    integer, parameter :: S_QUP = S_TC
-      !! The same, carried upward.
+      !! The same, carried upward, then carried both ways; with `spread_energy` in the end the solved one.
    integer, parameter :: S_LAM2 = S_SC
       !! Square of the decay length.
+   integer, parameter :: S_KSRC = S_K0
+      !! Diffusivity before the spreading, kept for the second one of `spread_energy`.
 
    type :: ocean_shear_adjust_t
       logical :: is_init = .false.
@@ -171,6 +176,8 @@ module rdb_ocean_shear_adjust
          !! Take `S` of the cap no smaller than the shear at the start of the step.
       logical :: spread = .false.
          !! Spread the diffusivity past the edges of the mixing layers.
+      logical :: spread_energy = .false.
+         !! Solve once for the turbulent kinetic energy of the spread diffusivity, and spread with that.
       real(wp) :: c_q = 1.0_wp
          !! Factor on the turbulent kinetic energy `spread` takes from the diffusivity (>= 0).
       type(eos_t) :: eos
@@ -337,15 +344,15 @@ contains
       call sa_column_kernel(grid%nx_total, grid%ny_total, ms%nz_ml, this%nwork, this%ws_nzw, &
                             this%ws_nblk, dt, this%ri_m, this%c_r, this%coarsest_factor, &
                             trailz(this%coarsest_factor) + 2, this%bulk_length, &
-                            this%cap_start_shear, this%spread, this%c_q, this%rho0, this%eos, &
+                            this%cap_start_shear, this%spread, this%spread_energy, this%c_q, this%rho0, this%eos, &
                             ms%wet_mask, ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, &
                             ms%tracers(ms%idx_temperature)%c, s_rho, this%kd_int, col_pool)
       call profiler_stop("shadj_column_kernel")
    end subroutine shear_adjust_compute
 
    pure subroutine sa_column_kernel(nx, ny, nz, nwork, nzw, nblk, dt, ri_m, c_r, coarsest, nlev, use_bulk, &
-                                    use_start_shear, use_spread, c_q, rho0, eos, wet_mask, h_layer, u_face, v_face, &
-                                    t_conc, s_conc, kd_int, ws)
+                                    use_start_shear, use_spread, use_energy, c_q, rho0, eos, wet_mask, h_layer, &
+                                    u_face, v_face, t_conc, s_conc, kd_int, ws)
       !! One `do concurrent` over `nwork` workers; worker `w` solves columns `w, w + nwork, ...` in
       !! its lane of `ws`. A column with no unstable interface costs one sweep, any other the same
       !! fixed work, so a fixed schedule balances. Dry columns get 0.
@@ -361,7 +368,7 @@ contains
       real(wp), intent(in) :: dt, ri_m, c_r
       integer, intent(in) :: coarsest, nlev
          !! Merge factor of the first grid and number of grids.
-      logical, intent(in) :: use_bulk, use_start_shear, use_spread
+      logical, intent(in) :: use_bulk, use_start_shear, use_spread, use_energy
       real(wp), intent(in) :: c_q
       real(wp), intent(in) :: rho0
       type(eos_t), intent(in) :: eos
@@ -406,7 +413,7 @@ contains
             if (active) then
                call sa_cascade(nzw, ws(lane, 1, 1, blk), n_live, dt, ri_m, c_r, coarsest, nlev, use_bulk, &
                                use_start_shear, rho0, eos)
-               if (use_spread) call sa_spread(nzw, ws(lane, 1, 1, blk), n_live, c_q)
+               if (use_spread) call sa_spread(nzw, ws(lane, 1, 1, blk), n_live, c_q, use_energy)
                ! Interface `n + 1` of the solved column lies on top of its `n`th layer.
                n_live = 0
                kd_int(i, j, 1) = 0.0_wp
@@ -752,7 +759,7 @@ contains
       end do
    end subroutine sa_adjust
 
-   pure subroutine sa_spread(nzw, wsl, nz, c_q)
+   pure subroutine sa_spread(nzw, wsl, nz, c_q, use_energy)
       !! Spread `S_KD` of the full column as Jackson, Hallberg & Legg (2008) spread their diffusivity:
       !! `ks - d/dz(lam**2 dks/dz) = kd`, `ks = 0` at bed and surface, `lam` their decay length.
       !!
@@ -760,15 +767,18 @@ contains
       !! local balance of production and decay, `Q = c_q kd S (1 - Ri)/(c_N sqrt(Ri) + c_S)` with the
       !! gradients of the start-of-step column, and carried away up and down with the decay
       !! `exp(-dz/lam)`. An interface takes the larger of the two.
+      !!
+      !! The peak of the unspread `kd` puts that energy too high. `use_energy` solves the energy equation
+      !! with the spread one and spreads `kd` again with the result.
       !$acc routine seq
       integer, intent(in) :: nzw
       real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
       integer, intent(in) :: nz
       real(wp), intent(in) :: c_q
          !! Factor on the energy (nondimensional, >= 0).
+      logical, intent(in) :: use_energy
       integer :: k
       real(wp) :: hm, hk, dz, idz, s2, n2, ri, kd, q, z_bed, z_surf
-      real(wp) :: a_lo, a_hi, bd, ipiv, d1, ks
 
       ! Downward: the energy at its source.
       z_surf = 0.0_wp
@@ -792,6 +802,7 @@ contains
             ri = n2/s2
             q = c_q*kd*sqrt(s2)*max(1.0_wp - ri, 0.0_wp)/(SA_C_N*sqrt(ri) + SA_C_S)
          end if
+         wsl(1, S_S2, k) = s2
          wsl(1, S_NF, k) = sqrt(n2)
          wsl(1, S_Q, k) = q
          wsl(1, S_DIST, k) = z_surf
@@ -815,10 +826,35 @@ contains
          dz = 0.5_wp*(wsl(1, S_H, k - 1) + wsl(1, S_H, k))
          q = sa_carried_energy(q, wsl(1, S_NF, k), wsl(1, S_DIST, k), dz)
          q = max(wsl(1, S_Q, k), q)
-         wsl(1, S_LAM2, k) = sa_decay_length(max(wsl(1, S_QUP, k), q), wsl(1, S_NF, k), wsl(1, S_DIST, k))**2
+         wsl(1, S_QUP, k) = max(wsl(1, S_QUP, k), q)
+         wsl(1, S_LAM2, k) = sa_decay_length(wsl(1, S_QUP, k), wsl(1, S_NF, k), wsl(1, S_DIST, k))**2
       end do
 
-      ! The solve, on the control volumes between layer centres. `d1` as in `sa_project`.
+      if (use_energy) then
+         do k = 1, nz + 1
+            wsl(1, S_KSRC, k) = wsl(1, S_KD, k)
+         end do
+      end if
+      call sa_solve_spread(nzw, wsl, nz)
+      if (use_energy) then
+         call sa_solve_energy(nzw, wsl, nz, c_q)
+         do k = 1, nz + 1
+            wsl(1, S_KD, k) = wsl(1, S_KSRC, k)
+         end do
+         call sa_solve_spread(nzw, wsl, nz)
+      end if
+   end subroutine sa_spread
+
+   pure subroutine sa_solve_spread(nzw, wsl, nz)
+      !! Replace `S_KD` by the solution `ks` of `ks - d/dz(lam**2 dks/dz) = kd`, `lam**2` in `S_LAM2`, on
+      !! the control volumes between layer centres. `d1` as in `sa_project`.
+      !$acc routine seq
+      integer, intent(in) :: nzw
+      real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
+      integer, intent(in) :: nz
+      integer :: k
+      real(wp) :: hk, dz, a_lo, a_hi, bd, ipiv, d1, ks
+
       a_lo = 0.5_wp*(wsl(1, S_LAM2, 1) + wsl(1, S_LAM2, 2))/wsl(1, S_H, 1)
       d1 = 1.0_wp
       ks = 0.0_wp
@@ -838,7 +874,54 @@ contains
          ks = wsl(1, S_KD, k) + wsl(1, S_CP, k)*ks
          wsl(1, S_KD, k) = ks
       end do
-   end subroutine sa_spread
+   end subroutine sa_solve_spread
+
+   pure subroutine sa_solve_energy(nzw, wsl, nz, c_q)
+      !! Turbulent kinetic energy `Q` that the diffusivity `kd` in `S_KD` keeps up, by the steady balance
+      !! of Jackson, Hallberg & Legg (2008) without their background viscosity,
+      !! `d/dz(kd dQ/dz) + kd (S**2 - N**2) - (c_N N + c_S S) Q = 0`, `Q = 0` at bed and surface, with the
+      !! gradients of the start-of-step column. Returns its decay length in `S_LAM2`.
+      !!
+      !! One tridiagonal solve: where `N > S` the second term is a loss, and is made proportional to `Q`
+      !! with the energy found before (`S_QUP`), so `Q` cannot turn negative.
+      !$acc routine seq
+      integer, intent(in) :: nzw
+      real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: c_q
+         !! Factor on the energy (nondimensional, >= 0).
+      integer :: k
+      real(wp) :: hk, dz, a_lo, a_hi, bd, ipiv, d1, gain, loss, q
+
+      a_lo = 0.5_wp*(wsl(1, S_KD, 1) + wsl(1, S_KD, 2))/wsl(1, S_H, 1)
+      d1 = 1.0_wp
+      q = 0.0_wp
+      do k = 2, nz
+         hk = wsl(1, S_H, k)
+         dz = 0.5_wp*(wsl(1, S_H, k - 1) + hk)
+         a_hi = 0.5_wp*(wsl(1, S_KD, k) + wsl(1, S_KD, k + 1))/hk
+         gain = wsl(1, S_KD, k)*(wsl(1, S_S2, k) - wsl(1, S_NF, k)**2)
+         loss = SA_C_N*wsl(1, S_NF, k) + SA_C_S*sqrt(wsl(1, S_S2, k))
+         if (gain < 0.0_wp) then
+            loss = loss - gain/max(wsl(1, S_QUP, k), SA_Q_TINY)
+            gain = 0.0_wp
+         end if
+         bd = dz*loss + d1*a_lo
+         ! No mixing next to this interface, no shear and no stratification: no energy either.
+         ipiv = 0.0_wp
+         if (bd + a_hi > 0.0_wp) ipiv = 1.0_wp/(bd + a_hi)
+         d1 = bd*ipiv
+         wsl(1, S_CP, k) = a_hi*ipiv
+         q = (dz*gain + a_lo*q)*ipiv
+         wsl(1, S_QUP, k) = q
+         a_lo = a_hi
+      end do
+      q = 0.0_wp
+      do k = nz, 2, -1
+         q = wsl(1, S_QUP, k) + wsl(1, S_CP, k)*q
+         wsl(1, S_LAM2, k) = sa_decay_length(c_q*q, wsl(1, S_NF, k), wsl(1, S_DIST, k))**2
+      end do
+   end subroutine sa_solve_energy
 
    pure function sa_decay_length(q, nf, dist) result(lam)
       !! Decay length of turbulent kinetic energy `q` (m^2/s^2): the buoyancy length `sqrt(q)/nf`

@@ -154,18 +154,21 @@ class ShearAdjust:
     alternative to `KappaShear` (never both). -> `[ocean.shear_adjust]`
 
     ``ShearAdjust(ri_m=0.25, c_r=0.089, coarsest_factor=8,
-    bulk_length=False, spread=False, c_q=1.0, cap_start_shear=False)``
+    bulk_length=False, spread=False, c_q=1.0, cap_start_shear=False,
+    spread_energy=False)``
 
-    `coarsest_factor` is a power of two; `c_q` is inert unless `spread`. The
-    constants are provisional.
+    `coarsest_factor` is a power of two; `c_q` and `spread_energy` are inert
+    unless `spread`. The constants are provisional.
     """
 
     def __init__(self, ri_m=0.25, c_r=0.089, coarsest_factor=8,
-                 bulk_length=False, spread=False, c_q=1.0, cap_start_shear=False):
+                 bulk_length=False, spread=False, c_q=1.0, cap_start_shear=False,
+                 spread_energy=False):
         self.ri_m, self.c_r = ri_m, c_r
         self.coarsest_factor = coarsest_factor
         self.bulk_length, self.spread, self.c_q = bulk_length, spread, c_q
         self.cap_start_shear = cap_start_shear
+        self.spread_energy = spread_energy
 
     def apply(self, config):
         config.ocean_shear_adjust.enable = True
@@ -175,6 +178,7 @@ class ShearAdjust:
         config.ocean_shear_adjust.bulk_length = bool(self.bulk_length)
         config.ocean_shear_adjust.cap_start_shear = bool(self.cap_start_shear)
         config.ocean_shear_adjust.spread = bool(self.spread)
+        config.ocean_shear_adjust.spread_energy = bool(self.spread_energy)
         config.ocean_shear_adjust.c_q = float(self.c_q)
 
 

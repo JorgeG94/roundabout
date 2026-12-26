@@ -1247,6 +1247,14 @@ class OceanShearAdjust(Group):
         default=False,
     )
 
+    spread_energy = Bool(
+        'spread_energy',
+        doc='Solve once for the turbulent kinetic energy that sets the decay length (inert unless spread)',
+        units='',
+        required=False,
+        default=False,
+    )
+
     c_q = Real(
         'c_q',
         doc='Factor on the turbulent kinetic energy that sets the decay length (inert unless spread)',
@@ -9740,4 +9748,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 74
-N_KNOBS = 1067
+N_KNOBS = 1068

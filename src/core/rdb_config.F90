@@ -2463,6 +2463,8 @@ module rdb_config
       logical :: spread = .false.
          !! Spread the diffusivity past the edges of the mixing layers over the decay length of their
          !! turbulence (Jackson, Hallberg & Legg 2008).
+      logical :: spread_energy = .false.
+         !! Solve once for the energy of that turbulence, with the spread diffusivity. Inert unless `spread`.
       real(wp) :: c_q = 1.0_wp
          !! Factor on the turbulent kinetic energy that sets the decay length (>= 0). Inert unless
          !! `spread`.

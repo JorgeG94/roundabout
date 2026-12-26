@@ -516,6 +516,7 @@ contains
          if (cfg%ocean%shadj%cap_start_shear) option_text = trim(option_text)//"; cap_start_shear"
          if (cfg%ocean%shadj%spread) then
             option_text = trim(option_text)//"; spread, c_q="//trim(format_startup_real(cfg%ocean%shadj%c_q))
+            if (cfg%ocean%shadj%spread_energy) option_text = trim(option_text)//"; spread_energy"
          end if
          call print_startup_detail("Shear adjustment", "interior closure enabled (ri_m="// &
                                    trim(format_startup_real(cfg%ocean%shadj%ri_m))// &

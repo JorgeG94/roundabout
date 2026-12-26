@@ -225,6 +225,7 @@ Cascade shear adjustment: fixed-work interior shear mixing (alternative to kappa
 | `bulk_length` | `false` |  | Let the length l of the cap grow to the bulk length ri_m dU^2/dB of the layer being mixed (for coarse vertical grids) |
 | `cap_start_shear` | `false` |  | Take the shear S of the cap no smaller than at the start of the step (for long steps) |
 | `spread` | `false` |  | Spread the diffusivity past the edges of the mixing layers over the decay length of their turbulence |
+| `spread_energy` | `false` |  | Solve once for the turbulent kinetic energy that sets the decay length (inert unless spread) |
 | `c_q` | `1.0` | nondim | Factor on the turbulent kinetic energy that sets the decay length (inert unless spread) |
 
 ### [ocean.slopes]

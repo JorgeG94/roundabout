@@ -156,6 +156,9 @@ contains
       pl => cfg%ocean%shadj%spread
       call g%add(nml_logical("spread", pl, "Spread the diffusivity past the edges of the mixing layers "// &
                              "over the decay length of their turbulence"))
+      pl => cfg%ocean%shadj%spread_energy
+      call g%add(nml_logical("spread_energy", pl, "Solve once for the turbulent kinetic energy that sets "// &
+                             "the decay length (inert unless spread)"))
       pr => cfg%ocean%shadj%c_q
       call g%add(nml_real("c_q", pr, "Factor on the turbulent kinetic energy that sets the decay "// &
                           "length (inert unless spread)", units="nondim", min=0.0_wp))

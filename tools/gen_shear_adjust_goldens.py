@@ -11,7 +11,7 @@ The scheme.  Layers bottom-up, interfaces 0 (bed) .. n (surface), kd = 0 at both
 fixed list (groups of m layers merged from the bed) the start-of-step u, v, b are diffused over dt by
 backward Euler with the kd of the grid before, and every interface gets the kd that takes it to Ri_m,
 at most c_r S l**2 (`adjust`).  `spread` is the optional spreading after Jackson, Hallberg & Legg
-(2008), J. Phys. Oceanogr. 38, 1033-1053.  Vanished layers are not part of the column.
+(2008), J. Phys. Oceanogr. 38, 1033-1053, `energy` its second pass.  Vanished layers are not part of the column.
 
 Inputs are formed in double precision, as the test forms them, and are exact from there on.
 """
@@ -108,8 +108,9 @@ def adjust(g, s2, n2, k0, dt, bulk, s2_start=None):
     return kd
 
 
-def spread(g, u, v, b, kd):
-    """ks - d/dz(lam**2 dks/dz) = kd with the decay length lam of the energy the mixing sends out."""
+def spread(g, u, v, b, kd, energy=False):
+    """ks - d/dz(lam**2 dks/dz) = kd with the decay length lam of the energy the mixing sends out;
+    with `energy` once more, with lam of the energy equation solved for the first ks."""
     n = g.n
     s2, n2 = g.gradients(u, v, b)
     nf = [max(x, ZERO).sqrt() for x in n2]
@@ -131,19 +132,39 @@ def spread(g, u, v, b, kd):
         return out
 
     up, down = carry(range(1, n)), carry(range(n-1, 0, -1))
-    lam2 = [ZERO] + [decay_length(max(up[i], down[i]), i)**2 for i in range(1, n)] + [ZERO]
-    a = [HALF*(lam2[i] + lam2[i+1])/g.h[i] for i in range(n)]
-    c, y = [ZERO]*(n + 1), [ZERO]*(n + 1)
-    for i in range(1, n):
-        piv = ONE/(g.dz[i] + a[i] + a[i-1]*(ONE - c[i-1]))
-        y[i] = (g.dz[i]*kd[i] + a[i-1]*y[i-1])*piv
-        c[i] = a[i]*piv
-    for i in range(n-1, 0, -1):
-        y[i] += c[i]*y[i+1]
-    return y[:n] + [ZERO]
+    q = [max(x, y) for x, y in zip(up, down)]
+
+    def interior_solve(coef, decay, source):
+        """decay x - d/dz(coef dx/dz) = source at the interfaces 1..n-1, x = 0 at 0 and n, by
+        elimination of the full rows."""
+        a = [HALF*(coef[i] + coef[i+1])/g.h[i] for i in range(n)]
+        diag = [ZERO] + [g.dz[i]*decay[i] + a[i-1] + a[i] for i in range(1, n)]
+        rhs = [ZERO] + [g.dz[i]*source[i] for i in range(1, n)]
+        for i in range(2, n):
+            if diag[i-1] > 0:
+                w = a[i-1]/diag[i-1]
+                diag[i] -= w*a[i-1]
+                rhs[i] += w*rhs[i-1]
+        x = [ZERO]*(n + 1)
+        for i in range(n-1, 0, -1):
+            x[i] = (rhs[i] + a[i]*x[i+1])/diag[i] if diag[i] > 0 else ZERO
+        return x
+
+    def spread_with(q):
+        lam2 = [ZERO] + [decay_length(q[i], i)**2 for i in range(1, n)] + [ZERO]
+        return interior_solve(lam2, [ONE]*n, kd)
+
+    ks = spread_with(q)
+    if energy:
+        # d/dz(ks dQ/dz) + ks (S2 - N2) - (c_N N + c_S S) Q = 0; a loss ks (N2 - S2) is taken as Q/q of itself
+        work = [ZERO] + [ks[i]*(s2[i] - max(n2[i], ZERO)) for i in range(1, n)]
+        decay = [ZERO] + [C_N*nf[i] + C_S*s2[i].sqrt() + max(-work[i], ZERO)/max(q[i], D("1e-30"))
+                          for i in range(1, n)]
+        ks = spread_with(interior_solve(ks, decay, [max(x, ZERO) for x in work]))
+    return ks
 
 
-def solve(column, dt, bulk=False, sprd=False, coarsest=8, trace=None, start=False):
+def solve(column, dt, bulk=False, sprd=False, coarsest=8, trace=None, start=False, energy=False):
     """kd at the n + 1 interfaces of `column` = (h, u, v, T, S), lists of doubles from the bed."""
     h, u, v, t, s = ([D(x) for x in f] for f in column)
     dt = D(dt)
@@ -174,7 +195,7 @@ def solve(column, dt, bulk=False, sprd=False, coarsest=8, trace=None, start=Fals
         above = m
         if trace is not None:
             trace.append((m, grid, s2, n2, k0, kd))
-    return spread(Grid(h), u, v, b, kd) if sprd else kd
+    return spread(Grid(h), u, v, b, kd, energy) if sprd else kd
 
 
 # ---------------------------------------------------------------- the columns of the test
@@ -267,7 +288,9 @@ MIXED_DT = 600.0
 MIXED_CASES = [("G_MIXED", {}), ("G_MIXED_BULK", {"bulk": True}), ("G_MIXED_SPREAD", {"sprd": True}),
                ("G_MIXED_BOTH", {"bulk": True, "sprd": True}), ("G_MIXED_FACTOR_2", {"coarsest": 2}),
                ("G_MIXED_FACTOR_32", {"coarsest": 32}), ("G_MIXED_START", {"start": True}),
-               ("G_MIXED_ALL", {"bulk": True, "sprd": True, "start": True})]
+               ("G_MIXED_ALL", {"bulk": True, "sprd": True, "start": True}),
+               ("G_MIXED_ENERGY", {"sprd": True, "energy": True}),
+               ("G_MIXED_ALL_ENERGY", {"bulk": True, "sprd": True, "start": True, "energy": True})]
 
 
 def emit_inc():

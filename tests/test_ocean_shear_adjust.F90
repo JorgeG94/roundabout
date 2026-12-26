@@ -50,6 +50,7 @@ contains
                   new_unittest("shadj_nonlinear_eos_pressure", test_eos_pressure), &
                   new_unittest("shadj_non_finite_state_does_not_mix", test_non_finite), &
                   new_unittest("shadj_options_degenerate_finite", test_options_degenerate), &
+                  new_unittest("shadj_spread_energy", test_spread_energy), &
                   new_unittest("shadj_self_limiting", test_self_limiting), &
                   new_unittest("shadj_coarsest_factors", test_coarsest_factors), &
                   new_unittest("shadj_degenerate_columns_finite", test_degenerate_finite), &
@@ -663,6 +664,7 @@ contains
             sa%bulk_length = .true.
             sa%cap_start_shear = .true.
             sa%spread = .true.
+            sa%spread_energy = .true.
             if (n == 3) then
                call set_vanished_column(ms, nz, 0.0_wp)
             else
@@ -706,21 +708,86 @@ contains
       call ms%destroy()
    end subroutine test_options_degenerate
 
+   subroutine test_spread_energy(error)
+      !! `spread_energy` on the shear layer of `set_tanh_column`, dt 600 s (at a much shorter step kd is so
+      !! large that either energy fills the column). It must do nothing without `spread`. With it kd must
+      !! be narrower than with the local energy balance (the reference gives 9.5 against 18.6 layers) and
+      !! wider than unspread (4.6), and `c_q = 0` must leave kd unspread.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 96
+      real(wp), parameter :: DT = 600.0_wp
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_shear_adjust_t) :: sa
+      real(wp) :: kd_off(NZ + 1), kd_local(NZ + 1), kd_solved(NZ + 1)
+      character(len=128) :: msg
+      checks: block
+         call make_case(grid, ms, sa, NZ)
+         call set_tanh_column(ms, NZ)
+         sa%bulk_length = .true.
+         call shear_adjust_compute(grid, sa, ms, DT)
+         kd_off = sa%kd_int(IP, JP, :)
+         sa%spread_energy = .true.
+         call shear_adjust_compute(grid, sa, ms, DT)
+         call check(error, all(sa%kd_int(IP, JP, :) == kd_off), "spread_energy must be inert without spread")
+         if (allocated(error)) exit checks
+
+         sa%spread = .true.
+         call shear_adjust_compute(grid, sa, ms, DT)
+         kd_solved = sa%kd_int(IP, JP, :)
+         sa%spread_energy = .false.
+         call shear_adjust_compute(grid, sa, ms, DT)
+         kd_local = sa%kd_int(IP, JP, :)
+         write (msg, '(3(a,es12.4))') "peak kd: unspread", maxval(kd_off), ", local energy", maxval(kd_local), &
+            ", solved energy", maxval(kd_solved)
+         call check(error, maxval(kd_local) < 0.8_wp*maxval(kd_solved) .and. &
+                    maxval(kd_solved) < 0.8_wp*maxval(kd_off), trim(msg))
+         if (allocated(error)) exit checks
+         call check(error, width(kd_off) < 0.7_wp*width(kd_solved) .and. &
+                    width(kd_solved) < 0.7_wp*width(kd_local), "the solved energy must spread, but less far")
+         if (allocated(error)) exit checks
+
+         sa%spread_energy = .true.
+         sa%c_q = 0.0_wp
+         call shear_adjust_compute(grid, sa, ms, DT)
+         call check(error, maxval(abs(sa%kd_int(IP, JP, :) - kd_off)) <= 1.0e-12_wp*maxval(kd_off), &
+                    "c_q = 0 must leave kd unspread")
+      end block checks
+      call sa%destroy()
+      call ms%destroy()
+   contains
+      pure function width(kd)
+         !! Standard deviation of `kd` about its centre, in unit layers.
+         real(wp), intent(in) :: kd(NZ + 1)
+         real(wp) :: width
+         integer :: k
+         real(wp) :: centre
+         centre = sum([(real(k, wp)*kd(k), k=1, NZ + 1)])/sum(kd)
+         width = sqrt(sum([((real(k, wp) - centre)**2*kd(k), k=1, NZ + 1)])/sum(kd))
+      end function width
+   end subroutine test_spread_energy
+
    subroutine test_golden_mixed(error)
       !! `set_mixed_column`, dt 600 s: options off and on, two other coarsest grids (on 50 layers factor 32
-      !! is skipped and 16 comes first), and `cap_start_shear` alone and with the others. Covers what one
+      !! is skipped and 16 comes first), `cap_start_shear` alone and with the others, and `spread_energy`
+      !! with `spread` alone and with all. Covers what one
       !! shear layer in the middle of the column does not: N2 < 0, a bulk length without limit, sums that
       !! restart with each run, the distance to the surface, and mixing interfaces with N2 < 0 or Ri > 1 as
       !! sources of the spreading.
       type(error_type), allocatable, intent(out) :: error
-      integer, parameter :: NZ = 50, N_CASE = 8
-      logical, parameter :: BULK(N_CASE) = [.false., .true., .false., .true., .false., .false., .false., .true.]
-      logical, parameter :: SPREAD_ON(N_CASE) = [.false., .false., .true., .true., .false., .false., .false., .true.]
-      integer, parameter :: FACTOR(N_CASE) = [8, 8, 8, 8, 2, 32, 8, 8]
+      integer, parameter :: NZ = 50, N_CASE = 10
+      logical, parameter :: BULK(N_CASE) = [.false., .true., .false., .true., .false., .false., .false., .true., &
+                                            .false., .true.]
+      logical, parameter :: SPREAD_ON(N_CASE) = [.false., .false., .true., .true., .false., .false., .false., .true., &
+                                                 .true., .true.]
+      logical, parameter :: START(N_CASE) = [.false., .false., .false., .false., .false., .false., .true., .true., &
+                                             .false., .true.]
+      integer, parameter :: FACTOR(N_CASE) = [8, 8, 8, 8, 2, 32, 8, 8, 8, 8]
       real(wp), parameter :: GOLDEN(NZ - 1, N_CASE) = reshape([G_MIXED, G_MIXED_BULK, G_MIXED_SPREAD, &
                                                                G_MIXED_BOTH, G_MIXED_FACTOR_2, &
                                                                G_MIXED_FACTOR_32, G_MIXED_START, &
-                                                               G_MIXED_ALL], [NZ - 1, N_CASE])
+                                                               G_MIXED_ALL, G_MIXED_ENERGY, &
+                                                               G_MIXED_ALL_ENERGY], [NZ - 1, N_CASE])
       real(wp), parameter :: TOL_ABS = 1.0e-14_wp
          !! m^2/s; for the tails of the spreading and values that are a small difference.
       type(hgrid_t) :: grid
@@ -734,7 +801,8 @@ contains
       do n = 1, N_CASE
          sa%bulk_length = BULK(n)
          sa%spread = SPREAD_ON(n)
-         sa%cap_start_shear = n > 6
+         sa%cap_start_shear = START(n)
+         sa%spread_energy = n > 8
          sa%coarsest_factor = FACTOR(n)
          call shear_adjust_compute(grid, sa, ms, 600.0_wp)
          write (label, '(a,i0)') "mixed column, case ", n
@@ -774,10 +842,12 @@ contains
                call live_layer(n_column, n, u, t)
                call set_layer(ms_live, n, 2.0_wp, u, 0.0_wp, t, 35.0_wp)
             end do
-            do n_opt = 0, 7
+            do n_opt = 0, 15
                sa%bulk_length = btest(n_opt, 0)
                sa%spread = btest(n_opt, 1)
                sa%cap_start_shear = btest(n_opt, 2)
+               sa%spread_energy = btest(n_opt, 3)
+               sa_live%spread_energy = sa%spread_energy
                sa_live%bulk_length = sa%bulk_length
                sa_live%cap_start_shear = sa%cap_start_shear
                sa_live%spread = sa%spread
@@ -899,10 +969,11 @@ contains
       checks: block
          nan = ieee_value(1.0_wp, ieee_quiet_nan)
          call make_case(grid, ms, sa, NZ)
-         do n_opt = 0, 7
+         do n_opt = 0, 15
             sa%bulk_length = btest(n_opt, 0)
             sa%spread = btest(n_opt, 1)
             sa%cap_start_shear = btest(n_opt, 2)
+            sa%spread_energy = btest(n_opt, 3)
             do n = 1, 4
                call set_tanh_column(ms, NZ)
                if (n == 1) ms%tracers(ms%idx_temperature)%c(:, :, K_BAD) = nan
