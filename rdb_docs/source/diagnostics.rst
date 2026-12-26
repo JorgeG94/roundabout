@@ -105,7 +105,8 @@ The ``diags`` selection list
 ----------------------------
 
 ``[ocean.diag] diags`` is a single string of **entries**. Separate entries
-with spaces or commas. Each entry has the form::
+with spaces or commas. The string can hold 8192 characters, about 250 entries;
+the output list of ACCESS-OM3 has about 90. Each entry has the form::
 
    name[:attribute[:attribute...]]
 
@@ -130,11 +131,18 @@ with spaces or commas. Each entry has the form::
        positive **integer**, and ``m`` means **minutes**. The cadence is in
        absolute units and does not depend on ``time_unit``. ``1.5d`` is
        rejected; write ``36h``.
+   * - ``monthly``
+     - One frame per calendar month. Needs ``[time] start_date``.
    * - ``layer`` / ``z`` / ``zstar`` (or ``z*``) / ``sigma`` / ``density``
        (or ``rho``)
      - Output vertical grid for this field, overriding ``vgrid``. 2-D fields
        ignore it. Note the per-field spelling ``z``: the global ``vgrid``
        knob spells the same grid ``z_fixed``.
+   * - ``as=<output name>``
+     - Name of this output in the file. A field that is listed more than once
+       needs it on every entry after the first. The name is a letter followed
+       by letters, digits or underscores, at most 63 characters, and keeps its
+       case.
 
 Examples:
 
@@ -143,6 +151,21 @@ Examples:
    diags = "SSH:1d  temperature:1d  u:off  v:off  KE:off  vorticity_z:1d"
    diags = "temperature:z:mean  salinity:z:mean  umo:density:1d"
    diags = "aice:6h  hi:6h  ice_speed:6h:mean"
+   diags = "vmo:density:monthly:mean  vmo:z:monthly:mean:as=vmo_z"
+
+A long list can be split over several lines with ``"""``. **Every line must end
+in a backslash**, which joins the lines; a line break inside the value is
+refused:
+
+.. code-block:: toml
+
+   [ocean.diag]
+      diags = """\
+         SST:1d  SSS:1d  zos:1d \
+         temperature:z:monthly:mean  salinity:z:monthly:mean \
+         umo:density:monthly:mean  vmo:density:monthly:mean \
+         total_hfds:1d:mean  masso:1d \
+         """
 
 What happens to each entry:
 
@@ -155,9 +178,12 @@ What happens to each entry:
   ahead and logs a warning that names the switch to check. The exception is
   the 13 WOMBAT-lite tracers: naming one with ``[ocean.wombatlite] enable``
   off is refused at configure.
-* A derived name whose prerequisite is off (the ice-shelf cavity fields, the
-  WOMBAT-lite fields) is a **configure-time error**. A plane of missing values could otherwise end up
-  in a figure looking like a real result.
+* A derived name whose prerequisite is off (for example an ice-shelf cavity
+  field, a surface flux without ``[ocean.forcing] enable_components``, or
+  ``Ahh`` without a biharmonic viscosity) is a **configure-time error** that
+  names the setting to change. So is a WOMBAT-lite field whose part is off. A
+  plane of missing values could otherwise end up in a figure looking like a
+  real result.
 * An unknown name, or an unknown attribute, stops the run at configure time.
   The error lists the valid names.
 
@@ -201,6 +227,9 @@ written.
 Fields with a time operation other than ``instant`` are filled and folded in
 **every step** on the device. That costs GPU time even between frames.
 ``instant`` fields cost nothing between frames.
+
+A cell that is missing in any sample of a window is missing in that frame, for
+every operation above except ``instant`` (see `Layout`_).
 
 
 Output vertical grids
@@ -250,6 +279,11 @@ On every **remapped** grid, output index 1 is the **shallowest** (or
 lightest) cell. That is the opposite of native layers. The file has no
 vertical coordinate variable, so keep your level list with the output.
 
+All ``density`` outputs of a step share one search for the depths of the
+density classes, so a second field on the same classes costs much less than the
+first. This holds for the ``pcm``, ``plm`` and ``ppm`` schemes; ``ppm_h4``
+repeats the search for every field.
+
 You can give at most 128 levels per list (the input's storage bound,
 ``MAX_OCEAN_DIAG_Z_LEVELS``).
 
@@ -276,6 +310,8 @@ The **Shape** column uses these terms:
 * **layer**: one value per model layer, before any remap.
 * **interface**: one value per layer, taken at the layer's **bottom**
   interface. The surface interface is dropped.
+* **global**: one number for the whole ocean (see `Derived: global scalars`_).
+  An output grid has no effect on it.
 * **u face** / **v face**: the value on the cell's west / south face, written
   as it is. The eastmost / northmost face of the domain has no slot and is
   not written.
@@ -731,8 +767,8 @@ These fields are opt-in and need no other switch.
 Derived: transports, stress and total mixing
 --------------------------------------------
 
-These fields are opt-in and need no other switch. Their names follow
-MOM6/CMOR so that output can be compared with ACCESS-OM3.
+These fields are opt-in and need no other switch, except ``uhGM`` and
+``vhGM``. Their names follow MOM6/CMOR so that output can be compared with ACCESS-OM3.
 
 .. list-table::
    :header-rows: 1
@@ -767,6 +803,97 @@ MOM6/CMOR so that output can be compared with ACCESS-OM3.
      - interface
      - Total diffusivity for heat after every interior and boundary-layer
        closure has contributed (MOM6 ``difvho``).
+
+   * - ``uhGM``, ``vhGM``
+     - kg s-1
+     - layer, u / v face
+     - Mass transport of the Gent-McWilliams scheme, which ``umo`` and ``vmo``
+       do not include. The total is ``umo + uhGM`` and ``vmo + vhGM``; compare
+       that sum with ``umo`` and ``vmo`` of MOM6. Needs ``[ocean.gm] enable``.
+
+Derived: surface heat and salt fluxes
+-------------------------------------
+
+These fields are opt-in, 2-D and positive into the ocean. Land is missing.
+There are two groups, and they differ in time.
+
+**Applied** fluxes are what the step that just ended put into the water column.
+Their time integral over a window is the heat or salt the surface gave the
+column in that window.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 13 39 30
+
+   * - Name
+     - Units
+     - Meaning
+     - Requires
+   * - ``hfds``
+     - W m-2
+     - Net heat flux, with shortwave at every depth, restoring, sea ice,
+       frazil, cavity melt and the heat content of fresh water added as mass.
+       The geothermal flux and sponges are not included.
+     - ``[ocean.thermo] enable_thermodynamics``
+   * - ``hfsifrazil``
+     - W m-2
+     - The frazil part of ``hfds``.
+     - ``[ocean.ice] enable``
+   * - ``heat_restore``
+     - W m-2
+     - The temperature restoring part of ``hfds``.
+     - ``[ocean.restore] enable_restore_temp`` and ``piston_t``
+   * - ``salt_flux``
+     - kg m-2 s-1
+     - Net salt flux. It includes the virtual salt flux when
+       ``freshwater = "virtual"``.
+     - ``[ocean.thermo] enable_thermodynamics``
+   * - ``salt_flux_added``
+     - kg m-2 s-1
+     - The salinity restoring part of ``salt_flux``.
+     - ``[ocean.restore] enable_restore_salt`` and ``piston_s``
+
+When ``dt_therm_ratio`` is above 1, one step takes the flux of several. The
+applied fluxes, except ``hfsifrazil``, then accept only ``mean`` and
+``integral``.
+
+**Assembled** fluxes are the components as they were summed. The next
+thermodynamic step applies that sum, so they lead the applied fluxes by one
+thermodynamic interval. All need ``[ocean.forcing] enable_components``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 14 56
+
+   * - Name
+     - Units
+     - Meaning
+   * - ``rsntds``
+     - W m-2
+     - Net shortwave: open water plus what passes through sea ice.
+   * - ``rlntds``
+     - W m-2
+     - Net longwave.
+   * - ``hflso``
+     - W m-2
+     - Latent heat of evaporation plus the melting of snow and frozen runoff.
+   * - ``hfsso``
+     - W m-2
+     - Sensible heat.
+   * - ``hfsnthermds``, ``hfibthermds``
+     - W m-2
+     - The snow and the frozen-runoff parts of ``hflso``.
+   * - ``heat_added``
+     - W m-2
+     - ``[ocean.thermo] q_heat`` plus a heat flux from a data override or the C
+       API.
+   * - ``seaice_melt_heat``
+     - W m-2
+     - Heat from sea ice, without shortwave and frazil. Also needs
+       ``[ocean.ice] enable``.
+   * - ``salt_flux_ice``
+     - kg m-2 s-1
+     - Salt from sea ice. Also needs ``[ocean.ice] enable``.
 
 Derived: MOM6 names
 -------------------
@@ -917,7 +1044,11 @@ One number per output time, with the names of MOM6. In the file each is a
 variable of time alone, always in double precision. The sums run over the wet
 cells of the whole domain and do not depend on the number of MPI ranks, so every
 rank's file has the same values. Intervals and time operators work as for any
-other field (``total_hfds:1d:mean``). A total needs what its field needs.
+other field (``total_hfds:1d:mean``). A total needs what its field needs, and
+takes only ``mean`` or ``integral`` where its field does.
+
+In Python, ``model.diagnostic("masso")[0, 0, 0]`` is the value; the shape is
+``(1, 1, 1)``.
 
 .. list-table::
    :header-rows: 1
@@ -1052,9 +1183,10 @@ are absolute salinities, and their long and standard names say so.
 
 ``[ocean.cavity_melt]`` itself requires ``[ocean.cavity_dyn]``.
 
-Counting names, not distinct quantities, the catalogue has **37 canonical**
-and **32 derived** names. Four of them are aliases: ``ice_conc``,
-``ice_thick``, ``uvel`` and ``vvel``.
+Counting names, not distinct quantities, the catalogue has **129 canonical**
+and **128 derived** names. Four of them are aliases: ``ice_conc``,
+``ice_thick``, ``uvel`` and ``vvel``. This page does not describe every
+canonical name yet; ``rdb.available_diagnostics()`` in Python lists them all.
 
 
 Output files
@@ -1073,7 +1205,8 @@ Each file is CF-1.8 and is laid out as follows:
   variable named ``time_<name>``, with units ``seconds since simulation
   start``. Fields on different cadences are therefore independent.
 * A 2-D field is ``(x, y, time_<name>)``. A 3-D field is
-  ``(x, y, z_<name>, time_<name>)``.
+  ``(x, y, z_<name>, time_<name>)``. A global scalar is ``(time_<name>)``,
+  always in double precision, with the same values in every rank's file.
 * ``x`` and ``y`` are the rank's **full local extent, halo included**, with
   ``nghost`` ghost cells on each side. There are no ``x`` or ``y`` coordinate
   variables.
@@ -1089,7 +1222,8 @@ Each file is CF-1.8 and is laid out as follows:
 
 * **NaN**: vanished layers in tracer and density fields, land and halo cells
   in the default sea-ice fields (``aice`` through ``dvidtt``), and cells
-  outside the cover in the cavity fields;
+  outside the cover in the cavity fields, and a ``max`` or ``min`` of a cell
+  that had no finite sample;
 * **1.0e20**: advertised as ``_FillValue`` and ``missing_value`` on
   ``vorticity_z``, on the cavity fields, and on remapped fields when
   ``mask_vanished_layers = true``.
@@ -1115,7 +1249,8 @@ Merging per-rank files
 
    python3 tools/merge_output.py ./out_tasman tasman_merged.nc --prefix tasman
 
-The tool trims each rank's halo and places it in the global array. Pass
+The tool trims each rank's halo and places it in the global array. It copies
+global scalars from the first rank's file. Pass
 ``--prefix`` with your ``filename``: the tool's default prefix is ``output``,
 which does not match the diagnostic default ``ocean_diag``. The tool imports
 ``netCDF4`` and ``numpy``.
@@ -1232,10 +1367,14 @@ Knob reference
    * - ``dt_out``
      - ``3600``
      - Default cadence, **in** ``time_unit``.
+   * - ``default_cadence``
+     - ``"dt_out"``
+     - ``"monthly"`` makes calendar months the default instead of ``dt_out``.
+       Needs ``[time] start_date``.
    * - ``diags``
      - ``""``
-     - The selection list (see `The diags selection list`_). Empty means the
-       canonical set.
+     - The selection list (see `The diags selection list`_), at most 8192
+       characters. Empty means the canonical set.
    * - ``vgrid``
      - ``"layer"``
      - Default output grid for layered fields: ``layer``, ``z_fixed``,
@@ -1263,7 +1402,7 @@ Knob reference
      - ``pcm``, ``plm``, ``ppm`` or ``ppm_h4``.
    * - ``output_precision``
      - ``"double"``
-     - ``"single"`` halves the bytes per frame.
+     - ``"single"`` halves the bytes per frame. Global scalars stay double.
    * - ``reproducing_sums``
      - ``.true.``
      - Fixed-point sums for the console totals.
