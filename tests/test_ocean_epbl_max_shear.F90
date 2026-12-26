@@ -15,9 +15,9 @@ module test_ocean_epbl_max_shear
    !!   * B: kt == bg + kd_shear, kv == kv_bg + prandtl_turb*kd_shear
    !!   (1e-15 relative; Pr_epbl is deliberately != prandtl_turb)
    !! and "add" differs at both interfaces and "max" at A (they coincide at B), so the
-   !! assertions cannot pass by accident.  Without a shear closure, and with
-   !! shear adjustment on a column without shear, "max_shear" is bit-identical
-   !! to "add".
+   !! assertions cannot pass by accident.  Without a shear closure "max_shear" is
+   !! bit-identical to "add"; with shear adjustment on a column without shear kt is
+   !! too, and kv agrees to rounding.
    !!
    !! The `stage` cases run the real `vmix_apply_in_stage` (both closures solved
    !! there) and hold its kv/kt to the formulas above, so they fail if the shear
@@ -320,7 +320,7 @@ contains
    end subroutine test_no_shear_is_add
 
    subroutine test_no_shear_is_add_shadj(error)
-      !! Shear adjustment on, column at rest: its kd is 0, so "max_shear" is "add" to the bit.
+      !! Shear adjustment on, column at rest: its kd is 0, so "max_shear" is "add": kt to the bit, kv to rounding.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: kv1(NZK + 1), kt1(NZK + 1), kv2(NZK + 1), kt2(NZK + 1), kd_s(NZK + 1), pt
       checks: block
@@ -328,8 +328,11 @@ contains
          call check(error, all(kd_s == 0.0_wp), "test setup: no shear, no shear diffusivity")
          if (allocated(error)) exit checks
          call run_column(EPBL_COMBINE_ADD, SHEAR_ADJUST, 0.0_wp, kv2, kt2, kd_s, pt)
-         call check(error, all(kt1 == kt2) .and. all(kv1 == kv2), &
-                    "max_shear on a column without shear must equal add exactly")
+         call check(error, all(kt1 == kt2), "max_shear on a column without shear must equal add: kt, exactly")
+         if (allocated(error)) exit checks
+         ! A compiler may fuse the multiply and add of "add", but not across the max of "max_shear".
+         call check(error, all(abs(kv1 - kv2) <= 1.0e-15_wp*kv2), &
+                    "max_shear on a column without shear must equal add: kv, to rounding")
          if (allocated(error)) exit checks
          call check(error, close_rel(kt1(probe_a(SHEAR_ADJUST)), KT_BG + KD_A) .and. &
                     close_rel(kv1(KB), KV_BG + PR_EPBL*KD_B), &
