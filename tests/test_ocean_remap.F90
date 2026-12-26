@@ -1404,7 +1404,7 @@ contains
       real(wp), allocatable :: h_old(:, :, :), h_new(:, :, :)
       real(wp), allocatable :: u0(:, :, :), v0(:, :, :), u(:, :, :), v(:, :, :)
       real(wp) :: worst
-      integer :: nxt, nyt, k, n, ibed, k1
+      integer :: nxt, nyt, i, j, k, n, ibed, k1
       checks: block
          call grid%init(NX, NY, 1, 1.0_wp, 1.0_wp)
          call vc%init(grid, nz_ml=NZ)
@@ -1415,9 +1415,14 @@ contains
          do ibed = 0, 1
             call checkerboard_columns(nxt, nyt, NZ, 10.0_wp, 0.05_wp, h_old, h_new)
             if (ibed == 1) then
-               ! One column in two stands on a bed step: its two lowest layers are fillers.
-               h_old(1:nxt:2, :, 1:2) = FILLER
-               h_new(1:nxt:2, :, 1:2) = FILLER
+               ! One column in two, along both axes, stands on a bed step: its two lowest layers
+               ! are fillers.
+               do j = 1, nyt
+                  do i = 1 + mod(j, 2), nxt, 2
+                     h_old(i, j, 1:2) = FILLER
+                     h_new(i, j, 1:2) = FILLER
+                  end do
+               end do
             end if
             do k = 1, NZ
                u0(:, :, k) = 0.5_wp*exp(-(real(k - 7, wp)/1.5_wp)**2)
