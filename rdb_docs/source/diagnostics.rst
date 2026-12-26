@@ -896,6 +896,10 @@ Each file is CF-1.8 and is laid out as follows:
   ``vorticity_z``, on the cavity fields, and on remapped fields when
   ``mask_vanished_layers = true``.
 
+A mean, integral, maximum or minimum is missing in a cell that was missing in
+any sample of its window. On ``z`` levels these are the cells next to the bed
+that gain and lose water as the sea level moves.
+
 Precision and compression
 -------------------------
 
