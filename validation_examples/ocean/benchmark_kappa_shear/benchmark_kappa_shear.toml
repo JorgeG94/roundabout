@@ -1,0 +1,111 @@
+# benchmark_kappa_shear: a wind-driven equatorial basin in which interior shear mixing is about half
+# of the cost. Steady easterlies feed shear into a stratified upper ocean, so the load on
+# [ocean.kappa_shear] is high and steady. Purpose, measured numbers and variants: README.md.
+[sim]
+sim_type = "ocean"
+[grid]
+nx     = 120
+ny     = 60
+dx     = 0.3333333333333333  # degrees: 40 deg of longitude
+dy     = 0.3333333333333333  # degrees: 10S to 10N
+nghost = 3
+[ocean.grid]
+grid_config     = "spherical"
+lon_west        = 0.0
+lat_south       = -10.0
+coriolis_scheme = "planetary"
+[ocean.bc]
+west  = "wall"        # the east-west walls hold the pressure gradient that drives the undercurrent
+east  = "wall"
+south = "sponge"
+north = "sponge"
+sponge_width    = 6
+sponge_strength = 1.0e-5
+[ocean.sponge]
+enable        = true  # rebuilds the stratification and stops the flow near 10S and 10N
+target_source = "linear_z"  # must stay the profile of [ocean.zinit], see README.md
+lin_t_ref     = 28.0
+lin_dt_dz     = 0.02
+lin_s_ref     = 35.0
+lin_ds_dz     = 0.0
+[time]
+time_unit = "day"
+t_end     = 20.0      # 960 steps; time days 10 to 20, see README.md
+dt_fixed  = 1800.0    # seconds
+[nonhydrostatic]
+nz_layers = 75
+[physics]
+wind_stress_x = -0.06 # Pa, steady easterlies
+[tracer]
+initial_temperature = 28.0
+initial_salinity    = 35.0
+[ocean.zinit]
+enable    = true      # T linear in depth, and layers seeded on the z* grid
+source    = "linear"
+lin_t_ref = 28.0
+lin_dt_dz = 0.02      # degC/m, z up: 8 degC at 1000 m
+lin_s_ref = 35.0
+lin_ds_dz = 0.0
+[ocean.eos]
+eos           = "roquet_spv"
+ts_convention = "cons_abs"
+[vcoord]
+vcoord_type     = "zstar"
+z_fixed_profile = "tanh"
+z_fixed_dz_top  = 5.0  # m; 5 to 6.5 m in the top 100 m, 22 m at the bed
+remap_method    = "plm"
+[ocean.topo]
+topo_config = "flat"
+max_depth   = 1000.0
+wind_config = "constant"
+[ocean.restore]
+enable_restore_temp = true  # puts back the heat the mixing carries down
+piston_t            = 0.5   # m/day
+restore_sst         = 28.0
+[ocean.pgf]
+form        = "fv_mom6"
+mass_weight = true
+[ocean.coriolis]
+form           = "sadourny"
+bound_coriolis = true
+[ocean.bt]
+bebt         = 0.2
+auto_n_inner = true
+strong_drag  = true
+[ocean.hvisc]
+smag_ah       = true
+smag_bi_const = 0.06
+ah_vel_scale  = 0.01
+[ocean.bdrag]
+form          = "quadratic"
+cd            = 3.0e-3
+hbbl          = 10.0
+bg_vel        = 0.1
+bbl_thick_min = 0.1
+[ocean.vmix]
+use_kpp          = false
+interior_closure = "none"   # no PP81: only the shear closure answers the interior shear
+pp81_kappa_bg    = 1.5e-5
+pp81_nu_bg       = 1.0e-4
+kd_max           = 0.1
+dt_therm_ratio   = 2        # closure step 3600 s
+tracer_advection_scheme = "ppm_h3"
+[ocean.epbl]
+enable       = true
+combine      = "max"
+mstar_scheme = "om4"
+[ocean.kappa_shear]
+enable        = true
+at_vertex     = false       # tracer points: the vertex form has no counters
+max_inner_it  = 25
+diag_counters = false       # true for a load check only, never when timing
+[ocean.diag]
+enabled  = false
+filename = "benchmark_kappa_shear"
+dt_out   = 1.0
+[output]
+output_dir     = "./out_benchmark_kappa_shear"
+output_to_file = false
+[logging]
+log_level       = "info"
+status_interval = 1.0

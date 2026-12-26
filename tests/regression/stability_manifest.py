@@ -1131,6 +1131,21 @@ STABILITY_CASES = [
                             "eddying": False},
           tags=["ale_remap", "zstar_sigma"]),
 
+    # A wind-driven equatorial basin loaded with interior shear mixing. No
+    # golden: only that it runs and stays bounded.
+    _case("benchmark_kappa_shear",
+          V + "benchmark_kappa_shear/benchmark_kappa_shear.toml",
+          "forced", 960, 96, budget_tol=BUDGET_OPEN,
+          t2_overrides={"grid_nml": {"nx": 60, "ny": 30,
+                                     "dx": 0.66666667, "dy": 0.66666667},
+                        "ocean_bc_nml": {"sponge_width": 3}},
+          t2_dimensionless={"dx": 0.66666667 * 111320.0,
+                            "dy": 0.66666667 * 111320.0,
+                            "dt": 1800.0, "nu_h": 0.0, "lat_deg": 10.0,
+                            "nghost": 3, "has_western_boundary": False,
+                            "eddying": False},
+          tags=["ale_remap", "kappa_shear", "sponge", "equator"]),
+
     # ===================== sea ice =========================================
     _case("polar_freezeup_thermo", V + "sea_ice/polar_freezeup_thermo.toml",
           "rest", 2000, 300, en_rest_max=REST_1UM_S, budget_tol=BUDGET_OPEN,
@@ -1149,6 +1164,10 @@ STABILITY_CASES = [
     # They still must not NaN, so they are gated at tier 1; a downscaled twin
     # of a scaling benchmark measures nothing.
     _case("bench_benchmark_ale_big", V + "bench_scaling/benchmark_ale_big.toml",
+          "forced", 192, 0, budget_tol=BUDGET_OPEN, t1_timeout=900,
+          t2_skip=True, t2_reason=_BENCH_REASON, tags=["benchmark"]),
+    _case("bench_benchmark_kappa_shear_big",
+          V + "bench_scaling/benchmark_kappa_shear_big.toml",
           "forced", 192, 0, budget_tol=BUDGET_OPEN, t1_timeout=900,
           t2_skip=True, t2_reason=_BENCH_REASON, tags=["benchmark"]),
     _case("bench_double_gyre_big", V + "bench_scaling/double_gyre_big.toml",

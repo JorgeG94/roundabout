@@ -139,7 +139,7 @@ diagnostics (low physics value). Run
 | `coverage.py` | P2 gcov coverage mode — measures ocean-closure coverage of the corpus + emits the gap list |
 | `run_all.py` | **single entry point** for the golden suite — invokes compare (CPU/GPU) + coverage, aggregates to one pass/fail + CI-ready exit code |
 | `stability.py` | **the two-tier stability suite** (see below) — parses the model's own console time series and asserts on PHYSICS, not on a golden |
-| `stability_manifest.py` | its case list: every tracked ocean input (73 base cases), with per-case run length, physics assertions, tier-2 downscale spec and known-failure markers |
+| `stability_manifest.py` | its case list: every tracked ocean input (75 base cases), with per-case run length, physics assertions, tier-2 downscale spec and known-failure markers |
 | `downscale.py` | the dimensionless-number rules a tier-2 twin must satisfy, plus the standalone checker that validates every twin |
 | `compat_matrix.py` | **the pairwise compatibility matrix** (see the last section): the synthetic domain, the seeded IPOG covering-array generator, the `rdb --validate-only` driven fixed point, checks 1–3 and the report |
 | `compat_expect.py` | what the matrix EXPECTS to fail: `PHYSICAL` rows (forever) and `KNOWN_GAP` rows (reason, owner, v0.1.0 tracker item) |
@@ -1124,9 +1124,9 @@ proposed (fix item 2) would turn both into fail-loud messages.
 **The decision.** `.github/workflows/ocean-stability.yml` runs on a hosted
 4-core gfortran runner under a 60-minute job budget, at two cadences
 (maintainer decision, 2026-09-22): every pull request runs the tier-2 suite
-WITHOUT the matrix slice (`--exclude-tags vcoord_matrix`, 107 cases), and a
+WITHOUT the matrix slice (`--exclude-tags vcoord_matrix`, 109 cases), and a
 NIGHTLY scheduled run ON MAIN (plus `workflow_dispatch`) runs the full
-corpus, matrix slice included (227 cases). The viscous slice is chosen to
+corpus, matrix slice included (229 cases). The viscous slice is chosen to
 carry the gate's IN-ENVELOPE geometries — the steep seamount is the steepest
 of them that fits the tier-2 budget (the rx0 0.1–0.8 ladder, in-envelope
 since the 2026-09-22 defaults, is tier 1) — so a regression that breaks the
@@ -1190,13 +1190,13 @@ Two shapes of downscale follow from those rules:
 
 **Where a case cannot be downscaled without changing its physics it stays
 tier-1 only, and says which rule blocks it.** That is a valid outcome, not a
-gap. Thirteen cases are in that position:
+gap. Fourteen cases are in that position:
 
 - `acc_channel_eddy`, `eddy_test`, `eddy_test_quick` — eddy-resolving; the only
   affordable downscale halves `Rd/dx` and breaks **R4**.
 - `acc_channel_kitchensink_xl`, `seamount_bench_full` — their own coarse twin is
   already in tier 2.
-- the eight `bench_scaling/*` benchmarks — the problem **size** is what they
+- the nine `bench_scaling/*` benchmarks — the problem **size** is what they
   measure, so a downscaled twin measures nothing. They still get the tier-1
   stability gate.
 
