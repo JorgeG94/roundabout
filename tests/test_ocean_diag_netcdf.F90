@@ -14,7 +14,9 @@ module test_ocean_diag_netcdf
    use rdb_ocean_diag_netcdf, only: open_stream, close_stream
    use rdb_io_netcdf, only: nc_check, nc_open_read, nc_close, nc_get_dim_len, &
                             nc_get_varid
-   use netcdf, only: nf90_get_var
+   use netcdf, only: nf90_get_var, nf90_inquire_variable, nf90_double
+   use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
+   use rdb_ocean_metrics, only: metrics_fill_cartesian, metrics_finalize
    use testdrive, only: error_type, check, new_unittest, unittest_type
    implicit none
    private
@@ -23,6 +25,7 @@ module test_ocean_diag_netcdf
 
    integer, parameter :: NX = 6, NY = 4, NZ = 3
    real(wp), parameter :: DX = 1.0_wp
+   logical, save :: comm_inited = .false.
 
 contains
 
@@ -32,6 +35,7 @@ contains
                   new_unittest("netcdf_writes_2d_var_per_fire", test_nc_write_2d), &
                   new_unittest("netcdf_writes_3d_var_per_fire", test_nc_write_3d), &
                   new_unittest("netcdf_close_unbinds_emit_hook", test_nc_close_unbinds), &
+                  new_unittest("netcdf_global_scalar_is_a_time_series", test_nc_scalar), &
                   new_unittest("netcdf_repeated_field_cadence_and_grid", test_nc_repeated_fields), &
                   new_unittest("diag_registered_set_unchanged", test_registered_set_unchanged) &
                   ]
@@ -66,6 +70,50 @@ contains
          close (u, status='delete')
       end if
    end subroutine cleanup_file
+
+   subroutine test_nc_scalar(error)
+      !! A global scalar, first in the file and in single precision: a variable of time alone, in
+      !! double, while the plane after it keeps its horizontal shape.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      character(len=*), parameter :: FN = "test_diag_nc_scalar.nc"
+      integer :: step, ncid, varid, ndims, xtype, nx_file
+      real(wp) :: got(2)
+
+      if (.not. comm_inited) then
+         call comm_env_init()
+         call comm_env_setup_roles(.false.)
+         comm_inited = .true.
+      end if
+      call cleanup_file(FN)
+      call setup_state(grid, state)
+      call metrics_fill_cartesian(state%metrics, grid, grid%dx, grid%dy)
+      call metrics_finalize(state%metrics)
+      state%multilayer%h_layer = 2.0_wp
+      call apply_diag_selection(state, "masso:4s speed:4s SSH:off temperature:off salinity:off u:off v:off KE:off", &
+                                dt_out=4.0_wp)
+      call open_stream(state%diag, FN, output_precision="single")
+      call ocean_state_enter_data(state)
+      do step = 1, 8
+         call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+      end do
+      call ocean_state_exit_data(state)
+      call close_stream(state%diag)
+      call nc_open_read(FN, ncid)
+      call nc_get_dim_len(ncid, "x", nx_file)
+      call nc_get_varid(ncid, "masso", varid)
+      call nc_check(nf90_inquire_variable(ncid, varid, xtype=xtype, ndims=ndims), "inquiring masso")
+      call check(error, ndims == 1 .and. xtype == nf90_double, "a scalar is a double of time alone")
+      if (.not. allocated(error)) then
+         call nc_check(nf90_get_var(ncid, varid, got), "reading masso back")
+         call check(error, maxval(abs(got - state%eos%rho0*2.0_wp*real(NX*NY*NZ, wp))) < 1.0e-9_wp, "masso read back")
+      end if
+      if (.not. allocated(error)) call check(error, nx_file == grid%nx_total, "x must keep the horizontal extent")
+      call nc_close(ncid)
+      call state%destroy()
+      call cleanup_file(FN)
+   end subroutine test_nc_scalar
 
    subroutine test_nc_write_2d(error)
       !! Open NetCDF stream, register a 2D var (SSH), fire twice via
