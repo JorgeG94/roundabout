@@ -9,7 +9,8 @@ module test_ocean_diag_mom6
    use rdb_grid, only: hgrid_t
    use rdb_ocean_diag_derived, only: apply_diag_selection, derived_catalog_requires, DERIVED_REQ_MEKE, &
                                      DERIVED_REQ_BBL, DERIVED_REQ_SW_CHL, DERIVED_REQ_QSW, &
-                                     DERIVED_REQ_ICE_COMPONENTS
+                                     DERIVED_REQ_ICE_COMPONENTS, derived_catalog_size, derived_catalog_name
+   use rdb_ocean_diag_fills, only: is_canonical_diag_name
    use rdb_ocean_metrics, only: metrics_fill_cartesian, metrics_finalize
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
    implicit none
@@ -43,7 +44,9 @@ contains
                   new_unittest("mom6_global_scalars", test_globals), &
                   new_unittest("mom6_global_scalar_poisoned", test_global_nan), &
                   new_unittest("mom6_global_heat_of_real_water", test_global_water_heat), &
-                  new_unittest("mom6_gates", test_gates) &
+                  new_unittest("mom6_gates", test_gates), &
+                  new_unittest("mom6_readable_names", test_readable_names), &
+                  new_unittest("mom6_readable_names_unique", test_readable_unique) &
                   ]
    end subroutine collect_ocean_diag_mom6_tests
 
@@ -368,5 +371,47 @@ contains
       if (allocated(error)) return
       call check(error, derived_catalog_requires("fsitherm"), DERIVED_REQ_ICE_COMPONENTS)
    end subroutine test_gates
+
+   subroutine test_readable_names(error)
+      !! A field asked for by its readable name is written under it, beside the short name or alone; `as=`
+      !! still wins, and may be the readable name of the field itself.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      call run_case(state, grid, "tob bottom_potential_temperature surface_pressure surface_speed:as=fast "// &
+                    "umo_2d:as=depth_integrated_mass_transport_x total_ocean_mass masso")
+      call expect(error, state, "tob", IC, JC, 1, TEMP(1))
+      call expect(error, state, "bottom_potential_temperature", IC, JC, 1, TEMP(1))
+      call expect(error, state, "surface_pressure", IC, JC, 1, P_LOAD)
+      call expect(error, state, "total_ocean_mass", 1, 1, 1, field(state, "masso", 1, 1, 1))
+      if (.not. allocated(error)) call check(error, state%diag%nvars == 7, "seven outputs")
+      if (.not. allocated(error)) then
+         call check(error, state%diag%is_registered("fast") .and. &
+                    state%diag%is_registered("depth_integrated_mass_transport_x") .and. &
+                    .not. state%diag%is_registered("pso") .and. .not. state%diag%is_registered("umo_2d"), &
+                    "each output has the name it was asked for by")
+      end if
+      call state%destroy()
+   end subroutine test_readable_names
+
+   subroutine test_readable_unique(error)
+      !! No name of the derived catalog, readable ones included, is blank, repeated or canonical, and each
+      !! can name a NetCDF variable beside the file's own `x`, `y`, `time_*` and `z_*`.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=64) :: name
+      integer :: i, j
+      do i = 1, derived_catalog_size()
+         name = derived_catalog_name(i)
+         call check(error, len_trim(name) > 0 .and. len_trim(name) < 64 .and. index(name, "time_") /= 1 .and. &
+                    index(name, "z_") /= 1 .or. name == "z_draft", "unusable name '"//trim(name)//"'")
+         if (allocated(error)) return
+         call check(error,.not. is_canonical_diag_name(trim(name)), trim(name)//" is canonical too")
+         if (allocated(error)) return
+         do j = 1, i - 1
+            call check(error, derived_catalog_name(j) /= name, trim(name)//" is in the catalog twice")
+            if (allocated(error)) return
+         end do
+      end do
+   end subroutine test_readable_unique
 
 end module test_ocean_diag_mom6
