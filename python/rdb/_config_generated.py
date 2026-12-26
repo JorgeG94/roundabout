@@ -1231,6 +1231,14 @@ class OceanShearAdjust(Group):
         default=False,
     )
 
+    cap_start_shear = Bool(
+        'cap_start_shear',
+        doc='Take the shear S of the cap no smaller than at the start of the step (for long steps)',
+        units='',
+        required=False,
+        default=False,
+    )
+
     spread = Bool(
         'spread',
         doc='Spread the diffusivity past the edges of the mixing layers over the decay length of their turbulence',
@@ -9732,4 +9740,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 74
-N_KNOBS = 1066
+N_KNOBS = 1067

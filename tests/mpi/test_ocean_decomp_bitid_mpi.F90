@@ -2836,16 +2836,17 @@ contains
             ! added to ePBL (the default `combine`).
             ! A strong wind over weak stratification, because the others leave every interface stable.
             ! closures_shadj_max: combined with ePBL by "max_shear" (its merge then runs ahead of the
-            ! ePBL merge). closures_shadj_opts: the same with `bulk_length` and `spread` on. `spread`
-            ! acts (`check_shadj_spread`); `bulk_length` runs but changes no kd here: its effect is tested
-            ! in `test_ocean_shear_adjust` only.
+            ! ePBL merge). closures_shadj_opts: the same with the three options on. `spread`
+            ! acts (`check_shadj_spread`); `bulk_length` runs but changes no kd here, and nothing checks
+            ! that `cap_start_shear` does: their effect is tested in `test_ocean_shear_adjust` only.
             shear_table = "[ocean.kappa_shear]"
             epbl_extra = ""
             if (index(label, "closures_shadj") == 1) then
                shear_table = "[ocean.shear_adjust]"
                if (label /= "closures_shadj") epbl_extra = 'combine = "max_shear"'//NL
                ks_extra = ""
-               if (label == "closures_shadj_opts") ks_extra = "bulk_length = true"//NL//SHADJ_SPREAD
+               if (label == "closures_shadj_opts") ks_extra = "bulk_length = true"//NL// &
+                                                                 "cap_start_shear = true"//NL//SHADJ_SPREAD
             end if
             if (label == "closures_win") ks_extra = "active_window = true"//NL//"dt_refine_trials = 2"//NL
             nml = nml// &

@@ -82,8 +82,8 @@ def runs(member):
     return out
 
 
-def adjust(g, s2, n2, k0, dt, bulk):
-    """New kd of a grid from the gradients of its projection with k0."""
+def adjust(g, s2, n2, k0, dt, bulk, s2_start=None):
+    """New kd of a grid from the gradients of its projection with k0; S of the cap at least s2_start**0.5."""
     length = list(g.dz)
     member = [0 < i < g.n and (n2[i] < RI_M*s2[i] or k0[i] > 0) for i in range(g.n + 1)]
     for lo, hi in runs(member):
@@ -99,7 +99,7 @@ def adjust(g, s2, n2, k0, dt, bulk):
     for i in range(1, g.n):
         if s2[i] <= 0:
             continue
-        cap = C_R*s2[i].sqrt()*min(length[i], g.dist[i])**2
+        cap = C_R*(max(s2[i], s2_start[i]) if s2_start else s2[i]).sqrt()*min(length[i], g.dist[i])**2
         if n2[i] <= 0:
             kd[i] = cap
             continue
@@ -143,7 +143,7 @@ def spread(g, u, v, b, kd):
     return y[:n] + [ZERO]
 
 
-def solve(column, dt, bulk=False, sprd=False, coarsest=8, trace=None):
+def solve(column, dt, bulk=False, sprd=False, coarsest=8, trace=None, start=False):
     """kd at the n + 1 interfaces of `column` = (h, u, v, T, S), lists of doubles from the bed."""
     h, u, v, t, s = ([D(x) for x in f] for f in column)
     dt = D(dt)
@@ -170,7 +170,7 @@ def solve(column, dt, bulk=False, sprd=False, coarsest=8, trace=None):
             q = above//m
             k0 = [kd[i//q] if i % q == 0 else HALF*(kd[i//q] + kd[i//q + 1]) for i in range(nc)] + [ZERO]
         s2, n2 = grid.gradients(*diffuse(hc, k0, dt, (uc, vc, bc)))
-        kd = adjust(grid, s2, n2, k0, dt, bulk)
+        kd = adjust(grid, s2, n2, k0, dt, bulk, grid.gradients(uc, vc, bc)[0] if start else None)
         above = m
         if trace is not None:
             trace.append((m, grid, s2, n2, k0, kd))
@@ -266,7 +266,8 @@ def nonzero(kd):
 MIXED_DT = 600.0
 MIXED_CASES = [("G_MIXED", {}), ("G_MIXED_BULK", {"bulk": True}), ("G_MIXED_SPREAD", {"sprd": True}),
                ("G_MIXED_BOTH", {"bulk": True, "sprd": True}), ("G_MIXED_FACTOR_2", {"coarsest": 2}),
-               ("G_MIXED_FACTOR_32", {"coarsest": 32})]
+               ("G_MIXED_FACTOR_32", {"coarsest": 32}), ("G_MIXED_START", {"start": True}),
+               ("G_MIXED_ALL", {"bulk": True, "sprd": True, "start": True})]
 
 
 def emit_inc():

@@ -38,6 +38,7 @@ contains
       testsuite = [ &
                   new_unittest("shadj_stable_column_is_zero", test_stable_zero), &
                   new_unittest("shadj_isolated_interface_reaches_ri_m", test_isolated_interface), &
+                  new_unittest("shadj_cap_start_shear", test_cap_start_shear), &
                   new_unittest("shadj_golden_tanh", test_golden_tanh), &
                   new_unittest("shadj_golden_overflow", test_golden_overflow), &
                   new_unittest("shadj_golden_vanished_layers", test_golden_vanished), &
@@ -329,6 +330,62 @@ contains
       call ms%destroy()
    end subroutine test_isolated_interface
 
+   subroutine test_cap_start_shear(error)
+      !! One interface between two layers of `H`, solved twice on the full column, at three steps. Short:
+      !! the cap binds, with the shear of the start with `cap_start_shear`, and without it with the shear
+      !! the first pass left. Middle: without the option that smaller shear holds kd below what `ri_m`
+      !! needs, with it the interface gets there. Long: the cap binds in neither.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: H = 50.0_wp, DU = 0.4_wp, DV = 0.3_wp, RI = 0.01_wp
+      real(wp), parameter :: DT_CAP = 900.0_wp, DT_MID = 1.0e5_wp, DT_LONG = 1.0e6_wp
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_shear_adjust_t) :: sa
+      real(wp) :: cap, kd_marginal, kd_off, kd_on
+      character(len=128) :: msg
+      checks: block
+         call make_case(grid, ms, sa, 2)
+         call set_layer(ms, 1, H, 0.0_wp, 0.0_wp, 10.0_wp, 35.0_wp)
+         call set_layer(ms, 2, H, DU, DV, 10.0_wp + RI*(DU**2 + DV**2)/(H*GRAVITY*ALPHA_K), 35.0_wp)
+         cap = sa%c_r*sqrt(DU**2 + DV**2)/H*H**2
+
+         call both(DT_CAP)
+         write (msg, '(3(a,es16.8))') "cap binds: kd=", kd_off, " with cap_start_shear ", kd_on, " cap ", cap
+         call check(error, abs(kd_on - cap) <= 1.0e-13_wp*cap, trim(msg))
+         if (allocated(error)) exit checks
+         ! Backward Euler divides the jump by `1 + 2 kd dt/H**2`.
+         call check(error, abs(kd_off - cap/(1.0_wp + 2.0_wp*cap*DT_CAP/H**2)) <= 1.0e-13_wp*cap, trim(msg))
+         if (allocated(error)) exit checks
+
+         ! The kd that takes the interface to `ri_m`.
+         kd_marginal = (RI_M/RI - 1.0_wp)*H**2/(2.0_wp*DT_MID)
+         call both(DT_MID)
+         write (msg, '(3(a,es16.8))') "middle step: kd=", kd_off, " with cap_start_shear ", kd_on, " for ri_m ", kd_marginal
+         call check(error, abs(kd_off - cap*RI/RI_M) <= 1.0e-12_wp*cap .and. kd_off < 0.5_wp*kd_marginal, trim(msg))
+         if (allocated(error)) exit checks
+         call check(error, abs(kd_on - kd_marginal) <= 1.0e-12_wp*kd_marginal, trim(msg))
+         if (allocated(error)) exit checks
+
+         kd_marginal = (RI_M/RI - 1.0_wp)*H**2/(2.0_wp*DT_LONG)
+         call both(DT_LONG)
+         write (msg, '(3(a,es16.8))') "long step: kd=", kd_off, " with cap_start_shear ", kd_on, " for ri_m ", kd_marginal
+         call check(error, max(abs(kd_off - kd_marginal), abs(kd_on - kd_marginal)) <= 1.0e-12_wp*kd_marginal, trim(msg))
+      end block checks
+      call sa%destroy()
+      call ms%destroy()
+   contains
+      subroutine both(dt)
+         !! kd of the interface without and with the option.
+         real(wp), intent(in) :: dt
+         sa%cap_start_shear = .false.
+         call shear_adjust_compute(grid, sa, ms, dt)
+         kd_off = sa%kd_int(IP, JP, 2)
+         sa%cap_start_shear = .true.
+         call shear_adjust_compute(grid, sa, ms, dt)
+         kd_on = sa%kd_int(IP, JP, 2)
+      end subroutine both
+   end subroutine test_cap_start_shear
+
    subroutine test_golden_tanh(error)
       !! 96 layers of 1 m, dt 600 s: the cascade reaches the full grid from factor 8.
       type(error_type), allocatable, intent(out) :: error
@@ -588,7 +645,7 @@ contains
    end subroutine test_golden_options_uneven
 
    subroutine test_options_degenerate(error)
-      !! Both options on columns that could divide by 0: one and two layers, layers of exactly 0 m, a
+      !! All options on columns that could divide by 0: one and two layers, layers of exactly 0 m, a
       !! statically unstable column (no bulk length, N = 0) and one without shear. Finite and >= 0
       !! always, 0 at bed and surface; `c_q = 0` leaves a stratified column unspread.
       type(error_type), allocatable, intent(out) :: error
@@ -604,6 +661,7 @@ contains
             nz = NZ_CASE(n)
             call make_case(grid, ms, sa, nz)
             sa%bulk_length = .true.
+            sa%cap_start_shear = .true.
             sa%spread = .true.
             if (n == 3) then
                call set_vanished_column(ms, nz, 0.0_wp)
@@ -613,7 +671,7 @@ contains
                end do
             end if
             call shear_adjust_compute(grid, sa, ms, 1800.0_wp)
-            write (msg, '(a,i0)') "both options, degenerate column ", n
+            write (msg, '(a,i0)') "all options, degenerate column ", n
             call check(error, all(ieee_is_finite(sa%kd_int)) .and. all(sa%kd_int >= 0.0_wp) &
                        .and. all(sa%kd_int(:, :, 1) == 0.0_wp) .and. all(sa%kd_int(:, :, nz + 1) == 0.0_wp) &
                        .and. (nz == 1 .or. maxval(sa%kd_int) > 0.0_wp), trim(msg))
@@ -627,7 +685,7 @@ contains
          ms%u_face_x_layer = 0.3_wp
          call shear_adjust_compute(grid, sa, ms, 1800.0_wp)
          call check(error, all(sa%kd_int < 1.0e-12_wp) .and. all(sa%kd_int >= 0.0_wp), &
-                    "both options: without shear kd must be 0 to round-off")
+                    "all options: without shear kd must be 0 to round-off")
          if (allocated(error)) exit checks
 
          do k = 1, nz
@@ -649,18 +707,20 @@ contains
    end subroutine test_options_degenerate
 
    subroutine test_golden_mixed(error)
-      !! `set_mixed_column`, dt 600 s: options off and on, and two other coarsest grids (on 50 layers
-      !! factor 32 is skipped and 16 comes first). Covers what one shear layer in the middle of the column does
-      !! not: N2 < 0, a bulk length without limit, sums that restart with each run, the distance to the
-      !! surface, and mixing interfaces with N2 < 0 or Ri > 1 as sources of the spreading.
+      !! `set_mixed_column`, dt 600 s: options off and on, two other coarsest grids (on 50 layers factor 32
+      !! is skipped and 16 comes first), and `cap_start_shear` alone and with the others. Covers what one
+      !! shear layer in the middle of the column does not: N2 < 0, a bulk length without limit, sums that
+      !! restart with each run, the distance to the surface, and mixing interfaces with N2 < 0 or Ri > 1 as
+      !! sources of the spreading.
       type(error_type), allocatable, intent(out) :: error
-      integer, parameter :: NZ = 50, N_CASE = 6
-      logical, parameter :: BULK(N_CASE) = [.false., .true., .false., .true., .false., .false.]
-      logical, parameter :: SPREAD_ON(N_CASE) = [.false., .false., .true., .true., .false., .false.]
-      integer, parameter :: FACTOR(N_CASE) = [8, 8, 8, 8, 2, 32]
+      integer, parameter :: NZ = 50, N_CASE = 8
+      logical, parameter :: BULK(N_CASE) = [.false., .true., .false., .true., .false., .false., .false., .true.]
+      logical, parameter :: SPREAD_ON(N_CASE) = [.false., .false., .true., .true., .false., .false., .false., .true.]
+      integer, parameter :: FACTOR(N_CASE) = [8, 8, 8, 8, 2, 32, 8, 8]
       real(wp), parameter :: GOLDEN(NZ - 1, N_CASE) = reshape([G_MIXED, G_MIXED_BULK, G_MIXED_SPREAD, &
                                                                G_MIXED_BOTH, G_MIXED_FACTOR_2, &
-                                                               G_MIXED_FACTOR_32], [NZ - 1, N_CASE])
+                                                               G_MIXED_FACTOR_32, G_MIXED_START, &
+                                                               G_MIXED_ALL], [NZ - 1, N_CASE])
       real(wp), parameter :: TOL_ABS = 1.0e-14_wp
          !! m^2/s; for the tails of the spreading and values that are a small difference.
       type(hgrid_t) :: grid
@@ -674,6 +734,7 @@ contains
       do n = 1, N_CASE
          sa%bulk_length = BULK(n)
          sa%spread = SPREAD_ON(n)
+         sa%cap_start_shear = n > 6
          sa%coarsest_factor = FACTOR(n)
          call shear_adjust_compute(grid, sa, ms, 600.0_wp)
          write (label, '(a,i0)') "mixed column, case ", n
@@ -713,17 +774,19 @@ contains
                call live_layer(n_column, n, u, t)
                call set_layer(ms_live, n, 2.0_wp, u, 0.0_wp, t, 35.0_wp)
             end do
-            do n_opt = 0, 3
+            do n_opt = 0, 7
                sa%bulk_length = btest(n_opt, 0)
                sa%spread = btest(n_opt, 1)
+               sa%cap_start_shear = btest(n_opt, 2)
                sa_live%bulk_length = sa%bulk_length
+               sa_live%cap_start_shear = sa%cap_start_shear
                sa_live%spread = sa%spread
                call shear_adjust_compute(grid, sa_live, ms_live, DT)
                if (n_opt == 0) kd_off = sa_live%kd_int(IP, JP, :)
                ok = (maxval(sa_live%kd_int) > 0.0_wp) .eqv. (n_column == 2)
-               if (n_column == 2 .and. n_opt > 0) ok = ok .and. &
+               if (n_column == 2 .and. iand(n_opt, 3) > 0) ok = ok .and. &
                                                        maxval(abs(sa_live%kd_int(IP, JP, :) - kd_off)) > 0.1_wp*maxval(kd_off)
-               call check(error, ok, "live layers alone: must mix in the unstable column only, and each option act")
+               call check(error, ok, "live layers alone: must mix in the unstable column only, bulk_length and spread act")
                if (allocated(error)) exit checks
                do n_jump = 1, 2
                   do n_thin = 1, 2
@@ -836,9 +899,10 @@ contains
       checks: block
          nan = ieee_value(1.0_wp, ieee_quiet_nan)
          call make_case(grid, ms, sa, NZ)
-         do n_opt = 0, 3
+         do n_opt = 0, 7
             sa%bulk_length = btest(n_opt, 0)
             sa%spread = btest(n_opt, 1)
+            sa%cap_start_shear = btest(n_opt, 2)
             do n = 1, 4
                call set_tanh_column(ms, NZ)
                if (n == 1) ms%tracers(ms%idx_temperature)%c(:, :, K_BAD) = nan

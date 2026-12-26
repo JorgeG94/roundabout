@@ -14,9 +14,11 @@ module rdb_ocean_shear_adjust
    !! layers cannot. There is no convergence loop and no state kept between steps.
    !! Vanished layers are left out of the column that is solved (`sa_column_kernel`).
    !!
-   !! Two options, both off by default: `bulk_length` lets `l` grow to the thickness the layer will
-   !! have at `ri_m`, for grids that resolve it with one interface (`sa_adjust`); `spread` carries
-   !! the result past the edges of the mixing layers as their turbulence would (`sa_spread`).
+   !! Three options, all off by default: `bulk_length` lets `l` grow to the thickness the layer will
+   !! have at `ri_m`, for grids that resolve it with one interface (`sa_adjust`); `cap_start_shear`
+   !! keeps `S` from falling below its value at the start of the step, for steps as long as the time
+   !! over which the shear is forced (`sa_adjust`); `spread` carries the result past the edges of the
+   !! mixing layers as their turbulence would (`sa_spread`).
    !!
    !! Opt-in alternative to kappa-shear (`[ocean.shear_adjust]`; the two exclude each other), same
    !! seam: `shear_adjust_compute` at thermo cadence fills `kd_int`, `shear_adjust_merge_into_kv_kt`
@@ -165,6 +167,8 @@ module rdb_ocean_shear_adjust
          !! Layers merged on the coarsest grid: a power of two >= 1 (1: the full column, twice).
       logical :: bulk_length = .false.
          !! Let `l` of the cap grow to the bulk length of the layer being mixed.
+      logical :: cap_start_shear = .false.
+         !! Take `S` of the cap no smaller than the shear at the start of the step.
       logical :: spread = .false.
          !! Spread the diffusivity past the edges of the mixing layers.
       real(wp) :: c_q = 1.0_wp
@@ -332,15 +336,15 @@ contains
       call profiler_start("shadj_column_kernel")
       call sa_column_kernel(grid%nx_total, grid%ny_total, ms%nz_ml, this%nwork, this%ws_nzw, &
                             this%ws_nblk, dt, this%ri_m, this%c_r, this%coarsest_factor, &
-                            trailz(this%coarsest_factor) + 2, this%bulk_length, this%spread, &
-                            this%c_q, this%rho0, this%eos, ms%wet_mask, ms%h_layer, &
-                            ms%u_face_x_layer, ms%v_face_y_layer, &
+                            trailz(this%coarsest_factor) + 2, this%bulk_length, &
+                            this%cap_start_shear, this%spread, this%c_q, this%rho0, this%eos, &
+                            ms%wet_mask, ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, &
                             ms%tracers(ms%idx_temperature)%c, s_rho, this%kd_int, col_pool)
       call profiler_stop("shadj_column_kernel")
    end subroutine shear_adjust_compute
 
    pure subroutine sa_column_kernel(nx, ny, nz, nwork, nzw, nblk, dt, ri_m, c_r, coarsest, nlev, use_bulk, &
-                                    use_spread, c_q, rho0, eos, wet_mask, h_layer, u_face, v_face, &
+                                    use_start_shear, use_spread, c_q, rho0, eos, wet_mask, h_layer, u_face, v_face, &
                                     t_conc, s_conc, kd_int, ws)
       !! One `do concurrent` over `nwork` workers; worker `w` solves columns `w, w + nwork, ...` in
       !! its lane of `ws`. A column with no unstable interface costs one sweep, any other the same
@@ -357,7 +361,7 @@ contains
       real(wp), intent(in) :: dt, ri_m, c_r
       integer, intent(in) :: coarsest, nlev
          !! Merge factor of the first grid and number of grids.
-      logical, intent(in) :: use_bulk, use_spread
+      logical, intent(in) :: use_bulk, use_start_shear, use_spread
       real(wp), intent(in) :: c_q
       real(wp), intent(in) :: rho0
       type(eos_t), intent(in) :: eos
@@ -400,7 +404,8 @@ contains
                call sa_find_unstable(nzw, ws(lane, 1, 1, blk), n_live, ri_m, rho0, eos, active)
             end if
             if (active) then
-               call sa_cascade(nzw, ws(lane, 1, 1, blk), n_live, dt, ri_m, c_r, coarsest, nlev, use_bulk, rho0, eos)
+               call sa_cascade(nzw, ws(lane, 1, 1, blk), n_live, dt, ri_m, c_r, coarsest, nlev, use_bulk, &
+                               use_start_shear, rho0, eos)
                if (use_spread) call sa_spread(nzw, ws(lane, 1, 1, blk), n_live, c_q)
                ! Interface `n + 1` of the solved column lies on top of its `n`th layer.
                n_live = 0
@@ -482,7 +487,7 @@ contains
       end do
    end subroutine sa_buoyancy_derivs
 
-   pure subroutine sa_cascade(nzw, wsl, nz, dt, ri_m, c_r, coarsest, nlev, use_bulk, rho0, eos)
+   pure subroutine sa_cascade(nzw, wsl, nz, dt, ri_m, c_r, coarsest, nlev, use_bulk, use_start_shear, rho0, eos)
       !! Run the fixed list of grids, factors `coarsest`, ..., 2, 1, 1. The full column comes twice:
       !! its first pass adds what the coarser grids could not see, its second removes the overshoot.
       !! On return slot `S_KD` holds the diffusivity on the full column.
@@ -492,7 +497,7 @@ contains
       integer, intent(in) :: nz
       real(wp), intent(in) :: dt, ri_m, c_r
       integer, intent(in) :: coarsest, nlev
-      logical, intent(in) :: use_bulk
+      logical, intent(in) :: use_bulk, use_start_shear
       real(wp), intent(in) :: rho0
       type(eos_t), intent(in) :: eos
       integer :: il, m, m_prev, nc
@@ -505,7 +510,7 @@ contains
             if (m /= m_prev) call sa_restrict(nzw, wsl, nz, nc, m, rho0, eos)
             call sa_prolong(nzw, wsl, nc, m, m_prev)
             call sa_project(nzw, wsl, nc, dt)
-            call sa_adjust(nzw, wsl, nc, dt, ri_m, c_r, use_bulk)
+            call sa_adjust(nzw, wsl, nc, dt, ri_m, c_r, use_bulk, use_start_shear)
             m_prev = m
          end if
          m = max(m/2, 1)
@@ -640,7 +645,7 @@ contains
       end do
    end subroutine sa_project
 
-   pure subroutine sa_adjust(nzw, wsl, nc, dt, ri_m, c_r, use_bulk)
+   pure subroutine sa_adjust(nzw, wsl, nc, dt, ri_m, c_r, use_bulk, use_start_shear)
       !! New diffusivity of the grid from its projection. Diffusing an isolated interface over `dt`
       !! divides its jumps, and multiplies its Ri, by `1 + kd/kw` with `kw = dz hm hp/(dt (hm + hp))`.
       !! The projection already used `k0`, so the total that ends at `ri_m` is `kd = R (kw + k0) - kw`,
@@ -656,10 +661,10 @@ contains
       real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
       integer, intent(in) :: nc
       real(wp), intent(in) :: dt, ri_m, c_r
-      logical, intent(in) :: use_bulk
+      logical, intent(in) :: use_bulk, use_start_shear
       integer :: k
       real(wp) :: hm, hp, dz, idz, s2, n2, run, run_above, z_bed, z_surf, l_mix, kd_cap, kw
-      real(wp) :: du_run, db_run, l_bulk, l_bulk_above
+      real(wp) :: du_run, db_run, l_bulk, l_bulk_above, s2_start, s2_cap
 
       ! Upward: gradients, and the thickness (and bulk length) of the run up to each interface.
       run = 0.0_wp
@@ -726,7 +731,15 @@ contains
          dz = 0.5_wp*(hm + hp)
          l_mix = min(max(run, dz, l_bulk), z_bed, z_surf)
          z_bed = z_bed - hm
-         kd_cap = c_r*sqrt(s2)*l_mix*l_mix
+         ! The projection has no forcing in it: over a long step its shear falls far below the one a
+         ! forced layer keeps.
+         s2_cap = s2
+         if (use_start_shear) then
+            s2_start = ((wsl(1, S_UC, k) - wsl(1, S_UC, k - 1))**2 &
+                        + (wsl(1, S_VC, k) - wsl(1, S_VC, k - 1))**2)/(dz*dz)
+            if (ieee_is_finite(s2_start)) s2_cap = max(s2, s2_start)
+         end if
+         kd_cap = c_r*sqrt(s2_cap)*l_mix*l_mix
          wsl(1, S_KD, k) = 0.0_wp
          if (s2 > 0.0_wp) then
             if (n2 > 0.0_wp) then

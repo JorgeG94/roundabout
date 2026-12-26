@@ -655,7 +655,7 @@ contains
    end subroutine test_shear_adjust_refusals
 
    subroutine test_shear_adjust_options(error)
-      !! `bulk_length` and `spread` are off unless asked for, are read, and `c_q` is refused below 0.
+      !! The three options are off unless asked for and are read; `c_q` is refused below 0.
       type(error_type), allocatable, intent(out) :: error
       character(len=*), parameter :: SA = "[ocean.shear_adjust]"//NL//"enable = true"//NL
       type(config_t) :: cfg
@@ -663,14 +663,14 @@ contains
 
       call read_config_from_toml_string(SIM_GRID//SA, cfg, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK .and. .not. cfg%ocean%shadj%bulk_length .and. &
-                 .not. cfg%ocean%shadj%spread .and. cfg%ocean%shadj%c_q == 1.0_wp, &
-                 "bulk_length and spread must default to off, c_q to 1")
+                 .not. cfg%ocean%shadj%cap_start_shear .and. .not. cfg%ocean%shadj%spread .and. &
+                 cfg%ocean%shadj%c_q == 1.0_wp, "the options must default to off, c_q to 1")
       if (allocated(error)) return
       call read_config_from_toml_string(SIM_GRID//SA//"bulk_length = true"//NL//"spread = true"//NL// &
-                                        "c_q = 0.5"//NL, cfg, ierr=ierr)
+                                        "cap_start_shear = true"//NL//"c_q = 0.5"//NL, cfg, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK .and. cfg%ocean%shadj%bulk_length .and. &
-                 cfg%ocean%shadj%spread .and. cfg%ocean%shadj%c_q == 0.5_wp, &
-                 "bulk_length, spread and c_q must be read")
+                 cfg%ocean%shadj%cap_start_shear .and. cfg%ocean%shadj%spread .and. &
+                 cfg%ocean%shadj%c_q == 0.5_wp, "bulk_length, cap_start_shear, spread and c_q must be read")
       if (allocated(error)) return
       call read_config_from_toml_string(SIM_GRID//SA//"spread = true"//NL//"c_q = -0.5"//NL, cfg, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_PARSE, "c_q < 0 must be refused")

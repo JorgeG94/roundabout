@@ -2458,6 +2458,8 @@ module rdb_config
       logical :: bulk_length = .false.
          !! Let the length `l` of the cap grow to the bulk length `ri_m dU**2/dB` of the layer being
          !! mixed (`dU`, `dB` its velocity and buoyancy differences).
+      logical :: cap_start_shear = .false.
+         !! Take the shear `S` of the cap no smaller than at the start of the step.
       logical :: spread = .false.
          !! Spread the diffusivity past the edges of the mixing layers over the decay length of their
          !! turbulence (Jackson, Hallberg & Legg 2008).

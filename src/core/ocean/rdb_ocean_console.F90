@@ -513,6 +513,7 @@ contains
          write (factor_text, "(i0)") cfg%ocean%shadj%coarsest_factor
          option_text = ""
          if (cfg%ocean%shadj%bulk_length) option_text = "; bulk_length"
+         if (cfg%ocean%shadj%cap_start_shear) option_text = trim(option_text)//"; cap_start_shear"
          if (cfg%ocean%shadj%spread) then
             option_text = trim(option_text)//"; spread, c_q="//trim(format_startup_real(cfg%ocean%shadj%c_q))
          end if

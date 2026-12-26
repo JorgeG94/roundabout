@@ -150,6 +150,9 @@ contains
       pl => cfg%ocean%shadj%bulk_length
       call g%add(nml_logical("bulk_length", pl, "Let the length l of the cap grow to the bulk length "// &
                              "ri_m dU^2/dB of the layer being mixed (for coarse vertical grids)"))
+      pl => cfg%ocean%shadj%cap_start_shear
+      call g%add(nml_logical("cap_start_shear", pl, "Take the shear S of the cap no smaller than at the "// &
+                             "start of the step (for long steps)"))
       pl => cfg%ocean%shadj%spread
       call g%add(nml_logical("spread", pl, "Spread the diffusivity past the edges of the mixing layers "// &
                              "over the decay length of their turbulence"))
