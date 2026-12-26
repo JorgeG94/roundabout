@@ -291,6 +291,9 @@ bound_coriolis      = true
 #   AH_VEL_SCALE = 0.01      ah_vel_scale
 #   SMAGORINSKY_AH = True    smag_ah
 #   SMAG_BI_CONST = 0.06     smag_bi_const
+#   (no cap in MOM6)         nu_4_max: AH_VEL_SCALE alone gives 1.4e13 m4/s at the
+#                            equator, above our default cap of 1e12; the CFL bound
+#                            of each cell still applies
 #   BOUND_CORIOLIS_BIHARM    bound_coriolis_biharm (MOM6 default True with
 #                            SMAGORINSKY_AH; BOUND_CORIOLIS_VEL = 6 m/s)
 #   RESOLN_SCALED_KH = True  resoln_scaled_visc (needs [ocean.varmix])
@@ -303,6 +306,7 @@ kh_pwr_of_sine        = 4.0
 ah_vel_scale          = 0.01
 smag_ah               = true
 smag_bi_const         = 0.06
+nu_4_max              = 1.0e20
 bound_coriolis_biharm = true
 bound_coriolis_vel    = 6.0
 resoln_scaled_visc    = true
@@ -539,13 +543,16 @@ use_ebt = true
 
 [ocean.varmix]
 # OM3 USE_VARIABLE_MIXING = True, RESOLN_SCALED_KHTH = True,
-# KH_RES_FN_POWER = 100, KHTR_SLOPE_CFF = 0.25.  KHTH / KHTR backgrounds are 0
-# (OM3 sets none); MEKE adds to them.  VISBECK_L_SCALE is the MOM6 default 0,
-# which makes the Visbeck term itself zero: KHTR_SLOPE_CFF is carried for parity.
+# KH_RES_FN_POWER = 100, KHTR_SLOPE_CFF = 0.25.  The KHTH background is 0
+# (OM3 sets none) and KHTR = 50; MEKE adds to both.  With VarMix on, this khtr is
+# the one the neutral diffusion uses: [ocean.redi] khtr is not read.
+# VISBECK_L_SCALE is the MOM6 default 0, which makes the Visbeck term itself zero:
+# KHTR_SLOPE_CFF is carried for parity.
 enable             = true
 use_visbeck        = true
 resoln_scaled_khth = true
 kh_res_fn_power    = 100
+khtr               = 50.0
 khtr_slope_cff     = 0.25
 
 [ocean.gm]
