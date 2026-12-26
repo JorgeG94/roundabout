@@ -1984,6 +1984,7 @@ contains
          state%surface_flux%diag_sw_chl = trim(cfg%ocean%thermo%sw_scheme) == "manizza05"
          state%surface_flux%diag_sw = state%surface_flux%diag_sw_chl .or. &
                                       abs(cfg%ocean%thermo%sw_pen_frac) > 0.0_wp
+         state%hdiff_tracer%diag_on = cfg%ocean%hdiff%kappa_h > 0.0_wp
          state%hvisc%diag_biharm = cfg%ocean%hvisc%biharm_stress .or. cfg%ocean%hvisc%smag_ah .or. &
                                    cfg%ocean%hvisc%nu_4 > 0.0_wp .or. &
                                    trim(cfg%ocean%hvisc%lateral_closure) == "leith_biharm"

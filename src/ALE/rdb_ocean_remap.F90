@@ -75,6 +75,7 @@ module rdb_ocean_remap
    public :: ocean_remap_tracer_field_ws   ! reference kernel, exposed for the stream test
    public :: ocean_remap_tracer_field_stream
    public :: remap_use_stream
+   public :: ocean_remap_variance_production
 
 #ifdef LFORTRAN_PASSING
    integer, parameter :: RM_WL = 1
@@ -411,6 +412,164 @@ contains
       end do
       !$acc end data
    end subroutine ocean_remap_tracer_field_ws
+
+   subroutine remap_variance_open(vcoord, budget_id, nx, ny, nz, c)
+      !! Keep heat's or salt's concentration ahead of its remap when `*_varprod_remap` is requested.
+      type(ocean_vcoord_t), intent(inout) :: vcoord
+      integer, intent(in) :: budget_id, nx, ny, nz
+      real(wp), intent(in) :: c(nx, ny, nz)
+      if (budget_id == TRACER_BUDGET_HEAT .and. allocated(vcoord%varprod_t)) then
+         call rmc_copy_impl(nx, ny, nz, c, vcoord%varprod_t)
+      else if (budget_id == TRACER_BUDGET_SALT .and. allocated(vcoord%varprod_s)) then
+         call rmc_copy_impl(nx, ny, nz, c, vcoord%varprod_s)
+      end if
+   end subroutine remap_variance_open
+
+   subroutine remap_variance_close(vcoord, budget_id, nx, ny, nz, c, method, dt)
+      !! Turn the concentration `remap_variance_open` kept into the variance production.
+      type(ocean_vcoord_t), intent(inout) :: vcoord
+      integer, intent(in) :: budget_id, nx, ny, nz, method
+      real(wp), intent(in) :: c(nx, ny, nz)
+      real(wp), intent(in), optional :: dt
+         !! Time between remaps (s); without it the production is zero.
+      real(wp) :: idt
+      idt = 0.0_wp
+      if (present(dt)) then
+         if (dt > 0.0_wp) idt = 1.0_wp/dt
+      end if
+      if (budget_id == TRACER_BUDGET_HEAT .and. allocated(vcoord%varprod_t)) then
+         call ocean_vcoord_remap_ws_ensure(vcoord)
+         call ocean_remap_variance_production(nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, c, method, &
+                                              vcoord%remap_boundary_extrap, vcoord%remap_nonuniform_weights, idt, &
+                                              vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool, &
+                                              vcoord%varprod_t)
+      else if (budget_id == TRACER_BUDGET_SALT .and. allocated(vcoord%varprod_s)) then
+         call ocean_vcoord_remap_ws_ensure(vcoord)
+         call ocean_remap_variance_production(nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, c, method, &
+                                              vcoord%remap_boundary_extrap, vcoord%remap_nonuniform_weights, idt, &
+                                              vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool, &
+                                              vcoord%varprod_s)
+      end if
+   end subroutine remap_variance_close
+
+   pure subroutine rmc_copy_impl(nx, ny, nz, src, dst)
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: src(nx, ny, nz)
+      real(wp), intent(inout) :: dst(nx, ny, nz)
+      integer :: i, j, k
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         dst(i, j, k) = src(i, j, k)
+      end do
+   end subroutine rmc_copy_impl
+
+   pure subroutine ocean_remap_variance_production(nx, ny, nz, h_old, h_new, c_new, method, bnd_extrap, nonunif, &
+                                                   idt, nwork, nzw, nblk, ws, vp)
+      !! MOM6 `remapping_variance_production`. Cut the column at every old and new interface; with
+      !! `c_s` the mean of the reconstruction in sub-cell `s`, layer `k` produces
+      !! `sum_{s in old k} h_s (c_s - c_old)^2 - sum_{s in new k} h_s (c_s - c_new)^2`, whose column
+      !! sum is the change of `sum(h c^2)`. The `c_s` come from the remap core itself, by remapping
+      !! onto the cut grid `nz - 2` sub-cells at a time (the first and last target cells take the
+      !! rest of the column), so every method is covered. Left at zero for fewer than 3 layers.
+      integer, intent(in) :: nx, ny, nz, method
+      real(wp), intent(in) :: h_old(nx, ny, nz), h_new(nx, ny, nz)
+      real(wp), intent(in) :: c_new(nx, ny, nz)
+         !! The remapped concentration.
+      logical, intent(in) :: bnd_extrap, nonunif
+      real(wp), intent(in) :: idt
+         !! One over the time between remaps (1/s).
+      integer, intent(in) :: nwork, nzw, nblk
+      real(wp), intent(inout) :: ws(RM_WL, nzw, RM_NSLOT, nblk)
+      real(wp), intent(inout) :: vp(nx, ny, nz)
+         !! In: the concentration before the remap. Out: the production (conc2 m/s).
+      integer :: w, lane, blk, col, i, j, k, ko, kn, ko0, kn0
+      real(wp) :: r_o, r_n, r_o0, r_n0, tot, below, acc, dz, du
+
+      call remap_ws_check(nz, nwork, nzw, nblk)
+      !$acc data present(ws)
+      do concurrent(w=1:nwork) local(lane, blk, col, i, j, k, ko, kn, ko0, kn0, r_o, r_n, r_o0, r_n0, tot, below, &
+                                     acc, dz, du)
+         lane = mod(w - 1, RM_WL) + 1
+         blk = (w - 1)/RM_WL + 1
+         !$acc loop seq
+         do col = w, nx*ny, nwork
+            i = mod(col - 1, nx) + 1
+            j = (col - 1)/nx + 1
+            tot = 0.0_wp
+            !$acc loop seq
+            do k = 1, nz
+               ws(lane, k, S_HO, blk) = h_old(i, j, k)
+               ws(lane, k, S_QO, blk) = vp(i, j, k)
+               vp(i, j, k) = 0.0_wp
+               tot = tot + h_old(i, j, k)
+            end do
+            if (nz < 3 .or. tot <= real(nz + 1, wp)*H_VANISHED) cycle
+            call rdb_vl_column_conc_l(RM_WL, nz, ws(lane, 1, S_HO, blk), ws(lane, 1, S_QO, blk), ws(lane, 1, S_CDON, blk))
+            ko = 1
+            kn = 1
+            r_o = h_old(i, j, 1)
+            r_n = h_new(i, j, 1)
+            below = 0.0_wp
+            do while (ko <= nz .and. kn <= nz)
+               ko0 = ko
+               kn0 = kn
+               r_o0 = r_o
+               r_n0 = r_n
+               acc = below
+               ws(lane, 1, S_HN, blk) = below
+               !$acc loop seq
+               do k = 2, nz - 1
+                  dz = 0.0_wp
+                  if (ko <= nz .and. kn <= nz) then
+                     dz = min(r_o, r_n)
+                     if (r_o <= r_n) then
+                        r_n = r_n - r_o
+                        ko = ko + 1
+                        if (ko <= nz) r_o = h_old(i, j, ko)
+                     else
+                        r_o = r_o - r_n
+                        kn = kn + 1
+                        if (kn <= nz) r_n = h_new(i, j, kn)
+                     end if
+                  end if
+                  ws(lane, k, S_HN, blk) = dz
+                  acc = acc + dz
+               end do
+               ws(lane, nz, S_HN, blk) = max(tot - acc, 0.0_wp)
+               call remap_column_l(method, RM_WL, nz, nzw, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), &
+                                   ws(lane, 1, S_CDON, blk), ws(lane, 1, S_QN, blk), bnd_extrap, nonunif, &
+                                   ws(lane, 1, S_R0, blk))
+               ! The same walk again, now with the sub-cell means.
+               !$acc loop seq
+               do k = 2, nz - 1
+                  if (ko0 <= nz .and. kn0 <= nz) then
+                     dz = ws(lane, k, S_HN, blk)
+                     if (dz > H_VANISHED) then
+                        du = ws(lane, k, S_QN, blk) - ws(lane, ko0, S_CDON, blk)
+                        vp(i, j, ko0) = vp(i, j, ko0) + dz*du*du
+                        du = ws(lane, k, S_QN, blk) - c_new(i, j, kn0)
+                        vp(i, j, kn0) = vp(i, j, kn0) - dz*du*du
+                     end if
+                     if (r_o0 <= r_n0) then
+                        r_n0 = r_n0 - r_o0
+                        ko0 = ko0 + 1
+                        if (ko0 <= nz) r_o0 = h_old(i, j, ko0)
+                     else
+                        r_o0 = r_o0 - r_n0
+                        kn0 = kn0 + 1
+                        if (kn0 <= nz) r_n0 = h_new(i, j, kn0)
+                     end if
+                  end if
+               end do
+               below = acc
+            end do
+            !$acc loop seq
+            do k = 1, nz
+               vp(i, j, k) = vp(i, j, k)*idt
+            end do
+         end do
+      end do
+      !$acc end data
+   end subroutine ocean_remap_variance_production
 
    pure subroutine remap_bound_column(ld, nz, h_old_col, h_new_col, c_old, c_own, c_new, clamp_amt, &
                                       bnd_extrap, z_old, z_new)
@@ -1333,6 +1492,7 @@ contains
       if (allocated(ms%tracers)) then
          do t = 1, size(ms%tracers)
             if (.not. allocated(ms%tracers(t)%c)) cycle
+            call remap_variance_open(vcoord, ms%tracers(t)%budget_id, nx, ny, nz, ms%tracers(t)%c)
             select case (ms%tracers(t)%budget_id)
             case (TRACER_BUDGET_HEAT)
                if (use_stream) then
@@ -1376,6 +1536,7 @@ contains
                      vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool)
                end if
             end select
+            call remap_variance_close(vcoord, ms%tracers(t)%budget_id, nx, ny, nz, ms%tracers(t)%c, m, dt)
          end do
       end if
 

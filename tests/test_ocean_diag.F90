@@ -1635,7 +1635,7 @@ contains
    ! ---------------------------------------------------------------------
 
    subroutine test_derived_catalog_size(error)
-      !! Catalog ships 86 entries (38 with MOM6 names, `rdb_ocean_diag_mom6`) + 48 (14 surface heat and salt fluxes + uhGM / vhGM + 30 + the TEOS-10 temperature_pt / salinity_sp pair): 7 base + 3 sea-ice velocity diags +
+      !! Catalog ships 94 entries (46 with MOM6 names, `rdb_ocean_diag_mom6`) + 48 (14 surface heat and salt fluxes + uhGM / vhGM + 30 + the TEOS-10 temperature_pt / salinity_sp pair): 7 base + 3 sea-ice velocity diags +
       !! 13 ice-shelf-cavity diags (11 melt-interface, gated on
       !! `[ocean.cavity_melt]`, and 2 geometry, gated on
       !! `[ocean.cavity_dyn]`) + 5 ACCESS-OM3-parity diags (C7 part 1:
@@ -1645,7 +1645,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       integer :: n
       n = derived_catalog_size()
-      call check(error, n == 86, "derived catalog should hold 86 entries")
+      call check(error, n == 94, "derived catalog should hold 94 entries")
    end subroutine test_derived_catalog_size
 
    subroutine test_derived_h_layer(error)

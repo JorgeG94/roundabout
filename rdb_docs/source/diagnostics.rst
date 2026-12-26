@@ -893,6 +893,22 @@ are NaN on land and in vanished layers. The surface water and heat fields need
      - W m-2
      - layer
      - Penetrating shortwave each layer absorbs. The column absorbs all that enters. Needs penetrating shortwave.
+   * - ``T_adx_2d``, ``T_ady_2d``
+     - W
+     - 2-D, u / v face
+     - Heat the horizontal advection carries east and north, summed over the column, relative to 0 degC. The eddy-induced transport is included. The value is that of the last closed advection window. Needs ``[ocean.vmix] dt_tracer_advect_ratio > 1``.
+   * - ``T_diffx_2d``, ``T_diffy_2d``
+     - W
+     - 2-D, u / v face
+     - Heat the lateral diffusion carries east and north, summed over the column: neutral plus along-layer. Needs ``[ocean.redi] enable`` or ``[ocean.hdiff] kappa_h > 0``.
+   * - ``T_varprod_adv``, ``S_varprod_adv``
+     - degC2 m s-1, psu2 m s-1
+     - layer
+     - Spurious production of temperature and salinity variance by the horizontal advection; negative where it mixes. Needs ``[ocean.vmix] dt_tracer_advect_ratio > 1``.
+   * - ``T_varprod_remap``, ``S_varprod_remap``
+     - degC2 m s-1, psu2 m s-1
+     - layer
+     - As above, by the vertical remap. Needs a ``[vcoord] vcoord_type`` that remaps.
 
 Derived: ice-shelf cavity
 -------------------------
