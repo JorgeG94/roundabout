@@ -76,6 +76,10 @@ NetCDF-C's `nccopy`).
 
 ## 2. The check against the reference
 
+**The committed reference is out of date.** It was measured before the velocity remap with
+`zfixed_closed_faces` was corrected. The old remap wore the currents down, so a correct build
+may fail this check until the reference year is measured again.
+
 `reference_daily.csv` is the executable's year: En, MaxCFL and the mass /
 salt / heat `Error` of every day, measured on one V100 with nvfortran 26.5
 (`-gpu=cc70,mem:separate`, double precision); the header records the

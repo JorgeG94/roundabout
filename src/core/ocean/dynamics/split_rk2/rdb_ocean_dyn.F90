@@ -3548,9 +3548,8 @@ contains
          call profiler_stop("ocean_ale_remap")
          call probe_dS(grid, ms, "after ALE remap", 3, dyn%outer_step_count + 1)
          ! z-level closed faces: the ALE remap is the LAST velocity writer, and a
-         ! COLUMN operator that ignores horizontal masks.  Its `min(h_L,h_R)` face
-         ! column gives a closed layer a zero target, but neighbouring layers still
-         ! shift and a PPM stencil can leave a non-zero value in a zero-thickness cell.
+         ! COLUMN operator that ignores horizontal masks.  It zeroes the layers it
+         ! finds closed from the thickness, which need not be exactly the static mask.
          ! Re-assert the wall so a closed face carries zero normal velocity at the END
          ! of the step.  Gated inside `mask_layer_velocities` (no-op with knob off).
          if (metrics%use_closed_faces) then

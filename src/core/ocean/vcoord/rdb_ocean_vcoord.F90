@@ -349,8 +349,8 @@ module rdb_ocean_vcoord
           !! `VCOORD_ZSTAR_FULL`). A face is a z-level WALL, not a thin passage, if a layer on
           !! either side is an inert filler (Adcroft, Hill & Marshall 1997; Losch 2008). The 0/1
           !! mask lives on `ocean_metrics_t` (`open_u`/`open_v`, built once by
-          !! `ocean_vcoord_closed_face_masks`). This flag lets the remap build face columns as
-          !! `min(h_L, h_R)` and drop closed layers. Scalar. Default `.false.` is bit-identical.
+          !! `ocean_vcoord_closed_face_masks`). This flag tells the velocity remap to keep
+          !! closed layers at zero velocity. Scalar. Default `.false.` is bit-identical.
 
       ! ---- Cached extents (for kernel loops + sanity checks) ----
       integer :: nx_total = 0

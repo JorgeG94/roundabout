@@ -58,7 +58,12 @@ contains
                                test_driver_closes_target_total), &
                   new_unittest("step_worker_count_invariance", test_step_nwork_invariance), &
                   new_unittest("step_deep_column", test_step_deep_column), &
-                  new_unittest("faces_every_method_matches_column", test_faces_every_method) &
+                  new_unittest("faces_every_method_matches_column", test_faces_every_method), &
+                  new_unittest("closed_faces_all_live_same_as_open", test_closed_faces_all_live), &
+                  new_unittest("closed_faces_keep_shear", test_closed_faces_keep_shear), &
+                  new_unittest("closed_faces_keep_uniform", test_closed_faces_keep_uniform), &
+                  new_unittest("closed_faces_ke_rescale", test_closed_faces_ke_rescale), &
+                  new_unittest("closed_faces_one_sided_in_time", test_closed_faces_one_sided_in_time) &
                   ]
    end subroutine collect_ocean_remap_tests
 
@@ -1195,10 +1200,10 @@ contains
    subroutine test_faces_every_method(error)
       !! The face-velocity kernel runs one loop per remap method (each hands a
       !! literal method to the column dispatcher) and one gather for both
-      !! directions.  For every method, both directions and both face-thickness
-      !! rules (arithmetic mean; `zfixed_closed_faces` min + filler drop), every
-      !! face must equal the plain 1-D remap of the face column built here by
-      !! hand: `remap_close_column` then `remap_column(method)`.  Same
+      !! directions.  For every method, both directions, and open and closed faces
+      !! (`zfixed_closed_faces`: a closed layer enters with the nearest open velocity
+      !! and leaves with zero), every face must equal the plain 1-D remap of the face
+      !! column built by hand: `remap_close_column` then `remap_column(method)`.  Same
       !! arithmetic on a CPU build, so the comparison is exact there; the GPU
       !! build allows the device's FMA contraction (see `tol`).
       type(error_type), allocatable, intent(out) :: error
@@ -1209,7 +1214,7 @@ contains
       real(wp), allocatable :: u(:, :, :), v(:, :, :)
       real(wp) :: ho(NZ), hn(NZ), q(NZ), qn(NZ), tol, worst, scale
       integer :: nxt, nyt, i, j, k, im, iz, dir, a, b, il, jl, nfx, nfy
-      logical :: zf, lo_edge, hi_edge, changed
+      logical :: zf, lo_edge, hi_edge, changed, closed(NZ)
       type(ocean_vcoord_t) :: vc
 
 #if defined(RDB_GPU_OFFLOAD) || defined(RDB_FP_REASSOC)
@@ -1286,16 +1291,16 @@ contains
                         else if (hi_edge) then
                            ho(k) = h_old(il, jl, k)
                            hn(k) = h_new(il, jl, k)
-                        else if (zf) then
-                           ho(k) = min(h_old(il, jl, k), h_old(a, b, k))
-                           hn(k) = min(h_new(il, jl, k), h_new(a, b, k))
                         else
                            ho(k) = 0.5_wp*(h_old(il, jl, k) + h_old(a, b, k))
                            hn(k) = 0.5_wp*(h_new(il, jl, k) + h_new(a, b, k))
                         end if
-                        if (zf .and. (ho(k) <= H_VANISHED .or. hn(k) <= H_VANISHED)) then
-                           ho(k) = 0.0_wp
-                           hn(k) = 0.0_wp
+                        closed(k) = .false.
+                        if (zf .and. (lo_edge .or. hi_edge)) then
+                           closed(k) = min(ho(k), hn(k)) <= H_VANISHED
+                        else if (zf) then
+                           closed(k) = min(h_old(il, jl, k), h_old(a, b, k), &
+                                           h_new(il, jl, k), h_new(a, b, k)) <= H_VANISHED
                         end if
                         if (dir == 1) then
                            q(k) = u0(a, b, k)
@@ -1303,8 +1308,11 @@ contains
                            q(k) = v0(a, b, k)
                         end if
                      end do
+                     ! The only filler here is the bed layer.
+                     if (closed(1)) q(1) = q(2)
                      call remap_close_column(NZ, ho, hn, 0)
                      call remap_column(METHODS(im), NZ, ho, hn, q, qn)
+                     where (closed) qn = 0.0_wp
                      do k = 1, NZ
                         if (dir == 1) then
                            worst = max(worst, abs(u(a, b, k) - qn(k)))
@@ -1325,5 +1333,296 @@ contains
       end do checks
       call vc%destroy()
    end subroutine test_faces_every_method
+
+   pure subroutine checkerboard_columns(nxt, nyt, nz, h0, eps, h_old, h_new)
+      !! Cell columns whose layers are alternately thick and thin, `h0*(1 +- eps)`, with the
+      !! opposite sign in every neighbour, and a level target `h0`. The face mean of the old
+      !! columns is then already the target on every interior face.
+      integer, intent(in) :: nxt, nyt, nz
+      real(wp), intent(in) :: h0, eps
+      real(wp), intent(out) :: h_old(nxt, nyt, nz), h_new(nxt, nyt, nz)
+      integer :: i, j, k
+      do k = 1, nz
+         do j = 1, nyt
+            do i = 1, nxt
+               h_old(i, j, k) = h0*(1.0_wp + eps*real(1 - 2*mod(i + j + k, 2), wp))
+               h_new(i, j, k) = h0
+            end do
+         end do
+      end do
+   end subroutine checkerboard_columns
+
+   subroutine test_closed_faces_all_live(error)
+      !! Closed faces differ from open faces only where a layer is a filler: with every layer
+      !! live, `zlevel_faces` must not change a bit of the remapped velocity.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_vcoord_t) :: vc
+      integer, parameter :: NX = 4, NY = 3, NZ = 6
+      real(wp), allocatable :: h_old(:, :, :), h_new(:, :, :)
+      real(wp), allocatable :: u_open(:, :, :), v_open(:, :, :), u_closed(:, :, :), v_closed(:, :, :)
+      integer :: nxt, nyt, k
+      checks: block
+         call grid%init(NX, NY, 1, 1.0_wp, 1.0_wp)
+         call vc%init(grid, nz_ml=NZ)
+         nxt = grid%nx_total
+         nyt = grid%ny_total
+         allocate (h_old(nxt, nyt, NZ), h_new(nxt, nyt, NZ))
+         allocate (u_open(nxt + 1, nyt, NZ), v_open(nxt, nyt + 1, NZ))
+         call checkerboard_columns(nxt, nyt, NZ, 10.0_wp, 0.2_wp, h_old, h_new)
+         h_new(:, :, 1) = 12.0_wp
+         h_new(:, :, NZ) = 8.0_wp
+         do k = 1, NZ
+            u_open(:, :, k) = 0.1_wp*real(k, wp)
+            v_open(:, :, k) = -0.02_wp*real(k*k, wp)
+         end do
+         allocate (u_closed, source=u_open)
+         allocate (v_closed, source=v_open)
+         call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, u_open, v_open, zlevel_faces=.false.)
+         call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, u_closed, v_closed, zlevel_faces=.true.)
+         call check(error, all(u_closed == u_open), "x faces: closed faces changed an all-live remap")
+         if (allocated(error)) exit checks
+         call check(error, all(v_closed == v_open), "y faces: closed faces changed an all-live remap")
+         if (allocated(error)) exit checks
+         call check(error, abs(u_open(2, 2, 1) - 0.1_wp) > 1.0e-3_wp .and. abs(v_open(2, 2, 1) + 0.02_wp) > 1.0e-3_wp, &
+                    "the remap did not move the velocity, so this test compares nothing")
+      end block checks
+      call vc%destroy()
+   end subroutine test_closed_faces_all_live
+
+   subroutine test_closed_faces_keep_shear(error)
+      !! A sheared current on faces whose mean thickness already equals the target must survive
+      !! repeated remaps, also above a closed bed layer. A face column built from the thinner of
+      !! the two cells is displaced against its target and wears the shear down on every call.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_vcoord_t) :: vc
+      integer, parameter :: NX = 4, NY = 4, NZ = 10, NPASS = 100
+      real(wp), parameter :: FILLER = 0.5_wp*H_VANISHED
+      real(wp), parameter :: TOL = 1.0e-10_wp
+         !! Round-off of `NPASS` remaps, far below the 0.5 m/s current.
+      real(wp), allocatable :: h_old(:, :, :), h_new(:, :, :)
+      real(wp), allocatable :: u0(:, :, :), v0(:, :, :), u(:, :, :), v(:, :, :)
+      real(wp) :: worst
+      integer :: nxt, nyt, k, n, ibed, k1
+      checks: block
+         call grid%init(NX, NY, 1, 1.0_wp, 1.0_wp)
+         call vc%init(grid, nz_ml=NZ)
+         nxt = grid%nx_total
+         nyt = grid%ny_total
+         allocate (h_old(nxt, nyt, NZ), h_new(nxt, nyt, NZ))
+         allocate (u0(nxt + 1, nyt, NZ), v0(nxt, nyt + 1, NZ))
+         do ibed = 0, 1
+            call checkerboard_columns(nxt, nyt, NZ, 10.0_wp, 0.05_wp, h_old, h_new)
+            if (ibed == 1) then
+               ! One column in two stands on a bed step: its two lowest layers are fillers.
+               h_old(1:nxt:2, :, 1:2) = FILLER
+               h_new(1:nxt:2, :, 1:2) = FILLER
+            end if
+            do k = 1, NZ
+               u0(:, :, k) = 0.5_wp*exp(-(real(k - 7, wp)/1.5_wp)**2)
+               v0(:, :, k) = -0.6_wp*u0(1, 1, k)
+            end do
+            u = u0
+            v = v0
+            do n = 1, NPASS
+               call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, u, v, zlevel_faces=.true.)
+            end do
+            k1 = merge(3, 1, ibed == 1)
+            worst = max(maxval(abs(u(2:nxt, :, k1:NZ) - u0(2:nxt, :, k1:NZ))), &
+                        maxval(abs(v(:, 2:nyt, k1:NZ) - v0(:, 2:nyt, k1:NZ))))
+            call check(error, all(ieee_is_finite(u)) .and. all(ieee_is_finite(v)), "closed faces: non-finite velocity")
+            if (allocated(error)) exit checks
+            call check(error, worst < TOL, &
+                       "closed faces: repeated remaps onto the same face column wore the shear down")
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+      call vc%destroy()
+   end subroutine test_closed_faces_keep_shear
+
+   subroutine test_closed_faces_keep_uniform(error)
+      !! A uniform current next to a bed step, or an ice-draft step, stays uniform when the
+      !! closed layers change thickness on their live side: the open layers then change total
+      !! too. Leaving the closed layers out of the face column would fill the gap with zero
+      !! velocity at the surface.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_vcoord_t) :: vc
+      integer, parameter :: NX = 4, NY = 4, NZ = 8, NCLOSED = 2
+      real(wp), parameter :: FILLER = 0.5_wp*H_VANISHED, H0 = 10.0_wp, SHIFT = 2.0_wp
+      real(wp), parameter :: U_UNIFORM = 1.0_wp, V_UNIFORM = -0.5_wp
+      real(wp), parameter :: TOL = 1.0e-12_wp
+         !! A few round-offs of one remap.
+      real(wp), allocatable :: h_old(:, :, :), h_new(:, :, :), u(:, :, :), v(:, :, :)
+      real(wp) :: d
+      integer :: nxt, nyt, i, j, icase, isign, ike, kc, ko, ko1, ko2, kc1, kc2
+      character(len=24) :: label
+      checks: block
+         call grid%init(NX, NY, 1, 1.0_wp, 1.0_wp)
+         call vc%init(grid, nz_ml=NZ)
+         nxt = grid%nx_total
+         nyt = grid%ny_total
+         allocate (h_old(nxt, nyt, NZ), h_new(nxt, nyt, NZ))
+         allocate (u(nxt + 1, nyt, NZ), v(nxt, nyt + 1, NZ))
+         do icase = 1, 2
+            if (icase == 1) then
+               ! Bed step: the two lowest layers are closed.
+               kc = 1
+               ko = NZ
+               kc1 = 1
+               kc2 = NCLOSED
+               ko1 = NCLOSED + 1
+               ko2 = NZ
+               label = "bed step"
+            else
+               ! Ice-draft step: the two highest layers are closed.
+               kc = NZ
+               ko = 1
+               kc1 = NZ - NCLOSED + 1
+               kc2 = NZ
+               ko1 = 1
+               ko2 = NZ - NCLOSED
+               label = "ice-draft step"
+            end if
+            do isign = -1, 1, 2
+               d = SHIFT*real(isign, wp)
+               h_old = H0
+               h_new = H0
+               ! Each column keeps its total: the end layer opposite the step takes up `d`.
+               h_old(:, :, kc) = H0 + d
+               h_old(:, :, ko) = H0 - d
+               do j = 1, nyt
+                  do i = 1, nxt
+                     if (mod(i + j, 2) == 0) then
+                        h_old(i, j, :) = H0
+                        h_old(i, j, kc1:kc2) = FILLER
+                        h_new(i, j, kc1:kc2) = FILLER
+                     end if
+                  end do
+               end do
+               do ike = 0, 1
+                  u = U_UNIFORM
+                  v = V_UNIFORM
+                  call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, u, v, conserve_ke=ike == 1, &
+                                                   zlevel_faces=.true.)
+                  call check(error, all(abs(u(2:nxt, :, ko1:ko2) - U_UNIFORM) < TOL), &
+                             "x faces: a uniform current did not stay uniform at the "//trim(label))
+                  if (allocated(error)) exit checks
+                  call check(error, all(abs(v(:, 2:nyt, ko1:ko2) - V_UNIFORM) < TOL), &
+                             "y faces: a uniform current did not stay uniform at the "//trim(label))
+                  if (allocated(error)) exit checks
+                  call check(error, all(u(2:nxt, :, kc1:kc2) == 0.0_wp) .and. all(v(:, 2:nyt, kc1:kc2) == 0.0_wp), &
+                             "a closed layer kept a velocity at the "//trim(label))
+                  if (allocated(error)) exit checks
+               end do
+            end do
+         end do
+      end block checks
+      call vc%destroy()
+   end subroutine test_closed_faces_keep_uniform
+
+   subroutine test_closed_faces_ke_rescale(error)
+      !! The KE rescale must not mistake water that crosses from an open into a closed layer
+      !! for lost energy. The current is 0 in the lower open layers and 1 in the upper ones,
+      !! and only the interface under the lowest open layer moves: nothing should change.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_vcoord_t) :: vc
+      integer, parameter :: NX = 4, NY = 4, NZ = 10, NCLOSED = 2, KJUMP = 7
+      real(wp), parameter :: FILLER = 0.5_wp*H_VANISHED, H0 = 10.0_wp, SHIFT = 0.4_wp
+      real(wp), parameter :: TOL = 1.0e-12_wp
+         !! A few round-offs of one remap; the depth change alone would give 6e-4.
+      real(wp), allocatable :: h_old(:, :, :), h_new(:, :, :), u(:, :, :), v(:, :, :)
+      real(wp) :: d
+      integer :: nxt, nyt, i, j, isign
+      checks: block
+         call grid%init(NX, NY, 1, 1.0_wp, 1.0_wp)
+         call vc%init(grid, nz_ml=NZ)
+         nxt = grid%nx_total
+         nyt = grid%ny_total
+         allocate (h_old(nxt, nyt, NZ), h_new(nxt, nyt, NZ))
+         allocate (u(nxt + 1, nyt, NZ), v(nxt, nyt + 1, NZ))
+         do isign = -1, 1, 2
+            d = SHIFT*real(isign, wp)
+            h_old = H0
+            h_new = H0
+            h_old(:, :, NCLOSED) = H0 + d
+            h_old(:, :, NCLOSED + 1) = H0 - d
+            do j = 1, nyt
+               do i = 1, nxt
+                  if (mod(i + j, 2) == 0) then
+                     h_old(i, j, :) = H0
+                     h_old(i, j, 1:NCLOSED) = FILLER
+                     h_new(i, j, 1:NCLOSED) = FILLER
+                  end if
+               end do
+            end do
+            u = 0.0_wp
+            v = 0.0_wp
+            u(:, :, KJUMP:NZ) = 1.0_wp
+            v(:, :, KJUMP:NZ) = 1.0_wp
+            call ocean_apply_ale_remap_faces(grid, vc, h_old, h_new, u, v, conserve_ke=.true., zlevel_faces=.true.)
+            call check(error, all(abs(u(2:nxt, :, 1:KJUMP - 1)) < TOL) .and. &
+                       all(abs(u(2:nxt, :, KJUMP:NZ) - 1.0_wp) < TOL), "x faces: the KE rescale changed the shear")
+            if (allocated(error)) exit checks
+            call check(error, all(abs(v(:, 2:nyt, 1:KJUMP - 1)) < TOL) .and. &
+                       all(abs(v(:, 2:nyt, KJUMP:NZ) - 1.0_wp) < TOL), "y faces: the KE rescale changed the shear")
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+      call vc%destroy()
+   end subroutine test_closed_faces_ke_rescale
+
+   subroutine test_closed_faces_one_sided_in_time(error)
+      !! A layer that is a filler only before, or only after, the regrid is closed too: it ends
+      !! at zero and leaves a uniform current above it uniform.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_vcoord_t) :: vc
+      integer, parameter :: NX = 4, NY = 4, NZ = 6
+      real(wp), parameter :: FILLER = 0.5_wp*H_VANISHED, H0 = 10.0_wp, THIN = 0.5_wp
+      real(wp), parameter :: TOL = 1.0e-12_wp
+         !! A few round-offs of one remap.
+      real(wp), allocatable :: h_a(:, :, :), h_b(:, :, :), u(:, :, :), v(:, :, :)
+      integer :: nxt, nyt, i, j, itime
+      checks: block
+         call grid%init(NX, NY, 1, 1.0_wp, 1.0_wp)
+         call vc%init(grid, nz_ml=NZ)
+         nxt = grid%nx_total
+         nyt = grid%ny_total
+         allocate (h_a(nxt, nyt, NZ), h_b(nxt, nyt, NZ))
+         allocate (u(nxt + 1, nyt, NZ), v(nxt, nyt + 1, NZ))
+         h_a = H0
+         h_b = H0
+         do j = 1, nyt
+            do i = 1, nxt
+               if (mod(i + j, 2) == 0) then
+                  ! The bed layer is thin but live in `h_a` and a filler in `h_b`.
+                  h_a(i, j, 1) = THIN
+                  h_b(i, j, 1) = FILLER
+                  h_b(i, j, 2) = H0 + THIN - FILLER
+               end if
+            end do
+         end do
+         do itime = 1, 2
+            u = 1.0_wp
+            v = 1.0_wp
+            if (itime == 1) then
+               call ocean_apply_ale_remap_faces(grid, vc, h_a, h_b, u, v, zlevel_faces=.true.)
+            else
+               call ocean_apply_ale_remap_faces(grid, vc, h_b, h_a, u, v, zlevel_faces=.true.)
+            end if
+            call check(error, all(u(2:nxt, :, 1) == 0.0_wp) .and. all(v(:, 2:nyt, 1) == 0.0_wp), &
+                       "a layer that is a filler on one side of the regrid was not closed")
+            if (allocated(error)) exit checks
+            call check(error, all(abs(u(2:nxt, :, 2:NZ) - 1.0_wp) < TOL) .and. &
+                       all(abs(v(:, 2:nyt, 2:NZ) - 1.0_wp) < TOL), &
+                       "a uniform current did not stay uniform as a layer opened or closed")
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+      call vc%destroy()
+   end subroutine test_closed_faces_one_sided_in_time
 
 end module test_ocean_remap
