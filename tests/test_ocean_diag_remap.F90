@@ -555,7 +555,7 @@ contains
                   if (ext) then
                      do j = 1, n2
                         call check(error, abs(sum(out_flat(2, j, :)) - sum(layer_buf(2, j, :), &
-                                                       mask=state%multilayer%h_layer(2, j, :) > H_VANISHED)) &
+                                                                           mask=state%multilayer%h_layer(2, j, :) > H_VANISHED)) &
                                    <= 1.0e-11_wp*scale, "flat density remap must keep the column sum")
                         if (allocated(error)) exit checks
                      end do
