@@ -1981,6 +1981,11 @@ contains
                                             abs(cfg%ocean%restore%piston_t) > 0.0_wp
          state%surface_flux%has_restore_S = cfg%ocean%restore%enable_restore_salt .and. &
                                             abs(cfg%ocean%restore%piston_s) > 0.0_wp
+         state%surface_flux%diag_sw_chl = trim(cfg%ocean%thermo%sw_scheme) == "manizza05"
+         state%surface_flux%diag_sw_from_qsw = trim(cfg%ocean%thermo%sw_source) == "q_sw"
+         state%vdiff%diag_bbl = cfg%ocean%vdiff%bbl_glue .and. &
+                                (cfg%ocean%bdrag%cd > 0.0_wp .or. &
+                                 (trim(cfg%ocean%bdrag%form) == "linear" .and. cfg%ocean%bdrag%r > 0.0_wp))
          call apply_diag_selection(state, trim(cfg%ocean%diag%diags), &
                                    dt_out=dt_default, &
                                    default_coord=diag_vgrid_from_name(cfg%ocean%diag%vgrid), &
@@ -2921,6 +2926,7 @@ contains
                                            assembling, engine%state%metrics%cover_frac)
          ! The state is final for this step, so the density outputs share one set of class depths.
          call profiler_start("ocean_diag_step")
+         engine%state%surface_flux%diag_dt_therm = dt*real(engine%state%surface_flux%diag_therm_ratio, wp)
          call diag_density_share_begin()
          call engine%state%diag%step(engine%state, dt, t + dt)
          call diag_density_share_end()
