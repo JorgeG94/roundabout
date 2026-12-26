@@ -40,6 +40,7 @@ as `do concurrent`. (See `fill_ke` / `fill_ke_impl` — the template to copy.)
    - add it to the module `public ::` list;
    - for a derived field, add a `CATALOG` entry in `ensure_catalog_initialised`
      (name/units/long_name/standard_name/`is_layered`) and bump the count. A
+     cryptic (MOM6 or CMOR) name also sets `readable`, the second name `diags` accepts. A
      temperature or salinity also sets `long_name_cons_abs` and
      `standard_name_cons_abs`, used under `ts_convention = "cons_abs"`.
 2. **CMake** — no edit if you reuse an existing diag module (all listed already); a

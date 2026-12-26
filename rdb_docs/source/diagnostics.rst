@@ -111,7 +111,8 @@ the output list of ACCESS-OM3 has about 90. Each entry has the form::
    name[:attribute[:attribute...]]
 
 * ``name`` is a catalogue name. It is **case-sensitive**: ``SSH`` and ``KE``
-  are upper case, ``vorticity_z`` is lower case.
+  are upper case, ``vorticity_z`` is lower case. Fields with a MOM6 or CMOR
+  short name also have a readable one (see `Readable names`_).
 * Attributes are case-insensitive and can come in any order. Each one sets one
   of the following:
 
@@ -1097,6 +1098,226 @@ In Python, ``model.diagnostic("masso")[0, 0, 0]`` is the value; the shape is
      - kg m-2 s-1
      - Mean the salinity restoring subtracts to have no net flux; 0 when it balances by scaling, as in OM3.
 
+Readable names
+--------------
+
+The fields with a MOM6 or CMOR short name also have a longer, descriptive one.
+Either can be used in ``diags``, with the same attributes, and **the output is
+written under the name you asked for**::
+
+   diags = "hfds:mean"                      # variable hfds
+   diags = "net_surface_heat_flux:mean"     # variable net_surface_heat_flux
+   diags = "net_surface_heat_flux:mean:as=hfds"   # variable hfds
+
+Use the short names in runs that a MOM6 analysis script will read. The
+values, units and ``long_name`` are the same either way. ``off`` with either
+name drops the field, and a readable name cannot be the ``as=`` name of
+another field.
+
+Fields:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 62 38
+
+   * - Readable name
+     - Short name
+   * - ``mass_transport_x``
+     - ``umo``
+   * - ``mass_transport_y``
+     - ``vmo``
+   * - ``gm_mass_transport_x``
+     - ``uhGM``
+   * - ``gm_mass_transport_y``
+     - ``vhGM``
+   * - ``surface_stress_x``
+     - ``tauuo``
+   * - ``surface_stress_y``
+     - ``tauvo``
+   * - ``net_surface_heat_flux``
+     - ``hfds``
+   * - ``frazil_heat_flux``
+     - ``hfsifrazil``
+   * - ``restoring_salt_flux``
+     - ``salt_flux_added``
+   * - ``net_shortwave_flux``
+     - ``rsntds``
+   * - ``net_longwave_flux``
+     - ``rlntds``
+   * - ``latent_heat_flux``
+     - ``hflso``
+   * - ``sensible_heat_flux``
+     - ``hfsso``
+   * - ``snow_melt_latent_heat_flux``
+     - ``hfsnthermds``
+   * - ``frozen_runoff_melt_latent_heat_flux``
+     - ``hfibthermds``
+   * - ``sea_ice_melt_heat_flux``
+     - ``seaice_melt_heat``
+   * - ``prescribed_heat_flux``
+     - ``heat_added``
+   * - ``bottom_potential_temperature``
+     - ``tob``
+   * - ``bottom_pressure``
+     - ``pbo``
+   * - ``surface_pressure``
+     - ``pso``
+   * - ``surface_speed``
+     - ``speed``
+   * - ``dynamic_sea_level``
+     - ``zos``
+   * - ``dynamic_sea_level_squared``
+     - ``zossq``
+   * - ``potential_density_0dbar``
+     - ``rhopot0``
+   * - ``potential_density_2000dbar``
+     - ``rhopot2``
+   * - ``interface_height``
+     - ``e``
+   * - ``vertical_salt_diffusivity``
+     - ``difvso``
+   * - ``background_vertical_diffusivity``
+     - ``Kd_bkgnd``
+   * - ``mesoscale_eddy_viscosity``
+     - ``MEKE_KU``
+   * - ``bottom_boundary_layer_viscosity_u``
+     - ``kv_bbl_u``
+   * - ``bottom_boundary_layer_viscosity_v``
+     - ``kv_bbl_v``
+   * - ``chlorophyll_for_opacity``
+     - ``Chl_opac``
+   * - ``penetrating_shortwave_flux``
+     - ``SW_pen``
+   * - ``liquid_runoff_flux``
+     - ``friver``
+   * - ``frozen_runoff_flux``
+     - ``ficeberg``
+   * - ``sea_ice_melt_water_flux``
+     - ``fsitherm``
+   * - ``precipitation_flux``
+     - ``precip``
+   * - ``surface_water_flux_in``
+     - ``net_massin``
+   * - ``surface_water_flux_out``
+     - ``net_massout``
+   * - ``surface_water_mass_in_per_step``
+     - ``massin_flux``
+   * - ``surface_water_mass_out_per_step``
+     - ``massout_flux``
+   * - ``precipitation_heat_content_flux``
+     - ``hfrainds``
+   * - ``runoff_heat_content_flux``
+     - ``hfrunoffds``
+   * - ``depth_integrated_mass_transport_x``
+     - ``umo_2d``
+   * - ``depth_integrated_mass_transport_y``
+     - ``vmo_2d``
+   * - ``laplacian_lateral_viscosity``
+     - ``Khh``
+   * - ``biharmonic_lateral_viscosity``
+     - ``Ahh``
+   * - ``vertical_viscosity_u``
+     - ``Kv_u``
+   * - ``vertical_viscosity_v``
+     - ``Kv_v``
+   * - ``bottom_stress_x``
+     - ``taux_bot``
+   * - ``bottom_stress_y``
+     - ``tauy_bot``
+   * - ``boundary_layer_mstar``
+     - ``MSTAR``
+   * - ``boundary_layer_mstar_langmuir``
+     - ``MSTAR_LT``
+   * - ``internal_tide_mixing_power``
+     - ``Kd_Itidal_Work``
+   * - ``shortwave_absorbed_per_layer``
+     - ``rsdoabsorb``
+   * - ``depth_integrated_advective_heat_transport_x``
+     - ``T_adx_2d``
+   * - ``depth_integrated_advective_heat_transport_y``
+     - ``T_ady_2d``
+   * - ``depth_integrated_diffusive_heat_transport_x``
+     - ``T_diffx_2d``
+   * - ``depth_integrated_diffusive_heat_transport_y``
+     - ``T_diffy_2d``
+   * - ``temperature_variance_production_by_advection``
+     - ``T_varprod_adv``
+   * - ``salinity_variance_production_by_advection``
+     - ``S_varprod_adv``
+   * - ``temperature_variance_production_by_remapping``
+     - ``T_varprod_remap``
+   * - ``salinity_variance_production_by_remapping``
+     - ``S_varprod_remap``
+
+Global scalars. ``total_PRCmE``, ``total_icemelt``, ``total_frunoff`` and
+``total_lrunoff`` repeat ``total_wfo``, ``total_fsitherm``, ``total_ficeberg``
+and ``total_friver``, so they have no readable name of their own;
+``total_salt_flux`` and ``salt_flux_global_restoring_adjustment`` are readable
+already.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 62 38
+
+   * - Readable name
+     - Short name
+   * - ``total_ocean_mass``
+     - ``masso``
+   * - ``global_mean_potential_temperature``
+     - ``thetaoga``
+   * - ``global_mean_salinity``
+     - ``soga``
+   * - ``global_mean_surface_temperature``
+     - ``tosga``
+   * - ``global_mean_surface_salinity``
+     - ``sosga``
+   * - ``total_sea_ice_salt_flux``
+     - ``total_salt_Flux_In``
+   * - ``total_restoring_salt_flux``
+     - ``total_salt_Flux_Added``
+   * - ``total_net_surface_water_flux``
+     - ``total_wfo``
+   * - ``total_evaporation_flux``
+     - ``total_evs``
+   * - ``total_sea_ice_melt_water_flux``
+     - ``total_fsitherm``
+   * - ``total_precipitation_flux``
+     - ``total_precip``
+   * - ``total_snowfall_flux``
+     - ``total_prsn``
+   * - ``total_rainfall_flux``
+     - ``total_lprec``
+   * - ``total_frozen_runoff_flux``
+     - ``total_ficeberg``
+   * - ``total_liquid_runoff_flux``
+     - ``total_friver``
+   * - ``total_surface_water_flux_out``
+     - ``total_net_massout``
+   * - ``total_surface_water_flux_in``
+     - ``total_net_massin``
+   * - ``total_outgoing_water_heat_content_flux``
+     - ``total_hfevapds``
+   * - ``total_incoming_water_heat_content_flux``
+     - ``total_heat_content_massin``
+   * - ``total_net_surface_heat_flux``
+     - ``total_hfds``
+   * - ``total_net_shortwave_flux``
+     - ``total_rsntds``
+   * - ``total_net_longwave_flux``
+     - ``total_rlntds``
+   * - ``total_latent_heat_flux``
+     - ``total_hflso``
+   * - ``total_evaporation_latent_heat_flux``
+     - ``total_lat_evap``
+   * - ``total_snow_melt_latent_heat_flux``
+     - ``total_hfsnthermds``
+   * - ``total_frozen_runoff_melt_latent_heat_flux``
+     - ``total_hfibthermds``
+   * - ``total_sensible_heat_flux``
+     - ``total_hfsso``
+   * - ``total_sea_ice_melt_heat_flux``
+     - ``total_seaice_melt_heat``
+
 Derived: ice-shelf cavity
 -------------------------
 
@@ -1184,9 +1405,10 @@ are absolute salinities, and their long and standard names say so.
 ``[ocean.cavity_melt]`` itself requires ``[ocean.cavity_dyn]``.
 
 Counting names, not distinct quantities, the catalogue has **129 canonical**
-and **128 derived** names. Four of them are aliases: ``ice_conc``,
-``ice_thick``, ``uvel`` and ``vvel``. This page does not describe every
-canonical name yet; ``rdb.available_diagnostics()`` in Python lists them all.
+and **128 derived** names, plus the 91 readable names above. Four of them are
+aliases: ``ice_conc``, ``ice_thick``, ``uvel`` and ``vvel``. This page does not
+describe every canonical name yet; ``rdb.available_diagnostics()`` in Python
+lists them all.
 
 
 Output files

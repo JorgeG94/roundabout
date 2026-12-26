@@ -575,6 +575,12 @@ contains
       call check_diags_refused("vmo:as=9a", "must be a letter followed by", error)
       call check_diags_refused("vmo:as=time_vmo", "reserved for the dimensions", error)
       call check_diags_refused("vmo:as="//repeat("a", 64), "longer than 63", error)
+      ! A readable name is the same field as its short name.
+      call check_diags_refused("surface_speed surface_speed:1d", "already writes the output name 'surface_speed'", error)
+      call check_diags_refused("speed:off surface_speed", "':off' drops a field altogether", error)
+      call check_diags_refused("speed surface_speed:off", "':off' drops a field altogether", error)
+      call check_diags_refused("vmo:as=surface_speed", "'surface_speed' is the name of another diagnostic", error)
+      call check_diags_refused("surface_spede", "did you mean 'surface_speed'?", error)
    end subroutine test_repeat_refusals
 
    subroutine check_diags_refused(spec, reason, error)
@@ -1640,12 +1646,12 @@ contains
       !! `[ocean.cavity_melt]`, and 2 geometry, gated on
       !! `[ocean.cavity_dyn]`) + 5 ACCESS-OM3-parity diags (C7 part 1:
       !! umo, vmo, tauuo, tauvo, Kd_interface) + 2 CICE velocity aliases
-      !! (uvel, vvel: the drift velocities under the CICE names).  Locks
-      !! the count so we notice if an entry is accidentally dropped.
+      !! (uvel, vvel: the drift velocities under the CICE names).  The 91 readable
+      !! names follow the 128 entries.  Locks the count so we notice if an entry is accidentally dropped.
       type(error_type), allocatable, intent(out) :: error
       integer :: n
       n = derived_catalog_size()
-      call check(error, n == 128, "derived catalog should hold 128 entries")
+      call check(error, n == 219, "derived catalog should list 128 entries and 91 readable names")
    end subroutine test_derived_catalog_size
 
    subroutine test_derived_h_layer(error)

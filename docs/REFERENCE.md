@@ -1143,6 +1143,11 @@ consumes for temperature — not one closure's own piece (cf.
 value at the T-cell's WEST/SOUTH/bottom-interface index (the `u`/`KE`
 face→T-cell convention), unaveraged.
 
+**Readable names**: every MOM6 or CMOR short name of the derived catalog has a
+descriptive one that `diags` accepts too, e.g. `net_surface_heat_flux` for
+`hfds`. The output is written under the name asked for. List:
+`rdb_docs/source/diagnostics.rst`, "Readable names".
+
 **Surface heat and salt fluxes** (derived catalog, opt in through `diags`;
 2-D, positive into the ocean, land is missing data). There are two groups,
 and they differ in time.
