@@ -314,6 +314,18 @@ target_include_directories(rdb_cfg_dump PRIVATE "${CMAKE_BINARY_DIR}/modules"
                                                 "${RDB_SHARED_INCLUDE_DIR}")
 target_link_libraries(rdb_cfg_dump PRIVATE ${core_dist})
 
+# These tools use no NVHPC CPU math routine, so the linker drops libnvcpumath
+# and the loader finds it through the RPATH of libnetcdff instead. A NetCDF
+# built with an older SDK then supplies the old copy, and libnvc fails to start
+# with "undefined symbol: __nv_mth_has_f16c". Record the library explicitly.
+if(CMAKE_Fortran_COMPILER_ID STREQUAL "NVHPC")
+  foreach(_tool rdb_nml_doc rdb_nml_json rdb_cfg_dump)
+    target_link_options(
+      ${_tool} PRIVATE
+      "LINKER:--push-state,--no-as-needed,-lnvcpumath,--pop-state")
+  endforeach()
+endif()
+
 if(RDB_ENABLE_TESTING)
   add_subdirectory(tests)
 endif()
