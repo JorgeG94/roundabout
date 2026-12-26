@@ -1113,7 +1113,10 @@ ITSELF differences to advance `h_layer` (`mass_flux_x_layer` /
 so they are registered `is_extensive=true` (a target layer/density
 bin SUMS the source layers it spans, matching the physical meaning of
 a flux) and remap through every output vcoord including
-`DIAG_VGRID_DENSITY` (needed for overturning in density space). Both
+`DIAG_VGRID_DENSITY` (needed for overturning in density space). On
+density classes a face takes the mean layer and class thicknesses of the
+two cells beside it, as MOM6 does for its `rho2` output (`uhGM` / `vhGM`
+too); the classes add up to the column's transport. Both
 are a STAGE flux: whatever `mass_flux_{x,y}_layer` holds from the LAST
 continuity call of the step (`rdb_continuity`, which overwrites the
 array every call) — not a time-mean accumulated across the step's
