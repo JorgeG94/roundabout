@@ -65,6 +65,7 @@ contains
    subroutine collect_ocean_redi_tests(testsuite)
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
+                  new_unittest("redi_kept_flux_closes_columns", test_kept_flux), &
                   new_unittest("redi_interface_scalar_ppm", test_interface_scalar), &
                   new_unittest("redi_interface_scalar_deep_column", test_interface_scalar_deep), &
                   new_unittest("redi_interpolate_position", test_interpolate_position), &
@@ -1399,6 +1400,67 @@ contains
    ! analytic tests above run the reference kernels, so each is repeated here
    ! on the fast path.
    ! ------------------------------------------------------------------
+   subroutine test_kept_flux(error)
+      !! `T_diffx_2d` / `T_diffy_2d`: each column's heat changes by the convergence of the kept
+      !! flux, also when the CFL control splits the step in passes.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_metrics_t) :: metrics
+      type(ocean_redi_t) :: rd
+      type(eos_t) :: eos
+      integer, parameter :: NX = 6, NY = 5, NZ = 8
+      real(wp), parameter :: DX = 1000.0_wp, DZ = 50.0_wp
+      real(wp), allocatable :: t0f(:, :, :)
+      real(wp) :: got, want, worst, biggest
+      integer :: i, j, k, ni, nj, run
+      call comm_once()
+      do run = 1, 2
+         fast_batch = 2
+         call make_grid(grid, NX, NY, DX)
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call setup_redi(rd, grid, NZ, khtr=100.0_wp)
+         rd%check_diffusive_cfl = run == 2
+         if (run == 2) rd%khtr = 2.0_wp*DX*DX/DT
+         call make_eos(eos)
+         ni = grid%nx_total
+         nj = grid%ny_total
+         allocate (rd%heat_x(ni + 1, nj), rd%heat_y(ni, nj + 1), source=0.0_wp)
+         ms%h_layer = DZ
+         do k = 1, NZ
+            do j = 1, nj
+               do i = 1, ni
+                  ms%tracers(ms%idx_temperature)%c(i, j, k) = T0 + 0.02_wp*DZ*real(k, wp) &
+                                                              + 0.05_wp*sin(1.3_wp*real(i, wp))*cos(0.9_wp*real(j, wp))
+                  ms%tracers(ms%idx_salinity)%c(i, j, k) = S0 + 0.3_wp*sin(0.7_wp*real(i + 2*j, wp))
+               end do
+            end do
+         end do
+         t0f = ms%tracers(ms%idx_temperature)%c
+         call map_in(ms, metrics, grid, rd, eos)
+         call run_redi(grid, metrics, eos, rd, ms)
+         !$acc update self(rd%heat_x, rd%heat_y)
+         call map_out(ms, metrics, rd)
+         fast_batch = 0
+         worst = 0.0_wp
+         biggest = 0.0_wp
+         do j = 1, nj
+            do i = 1, ni
+               got = DZ*DX*DX*sum(ms%tracers(ms%idx_temperature)%c(i, j, :) - t0f(i, j, :))/DT
+               want = -((rd%heat_x(i + 1, j) - rd%heat_x(i, j)) + (rd%heat_y(i, j + 1) - rd%heat_y(i, j)))
+               worst = max(worst, abs(got - want))
+               biggest = max(biggest, abs(got))
+            end do
+         end do
+         call check(error, run == 1 .or. rd%n_itt > 1, "the second run must take several passes")
+         if (.not. allocated(error)) call check(error, biggest > 1.0_wp, "the columns must exchange heat")
+         if (.not. allocated(error)) call check(error, worst < 1.0e-7_wp*biggest, "kept flux does not close the column heat")
+         call rd%destroy(); call ms%destroy()
+         if (allocated(error)) return
+      end do
+   end subroutine test_kept_flux
+
    subroutine test_flux_conserves_fast(error)
       type(error_type), allocatable, intent(out) :: error
       fast_batch = 2

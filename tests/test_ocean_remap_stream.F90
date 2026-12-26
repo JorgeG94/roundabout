@@ -20,10 +20,10 @@
 !! is mapped, and results are pulled back with `update self` on the arrays.
 module test_ocean_remap_stream
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp, REMAP_PPM, REMAP_PLM, REMAP_PPM_H4, H_VANISHED, WS_LANES
+   use rdb_constants, only: wp, REMAP_PCM, REMAP_PPM, REMAP_PLM, REMAP_PPM_H4, REMAP_PQM, H_VANISHED, WS_LANES
    use rdb_grid, only: hgrid_t
    use rdb_ocean_remap, only: ocean_remap_tracer_field_ws, ocean_remap_tracer_field_stream, &
-                              remap_use_stream
+                              remap_use_stream, ocean_remap_variance_production
    use rdb_ocean_vcoord, only: ocean_vcoord_t, ocean_remap_nwork, REMAP_WS_NSLOT
    use testdrive, only: error_type, check, new_unittest, unittest_type
    implicit none
@@ -63,7 +63,8 @@ contains
                   new_unittest("stream_nz200_conserves_bounded_fallback", test_nz200), &
                   new_unittest("dispatch_falls_back_to_reference", test_dispatch), &
                   new_unittest("bnd_extrap_linear_unclamped_conserved", test_bnd_extrap_linear), &
-                  new_unittest("stale_filler_donor_stencil", test_stale_filler) &
+                  new_unittest("stale_filler_donor_stencil", test_stale_filler), &
+                  new_unittest("variance_production", test_variance) &
                   ]
    end subroutine collect_ocean_remap_stream_tests
 
@@ -923,5 +924,44 @@ contains
       if (allocated(error)) return
       call check(error, n_id, 0, "stale fillers: identity remap does not preserve every layer")
    end subroutine test_stale_filler
+
+   subroutine test_variance(error)
+      !! `ocean_remap_variance_production`. Column 1 by hand, piecewise constant: layers 10, 10, 10 m
+      !! with c = 1, 2, 4 onto 5, 15, 10 m. Only the second target layer mixes: 5 m of 1 with 10 m of
+      !! 2, mean 5/3, so it loses 5(2/3)^2 + 10(1/3)^2 = 10/3. Column 2 (sheared grids) for every
+      !! method: the column sum is the change of `sum(h c^2)`. `idt = 1/2` scales both.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 5, METHODS(5) = [REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, REMAP_PQM]
+      real(wp) :: h0(2, 1, NZ), h1(2, 1, NZ), c0(2, 1, NZ), c1(2, 1, NZ), vp(2, 1, NZ), change
+      integer :: m, nwork
+      character(len=16) :: tag
+      h0(1, 1, :) = [10.0_wp, 10.0_wp, 10.0_wp, 7.0_wp, 3.0_wp]
+      h1(1, 1, :) = [5.0_wp, 15.0_wp, 10.0_wp, 7.0_wp, 3.0_wp]
+      c0(1, 1, :) = [1.0_wp, 2.0_wp, 4.0_wp, 5.0_wp, 5.5_wp]
+      h0(2, 1, :) = [30.0_wp, 12.0_wp, 9.0_wp, 6.0_wp, 3.0_wp]
+      h1(2, 1, :) = [20.0_wp, 17.5_wp, 4.5_wp, 13.0_wp, 5.0_wp]
+      c0(2, 1, :) = [1.0_wp, 2.0_wp, 4.0_wp, 9.0_wp, 11.0_wp]
+      do m = 1, size(METHODS)
+         write (tag, '(a,i0)') ", method ", METHODS(m)
+         c1 = c0
+         vp = c0
+         !$acc data copyin(h0, h1) copy(c1, vp)
+         call ref_remap(2, 1, NZ, h0, h1, c1, METHODS(m), .false., .false.)
+         nwork = min(ocean_remap_nwork(2), (size(ref_ws, 4) - 1)*WS_LANES)
+         call ocean_remap_variance_production(2, 1, NZ, h0, h1, c1, METHODS(m), .false., .false., 0.5_wp, &
+                                              nwork, size(ref_ws, 2), size(ref_ws, 4), ref_ws, vp)
+         !$acc end data
+         if (METHODS(m) == REMAP_PCM) then
+            call check(error, maxval(abs(vp(1, 1, :) - [0.0_wp, -5.0_wp/3.0_wp, 0.0_wp, 0.0_wp, 0.0_wp])) &
+                       < 1.0e-12_wp, "hand-computed variance production")
+            if (allocated(error)) return
+         end if
+         change = 0.5_wp*sum(h1(2, 1, :)*c1(2, 1, :)**2 - h0(2, 1, :)*c0(2, 1, :)**2)
+         call check(error, abs(change) > 1.0e-3_wp, "the column must change its variance"//tag)
+         if (allocated(error)) return
+         call check(error, abs(sum(vp(2, 1, :)) - change) < 1.0e-10_wp, "column sum is not the variance change"//tag)
+         if (allocated(error)) return
+      end do
+   end subroutine test_variance
 
 end module test_ocean_remap_stream

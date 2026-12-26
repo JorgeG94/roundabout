@@ -19,7 +19,9 @@ module rdb_ocean_diag_derived
                                    coord_remap_proc, diag_mask_vanished_is_on, &
                                    canonical_diag_gate_hint, canonical_diag_catalog_size, &
                                    canonical_diag_catalog_name
-   use rdb_ocean_diag_mom6, only: request_mom6_storage, fill_khh, fill_ahh, fill_kv_u, fill_kv_v, &
+   use rdb_ocean_diag_mom6, only: fill_t_adx_2d, fill_t_ady_2d, fill_t_diffx_2d, fill_t_diffy_2d, &
+                                  fill_t_varprod_adv, fill_s_varprod_adv, fill_t_varprod_remap, &
+                                  fill_s_varprod_remap, request_mom6_storage, fill_khh, fill_ahh, fill_kv_u, fill_kv_v, &
                                   fill_taux_bot, fill_tauy_bot, fill_mstar, fill_mstar_lt, &
                                   fill_kd_itidal_work, fill_rsdoabsorb, &
                                   fill_tob, fill_pbo, fill_pso, fill_speed, fill_zos, &
@@ -28,6 +30,7 @@ module rdb_ocean_diag_derived
                                   fill_sw_pen, fill_friver, fill_ficeberg, fill_fsitherm, fill_precip, &
                                   fill_net_massin, fill_net_massout, fill_massin_flux, fill_massout_flux, fill_hfrainds, &
                                   fill_hfrunoffds, fill_umo_2d, fill_vmo_2d
+   use rdb_ocean_vcoord, only: VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
    use rdb_ocean_surface_flux_diag, only: surface_flux_diag_request, SFD_NAPPLIED, SFD_FRAZIL, &
@@ -95,6 +98,12 @@ module rdb_ocean_diag_derived
       !! Needs `[ocean.tidal_mixing] enable`.
    integer, parameter, public :: DERIVED_REQ_SW = 18
       !! Needs penetrating shortwave.
+   integer, parameter, public :: DERIVED_REQ_TRACER_WINDOW = 19
+      !! Needs `[ocean.vmix] dt_tracer_advect_ratio > 1`.
+   integer, parameter, public :: DERIVED_REQ_TRACER_DIFF = 20
+      !! Needs a lateral tracer diffusion.
+   integer, parameter, public :: DERIVED_REQ_REMAP = 21
+      !! Needs a vertical coordinate that remaps.
 
    type :: derived_entry_t
       !! One entry in the static catalog.  Buffer layout is implicit
@@ -132,7 +141,7 @@ module rdb_ocean_diag_derived
       !! Entries listed one by one in `ensure_catalog_initialised`.
    integer, parameter :: N_SURFACE_FLUX = 14
       !! Entries of `add_surface_flux_entries`, after the `N_BASE` first ones.
-   integer, parameter :: N_MOM6 = 38
+   integer, parameter :: N_MOM6 = 46
       !! Entries of `add_mom6_entries`, the last ones.
    integer, parameter :: N_CATALOG = N_BASE + N_SURFACE_FLUX + N_MOM6
    type(derived_entry_t) :: CATALOG(N_CATALOG)
@@ -754,6 +763,54 @@ contains
                              standard_name="net_rate_of_absorption_of_shortwave_energy_in_ocean_layer", &
                              fill=fill_rsdoabsorb, is_layered=.true., &
                              requires=DERIVED_REQ_SW, is_extensive=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 39) = derived_entry_t( &
+                             name="T_adx_2d", &
+                             long_name="Vertically Integrated Advective Zonal Flux of Heat", &
+                             units="W", &
+                             fill=fill_t_adx_2d, is_layered=.false., &
+                             requires=DERIVED_REQ_TRACER_WINDOW)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 40) = derived_entry_t( &
+                             name="T_ady_2d", &
+                             long_name="Vertically Integrated Advective Meridional Flux of Heat", &
+                             units="W", &
+                             fill=fill_t_ady_2d, is_layered=.false., &
+                             requires=DERIVED_REQ_TRACER_WINDOW)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 41) = derived_entry_t( &
+                             name="T_diffx_2d", &
+                             long_name="Vertically Integrated Diffusive Zonal Flux of Heat", &
+                             units="W", &
+                             fill=fill_t_diffx_2d, is_layered=.false., &
+                             requires=DERIVED_REQ_TRACER_DIFF)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 42) = derived_entry_t( &
+                             name="T_diffy_2d", &
+                             long_name="Vertically Integrated Diffusive Meridional Flux of Heat", &
+                             units="W", &
+                             fill=fill_t_diffy_2d, is_layered=.false., &
+                             requires=DERIVED_REQ_TRACER_DIFF)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 43) = derived_entry_t( &
+                             name="T_varprod_adv", &
+                             long_name="Spurious production of T variance due to advection", &
+                             units="degC2 m s-1", &
+                             fill=fill_t_varprod_adv, is_layered=.true., &
+                             requires=DERIVED_REQ_TRACER_WINDOW, is_extensive=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 44) = derived_entry_t( &
+                             name="S_varprod_adv", &
+                             long_name="Spurious production of S variance due to advection", &
+                             units="psu2 m s-1", &
+                             fill=fill_s_varprod_adv, is_layered=.true., &
+                             requires=DERIVED_REQ_TRACER_WINDOW, is_extensive=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 45) = derived_entry_t( &
+                             name="T_varprod_remap", &
+                             long_name="Spurious production of T variance due to remapping", &
+                             units="degC2 m s-1", &
+                             fill=fill_t_varprod_remap, is_layered=.true., &
+                             requires=DERIVED_REQ_REMAP, is_extensive=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 46) = derived_entry_t( &
+                             name="S_varprod_remap", &
+                             long_name="Spurious production of S variance due to remapping", &
+                             units="psu2 m s-1", &
+                             fill=fill_s_varprod_remap, is_layered=.true., &
+                             requires=DERIVED_REQ_REMAP, is_extensive=.true.)
    end subroutine add_mom6_entries
 
    function derived_catalog_size() result(n)
@@ -920,6 +977,20 @@ contains
             call derived_requires_fail(trim(entry%name), &
                                        '[ocean.thermo] sw_pen_frac > 0 or sw_scheme = "manizza05"', &
                                        "the penetrating shortwave", ierr)
+         end if
+      case (DERIVED_REQ_TRACER_WINDOW)
+         if (.not. state%continuity%windowed_advection) then
+            call derived_requires_fail(trim(entry%name), "[ocean.vmix] dt_tracer_advect_ratio > 1", &
+                                       "the fluxes the windowed tracer advection keeps", ierr)
+         end if
+      case (DERIVED_REQ_TRACER_DIFF)
+         if (.not. (state%redi%enable .or. state%hdiff_tracer%diag_on)) then
+            call derived_requires_fail(trim(entry%name), "[ocean.redi] enable or [ocean.hdiff] kappa_h > 0", &
+                                       "the lateral diffusion of heat", ierr)
+         end if
+      case (DERIVED_REQ_REMAP)
+         if (state%vcoord%coord_type == VCOORD_EULERIAN_Z .or. state%vcoord%coord_type == VCOORD_LAGRANGIAN) then
+            call derived_requires_fail(trim(entry%name), "a [vcoord] vcoord_type that remaps", "the vertical remap", ierr)
          end if
       case default
          continue

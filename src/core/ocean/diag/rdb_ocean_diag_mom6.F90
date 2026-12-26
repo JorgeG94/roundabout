@@ -20,6 +20,7 @@ module rdb_ocean_diag_mom6
    use rdb_eos, only: eos_t, eos_density_point, TS_CONS_ABS
    use rdb_halo, only: halo_allreduce_efp_list
    use rdb_ocean_density_salinity, only: density_salinity
+   use rdb_continuity, only: advection_diag_request
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_vmix, only: vmix_background_kt
    use rdb_teos10_convert, only: pt_from_ct
@@ -36,6 +37,8 @@ module rdb_ocean_diag_mom6
    public :: fill_umo_2d, fill_vmo_2d
    public :: fill_khh, fill_ahh, fill_kv_u, fill_kv_v, fill_taux_bot, fill_tauy_bot
    public :: fill_mstar, fill_mstar_lt, fill_kd_itidal_work, fill_rsdoabsorb
+   public :: fill_t_adx_2d, fill_t_ady_2d, fill_t_diffx_2d, fill_t_diffy_2d
+   public :: fill_t_varprod_adv, fill_s_varprod_adv, fill_t_varprod_remap, fill_s_varprod_remap
    public :: request_mom6_storage
 
    real(wp), parameter :: P_2000DBAR = 2.0e7_wp
@@ -812,6 +815,132 @@ contains
       end select
    end subroutine fill_rsdoabsorb
 
+   subroutine fill_t_adx_2d(state_handle, buf)
+      !! Heat the horizontal advection carries east through the west face, summed over the column (W), relative to
+      !! 0 degC; the eddy-induced transport is included. From the last closed advection window.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_scaled_impl(size(buf, 1), size(buf, 2), 1, 0, state%surface_flux%rho0*state%surface_flux%cp, &
+                               state%continuity%adv_diag(1)%fx_2d, .true., buf)
+      end select
+   end subroutine fill_t_adx_2d
+
+   subroutine fill_t_ady_2d(state_handle, buf)
+      !! Heat the horizontal advection carries north through the south face, summed over the column (W), relative to
+      !! 0 degC; the eddy-induced transport is included. From the last closed advection window.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_scaled_impl(size(buf, 1), size(buf, 2), 0, 1, state%surface_flux%rho0*state%surface_flux%cp, &
+                               state%continuity%adv_diag(1)%fy_2d, .true., buf)
+      end select
+   end subroutine fill_t_ady_2d
+
+   subroutine fill_t_diffx_2d(state_handle, buf)
+      !! Heat the lateral diffusion carries east through the west face, summed over the column (W): neutral plus
+      !! along-layer.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call zero_plane_impl(size(buf, 1), size(buf, 2), buf)
+         if (allocated(state%redi%heat_x)) then
+            call face_scaled_impl(size(buf, 1), size(buf, 2), 1, 0, state%surface_flux%rho0*state%surface_flux%cp, &
+                                  state%redi%heat_x, .false., buf)
+         end if
+         if (allocated(state%hdiff_tracer%heat_x)) then
+            call face_scaled_impl(size(buf, 1), size(buf, 2), 1, 0, state%surface_flux%rho0*state%surface_flux%cp, &
+                                  state%hdiff_tracer%heat_x, .false., buf)
+         end if
+      end select
+   end subroutine fill_t_diffx_2d
+
+   subroutine fill_t_diffy_2d(state_handle, buf)
+      !! Heat the lateral diffusion carries north through the south face, summed over the column (W): neutral plus
+      !! along-layer.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call zero_plane_impl(size(buf, 1), size(buf, 2), buf)
+         if (allocated(state%redi%heat_y)) then
+            call face_scaled_impl(size(buf, 1), size(buf, 2), 0, 1, state%surface_flux%rho0*state%surface_flux%cp, &
+                                  state%redi%heat_y, .false., buf)
+         end if
+         if (allocated(state%hdiff_tracer%heat_y)) then
+            call face_scaled_impl(size(buf, 1), size(buf, 2), 0, 1, state%surface_flux%rho0*state%surface_flux%cp, &
+                                  state%hdiff_tracer%heat_y, .false., buf)
+         end if
+      end select
+   end subroutine fill_t_diffy_2d
+
+   subroutine fill_t_varprod_adv(state_handle, buf)
+      !! Spurious production of temperature variance by the horizontal advection (degC2 m/s).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_layers_impl(size(buf, 1), size(buf, 2), size(buf, 3), 0, 0, state%continuity%adv_diag(1)%varprod, buf)
+      end select
+   end subroutine fill_t_varprod_adv
+
+   subroutine fill_s_varprod_adv(state_handle, buf)
+      !! As `fill_t_varprod_adv`, for salinity.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_layers_impl(size(buf, 1), size(buf, 2), size(buf, 3), 0, 0, state%continuity%adv_diag(2)%varprod, buf)
+      end select
+   end subroutine fill_s_varprod_adv
+
+   subroutine fill_t_varprod_remap(state_handle, buf)
+      !! Spurious production of temperature variance by the vertical remap (degC2 m/s).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_layers_impl(size(buf, 1), size(buf, 2), size(buf, 3), 0, 0, state%vcoord%varprod_t, buf)
+      end select
+   end subroutine fill_t_varprod_remap
+
+   subroutine fill_s_varprod_remap(state_handle, buf)
+      !! As `fill_t_varprod_remap`, for salinity.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_layers_impl(size(buf, 1), size(buf, 2), size(buf, 3), 0, 0, state%vcoord%varprod_s, buf)
+      end select
+   end subroutine fill_s_varprod_remap
+
+   pure subroutine zero_plane_impl(nx, ny, buf)
+      integer, intent(in) :: nx, ny
+      real(wp), intent(inout) :: buf(nx, ny, 1)
+      integer :: i, j
+      do concurrent(j=1:ny, i=1:nx)
+         buf(i, j, 1) = 0.0_wp
+      end do
+   end subroutine zero_plane_impl
+
+   pure subroutine face_scaled_impl(nx, ny, sx, sy, fac, src, fresh, buf)
+      !! `fac` times the west (`sx = 1`) or south (`sy = 1`) faces of a 2-D face field, added to `buf`
+      !! or replacing it (`fresh`).
+      integer, intent(in) :: nx, ny, sx, sy
+      real(wp), intent(in) :: fac
+      real(wp), intent(in) :: src(nx + sx, ny + sy)
+      logical, intent(in) :: fresh
+      real(wp), intent(inout) :: buf(nx, ny, 1)
+      integer :: i, j
+      do concurrent(j=1:ny, i=1:nx)
+         if (fresh) buf(i, j, 1) = 0.0_wp
+         buf(i, j, 1) = buf(i, j, 1) + fac*src(i, j)
+      end do
+   end subroutine face_scaled_impl
+
    pure subroutine wet_layers_impl(nx, ny, nz, wet, src, qnan, buf)
       !! A layered cell field, NaN on land.
       integer, intent(in) :: nx, ny, nz
@@ -864,6 +993,23 @@ contains
          if (.not. allocated(state%multilayer%sw_absorb)) then
             allocate (state%multilayer%sw_absorb(nx, ny, nz), source=0.0_wp)
          end if
+      case ("T_adx_2d", "T_ady_2d")
+         call advection_diag_request(state%continuity, 1, .false., nx, ny, nz)
+      case ("T_varprod_adv")
+         call advection_diag_request(state%continuity, 1, .true., nx, ny, nz)
+      case ("S_varprod_adv")
+         call advection_diag_request(state%continuity, 2, .true., nx, ny, nz)
+      case ("T_diffx_2d", "T_diffy_2d")
+         if (state%redi%enable .and. .not. allocated(state%redi%heat_x)) then
+            allocate (state%redi%heat_x(nx + 1, ny), state%redi%heat_y(nx, ny + 1), source=0.0_wp)
+         end if
+         if (.not. allocated(state%hdiff_tracer%heat_x)) then
+            allocate (state%hdiff_tracer%heat_x(nx + 1, ny), state%hdiff_tracer%heat_y(nx, ny + 1), source=0.0_wp)
+         end if
+      case ("T_varprod_remap")
+         if (.not. allocated(state%vcoord%varprod_t)) allocate (state%vcoord%varprod_t(nx, ny, nz), source=0.0_wp)
+      case ("S_varprod_remap")
+         if (.not. allocated(state%vcoord%varprod_s)) allocate (state%vcoord%varprod_s(nx, ny, nz), source=0.0_wp)
       case default
          ! Computed from the state alone.
       end select
