@@ -348,7 +348,6 @@ contains
 
       allocate (ws(nz + 1, REMAP_NSLOT, ncol), source=0.0_wp)
       !$acc data copyin(dz_old, dz_new, q_in) copyout(q_out) create(ws)
-      !$acc parallel loop gang vector
       do concurrent(i=1:ncol)
          call remap_column_l(REMAP_PQM, 1, nz, nz + 1, dz_old(1), dz_new(1), q_in(1, i), &
                              q_out(1, i), .false., .false., ws(1, 1, i))

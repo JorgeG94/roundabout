@@ -1710,24 +1710,21 @@ contains
       real(wp) :: cw, ce, cs, cn, cfl
 
       cmax = 0.0_wp
-      !$acc parallel loop collapse(2) reduction(max:cmax) &
-      !$acc    present(khtr_u, khtr_v, dy_cu, dx_cv, idxCu, idyCv, areaT)
-      do j = nghost + 1, nghost + nyp
-         do i = nghost + 1, nghost + nxp
-            cw = redi_limit_coef(dt*khtr_u(i, j)*dy_cu(i, j)*idxCu(i, j), use_cap, cap, &
-                                 areaT(max(i - 1, 1), j), areaT(i, j), 1)
-            ce = redi_limit_coef(dt*khtr_u(i + 1, j)*dy_cu(i + 1, j)*idxCu(i + 1, j), use_cap, cap, &
-                                 areaT(i, j), areaT(min(i + 1, nx), j), 1)
-            cs = redi_limit_coef(dt*khtr_v(i, j)*dx_cv(i, j)*idyCv(i, j), use_cap, cap, &
-                                 areaT(i, max(j - 1, 1)), areaT(i, j), 1)
-            cn = redi_limit_coef(dt*khtr_v(i, j + 1)*dx_cv(i, j + 1)*idyCv(i, j + 1), use_cap, cap, &
-                                 areaT(i, j), areaT(i, min(j + 1, ny)), 1)
-            cfl = 2.0_wp*(cw + ce + cs + cn)/areaT(i, j)
-            ! A max reduction is NaN-blind: report a non-finite cell as huge
-            ! so the caller's `redi_cfl_is_usable` catches it.
-            if (.not. ieee_is_finite(cfl)) cfl = huge(cfl)
-            cmax = max(cmax, cfl)
-         end do
+      do concurrent(j=nghost + 1:nghost + nyp, i=nghost + 1:nghost + nxp) local(cw, ce, cs, cn, cfl) &
+         reduce(max:cmax)
+         cw = redi_limit_coef(dt*khtr_u(i, j)*dy_cu(i, j)*idxCu(i, j), use_cap, cap, &
+                              areaT(max(i - 1, 1), j), areaT(i, j), 1)
+         ce = redi_limit_coef(dt*khtr_u(i + 1, j)*dy_cu(i + 1, j)*idxCu(i + 1, j), use_cap, cap, &
+                              areaT(i, j), areaT(min(i + 1, nx), j), 1)
+         cs = redi_limit_coef(dt*khtr_v(i, j)*dx_cv(i, j)*idyCv(i, j), use_cap, cap, &
+                              areaT(i, max(j - 1, 1)), areaT(i, j), 1)
+         cn = redi_limit_coef(dt*khtr_v(i, j + 1)*dx_cv(i, j + 1)*idyCv(i, j + 1), use_cap, cap, &
+                              areaT(i, j), areaT(i, min(j + 1, ny)), 1)
+         cfl = 2.0_wp*(cw + ce + cs + cn)/areaT(i, j)
+         ! A max reduction is NaN-blind: report a non-finite cell as huge
+         ! so the caller's `redi_cfl_is_usable` catches it.
+         if (.not. ieee_is_finite(cfl)) cfl = huge(cfl)
+         cmax = max(cmax, cfl)
       end do
    end subroutine redi_max_cell_cfl
 

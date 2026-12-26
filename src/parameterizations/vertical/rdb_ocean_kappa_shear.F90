@@ -915,11 +915,8 @@ contains
       real(wp) :: total
       integer :: i, j
       total = 0.0_wp
-      !$acc parallel loop collapse(2) reduction(+:total) present(cost, export)
-      do j = ng + 1, ng + nyp
-         do i = ng + 1, ng + nxp
-            if (export(i, j) == 0) total = total + cost(i, j)
-         end do
+      do concurrent(j=ng + 1:ng + nyp, i=ng + 1:ng + nxp) reduce(+:total)
+         if (export(i, j) == 0) total = total + cost(i, j)
       end do
    end function ks_kept_cost
 
@@ -931,8 +928,7 @@ contains
       integer :: r
       total = 0.0_wp
       if (nrec <= 0) return
-      !$acc parallel loop reduction(+:total) present(rout)
-      do r = 1, nrec
+      do concurrent(r=1:nrec) reduce(+:total)
          total = total + rout(nout, r)
       end do
    end function ks_import_cost

@@ -1564,7 +1564,7 @@ stable past day 580 on a single V100:
 |---|---|---|
 | Language | Fortran | Numerical performance, scientific community familiarity |
 | GPU strategy | `do concurrent` + OpenACC | Single source for GPU, multicore, serial; no vendor lock-in |
-| Reductions | `!$acc parallel loop reduction(...)` | Inert comment on non-OpenACC compilers; correct sequential fallback |
+| Reductions | `do concurrent ... reduce(...)` | F2023; the checksum probe alone uses `!$acc parallel loop` (`transfer()`) |
 | GPU data | `!$acc enter/exit data`, `!$acc update` | Portable across OpenACC-capable compilers; inert elsewhere. `!$omp target` is used for the same effect where AMD/Intel portability matters |
 | Compilers | NVHPC, gfortran, ifx, Cray ftn | Mixed-hardware HPC portability |
 | Spatial scheme | Continuity-PPM + PV-conserving Coriolis on an Arakawa C-grid | MOM6-style; eddy-resolving-ready |

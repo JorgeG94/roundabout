@@ -438,21 +438,16 @@ contains
       e5 = 0_int64
       e6 = 0_int64
       ep = 0_int64
-      ! acc-kept: EFP reproducing-sum path (maintainer rule: sums that must be bitwise reproducible keep the directive form)
-      !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,ep) &
-      !$acc&    private(v, d1, d2, d3, d4, d5, d6, dp) present(a, x)
-      do j = js, je
-         do i = is, ie
-            v = real(a(i, j)*x(i, j), real64)
-            call efp_decompose_impl(v, d1, d2, d3, d4, d5, d6, dp)
-            e1 = e1 + d1
-            e2 = e2 + d2
-            e3 = e3 + d3
-            e4 = e4 + d4
-            e5 = e5 + d5
-            e6 = e6 + d6
-            ep = ep + dp
-         end do
+      do concurrent(j=js:je, i=is:ie) local(v, d1, d2, d3, d4, d5, d6, dp) reduce(+:e1, e2, e3, e4, e5, e6, ep)
+         v = real(a(i, j)*x(i, j), real64)
+         call efp_decompose_impl(v, d1, d2, d3, d4, d5, d6, dp)
+         e1 = e1 + d1
+         e2 = e2 + d2
+         e3 = e3 + d3
+         e4 = e4 + d4
+         e5 = e5 + d5
+         e6 = e6 + d6
+         ep = ep + dp
       end do
       acc%v = [e1, e2, e3, e4, e5, e6]
       acc%poison = ep
@@ -476,21 +471,16 @@ contains
       e5 = 0_int64
       e6 = 0_int64
       ep = 0_int64
-      ! acc-kept: EFP reproducing-sum path (maintainer rule: sums that must be bitwise reproducible keep the directive form)
-      !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,ep) &
-      !$acc&    private(v, d1, d2, d3, d4, d5, d6, dp) present(x)
-      do j = js, je
-         do i = is, ie
-            v = real(x(i, j, q), real64)
-            call efp_decompose_impl(v, d1, d2, d3, d4, d5, d6, dp)
-            e1 = e1 + d1
-            e2 = e2 + d2
-            e3 = e3 + d3
-            e4 = e4 + d4
-            e5 = e5 + d5
-            e6 = e6 + d6
-            ep = ep + dp
-         end do
+      do concurrent(j=js:je, i=is:ie) local(v, d1, d2, d3, d4, d5, d6, dp) reduce(+:e1, e2, e3, e4, e5, e6, ep)
+         v = real(x(i, j, q), real64)
+         call efp_decompose_impl(v, d1, d2, d3, d4, d5, d6, dp)
+         e1 = e1 + d1
+         e2 = e2 + d2
+         e3 = e3 + d3
+         e4 = e4 + d4
+         e5 = e5 + d5
+         e6 = e6 + d6
+         ep = ep + dp
       end do
       acc%v = [e1, e2, e3, e4, e5, e6]
       acc%poison = ep
