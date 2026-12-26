@@ -40,7 +40,8 @@ module rdb_ocean_engine
    use rdb_ocean_diag_derived, only: apply_diag_selection
    use rdb_ocean_diag_fills, only: set_diag_remap_method, parse_diag_remap_scheme, &
                                    set_diag_mask_vanished, diag_remap_workspace_cleanup, &
-                                   diag_col_workspace_reserve
+                                   diag_col_workspace_reserve, diag_density_share_begin, &
+                                   diag_density_share_end
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR, ocean_dyn_step, ocean_dyn_step_split, ocean_porous_refresh, &
                             ocean_dyn_enable_bt_wide, isopycnal_vanish_tol
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_eta_2d, ocean_fold_wrap_centre_flat
@@ -2918,7 +2919,12 @@ contains
                                         heat_budget_frazil=engine%state%ice%heat_budget_frazil)
          call surface_flux_diag_components(engine%state%surface_flux, engine%state%multilayer, &
                                            assembling, engine%state%metrics%cover_frac)
+         ! The state is final for this step, so the density outputs share one set of class depths.
+         call profiler_start("ocean_diag_step")
+         call diag_density_share_begin()
          call engine%state%diag%step(engine%state, dt, t + dt)
+         call diag_density_share_end()
+         call profiler_stop("ocean_diag_step")
       end if
    end subroutine engine_step_finalize
 

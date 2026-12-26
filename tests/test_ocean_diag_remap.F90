@@ -18,6 +18,7 @@
 !! density-bin convention.
 module test_ocean_diag_remap
    use rdb_constants, only: wp, REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, H_VANISHED
+   use rdb_eos, only: eos_density_point
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
    use rdb_ocean_diag, only: DIAG_OP_INSTANT, DIAG_VGRID_Z_FIXED, DIAG_VGRID_DENSITY, &
@@ -28,7 +29,8 @@ module test_ocean_diag_remap
                                    remap_layer_to_sigma, remap_layer_to_zstar, &
                                    remap_layer_to_density, &
                                    set_diag_remap_method, set_diag_mask_vanished, &
-                                   set_diag_remap_flat, coord_remap_proc, set_diag_col_nwork
+                                   set_diag_remap_flat, coord_remap_proc, set_diag_col_nwork, &
+                                   diag_density_share_begin, diag_density_share_end
    use rdb_driver, only: diag_vgrid_from_name
    use rdb_ocean_metrics, only: metrics_fill_cartesian, metrics_finalize
    use testdrive, only: error_type, check, new_unittest, unittest_type
@@ -59,6 +61,8 @@ contains
                   new_unittest("diag_remap_mask_on_reads_missing", test_mask_on_missing), &
                   new_unittest("diag_remap_ppm_higher_order", test_z_ppm_exact), &
                   new_unittest("diag_remap_flat_matches_column", test_flat_matches_column), &
+                  new_unittest("diag_remap_density_flat_matches_column", test_density_flat_matches_column), &
+                  new_unittest("diag_remap_density_share", test_density_share), &
                   new_unittest("diag_remap_deep_column_nwork_invariance", test_deep_nwork), &
                   new_unittest("diag_remap_on_device_finite", test_on_device), &
                   new_unittest("diag_dispatch_honors_is_extensive", test_dispatch_extensive), &
@@ -466,6 +470,147 @@ contains
    ! ------------------------------------------------------------------
    ! On-device (GPU) round-trip
    ! ------------------------------------------------------------------
+
+   subroutine density_case(grid, state, nzl, layer_buf)
+      !! State of the two density tests: uneven layers, density inversions, a flat (well mixed) run,
+      !! vanished layers at the bed, mid-column and at the surface, a land column, a two-layer one.
+      type(hgrid_t), intent(inout) :: grid
+      type(ocean_state_t), intent(inout) :: state
+      integer, intent(in) :: nzl
+      real(wp), allocatable, intent(out) :: layer_buf(:, :, :)
+      integer :: n1, n2, i, j, k, it, is
+      call grid%init(NX, NY, 1, DX, DX)
+      state%multilayer%nz_ml = nzl
+      call state%init(grid)
+      n1 = size(state%multilayer%h_layer, 1)
+      n2 = size(state%multilayer%h_layer, 2)
+      it = state%multilayer%idx_temperature
+      is = state%multilayer%idx_salinity
+      allocate (layer_buf(n1, n2, nzl))
+      do k = 1, nzl
+         do j = 1, n2
+            do i = 1, n1
+               state%multilayer%h_layer(i, j, k) = &
+                  (2.0_wp + 3.0_wp*real(nzl - k, wp))*(1.0_wp + 0.11_wp*real(mod(i + 2*j + k, 5), wp))
+               ! warmer (lighter) upward, with a wiggle that inverts some columns
+               state%multilayer%tracers(it)%c(i, j, k) = &
+                  real(k, wp) + 1.5_wp*sin(2.1_wp*real(k, wp) + 0.9_wp*real(i + 3*j, wp))
+               state%multilayer%tracers(is)%c(i, j, k) = 0.3_wp*real(mod(k + j, 3), wp)
+               layer_buf(i, j, k) = 4.0_wp + 1.7_wp*real(k, wp) &
+                                    + 3.0_wp*sin(1.3_wp*real(k + i, wp) + 0.7_wp*real(j, wp))
+               if (k <= mod(i + j, 4)) state%multilayer%h_layer(i, j, k) = 0.5_wp*H_VANISHED
+            end do
+         end do
+      end do
+      state%multilayer%tracers(it)%c(2, 3, 5:9) = 6.0_wp          ! well mixed
+      state%multilayer%tracers(is)%c(2, 3, 5:9) = 0.0_wp
+      state%multilayer%h_layer(2, 2, 7) = 0.0_wp                  ! vanished mid-column
+      state%multilayer%h_layer(2, 1, nzl - 1:nzl) = 0.0_wp        ! vanished at the surface
+      state%multilayer%h_layer(3, 2, :) = 0.0_wp                  ! land column
+      state%multilayer%h_layer(1, 3, 1:nzl - 2) = 0.0_wp          ! two live layers
+   end subroutine density_case
+
+   subroutine test_density_flat_matches_column(error)
+      !! The flat density remap (the default for PCM / PLM / PPM) against the per-column kernel it
+      !! replaced, on `density_case`: fewer (1), comparable (5) and more (16 > nz) classes than
+      !! layers, classes lighter and denser than the whole column, intensive and extensive.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZL = 12
+      integer, parameter :: METHODS(3) = [REMAP_PCM, REMAP_PLM, REMAP_PPM]
+      integer, parameter :: NOUT(3) = [1, 5, 16]
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      real(wp), allocatable :: layer_buf(:, :, :), out_flat(:, :, :), out_col(:, :, :), rho_tgt(:)
+      integer :: im, io, ie, m, j, n1, n2
+      real(wp) :: scale, rmin, rmax
+      logical :: ext
+      checks: block
+         call density_case(grid, state, NZL, layer_buf)
+         n1 = size(layer_buf, 1)
+         n2 = size(layer_buf, 2)
+         scale = maxval(abs(layer_buf))*maxval(state%multilayer%h_layer)
+         rmin = eos_density_point(state%eos, 13.0_wp, 0.0_wp, state%vcoord%rho_ref_pressure)
+         rmax = eos_density_point(state%eos, 0.0_wp, 0.6_wp, state%vcoord%rho_ref_pressure)
+         call check(error, rmax > rmin, "the case needs density to fall with temperature")
+         if (allocated(error)) exit checks
+         do im = 1, 3
+            call set_diag_remap_method(METHODS(im))
+            do io = 1, 3
+               if (allocated(rho_tgt)) deallocate (rho_tgt, out_flat, out_col)
+               allocate (rho_tgt(NOUT(io)), out_flat(n1, n2, NOUT(io)), out_col(n1, n2, NOUT(io)))
+               do m = 1, NOUT(io)
+                  rho_tgt(m) = rmin + (rmax - rmin)*(1.2_wp*real(m, wp)/real(NOUT(io) + 1, wp) - 0.1_wp)
+               end do
+               do ie = 1, 2
+                  ext = (ie == 2)
+                  out_flat = -1.0_wp
+                  out_col = -2.0_wp
+                  call set_diag_remap_flat(.true.)
+                  call remap_layer_to_density(state, rho_tgt, layer_buf, out_flat, ext)
+                  call set_diag_remap_flat(.false.)
+                  call remap_layer_to_density(state, rho_tgt, layer_buf, out_col, ext)
+                  call check(error, maxval(abs(out_flat - out_col)) <= 1.0e-11_wp*scale, &
+                             "flat density remap must match the per-column kernel")
+                  if (allocated(error)) exit checks
+                  if (ext) then
+                     do j = 1, n2
+                        call check(error, abs(sum(out_flat(2, j, :)) - sum(layer_buf(2, j, :), &
+                                                                           mask=state%multilayer%h_layer(2, j, :) > H_VANISHED)) &
+                                   <= 1.0e-11_wp*scale, "flat density remap must keep the column sum")
+                        if (allocated(error)) exit checks
+                     end do
+                  end if
+               end do
+            end do
+         end do
+         call check(error, count(out_flat /= 0.0_wp) > size(out_flat)/4, "the case must fill many classes")
+      end block checks
+      call set_diag_remap_flat(.true.)
+      call set_diag_remap_method(REMAP_PPM)
+      call state%destroy()
+   end subroutine test_density_flat_matches_column
+
+   subroutine test_density_share(error)
+      !! Inside a sharing window the class depths are found once: a second field, also after a remap
+      !! onto z levels, equals its own remap outside the window bit for bit, and a state changed
+      !! inside the window is not seen until the window closes.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZL = 12, NB = 5
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      real(wp), allocatable :: f1(:, :, :), f2(:, :, :), ref1(:, :, :), ref2(:, :, :), a(:, :, :), z(:, :, :)
+      real(wp) :: rho_tgt(NB), rmin, rmax
+      integer :: m, it, n1, n2
+      checks: block
+         call density_case(grid, state, NZL, f1)
+         n1 = size(f1, 1)
+         n2 = size(f1, 2)
+         it = state%multilayer%idx_temperature
+         allocate (f2(n1, n2, NZL), ref1(n1, n2, NB), ref2(n1, n2, NB), a(n1, n2, NB), z(n1, n2, 3))
+         f2 = 2.0_wp - f1**2
+         rmin = eos_density_point(state%eos, 13.0_wp, 0.0_wp, state%vcoord%rho_ref_pressure)
+         rmax = eos_density_point(state%eos, 0.0_wp, 0.6_wp, state%vcoord%rho_ref_pressure)
+         do m = 1, NB
+            rho_tgt(m) = rmin + (rmax - rmin)*real(m, wp)/real(NB + 1, wp)
+         end do
+         call remap_layer_to_density(state, rho_tgt, f1, ref1, .true.)
+         call remap_layer_to_density(state, rho_tgt, f2, ref2, .false.)
+         call diag_density_share_begin()
+         call remap_layer_to_density(state, rho_tgt, f1, a, .true.)
+         call check(error, all(a == ref1), "first field of a window must equal its own remap")
+         if (allocated(error)) exit checks
+         call remap_layer_to_z(state, [5.0_wp, 40.0_wp, 90.0_wp], f1, z, .true.)
+         state%multilayer%tracers(it)%c = 0.5_wp*state%multilayer%tracers(it)%c
+         call remap_layer_to_density(state, rho_tgt, f2, a, .false.)
+         call check(error, all(a == ref2), "second field of a window must reuse the depths")
+         if (allocated(error)) exit checks
+         call diag_density_share_end()
+         call remap_layer_to_density(state, rho_tgt, f2, a, .false.)
+         call check(error, any(a /= ref2), "after the window the new state must be seen")
+      end block checks
+      call diag_density_share_end()
+      call state%destroy()
+   end subroutine test_density_share
 
    subroutine test_flat_matches_column(error)
       !! The flat thread-per-target-cell kernel (the default for PCM / PLM /
