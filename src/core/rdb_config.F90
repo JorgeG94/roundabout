@@ -3735,7 +3735,8 @@ module rdb_config
          !! `"interannual"` (default) or `"repeat_year"` (RYF), passed
          !! straight to `register_2d_filelist`.
       character(len=32) :: ryf_start_date = "1990-05-01"
-         !! RYF window start date (`time_mode = "repeat_year"` only).
+         !! RYF window start date (`time_mode = "repeat_year"` only): the date of
+         !! the first record of the file lists, else refused.
       real(wp) :: ryf_period_days = 365.0_wp
          !! RYF window length in days (`time_mode = "repeat_year"` only).
       character(len=16) :: states_regrid = "bilinear"

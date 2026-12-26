@@ -26,7 +26,7 @@ module test_rdb_calendar
    use rdb_calendar, only: date_t, gregorian_day_number, day_number_to_date, &
                            date_to_seconds_since, seconds_to_date, &
                            parse_date, parse_time_units, &
-                           calendar_name_is_implemented, calendar_ryf_wrap_time, &
+                           calendar_name_is_implemented, calendar_ryf_wrap_time, calendar_ryf_start_slip, &
                            calendar_clim365_time, CLIM365_YEAR_SECONDS
    implicit none
    private
@@ -45,6 +45,7 @@ contains
                   new_unittest("calendar_seconds_date_roundtrip", test_seconds_date_roundtrip), &
                   new_unittest("calendar_name_implemented", test_name_implemented), &
                   new_unittest("calendar_ryf_wrap", test_ryf_wrap), &
+                  new_unittest("calendar_ryf_start_slip", test_ryf_start_slip), &
                   new_unittest("calendar_clim365_map", test_clim365_map) &
                   ]
    end subroutine collect_rdb_calendar_tests
@@ -258,6 +259,35 @@ contains
                  "ryf_wrap: negative multiple-of-period offset must wrap identically")
       if (allocated(error)) return
    end subroutine test_ryf_wrap
+
+   subroutine test_ryf_start_slip(error)
+      !! Eight leap days lie between 1958 and 1991: the forcing starts on 24 December. The same year,
+      !! or a window that starts in the previous May, gives no slip.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: YEAR = 365.0_wp*86400.0_wp
+      type(date_t) :: epoch, ryf, forcing
+      integer :: slip
+
+      epoch = mk_date(1958, 1, 1, 0, 0, 0.0_wp)
+      ryf = mk_date(1991, 1, 1, 0, 0, 0.0_wp)
+      call calendar_ryf_start_slip(epoch, date_to_seconds_since(ryf, epoch), YEAR, forcing, slip)
+      call check(error, slip == -8 .and. forcing%m == 12 .and. forcing%d == 24, "1958 against 1991: 8 days behind")
+      if (allocated(error)) return
+
+      ! The other way round the leap days put the forcing ahead.
+      call calendar_ryf_start_slip(ryf, date_to_seconds_since(epoch, ryf), YEAR, forcing, slip)
+      call check(error, slip == 8 .and. forcing%m == 1 .and. forcing%d == 9, "1991 against 1958: 8 days ahead")
+      if (allocated(error)) return
+
+      call calendar_ryf_start_slip(epoch, 0.0_wp, YEAR, forcing, slip)
+      call check(error, slip == 0 .and. forcing%y == 1958, "the same date must not slip")
+      if (allocated(error)) return
+
+      epoch = mk_date(1991, 1, 1, 0, 0, 0.0_wp)
+      ryf = mk_date(1990, 5, 1, 0, 0, 0.0_wp)
+      call calendar_ryf_start_slip(epoch, date_to_seconds_since(ryf, epoch), YEAR, forcing, slip)
+      call check(error, slip == 0 .and. forcing%y == 1991, "a May 1990 window reaches January 1991 in step")
+   end subroutine test_ryf_start_slip
 
    function mk_date(y, m, d, h, mi, s) result(dt)
       !! A `date_t` by component assignment (no structure constructor: the derived type carries default initialisers).
