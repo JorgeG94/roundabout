@@ -64,6 +64,7 @@ module rdb_ocean_vcoord
    public :: ocean_vcoord_remap_ws_size, ocean_vcoord_remap_ws_ensure
    public :: parse_ocean_vcoord_type
    public :: invert_density_targets_l
+   public :: density_edge, density_limit_edges, density_newton_xi, DENSITY_MATCH_TOL
    public :: ocean_vcoord_z_fixed_target
    public :: ocean_vcoord_z_fixed_target_uniform
    public :: ocean_vcoord_zstar_target
@@ -89,6 +90,8 @@ module rdb_ocean_vcoord
       !! Newton convergence tolerance — tested on |delta| AFTER xi += delta.
    real(wp), parameter :: NR_OFFSET = 1.0e-6_wp
       !! Out-of-range nudge applied only when the boundary gradient ≈ 0.
+   real(wp), parameter :: DENSITY_MATCH_TOL = NR_TOL
+      !! A target this close to the density of a flat cell sits at that cell's top.
 
    ! ---- VCOORD_HYCOM z* nominal-floor source ----
    integer, parameter :: HYCOM_FLOOR_SIGMA = 0
@@ -2140,39 +2143,21 @@ contains
          !! Scratch: limited PPM left / right edges.
       real(wp), intent(out) :: edge(ld, nk + 1), z_old(ld, nk + 1)
          !! Scratch: unlimited edges, source interface depths.
-      integer  :: kk, ii, k
-      real(wp) :: tgt, lo, hi, q6, xi, fval, df, delta, grad, ww
-      real(wp) :: rho_light, rho_dense, dd, six
+      integer  :: kk, ii
+      real(wp) :: tgt, lo, hi, xi
+      real(wp) :: rho_light, rho_dense
       logical  :: placed
 
       ! --- step 1: PPM (Colella-Woodward) edges on the compacted column ---
       edge(1, 1) = rhoc(1, 1)
       edge(1, nk + 1) = rhoc(1, nk)
       do kk = 2, nk
-         ww = hc(1, kk - 1) + hc(1, kk)
-         ! Floor guards an uncompacted caller (the DENSITY diagnostic remap
-         ! passes the raw column) where a vanished layer pair sums to ~0;
-         ! the RHO regrid pre-compacts so ww is always >> the floor there
-         ! (this branch is inert for it — bit-identical).
-         if (ww < 1.0e-30_wp) ww = 1.0e-30_wp
-         edge(1, kk) = (hc(1, kk)*rhoc(1, kk - 1) + hc(1, kk - 1)*rhoc(1, kk))/ww
+         edge(1, kk) = density_edge(hc(1, kk - 1), hc(1, kk), rhoc(1, kk - 1), rhoc(1, kk))
       end do
       do kk = 1, nk
          rhoL(1, kk) = edge(1, kk)
          rhoR(1, kk) = edge(1, kk + 1)
-         ! CW monotonic limiter
-         if ((rhoR(1, kk) - rhoc(1, kk))*(rhoc(1, kk) - rhoL(1, kk)) <= 0.0_wp) then
-            rhoL(1, kk) = rhoc(1, kk)
-            rhoR(1, kk) = rhoc(1, kk)
-         else
-            dd = rhoR(1, kk) - rhoL(1, kk)
-            six = 6.0_wp*(rhoc(1, kk) - 0.5_wp*(rhoL(1, kk) + rhoR(1, kk)))
-            if (dd*six > dd*dd) then
-               rhoL(1, kk) = 3.0_wp*rhoc(1, kk) - 2.0_wp*rhoR(1, kk)
-            else if (dd*six < -dd*dd) then
-               rhoR(1, kk) = 3.0_wp*rhoc(1, kk) - 2.0_wp*rhoL(1, kk)
-            end if
-         end if
+         call density_limit_edges(rhoc(1, kk), rhoL(1, kk), rhoR(1, kk))
       end do
 
       ! Cumulative compacted-grid interface depths (top-down, 0..H).
@@ -2221,30 +2206,7 @@ contains
                   cycle
                end if
                if ((lo - tgt)*(hi - tgt) <= 0.0_wp) then
-                  ! Newton on xi in [0,1]: ppm(xi) - tgt = 0
-                  q6 = 6.0_wp*rhoc(1, ii) - 3.0_wp*(lo + hi)
-                  xi = 0.5_wp
-                  do k = 1, NR_ITERS
-                     fval = lo + xi*((hi - lo) + q6*(1.0_wp - xi)) - tgt
-                     df = (hi - lo) + q6*(1.0_wp - 2.0_wp*xi)
-                     if (abs(df) > 1.0e-30_wp) then
-                        delta = -fval/df
-                     else
-                        delta = 0.0_wp
-                     end if
-                     xi = xi + delta
-                     ! clamp inside the iteration; zero-gradient nudge
-                     if (xi < 0.0_wp) then
-                        xi = 0.0_wp
-                        grad = (hi - lo) + q6           ! d(ppm)/dxi at xi=0
-                        if (abs(grad) < 1.0e-30_wp) xi = NR_OFFSET
-                     else if (xi > 1.0_wp) then
-                        xi = 1.0_wp
-                        grad = (hi - lo) - q6           ! d(ppm)/dxi at xi=1
-                        if (abs(grad) < 1.0e-30_wp) xi = 1.0_wp - NR_OFFSET
-                     end if
-                     if (abs(delta) < NR_TOL) exit
-                  end do
+                  xi = density_newton_xi(rhoc(1, ii), lo, hi, tgt)
                   z_new(1, kk) = z_old(1, ii) + xi*hc(1, ii)
                   placed = .true.
                   exit
@@ -2262,6 +2224,68 @@ contains
          if (z_new(1, kk) < z_new(1, kk - 1)) z_new(1, kk) = z_new(1, kk - 1)
       end do
    end subroutine invert_density_targets_l
+
+   pure function density_edge(h_up, h_dn, r_up, r_dn) result(edge)
+      !! Unlimited density at the interface of two layers, each weighted by the other's thickness.
+      !! The floor guards two vanished layers (an uncompacted column of the DENSITY diagnostic).
+      !$acc routine seq
+      real(wp), intent(in) :: h_up, h_dn, r_up, r_dn
+      real(wp) :: edge, ww
+      ww = h_up + h_dn
+      if (ww < 1.0e-30_wp) ww = 1.0e-30_wp
+      edge = (h_dn*r_up + h_up*r_dn)/ww
+   end function density_edge
+
+   pure subroutine density_limit_edges(rc, rl, rr)
+      !! Colella-Woodward monotonic limiter of the edges `rl`, `rr` of a cell of mean `rc`.
+      !$acc routine seq
+      real(wp), intent(in) :: rc
+      real(wp), intent(inout) :: rl, rr
+      real(wp) :: dd, six
+      if ((rr - rc)*(rc - rl) <= 0.0_wp) then
+         rl = rc
+         rr = rc
+      else
+         dd = rr - rl
+         six = 6.0_wp*(rc - 0.5_wp*(rl + rr))
+         if (dd*six > dd*dd) then
+            rl = 3.0_wp*rc - 2.0_wp*rr
+         else if (dd*six < -dd*dd) then
+            rr = 3.0_wp*rc - 2.0_wp*rl
+         end if
+      end if
+   end subroutine density_limit_edges
+
+   pure function density_newton_xi(rc, lo, hi, tgt) result(xi)
+      !! Fraction `xi` in [0,1] of a cell (mean `rc`, limited edges `lo`, `hi`) at which its
+      !! density parabola equals `tgt`: Newton, clamped to the cell inside the iteration.
+      !$acc routine seq
+      real(wp), intent(in) :: rc, lo, hi, tgt
+      real(wp) :: xi, q6, fval, df, delta, grad
+      integer :: k
+      q6 = 6.0_wp*rc - 3.0_wp*(lo + hi)
+      xi = 0.5_wp
+      do k = 1, NR_ITERS
+         fval = lo + xi*((hi - lo) + q6*(1.0_wp - xi)) - tgt
+         df = (hi - lo) + q6*(1.0_wp - 2.0_wp*xi)
+         if (abs(df) > 1.0e-30_wp) then
+            delta = -fval/df
+         else
+            delta = 0.0_wp
+         end if
+         xi = xi + delta
+         if (xi < 0.0_wp) then
+            xi = 0.0_wp
+            grad = (hi - lo) + q6           ! d(ppm)/dxi at xi=0
+            if (abs(grad) < 1.0e-30_wp) xi = NR_OFFSET
+         else if (xi > 1.0_wp) then
+            xi = 1.0_wp
+            grad = (hi - lo) - q6           ! d(ppm)/dxi at xi=1
+            if (abs(grad) < 1.0e-30_wp) xi = 1.0_wp - NR_OFFSET
+         end if
+         if (abs(delta) < NR_TOL) exit
+      end do
+   end function density_newton_xi
 
    pure function ocean_vcoord_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the vertical coordinate slot
