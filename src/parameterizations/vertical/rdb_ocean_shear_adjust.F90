@@ -801,7 +801,7 @@ contains
 
    pure subroutine sa_spread(nzw, wsl, nz, k_lo, c_q, use_energy)
       !! Spread `S_KD` of the full column as Jackson, Hallberg & Legg (2008) spread their diffusivity:
-      !! `ks - d/dz(lam**2 dks/dz) = kd`, `ks = 0` at bed and surface, `lam` their decay length.
+      !! `ks - d/dz(lam**2 dks/dz) = kd` with no flux at bed and surface, `lam` their decay length.
       !!
       !! Their turbulent kinetic energy is not solved for. Where the column mixes it is taken from the
       !! local balance of production and decay, `Q = c_q kd S (1 - Ri)/(c_N sqrt(Ri) + c_S)` with the
@@ -893,6 +893,10 @@ contains
    pure subroutine sa_solve_spread(nzw, wsl, nz)
       !! Replace `S_KD` by the solution `ks` of `ks - d/dz(lam**2 dks/dz) = kd`, `lam**2` in `S_LAM2`, on
       !! the control volumes between layer centres. `d1` as in `sa_project`.
+      !!
+      !! A layer takes the harmonic mean of `lam**2` at its two faces. Below a mixed layer `lam` falls from
+      !! the distance to the surface to less than one layer: the arithmetic mean would couple the first
+      !! stratified interface to the mixed layer as if it had half that `lam**2`.
       !$acc routine seq
       integer, intent(in) :: nzw
       real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
@@ -900,13 +904,13 @@ contains
       integer :: k
       real(wp) :: hk, dz, a_lo, a_hi, bd, ipiv, d1, ks
 
-      a_lo = 0.5_wp*(wsl(1, S_LAM2, 1) + wsl(1, S_LAM2, 2))/wsl(1, S_H, 1)
+      a_lo = sa_harmonic_mean(wsl(1, S_LAM2, 1), wsl(1, S_LAM2, 2))/wsl(1, S_H, 1)
       d1 = 1.0_wp
       ks = 0.0_wp
       do k = 2, nz
          hk = wsl(1, S_H, k)
          dz = 0.5_wp*(wsl(1, S_H, k - 1) + hk)
-         a_hi = 0.5_wp*(wsl(1, S_LAM2, k) + wsl(1, S_LAM2, k + 1))/hk
+         a_hi = sa_harmonic_mean(wsl(1, S_LAM2, k), wsl(1, S_LAM2, k + 1))/hk
          bd = dz + d1*a_lo
          ipiv = 1.0_wp/(bd + a_hi)
          d1 = bd*ipiv
@@ -967,6 +971,16 @@ contains
          wsl(1, S_LAM2, k) = sa_decay_length(c_q*q, wsl(1, S_NF, k), wsl(1, S_DIST, k))**2
       end do
    end subroutine sa_solve_energy
+
+   pure function sa_harmonic_mean(a, b) result(c)
+      !! Harmonic mean of two numbers >= 0; 0 if either is.
+      !$acc routine seq
+      real(wp), intent(in) :: a, b
+      real(wp) :: c
+
+      c = 0.0_wp
+      if (a > 0.0_wp .and. b > 0.0_wp) c = 2.0_wp*a*(b/(a + b))
+   end function sa_harmonic_mean
 
    pure function sa_decay_length(q, nf, dist) result(lam)
       !! Decay length of turbulent kinetic energy `q` (m^2/s^2): the buoyancy length `sqrt(q)/nf`

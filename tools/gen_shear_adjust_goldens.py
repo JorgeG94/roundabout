@@ -134,10 +134,13 @@ def spread(g, u, v, b, kd, energy=False):
     up, down = carry(range(1, n)), carry(range(n-1, 0, -1))
     q = [max(x, y) for x, y in zip(up, down)]
 
-    def interior_solve(coef, decay, source):
+    def harmonic(x, y):
+        return 2*x*y/(x + y) if x > 0 and y > 0 else ZERO
+
+    def interior_solve(coef, decay, source, mean=lambda x, y: HALF*(x + y)):
         """decay x - d/dz(coef dx/dz) = source at the interfaces 1..n-1, x = 0 at 0 and n, by
-        elimination of the full rows."""
-        a = [HALF*(coef[i] + coef[i+1])/g.h[i] for i in range(n)]
+        elimination of the full rows. `mean` gives the value of coef in a layer."""
+        a = [mean(coef[i], coef[i+1])/g.h[i] for i in range(n)]
         diag = [ZERO] + [g.dz[i]*decay[i] + a[i-1] + a[i] for i in range(1, n)]
         rhs = [ZERO] + [g.dz[i]*source[i] for i in range(1, n)]
         for i in range(2, n):
@@ -152,7 +155,7 @@ def spread(g, u, v, b, kd, energy=False):
 
     def spread_with(q):
         lam2 = [ZERO] + [decay_length(q[i], i)**2 for i in range(1, n)] + [ZERO]
-        return interior_solve(lam2, [ONE]*n, kd)
+        return interior_solve(lam2, [ONE]*n, kd, harmonic)
 
     ks = spread_with(q)
     if energy:
