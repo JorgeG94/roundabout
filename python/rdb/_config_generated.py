@@ -9125,7 +9125,7 @@ class OceanDiag(Group):
         units='',
         required=False,
         default='',
-        max_len=512,
+        max_len=8192,
     )
 
 
