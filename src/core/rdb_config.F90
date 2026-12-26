@@ -164,6 +164,9 @@ module rdb_config
       !! allocated to the USED count (`n_z_levels`, ...), not this bound.
       !! Existing inputs are unaffected: `n_z_levels` (etc.) they set
       !! stays <= 64, so this is bit-identical for them.
+   integer, parameter :: OCEAN_DIAG_LIST_LEN = 8192
+      !! Longest `[ocean.diag] diags` list (characters): room for some 250 entries, where an
+      !! OM3-sized output list has about 90.
    integer, parameter :: MAX_OCEAN_LAYER_RHO_INIT = 64
       !! Maximum number of per-layer density init entries.
    integer, parameter :: MAX_Z_FIXED_DZ = 128
@@ -3845,7 +3848,7 @@ module rdb_config
          !! "ppm_h4", or "pqm".  All conserve the column integral; PPM is the
          !! accurate default (PCM stair-steps).  Inert when every diagnostic
          !! is on the native "layer" grid.
-      character(len=512) :: diags = ""
+      character(len=OCEAN_DIAG_LIST_LEN) :: diags = ""
          !! Unified diagnostic selection list: whitespace/comma-separated entries, each
          !! `name[:attr]...` with order-free colon attributes: `off` (skip it), a cadence `1h`/`6h`/
          !! `30m`/`1d` (output interval) or `monthly` (calendar months, needs `[time] start_date`),
