@@ -39,17 +39,23 @@ contains
                   new_unittest("mom6_sea_level", test_sea_level), &
                   new_unittest("mom6_surface_mass", test_surface_mass), &
                   new_unittest("mom6_faces_and_mixing", test_faces_and_mixing), &
+                  new_unittest("mom6_no_surface_load", test_no_load), &
                   new_unittest("mom6_gates", test_gates) &
                   ]
    end subroutine collect_ocean_diag_mom6_tests
 
-   subroutine run_case(state, grid, diags)
+   subroutine run_case(state, grid, diags, no_fluxes)
       !! Build the state, register `diags`, take one step of the registry on the device.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(inout) :: grid
       character(len=*), intent(in) :: diags
+      logical, intent(in), optional :: no_fluxes
+         !! Leave the surface flux components, the surface load among them, unallocated.
+      logical :: fluxes
       integer :: i, j, k
 
+      fluxes = .true.
+      if (present(no_fluxes)) fluxes = .not. no_fluxes
       if (.not. comm_inited) then
          call comm_env_init()
          call comm_env_setup_roles(.false.)
@@ -84,18 +90,20 @@ contains
          state%multilayer%mass_flux_y_layer(:, :, k) = -5.0_wp*real(k, wp)
       end do
       state%multilayer%u_face_x_layer(IC + 1, JC, NZ) = 0.5_wp
-      call state%surface_flux%set_components(grid, .true.)   ! reallocates p_surf
-      state%surface_flux%p_surf = 0.0_wp
-      state%surface_flux%p_surf(IC, JC) = P_LOAD
-      state%surface_flux%lprec = 1.0_wp
-      state%surface_flux%fprec = 2.0_wp
-      state%surface_flux%evap = -4.0_wp
-      state%surface_flux%lrunoff = 8.0_wp
-      state%surface_flux%frunoff = 16.0_wp
-      state%surface_flux%vprec = -32.0_wp
-      state%surface_flux%seaice_melt = 64.0_wp
-      state%surface_flux%heat_content_lprec = 3.0_wp
-      state%surface_flux%heat_content_fprec = -1.0_wp
+      if (fluxes) then
+         call state%surface_flux%set_components(grid, .true.)   ! reallocates p_surf
+         state%surface_flux%p_surf = 0.0_wp
+         state%surface_flux%p_surf(IC, JC) = P_LOAD
+         state%surface_flux%lprec = 1.0_wp
+         state%surface_flux%fprec = 2.0_wp
+         state%surface_flux%evap = -4.0_wp
+         state%surface_flux%lrunoff = 8.0_wp
+         state%surface_flux%frunoff = 16.0_wp
+         state%surface_flux%vprec = -32.0_wp
+         state%surface_flux%seaice_melt = 64.0_wp
+         state%surface_flux%heat_content_lprec = 3.0_wp
+         state%surface_flux%heat_content_fprec = -1.0_wp
+      end if
       state%surface_flux%diag_dt_therm = 100.0_wp
       state%vmix%ks(:, :, 2) = 0.25_wp
       call apply_diag_selection(state, diags//" SSH:off temperature:off salinity:off u:off v:off KE:off", &
@@ -216,6 +224,22 @@ contains
          if (i == IC .and. j == JC) z = z + P_LOAD/(GRAVITY*(RHO0 - TEMP(NZ)))
       end function height
    end subroutine test_sea_level
+
+   subroutine test_no_load(error)
+      !! A run without surface flux components has no surface load array: it counts as no load.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_state_t) :: state
+      type(hgrid_t) :: grid
+      call run_case(state, grid, "zos pbo", no_fluxes=.true.)
+      call check(error,.not. allocated(state%surface_flux%p_surf), "the case must have no load array")
+      call expect(error, state, "pbo", IC, JC, 1, &
+                  GRAVITY*(H0*(RHO0 - TEMP(1)) + H0*(RHO0 - TEMP(2)) + (H0 + eta(IC, JC))*(RHO0 - TEMP(3))))
+      if (.not. allocated(error)) then
+         call check(error, abs(field(state, "zos", IC, JC, 1) - field(state, "zos", IC - 1, JC, 1) - &
+                               (eta(IC, JC) - eta(IC - 1, JC))) < 1.0e-12_wp, "zos without a load")
+      end if
+      call state%destroy()
+   end subroutine test_no_load
 
    subroutine test_surface_mass(error)
       type(error_type), allocatable, intent(out) :: error

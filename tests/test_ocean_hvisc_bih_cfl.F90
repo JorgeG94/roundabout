@@ -41,7 +41,8 @@ contains
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
                   new_unittest("bih_cfl_large_nu4_clamped_to_bound", test_large_nu4_clamped), &
-                  new_unittest("bih_cfl_small_nu4_untouched", test_small_nu4_untouched) &
+                  new_unittest("bih_cfl_small_nu4_untouched", test_small_nu4_untouched), &
+                  new_unittest("kept_viscosities_are_the_applied_ones", test_kept_viscosities) &
                   ]
    end subroutine collect_ocean_hvisc_bih_cfl_tests
 
@@ -160,5 +161,32 @@ contains
       call check(error, max_diff <= 1.0e-12_wp*ref, &
                  "nu_4 below the CFL limit must be left untouched (linear in nu_4)")
    end subroutine test_small_nu4_untouched
+
+   subroutine test_kept_viscosities(error)
+      !! `Khh` holds the constant viscosity and `Ahh` the biharmonic one after its CFL bound; a cell
+      !! with all faces closed holds zero.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_metrics_t) :: metrics
+      type(ocean_horizontal_viscosity_t) :: hv
+      call setup(grid, ms, metrics, hv)
+      hv%nu_h = 50.0_wp
+      hv%nu_4 = 100.0_wp*cfl_bound()
+      allocate (hv%kh_diag, mold=ms%h_layer)
+      allocate (hv%ah_diag, mold=ms%h_layer)
+      !$acc enter data create(hv%kh_diag, hv%ah_diag)
+      metrics%wet_u(4:5, 4) = 0.0_wp
+      metrics%wet_v(4, 4:5) = 0.0_wp
+      !$acc update device(metrics%wet_u, metrics%wet_v)
+      call ocean_horizontal_viscosity_compute_tendencies(grid, metrics, hv, ms, dt=DT)
+      !$acc update self(hv%kh_diag, hv%ah_diag)
+      call check(error, abs(hv%kh_diag(6, 6, NZ) - 50.0_wp) < 1.0e-12_wp, "Khh is not nu_h")
+      if (.not. allocated(error)) call check(error, abs(hv%ah_diag(6, 6, 1)/cfl_bound() - 1.0_wp) < 1.0e-12_wp, &
+                                             "Ahh is not the bounded nu_4")
+      if (.not. allocated(error)) call check(error, abs(hv%ah_diag(4, 4, 1)) + abs(hv%kh_diag(4, 4, 1)) < 1.0e-30_wp, &
+                                             "a closed cell must hold zero")
+      call teardown(grid, ms, metrics, hv)
+   end subroutine test_kept_viscosities
 
 end module test_ocean_hvisc_bih_cfl

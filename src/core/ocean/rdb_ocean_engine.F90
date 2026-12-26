@@ -1982,6 +1982,11 @@ contains
          state%surface_flux%has_restore_S = cfg%ocean%restore%enable_restore_salt .and. &
                                             abs(cfg%ocean%restore%piston_s) > 0.0_wp
          state%surface_flux%diag_sw_chl = trim(cfg%ocean%thermo%sw_scheme) == "manizza05"
+         state%surface_flux%diag_sw = state%surface_flux%diag_sw_chl .or. &
+                                      abs(cfg%ocean%thermo%sw_pen_frac) > 0.0_wp
+         state%hvisc%diag_biharm = cfg%ocean%hvisc%biharm_stress .or. cfg%ocean%hvisc%smag_ah .or. &
+                                   cfg%ocean%hvisc%nu_4 > 0.0_wp .or. &
+                                   trim(cfg%ocean%hvisc%lateral_closure) == "leith_biharm"
          state%surface_flux%diag_sw_from_qsw = trim(cfg%ocean%thermo%sw_source) == "q_sw"
          state%vdiff%diag_bbl = cfg%ocean%vdiff%bbl_glue .and. &
                                 (cfg%ocean%bdrag%cd > 0.0_wp .or. &

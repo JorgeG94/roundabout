@@ -869,6 +869,30 @@ are NaN on land and in vanished layers. The surface water and heat fields need
      - kg s-1
      - 2-D, u / v face
      - Vertical sums of ``umo`` and ``vmo``.
+   * - ``Khh``, ``Ahh``
+     - m2 s-1, m4 s-1
+     - layer
+     - Laplacian and biharmonic lateral viscosity at the cell centre, as applied after the stability bounds. Where the operator works on face viscosities this is their mean over the open faces of the cell. ``Ahh`` needs a biharmonic viscosity.
+   * - ``Kv_u``, ``Kv_v``
+     - m2 s-1
+     - layer, u / v face
+     - Vertical viscosity of the last momentum solve: the mean of the couplings above and below, times the layer thickness. Zero on closed faces. Needs the bottom boundary layer, as ``kv_bbl_u``.
+   * - ``taux_bot``, ``tauy_bot``
+     - Pa
+     - 2-D, u / v face
+     - Stress of the water on the bed: the momentum the last implicit solve gave to it. Needs the bottom boundary layer.
+   * - ``MSTAR``, ``MSTAR_LT``
+     - 1
+     - 2-D
+     - ``mstar`` the mixed-layer energetics used, and the part of it from the Langmuir enhancement. Needs ``[ocean.epbl] enable``.
+   * - ``Kd_Itidal_Work``
+     - W m-2
+     - layer
+     - Power each layer takes from the internal tide. Needs ``[ocean.tidal_mixing] enable``.
+   * - ``rsdoabsorb``
+     - W m-2
+     - layer
+     - Penetrating shortwave each layer absorbs. The column absorbs all that enters. Needs penetrating shortwave.
 
 Derived: ice-shelf cavity
 -------------------------

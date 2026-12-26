@@ -56,6 +56,7 @@ contains
                   new_unittest("set_viscous_bbl_deep_column", test_set_bbl_deep), &
                   new_unittest("glue_quadratic_single_layer_piston", &
                                test_glue_quadratic_single_layer), &
+                  new_unittest("kept_couplings_close_the_momentum", test_kept_couplings), &
                   new_unittest("collapsed_interior_layer_gamma_finite", &
                                test_collapsed_layer_finite) &
                   ]
@@ -713,5 +714,55 @@ contains
       call vd%destroy()
       call ms%destroy()
    end subroutine test_glue_quadratic_single_layer
+
+   subroutine test_kept_couplings(error)
+      !! The stored `Kv_u` and `taux_bot` against the momentum the solve moved. With
+      !! `kv(k) = (a(k-1/2) + a(k+1/2))/2*h` and no coupling through the surface, the couplings
+      !! follow from the top down, and each layer obeys `h du/dt = a_up (u_up - u) - a_lo (u - u_lo)`.
+      !! The bed stress is what the whole column lost.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_vdiff_t) :: vd
+      type(eos_t) :: eos
+      real(wp), allocatable :: f_c(:, :)
+      integer, parameter :: NZ = 4
+      real(wp), parameter :: U0 = 0.3_wp, DT = 900.0_wp, H(NZ) = [4.0_wp, 6.0_wp, 10.0_wp, 20.0_wp]
+      real(wp) :: a_lo, a_up, u1(0:NZ), want, got, lost
+      integer :: i, j, k
+
+      call bbl_case(grid, ms, vd, eos, f_c, NZ, H, [5.0_wp, 5.0_wp, 5.0_wp, 5.0_wp], U0, 0.0_wp, &
+                    BBL_FORM_QUADRATIC, 3.0e-3_wp, 0.0_wp, 0.1_wp)
+      vd%K_v_momentum = 1.0e-2_wp
+      allocate (vd%kv_face_u, mold=ms%u_face_x_layer)
+      allocate (vd%kv_face_v, mold=ms%v_face_y_layer)
+      allocate (vd%tau_bed_u, mold=vd%kv_bbl_u)
+      allocate (vd%tau_bed_v, mold=vd%kv_bbl_v)
+      !$acc enter data create(vd%kv_face_u, vd%kv_face_v, vd%tau_bed_u, vd%tau_bed_v)
+      call vdiff_set_viscous_bbl(grid, vd, ms, eos, f_c)
+      call vdiff_apply_momentum(grid, vd, ms, DT, rho0=RHO0)
+      !$acc update self(vd%kv_face_u, vd%tau_bed_u)
+      call bbl_case_unmap(ms, vd, f_c)
+      i = 2 + grid%nghost
+      j = 1 + grid%nghost
+      u1(0) = 0.0_wp
+      u1(1:NZ) = ms%u_face_x_layer(i, j, :)
+      lost = RHO0*sum(H*(U0 - u1(1:NZ)))/DT
+      call check(error, lost > 1.0e-3_wp, "the bed must take momentum")
+      if (.not. allocated(error)) call check(error, abs(vd%tau_bed_u(i, j) - lost) < 1.0e-10_wp*lost, &
+                                             "bed stress is not the momentum the column lost")
+      a_up = 0.0_wp
+      do k = NZ, 1, -1
+         if (allocated(error)) exit
+         a_lo = 2.0_wp*vd%kv_face_u(i, j, k)/H(k) - a_up
+         got = H(k)*(u1(k) - U0)/DT
+         want = -a_lo*(u1(k) - u1(k - 1))
+         if (k < NZ) want = want + a_up*(u1(k + 1) - u1(k))
+         call check(error, abs(got - want) < 1.0e-12_wp, "stored viscosity does not reproduce the solve")
+         a_up = a_lo
+      end do
+      call vd%destroy()
+      call ms%destroy()
+   end subroutine test_kept_couplings
 
 end module test_ocean_vdiff_bbl

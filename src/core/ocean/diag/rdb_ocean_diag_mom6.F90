@@ -4,6 +4,10 @@ module rdb_ocean_diag_mom6
    !! `rdb_ocean_diag_derived`. Names, units and signs are those of MOM6's `register_diag_field`
    !! calls (ACCESS-NRI/MOM6 2026.11); where the two models differ, the fill's docstring says how.
    !!
+   !! **Kept from a kernel.** A quantity that exists only inside a kernel is stored by the slot that
+   !! computes it, in an array `request_mom6_storage` allocates when the diagnostic is registered. It
+   !! holds the last evaluation of the step.
+   !!
    !! **No water.** A field of the water column is NaN on land (`wet_T`) and on vanished layers. A
    !! surface flux or a face field is zero there.
    !!
@@ -30,6 +34,9 @@ module rdb_ocean_diag_mom6
    public :: fill_net_massin, fill_net_massout, fill_massin_flux, fill_massout_flux
    public :: fill_hfrainds, fill_hfrunoffds
    public :: fill_umo_2d, fill_vmo_2d
+   public :: fill_khh, fill_ahh, fill_kv_u, fill_kv_v, fill_taux_bot, fill_tauy_bot
+   public :: fill_mstar, fill_mstar_lt, fill_kd_itidal_work, fill_rsdoabsorb
+   public :: request_mom6_storage
 
    real(wp), parameter :: P_2000DBAR = 2.0e7_wp
       !! Reference pressure of `rhopot2` (Pa).
@@ -97,18 +104,18 @@ contains
       call density_salinity(state%multilayer, s_rho)
       call pbo_impl(size(buf, 1), size(buf, 2), state%multilayer%nz_ml, state%multilayer%h_layer, &
                     state%multilayer%tracers(state%multilayer%idx_temperature)%c, s_rho, state%eos, &
-                    state%surface_flux%p_surf, &
-                       state%metrics%wet_T, ieee_value(0.0_wp, ieee_quiet_nan), buf)
+                    state%metrics%wet_T, ieee_value(0.0_wp, ieee_quiet_nan), buf, state%surface_flux%p_surf)
    end subroutine pbo_compute
 
-   pure subroutine pbo_impl(nx, ny, nz, h, t, s, eos, p_surf, wet, qnan, buf)
+   pure subroutine pbo_impl(nx, ny, nz, h, t, s, eos, wet, qnan, buf, p_surf)
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: wet(nx, ny)
       real(wp), intent(in) :: h(nx, ny, nz), t(nx, ny, nz), s(nx, ny, nz)
       type(eos_t), intent(in) :: eos
-      real(wp), intent(in) :: p_surf(nx, ny)
       real(wp), intent(in) :: qnan
       real(wp), intent(inout) :: buf(nx, ny, 1)
+      real(wp), intent(in), optional :: p_surf(nx, ny)
+         !! Surface load (Pa); absent (not allocated) in a run without surface fluxes: no load.
       integer :: i, j, k
       real(wp) :: z, mass
       do concurrent(j=1:ny, i=1:nx) local(k, z, mass)
@@ -121,7 +128,8 @@ contains
             z = z + h(i, j, k)
          end do
          if (wet(i, j) > 0.0_wp .and. z > 0.0_wp) then
-            buf(i, j, 1) = p_surf(i, j) + GRAVITY*mass
+            buf(i, j, 1) = GRAVITY*mass
+            if (present(p_surf)) buf(i, j, 1) = p_surf(i, j) + GRAVITY*mass
          else
             buf(i, j, 1) = qnan
          end if
@@ -199,7 +207,7 @@ contains
       call density_salinity(state%multilayer, s_rho)
       call ssh_ibc_impl(nx, ny, state%multilayer%nz_ml, state%multilayer%h_layer, state%barotropic%b, state%multilayer%k_top, &
                         state%multilayer%tracers(state%multilayer%idx_temperature)%c, s_rho, state%eos, &
-                        state%surface_flux%p_surf, buf)
+                        buf, state%surface_flux%p_surf)
       loc(1) = area_sum(nx, ny, ng, .true., buf, state%metrics%areaT, state%metrics%wet_T)
       loc(2) = area_sum(nx, ny, ng, .false., buf, state%metrics%areaT, state%metrics%wet_T)
       call halo_allreduce_efp_list(loc, glob, 2)
@@ -210,18 +218,21 @@ contains
                            ieee_value(0.0_wp, ieee_quiet_nan), buf)
    end subroutine zos_compute
 
-   pure subroutine ssh_ibc_impl(nx, ny, nz, h, depth, k_top, t, s, eos, p_surf, buf)
+   pure subroutine ssh_ibc_impl(nx, ny, nz, h, depth, k_top, t, s, eos, buf, p_surf)
       !! Surface height with the surface load taken off.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h(nx, ny, nz), depth(nx, ny)
       integer, intent(in) :: k_top(nx, ny)
       real(wp), intent(in) :: t(nx, ny, nz), s(nx, ny, nz)
       type(eos_t), intent(in) :: eos
-      real(wp), intent(in) :: p_surf(nx, ny)
       real(wp), intent(inout) :: buf(nx, ny, 1)
+      real(wp), intent(in), optional :: p_surf(nx, ny)
+         !! Surface load (Pa); absent in a run without surface fluxes: no load.
       integer :: i, j, k
-      real(wp) :: col
-      do concurrent(j=1:ny, i=1:nx) local(k, col)
+      real(wp) :: col, load
+      do concurrent(j=1:ny, i=1:nx) local(k, col, load)
+         load = 0.0_wp
+         if (present(p_surf)) load = p_surf(i, j)
          col = 0.0_wp
          do k = 1, nz
             col = col + h(i, j, k)
@@ -229,8 +240,8 @@ contains
          k = rdb_vl_first_live(nx, ny, nz, h, i, j, k_top(i, j))
          buf(i, j, 1) = 0.0_wp
          if (rdb_vl_is_live(h(i, j, k))) then
-            buf(i, j, 1) = (col - depth(i, j)) + p_surf(i, j)/ &
-                           (GRAVITY*eos_density_point(eos, t(i, j, k), s(i, j, k), 0.5_wp*p_surf(i, j)))
+            buf(i, j, 1) = (col - depth(i, j)) + load/ &
+                           (GRAVITY*eos_density_point(eos, t(i, j, k), s(i, j, k), 0.5_wp*load))
          end if
       end do
    end subroutine ssh_ibc_impl
@@ -696,5 +707,166 @@ contains
          buf(i, j, 1) = fac*acc
       end do
    end subroutine face_sum_impl
+
+   subroutine fill_khh(state_handle, buf)
+      !! Laplacian viscosity at the cell centre (m2/s), as last bounded and applied by the stress path.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call wet_layers_impl(size(buf, 1), size(buf, 2), size(buf, 3), state%metrics%wet_T, &
+                              state%hvisc%kh_diag, ieee_value(0.0_wp, ieee_quiet_nan), buf)
+      end select
+   end subroutine fill_khh
+
+   subroutine fill_ahh(state_handle, buf)
+      !! Biharmonic viscosity at the cell centre (m4/s), after the joint bound with the Laplacian part.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call wet_layers_impl(size(buf, 1), size(buf, 2), size(buf, 3), state%metrics%wet_T, &
+                              state%hvisc%ah_diag, ieee_value(0.0_wp, ieee_quiet_nan), buf)
+      end select
+   end subroutine fill_ahh
+
+   subroutine fill_kv_u(state_handle, buf)
+      !! Vertical viscosity of each layer on the west face (m2/s): MOM6's mean of the two couplings times
+      !! the face thickness, from the last momentum solve. The boundary layer near the bed is included.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_layers_impl(size(buf, 1), size(buf, 2), size(buf, 3), 1, 0, state%vdiff%kv_face_u, buf)
+      end select
+   end subroutine fill_kv_u
+
+   subroutine fill_kv_v(state_handle, buf)
+      !! As `fill_kv_u`, on the south face.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_layers_impl(size(buf, 1), size(buf, 2), size(buf, 3), 0, 1, state%vdiff%kv_face_v, buf)
+      end select
+   end subroutine fill_kv_v
+
+   subroutine fill_taux_bot(state_handle, buf)
+      !! Stress of the water on the bed, west face (Pa): `rho0` times the bed piston times the velocity
+      !! the last implicit solve left in the bed layer.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_plane_impl(size(buf, 1), size(buf, 2), 1, 0, state%vdiff%tau_bed_u, buf)
+      end select
+   end subroutine fill_taux_bot
+
+   subroutine fill_tauy_bot(state_handle, buf)
+      !! As `fill_taux_bot`, on the south face.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_plane_impl(size(buf, 1), size(buf, 2), 0, 1, state%vdiff%tau_bed_v, buf)
+      end select
+   end subroutine fill_tauy_bot
+
+   subroutine fill_mstar(state_handle, buf)
+      !! `mstar` the mixed-layer energetics used: mechanical energy over `rho0 u*^3`, Langmuir part included.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_plane_impl(size(buf, 1), size(buf, 2), 0, 0, state%epbl%mstar_used, buf)
+      end select
+   end subroutine fill_mstar
+
+   subroutine fill_mstar_lt(state_handle, buf)
+      !! Part of `mstar` the Langmuir enhancement added.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_plane_impl(size(buf, 1), size(buf, 2), 0, 0, state%epbl%mstar_lt, buf)
+      end select
+   end subroutine fill_mstar_lt
+
+   subroutine fill_kd_itidal_work(state_handle, buf)
+      !! Power each layer takes from the internal tide (W/m2).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_layers_impl(size(buf, 1), size(buf, 2), size(buf, 3), 0, 0, state%vmix_tidal%work, buf)
+      end select
+   end subroutine fill_kd_itidal_work
+
+   subroutine fill_rsdoabsorb(state_handle, buf)
+      !! Penetrating shortwave each layer absorbs (W/m2); the column sum is `SW_pen`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call face_layers_impl(size(buf, 1), size(buf, 2), size(buf, 3), 0, 0, state%multilayer%sw_absorb, buf)
+      end select
+   end subroutine fill_rsdoabsorb
+
+   pure subroutine wet_layers_impl(nx, ny, nz, wet, src, qnan, buf)
+      !! A layered cell field, NaN on land.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: wet(nx, ny), src(nx, ny, nz), qnan
+      real(wp), intent(inout) :: buf(nx, ny, nz)
+      integer :: i, j, k
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         buf(i, j, k) = src(i, j, k)
+         if (wet(i, j) <= 0.0_wp) buf(i, j, k) = qnan
+      end do
+   end subroutine wet_layers_impl
+
+   pure subroutine face_layers_impl(nx, ny, nz, sx, sy, src, buf)
+      !! West (`sx = 1`) or south (`sy = 1`) faces of a layered face field; both 0 for a cell field.
+      integer, intent(in) :: nx, ny, nz, sx, sy
+      real(wp), intent(in) :: src(nx + sx, ny + sy, nz)
+      real(wp), intent(inout) :: buf(nx, ny, nz)
+      integer :: i, j, k
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         buf(i, j, k) = src(i, j, k)
+      end do
+   end subroutine face_layers_impl
+
+   subroutine request_mom6_storage(state, name)
+      !! Allocate what diagnostic `name` keeps from inside a kernel, in the slot that fills it. Called at
+      !! registration, before `enter_data` maps the slots; without a request nothing is allocated.
+      type(ocean_state_t), intent(inout) :: state
+      character(len=*), intent(in) :: name
+      integer :: nx, ny, nz
+
+      nx = size(state%multilayer%h_layer, 1)
+      ny = size(state%multilayer%h_layer, 2)
+      nz = state%multilayer%nz_ml
+      select case (name)
+      case ("Khh")
+         if (.not. allocated(state%hvisc%kh_diag)) allocate (state%hvisc%kh_diag(nx, ny, nz), source=0.0_wp)
+      case ("Ahh")
+         if (.not. allocated(state%hvisc%ah_diag)) allocate (state%hvisc%ah_diag(nx, ny, nz), source=0.0_wp)
+      case ("Kv_u", "Kv_v", "taux_bot", "tauy_bot")
+         if (.not. allocated(state%vdiff%kv_face_u)) then
+            allocate (state%vdiff%kv_face_u(nx + 1, ny, nz), state%vdiff%kv_face_v(nx, ny + 1, nz), source=0.0_wp)
+            allocate (state%vdiff%tau_bed_u(nx + 1, ny), state%vdiff%tau_bed_v(nx, ny + 1), source=0.0_wp)
+         end if
+      case ("Kd_Itidal_Work")
+         if (size(state%vmix_tidal%work) <= 1) then
+            deallocate (state%vmix_tidal%work)
+            allocate (state%vmix_tidal%work(nx, ny, nz), source=0.0_wp)
+         end if
+      case ("rsdoabsorb")
+         if (.not. allocated(state%multilayer%sw_absorb)) then
+            allocate (state%multilayer%sw_absorb(nx, ny, nz), source=0.0_wp)
+         end if
+      case default
+         ! Computed from the state alone.
+      end select
+   end subroutine request_mom6_storage
 
 end module rdb_ocean_diag_mom6

@@ -162,7 +162,7 @@ contains
             t_series(n_sample) = real(step, wp)*dt
          end if
       end do
-      !$acc update self(epbl%mld, epbl%kd_int, epbl%la)
+      !$acc update self(epbl%mld, epbl%kd_int, epbl%la, epbl%mstar_used, epbl%mstar_lt)
       !$acc update self(epbl%tke_wind, epbl%tke_conv)
       !$acc update self(epbl%tke_forcing, epbl%tke_mixing)
       !$acc update self(epbl%tke_mech_decay, epbl%tke_conv_decay)
@@ -920,6 +920,15 @@ contains
          if (allocated(error)) exit checks
          call check(error, abs(epbl_off%la(grid%nx_total/2, grid%ny_total/2)) &
                     < 1.0e-30_wp, "La must stay 0 with use_lt off")
+         if (allocated(error)) exit checks
+         associate (i => grid%nx_total/2, j => grid%ny_total/2, m0 => epbl_off%mstar_const)
+            call check(error, abs(epbl_off%mstar_used(i, j) - m0) + abs(epbl_off%mstar_lt(i, j)) < 1.0e-14_wp, &
+                       "MSTAR without Langmuir must be the constant, MSTAR_LT zero")
+            if (allocated(error)) exit checks
+            call check(error, epbl_on%mstar_lt(i, j) > 0.1_wp .and. &
+                       abs(epbl_on%mstar_used(i, j) - epbl_on%mstar_lt(i, j) - m0) < 1.0e-13_wp, &
+                       "MSTAR less MSTAR_LT must be the constant")
+         end associate
       end block checks
       call vd%destroy(); call sf%destroy(); call ss%destroy()
       call epbl_on%destroy(); call epbl_off%destroy(); call ms%destroy()
