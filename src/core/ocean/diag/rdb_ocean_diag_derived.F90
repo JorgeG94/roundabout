@@ -17,6 +17,7 @@ module rdb_ocean_diag_derived
                              DIAG_MISSING_VALUE, cadence_is_monthly
    use rdb_ocean_diag_fills, only: register_default_diags, is_canonical_diag_name, &
                                    coord_remap_proc, diag_mask_vanished_is_on, &
+                                   DIAG_FACE_NONE, DIAG_FACE_U, DIAG_FACE_V, &
                                    canonical_diag_gate_hint, canonical_diag_catalog_size, &
                                    canonical_diag_catalog_name
    use rdb_ocean_diag_globals, only: reduce_total, reduce_area_mean, reduce_volume_mean, &
@@ -139,6 +140,9 @@ module rdb_ocean_diag_derived
           !! `rho_layer`/`vorticity_z`). A per-layer FLUX (umo/vmo) is EXTENSIVE: combining two
           !! source layers into one target bin must SUM their transports, so those entries set
           !! `.true.`.
+      integer :: face = DIAG_FACE_NONE
+          !! `DIAG_FACE_U` / `DIAG_FACE_V` for a transport through that face: its density classes are
+          !! those of the face, not of the cell (`remap_face_to_density`).
       integer :: flux_slot = 0
           !! `SFD_*` plane of `surface_flux%diag_flux` the fill copies; 0 for every other entry.
       procedure(diag_remap_proc), pointer, nopass :: reduce => null()
@@ -381,14 +385,14 @@ contains
                     long_name="ocean_mass_x_transport_per_layer", &
                     units="kg s-1", &
                     standard_name="ocean_mass_x_transport", &
-                    fill=fill_umo, is_layered=.true., is_extensive=.true.)
+                    fill=fill_umo, is_layered=.true., is_extensive=.true., face=DIAG_FACE_U)
       ! MOM6/CMOR name: umo.
       CATALOG(25) = derived_entry_t( &
                     name="vmo", &
                     long_name="ocean_mass_y_transport_per_layer", &
                     units="kg s-1", &
                     standard_name="ocean_mass_y_transport", &
-                    fill=fill_vmo, is_layered=.true., is_extensive=.true.)
+                    fill=fill_vmo, is_layered=.true., is_extensive=.true., face=DIAG_FACE_V)
       ! MOM6/CMOR name: vmo.
       ! ---- The Gent-McWilliams bolus transport, which `umo`/`vmo` do not hold.
       CATALOG(33) = derived_entry_t( &
@@ -396,14 +400,14 @@ contains
                     long_name="ocean_mass_x_transport_per_layer_due_to_gm_thickness_diffusion", &
                     units="kg s-1", &
                     fill=fill_uhgm, is_layered=.true., &
-                    requires=DERIVED_REQ_GM, is_extensive=.true.)
+                    requires=DERIVED_REQ_GM, is_extensive=.true., face=DIAG_FACE_U)
       ! MOM6 name: uhGM.
       CATALOG(34) = derived_entry_t( &
                     name="vhGM", &
                     long_name="ocean_mass_y_transport_per_layer_due_to_gm_thickness_diffusion", &
                     units="kg s-1", &
                     fill=fill_vhgm, is_layered=.true., &
-                    requires=DERIVED_REQ_GM, is_extensive=.true.)
+                    requires=DERIVED_REQ_GM, is_extensive=.true., face=DIAG_FACE_V)
       ! MOM6 name: vhGM.
       CATALOG(26) = derived_entry_t( &
                     name="tauuo", &
@@ -1137,7 +1141,7 @@ contains
 
       ocoord = DIAG_VGRID_LAYER
       if (present(coord) .and. entry%is_layered) ocoord = coord
-      call coord_remap_proc(ocoord, remap)
+      call coord_remap_proc(ocoord, remap, face=entry%face)
 
       if (associated(entry%reduce)) then
          call state%diag%register(name=trim(reg_name), units=trim(entry%units), &

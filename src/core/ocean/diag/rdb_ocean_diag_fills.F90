@@ -91,6 +91,7 @@ module rdb_ocean_diag_fills
    public :: remap_layer_to_z
    public :: remap_layer_to_sigma, remap_layer_to_zstar
    public :: remap_layer_to_density
+   public :: remap_layer_to_density_u, remap_layer_to_density_v
    public :: set_diag_col_nwork, diag_col_workspace_reserve
    public :: coord_remap_proc
    public :: register_default_diags
@@ -119,6 +120,13 @@ module rdb_ocean_diag_fills
        !! kernel (`remap_layer_to_vcoord_flat_impl`). `.false.` forces the per-column
        !! `remap_column` kernel for every scheme, the reference the flat kernel is gated against
        !! (`set_diag_remap_flat`; test hook, no input knob).
+
+   integer, parameter, public :: DIAG_FACE_NONE = 0
+      !! A field on cell centres (`coord_remap_proc`).
+   integer, parameter, public :: DIAG_FACE_U = 1
+      !! A transport through the west face of the cell.
+   integer, parameter, public :: DIAG_FACE_V = 2
+      !! A transport through the south face of the cell.
 
    logical, save :: diag_density_share = .false.
        !! Inside `diag_density_share_begin` / `_end` the state does not change, so the density
@@ -2333,13 +2341,25 @@ contains
       end select
    end subroutine remap_layer_to_zstar
 
-   subroutine coord_remap_proc(coord, remap)
+   subroutine coord_remap_proc(coord, remap, face)
       !! Return the default remap procedure pointer for an output vgrid.
       !! Used by the registration path to attach the right conservative
       !! remap when a diagnostic selects a non-layer output coordinate.
       !! Null for LAYER / unknown (no remap needed).
       integer, intent(in) :: coord
       procedure(diag_remap_proc), pointer, intent(out) :: remap
+      integer, intent(in), optional :: face
+         !! `DIAG_FACE_U` / `DIAG_FACE_V`: the field is a transport through that face, which the
+         !! density classes take from both cells beside it.  No effect on the other vgrids.
+      if (present(face) .and. coord == DIAG_VGRID_DENSITY) then
+         if (face == DIAG_FACE_U) then
+            remap => remap_layer_to_density_u
+            return
+         else if (face == DIAG_FACE_V) then
+            remap => remap_layer_to_density_v
+            return
+         end if
+      end if
       select case (coord)
       case (DIAG_VGRID_Z_FIXED)
          remap => remap_layer_to_z
@@ -2941,7 +2961,6 @@ contains
       logical, intent(in) :: is_extensive
       integer :: nwork, nlev, nblk
       integer :: nx, ny, nz, n, n_bin
-      integer(int64) :: nc
       logical :: flat
       real(wp), pointer, contiguous :: s_rho(:, :, :)
 
@@ -2960,19 +2979,7 @@ contains
              all(shape(ms%h_layer) == [nx, ny, nz]) .and. &
              all(shape(output_buf) == [nx, ny, n_bin])
       if (flat) then
-         call diag_density_workspace_ensure(nx, ny, n, n_bin)
-         if (.not. diag_density_ready) then
-            call density_salinity(ms, s_rho)
-            nc = int(nx, int64)*ny*nz
-            call field_pool_acquire(3*nc, 0_int64, "diag_density")
-            call density_interfaces_flat_impl(nx, ny, nz, n, n_bin, ms%h_layer, &
-                                              ms%tracers(ms%idx_temperature)%c, s_rho, eos, pref, &
-                                              z_out, fld_pool(1), fld_pool(nc + 1), &
-                                              fld_pool(2*nc + 1), diag_density_zo, &
-                                              diag_density_zn, diag_density_dzn)
-            call field_pool_release("diag_density")
-            diag_density_ready = diag_density_share
-         end if
+         call density_classes_find(ms, eos, pref, z_out, nx, ny, nz, n)
          call remap_overlap_flat_impl(nx, ny, nz, n_bin, n, ms%h_layer, layer_buf, output_buf, &
                                       is_extensive, diag_remap_method, .false., &
                                       DIAG_MISSING_VALUE, diag_density_zo, diag_density_zn, &
@@ -2991,6 +2998,145 @@ contains
                                        layer_buf, output_buf, is_extensive, &
                                        diag_remap_method, nwork, nlev, nblk, col_pool)
    end subroutine remap_state_to_density
+
+   subroutine density_classes_find(ms, eos, pref, rho_tgt, nx, ny, nz, n)
+      !! Fill the interface depths of the density classes (`diag_density_zo` / `zn` / `dzn`) from the
+      !! state, once per sharing window.
+      type(multilayer_state_t), intent(in), target :: ms
+      type(eos_t), intent(in) :: eos
+      real(wp), intent(in) :: pref
+      real(wp), intent(in) :: rho_tgt(:)
+      integer, intent(in) :: nx, ny, nz, n
+      integer(int64) :: nc
+      integer :: n_bin
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
+
+      n_bin = size(rho_tgt)
+      call diag_density_workspace_ensure(nx, ny, n, n_bin)
+      if (diag_density_ready) return
+      call density_salinity(ms, s_rho)
+      nc = int(nx, int64)*ny*nz
+      call field_pool_acquire(3*nc, 0_int64, "diag_density")
+      call density_interfaces_flat_impl(nx, ny, nz, n, n_bin, ms%h_layer, &
+                                        ms%tracers(ms%idx_temperature)%c, s_rho, eos, pref, &
+                                        rho_tgt, fld_pool(1), fld_pool(nc + 1), &
+                                        fld_pool(2*nc + 1), diag_density_zo, &
+                                        diag_density_zn, diag_density_dzn)
+      call field_pool_release("diag_density")
+      diag_density_ready = diag_density_share
+   end subroutine density_classes_find
+
+   subroutine remap_layer_to_density_u(state_handle, z_out, layer_buf, output_buf, is_extensive)
+      !! `remap_layer_to_density` for a transport through the west faces (`umo`, `uhGM`): see
+      !! `remap_face_to_density`.  `is_extensive` is always true for such a field.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(in) :: z_out(:)
+      real(wp), intent(in) :: layer_buf(:, :, :)
+      real(wp), intent(inout) :: output_buf(:, :, :)
+      logical, intent(in) :: is_extensive
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call remap_face_to_density(state%multilayer, state%eos, state%vcoord%rho_ref_pressure, z_out, &
+                                    1, 0, layer_buf, output_buf, is_extensive)
+      end select
+   end subroutine remap_layer_to_density_u
+
+   subroutine remap_layer_to_density_v(state_handle, z_out, layer_buf, output_buf, is_extensive)
+      !! `remap_layer_to_density` for a transport through the south faces (`vmo`, `vhGM`): see
+      !! `remap_face_to_density`.  `is_extensive` is always true for such a field.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(in) :: z_out(:)
+      real(wp), intent(in) :: layer_buf(:, :, :)
+      real(wp), intent(inout) :: output_buf(:, :, :)
+      logical, intent(in) :: is_extensive
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call remap_face_to_density(state%multilayer, state%eos, state%vcoord%rho_ref_pressure, z_out, &
+                                    0, 1, layer_buf, output_buf, is_extensive)
+      end select
+   end subroutine remap_layer_to_density_v
+
+   subroutine remap_face_to_density(ms, eos, pref, z_out, di, dj, layer_buf, output_buf, is_extensive)
+      !! Transport per layer through a face -> transport per density class.  Layer and class
+      !! thicknesses at the face are the means of the two cells beside it, and a layer's transport is
+      !! uniform over its thickness: MOM6 `vertically_reintegrate_field`, so `vmo` on density classes
+      !! compares with MOM6's `rho2` output.  The sum over the classes is the sum over the layers.
+      !! A one-layer state takes the cell remap (the class search needs two layers).
+      type(multilayer_state_t), intent(in), target :: ms
+      type(eos_t), intent(in) :: eos
+      real(wp), intent(in) :: pref
+      real(wp), intent(in) :: z_out(:)
+      integer, intent(in) :: di, dj
+         !! Offset of the cell across the face: `(1, 0)` west, `(0, 1)` south.
+      real(wp), intent(in) :: layer_buf(:, :, :)
+      real(wp), intent(inout) :: output_buf(:, :, :)
+      logical, intent(in) :: is_extensive
+      integer :: nx, ny, nz, n, n_bin
+
+      nx = size(layer_buf, 1)
+      ny = size(layer_buf, 2)
+      nz = size(layer_buf, 3)
+      n_bin = size(z_out)
+      if (ms%idx_temperature <= 0 .or. ms%idx_salinity <= 0 .or. nz < 2 .or. .not. is_extensive .or. &
+          .not. all(shape(ms%h_layer) == [nx, ny, nz])) then
+         call remap_state_to_density(ms, eos, pref, z_out, layer_buf, output_buf, is_extensive)
+         return
+      end if
+      n = max(nz, n_bin)
+      call density_classes_find(ms, eos, pref, z_out, nx, ny, nz, n)
+      call remap_face_to_density_impl(nx, ny, nz, n, n_bin, di, dj, diag_density_zo, diag_density_zn, &
+                                      layer_buf, output_buf)
+   end subroutine remap_face_to_density
+
+   pure subroutine remap_face_to_density_impl(nx, ny, nz, n, n_bin, di, dj, zo, zn, flux, out)
+      !! `out(m)` = sum over the layers of `flux` times the share of the layer inside class `m`.  The
+      !! interfaces at the face are the means of the two cells' (`zo` layers, `zn` classes, both
+      !! top-down).  The first class is open upward and the last one downward, and a layer without
+      !! thickness goes whole to the class it lies in, so no transport is lost.
+      integer, intent(in) :: nx, ny, nz, n, n_bin, di, dj
+      real(wp), intent(in) :: zo(nx, ny, n), zn(nx, ny, n_bin)
+      real(wp), intent(in) :: flux(nx, ny, nz)
+         !! Bottom-up, as every layer buffer.
+      real(wp), intent(inout) :: out(nx, ny, n_bin)
+      integer :: i, j, m, k, i2, j2, lo, hi, mid
+      real(wp) :: z_lo, z_hi, top, bot, acc
+
+      do concurrent(j=1:ny, m=1:n_bin, i=1:nx) &
+         local(k, i2, j2, lo, hi, mid, z_lo, z_hi, top, bot, acc)
+         i2 = max(i - di, 1)
+         j2 = max(j - dj, 1)
+         z_lo = -1.0_wp
+         if (m > 1) z_lo = 0.5_wp*(zn(i, j, m - 1) + zn(i2, j2, m - 1))
+         z_hi = huge(1.0_wp)
+         if (m < n_bin) z_hi = 0.5_wp*(zn(i, j, m) + zn(i2, j2, m))
+         acc = 0.0_wp
+         if (z_hi > z_lo) then
+            ! First layer whose lower interface is not above the class (nz + 1 if none).
+            lo = 0
+            hi = nz + 1
+            do while (hi - lo > 1)
+               mid = (lo + hi)/2
+               if (0.5_wp*(zo(i, j, mid) + zo(i2, j2, mid)) >= z_lo) then
+                  hi = mid
+               else
+                  lo = mid
+               end if
+            end do
+            do k = hi, nz
+               top = 0.0_wp
+               if (k > 1) top = 0.5_wp*(zo(i, j, k - 1) + zo(i2, j2, k - 1))
+               if (top >= z_hi) exit
+               bot = 0.5_wp*(zo(i, j, k) + zo(i2, j2, k))
+               if (bot > top) then
+                  acc = acc + flux(i, j, nz - k + 1)*max(min(bot, z_hi) - max(top, z_lo), 0.0_wp)/(bot - top)
+               else if (top >= z_lo) then
+                  acc = acc + flux(i, j, nz - k + 1)
+               end if
+            end do
+         end if
+         out(i, j, m) = acc
+      end do
+   end subroutine remap_face_to_density_impl
 
    pure subroutine density_interfaces_flat_impl(nx, ny, nz, n, n_bin, h_layer, hT, hS, eos, rho_ref_p, &
                                                 rho_tgt, rhoc, rhoL, rhoR, zo, zn, dzn)

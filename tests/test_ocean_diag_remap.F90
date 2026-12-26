@@ -28,6 +28,8 @@ module test_ocean_diag_remap
                                    remap_layer_to_z, &
                                    remap_layer_to_sigma, remap_layer_to_zstar, &
                                    remap_layer_to_density, &
+                                   remap_layer_to_density_u, remap_layer_to_density_v, &
+                                   DIAG_FACE_NONE, DIAG_FACE_U, DIAG_FACE_V, &
                                    set_diag_remap_method, set_diag_mask_vanished, &
                                    set_diag_remap_flat, coord_remap_proc, set_diag_col_nwork, &
                                    diag_density_share_begin, diag_density_share_end
@@ -63,6 +65,8 @@ contains
                   new_unittest("diag_remap_flat_matches_column", test_flat_matches_column), &
                   new_unittest("diag_remap_density_flat_matches_column", test_density_flat_matches_column), &
                   new_unittest("diag_remap_density_share", test_density_share), &
+                  new_unittest("diag_remap_density_face_split", test_density_face_split), &
+                  new_unittest("diag_remap_density_face_conserves", test_density_face_conserves), &
                   new_unittest("diag_remap_deep_column_nwork_invariance", test_deep_nwork), &
                   new_unittest("diag_remap_on_device_finite", test_on_device), &
                   new_unittest("diag_dispatch_honors_is_extensive", test_dispatch_extensive), &
@@ -611,6 +615,99 @@ contains
       call diag_density_share_end()
       call state%destroy()
    end subroutine test_density_share
+
+   subroutine test_density_face_split(error)
+      !! A transport through a face is sorted by the water on BOTH sides (MOM6
+      !! `vertically_reintegrate_field`).  Three 10 m layers, one side wholly in the light class, the
+      !! other wholly in the dense one: the class boundary is at (30 + 0)/2 = 15 m, so of 56, 34, 12
+      !! (surface first) the light class takes 56 + 34/2 = 73 and the dense one 29.  The remap of a
+      !! cell field puts all 102 in one class.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      real(wp), allocatable :: layer_buf(:, :, :), a(:, :, :)
+      real(wp), parameter :: RHO_TGT(2) = [1024.0_wp, 1026.0_wp]
+      procedure(diag_remap_proc), pointer :: remap
+      integer :: it, i, j
+      checks: block
+         call setup_state(grid, state)
+         call set_uniform_TS(state, [0.0_wp, 0.0_wp, 0.0_wp])
+         it = state%multilayer%idx_temperature
+         allocate (layer_buf, mold=state%multilayer%h_layer)
+         allocate (a(size(layer_buf, 1), size(layer_buf, 2), 2))
+         layer_buf(:, :, 1) = 12.0_wp
+         layer_buf(:, :, 2) = 34.0_wp
+         layer_buf(:, :, 3) = 56.0_wp
+
+         do j = 3, size(a, 2)      ! light north of the south face of row 3
+            state%multilayer%tracers(it)%c(:, j, :) = 2.0_wp
+         end do
+         call coord_remap_proc(DIAG_VGRID_DENSITY, remap, face=DIAG_FACE_V)
+         call check(error, associated(remap, remap_layer_to_density_v), "a v-face transport takes the v-face remap")
+         if (allocated(error)) exit checks
+         call remap(state, RHO_TGT, layer_buf, a, .true.)
+         call check(error, all(abs(a(2, 3, :) - [73.0_wp, 29.0_wp]) < 1.0e-10_wp), "v face between light and dense water")
+         if (allocated(error)) exit checks
+         call check(error, all(abs(a(2, 4, :) - [102.0_wp, 0.0_wp]) < 1.0e-10_wp), "v face inside the light water")
+         if (allocated(error)) exit checks
+         call check(error, all(abs(a(2, 2, :) - [0.0_wp, 102.0_wp]) < 1.0e-10_wp), "v face inside the dense water")
+         if (allocated(error)) exit checks
+
+         state%multilayer%tracers(it)%c = 0.0_wp
+         do i = 3, size(a, 1)      ! light east of the west face of column 3
+            state%multilayer%tracers(it)%c(i, :, :) = 2.0_wp
+         end do
+         call coord_remap_proc(DIAG_VGRID_DENSITY, remap, face=DIAG_FACE_U)
+         call check(error, associated(remap, remap_layer_to_density_u), "a u-face transport takes the u-face remap")
+         if (allocated(error)) exit checks
+         call remap(state, RHO_TGT, layer_buf, a, .true.)
+         call check(error, all(abs(a(3, 2, :) - [73.0_wp, 29.0_wp]) < 1.0e-10_wp), "u face between light and dense water")
+         if (allocated(error)) exit checks
+
+         call coord_remap_proc(DIAG_VGRID_DENSITY, remap, face=DIAG_FACE_NONE)
+         call check(error, associated(remap, remap_layer_to_density), "a cell field keeps the cell remap")
+      end block checks
+      call state%destroy()
+   end subroutine test_density_face_split
+
+   subroutine test_density_face_conserves(error)
+      !! The classes of a face hold the whole transport of the face, also where a layer has vanished
+      !! on one or both sides or the neighbour is land: `density_case` (inversions, vanished layers,
+      !! a land column), fewer (1), comparable (5) and more (16) classes than layers.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZL = 12
+      integer, parameter :: NOUT(3) = [1, 5, 16]
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      real(wp), allocatable :: f(:, :, :), a(:, :, :), b(:, :, :), rho_tgt(:)
+      real(wp) :: rmin, rmax, err
+      integer :: io, m, n1, n2, i, j
+      checks: block
+         call density_case(grid, state, NZL, f)
+         n1 = size(f, 1)
+         n2 = size(f, 2)
+         rmin = eos_density_point(state%eos, 13.0_wp, 0.0_wp, state%vcoord%rho_ref_pressure)
+         rmax = eos_density_point(state%eos, 0.0_wp, 0.6_wp, state%vcoord%rho_ref_pressure)
+         do io = 1, 3
+            if (allocated(a)) deallocate (a, b, rho_tgt)
+            allocate (a(n1, n2, NOUT(io)), b(n1, n2, NOUT(io)), rho_tgt(NOUT(io)))
+            do m = 1, NOUT(io)
+               rho_tgt(m) = rmin + (rmax - rmin)*(1.2_wp*real(m, wp)/real(NOUT(io) + 1, wp) - 0.1_wp)
+            end do
+            call remap_layer_to_density_u(state, rho_tgt, f, a, .true.)
+            call remap_layer_to_density_v(state, rho_tgt, f, b, .true.)
+            err = 0.0_wp
+            do j = 1, n2
+               do i = 1, n1
+                  err = max(err, abs(sum(a(i, j, :)) - sum(f(i, j, :))), abs(sum(b(i, j, :)) - sum(f(i, j, :))))
+               end do
+            end do
+            call check(error, err < 1.0e-11_wp*maxval(abs(f))*real(NZL, wp), "the classes must hold the whole transport")
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+      call state%destroy()
+   end subroutine test_density_face_conserves
 
    subroutine test_flat_matches_column(error)
       !! The flat thread-per-target-cell kernel (the default for PCM / PLM /
