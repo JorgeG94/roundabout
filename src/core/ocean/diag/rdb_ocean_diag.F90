@@ -21,7 +21,7 @@ module rdb_ocean_diag
    !!   3. **Vanished layers are missing, not zero** (NaN in the buffer,
    !!      excluded from console min/max/mean, zero weight in a remap); see
    !!      the consumer table in `docs/codebase/CONTRACTS.md`.
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_quiet_nan, ieee_value
    use, intrinsic :: iso_fortran_env, only: int64, real32
    use pic_logger, only: logger => global_logger
    use rdb_calendar, only: date_t, next_month_start
@@ -1224,7 +1224,10 @@ contains
       !!
       !! With `v%mask` allocated, the sample is multiplied by the mask weight (broadcast across z)
       !! before folding, so zero-weight cells add nothing to MEAN / INTEGRAL. MAX / MIN take masked
-      !! cells as `-huge` / `+huge` so they never win; masked output stays at the seed value.
+      !! cells as `-huge` / `+huge` so they never win.
+      !!
+      !! One `DIAG_MISSING_VALUE` sample makes the cell missing for the whole window: the sentinel
+      !! is not data, and added to a sum it gave means of order 1e18 beside the bed.
       type(diag_var_t), intent(inout) :: v
       real(wp), intent(in) :: dt
       if (.not. allocated(v%accumulator)) return
@@ -1255,15 +1258,27 @@ contains
       select case (time_op)
       case (DIAG_OP_MEAN, DIAG_OP_INTEGRAL)
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            accum(i, j, k) = accum(i, j, k) + out(i, j, k)*dt
+            if (is_missing(out(i, j, k)) .or. is_missing(accum(i, j, k))) then
+               accum(i, j, k) = DIAG_MISSING_VALUE
+            else
+               accum(i, j, k) = accum(i, j, k) + out(i, j, k)*dt
+            end if
          end do
       case (DIAG_OP_MAX)
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            accum(i, j, k) = max(accum(i, j, k), out(i, j, k))
+            if (is_missing(out(i, j, k)) .or. is_missing(accum(i, j, k))) then
+               accum(i, j, k) = DIAG_MISSING_VALUE
+            else
+               accum(i, j, k) = max(accum(i, j, k), out(i, j, k))
+            end if
          end do
       case (DIAG_OP_MIN)
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            accum(i, j, k) = min(accum(i, j, k), out(i, j, k))
+            if (is_missing(out(i, j, k)) .or. is_missing(accum(i, j, k))) then
+               accum(i, j, k) = DIAG_MISSING_VALUE
+            else
+               accum(i, j, k) = min(accum(i, j, k), out(i, j, k))
+            end if
          end do
       case default
          ! INSTANT and unknown ops don't accumulate; `fold_sample` already returns early when
@@ -1292,15 +1307,24 @@ contains
       select case (time_op)
       case (DIAG_OP_MEAN, DIAG_OP_INTEGRAL)
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            accum(i, j, k) = accum(i, j, k) + &
-                             weight(i, j)*out(i, j, k)*dt
+            if ((weight(i, j) > 0.0_wp .and. is_missing(out(i, j, k))) .or. &
+                is_missing(accum(i, j, k))) then
+               accum(i, j, k) = DIAG_MISSING_VALUE
+            else
+               accum(i, j, k) = accum(i, j, k) + &
+                                weight(i, j)*out(i, j, k)*dt
+            end if
          end do
       case (DIAG_OP_MAX)
          do concurrent(k=1:nz, j=1:ny, i=1:nx) &
             local(w)
             w = weight(i, j)
             if (w > 0.0_wp) then
-               accum(i, j, k) = max(accum(i, j, k), out(i, j, k))
+               if (is_missing(out(i, j, k)) .or. is_missing(accum(i, j, k))) then
+                  accum(i, j, k) = DIAG_MISSING_VALUE
+               else
+                  accum(i, j, k) = max(accum(i, j, k), out(i, j, k))
+               end if
             end if
          end do
       case (DIAG_OP_MIN)
@@ -1308,13 +1332,25 @@ contains
             local(w)
             w = weight(i, j)
             if (w > 0.0_wp) then
-               accum(i, j, k) = min(accum(i, j, k), out(i, j, k))
+               if (is_missing(out(i, j, k)) .or. is_missing(accum(i, j, k))) then
+                  accum(i, j, k) = DIAG_MISSING_VALUE
+               else
+                  accum(i, j, k) = min(accum(i, j, k), out(i, j, k))
+               end if
             end if
          end do
       case default
          ! INSTANT and unknown ops don't accumulate (caller-gated).
       end select
    end subroutine fold_sample_masked_impl
+
+   pure elemental function is_missing(x) result(yes)
+      !$acc routine seq
+      !! Is `x` the missing-value sentinel? NaN is not: it spreads through a sum by itself.
+      real(wp), intent(in) :: x
+      logical :: yes
+      yes = (x == DIAG_MISSING_VALUE)
+   end function is_missing
 
    subroutine finalise_accumulator(v)
       !! Copy the accumulator into `output_buffer`.  Called at
@@ -1323,7 +1359,7 @@ contains
       !!
       !! MEAN     -> `accumulator / dt_accum`  (dt-weighted time mean)
       !! INTEGRAL -> `accumulator`             (raw cumulative integral)
-      !! MAX/MIN  -> `accumulator`             (running extremum)
+      !! MAX/MIN  -> `accumulator`             (running extremum; NaN where no sample was finite)
       type(diag_var_t), intent(inout) :: v
       real(wp), parameter :: TINY_DT = 1.0e-12_wp
       if (.not. allocated(v%accumulator)) return
@@ -1333,8 +1369,11 @@ contains
          if (v%dt_accum < TINY_DT) return
          call finalise_scale_impl(v%output_buffer, v%accumulator, &
                                   1.0_wp/v%dt_accum)
-      case (DIAG_OP_INTEGRAL, DIAG_OP_MAX, DIAG_OP_MIN)
+      case (DIAG_OP_INTEGRAL)
          call finalise_copy_impl(v%output_buffer, v%accumulator)
+      case (DIAG_OP_MAX, DIAG_OP_MIN)
+         call finalise_extremum_impl(size(v%accumulator, 1), size(v%accumulator, 2), size(v%accumulator, 3), &
+                                     v%output_buffer, v%accumulator, ieee_value(0.0_wp, ieee_quiet_nan))
       case default
          return
       end select
@@ -1355,9 +1394,30 @@ contains
       ny = size(out, 2)
       nz = size(out, 3)
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         out(i, j, k) = accum(i, j, k)*scale_factor
+         if (is_missing(accum(i, j, k))) then
+            out(i, j, k) = DIAG_MISSING_VALUE
+         else
+            out(i, j, k) = accum(i, j, k)*scale_factor
+         end if
       end do
    end subroutine finalise_scale_impl
+
+   pure subroutine finalise_extremum_impl(nx, ny, nz, out, accum, no_sample)
+      !! Device-side copy of a running extremum. A cell still at its `-huge` / `+huge` seed (land,
+      !! or outside the region mask) becomes `no_sample`; in single precision it read as infinity.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(inout) :: out(nx, ny, nz)
+      real(wp), intent(in) :: accum(nx, ny, nz)
+      real(wp), intent(in) :: no_sample
+      integer :: i, j, k
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         if (abs(accum(i, j, k)) >= huge(0.0_wp)) then
+            out(i, j, k) = no_sample
+         else
+            out(i, j, k) = accum(i, j, k)
+         end if
+      end do
+   end subroutine finalise_extremum_impl
 
    pure subroutine finalise_copy_impl(out, accum)
       ! assumed-shape-ok: diag finalise — fires once per output frame (cadence-bounded).
