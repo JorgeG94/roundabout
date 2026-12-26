@@ -58,6 +58,7 @@ give `--end S`.
 ```toml
 [ocean.atm_slab]
 enable = true
+height = 500.0            # a thin layer answers the surface fluxes; the default is 2000 m
 relax_time = 21600.0
 flux_reference = "file"
 shf_ref_file = "INPUT/slab_ref.nc"
@@ -91,7 +92,7 @@ not hold the slab at the file air in general, for two reasons:
   daily means) stays in the slab's forcing.
 
 An idealised case shows the size: a closed 20 x 10 degree basin, 50 m deep, no ice, ten
-days, daily means, default height and relaxation time, one rank on a CPU. The numbers
+days, daily means, a 500 m layer, `relax_time = 21600`, one rank on a CPU. The numbers
 are area means over the ten days, relative to the paired run or the file air. "Weather" is
 a wave of 4 K and 2 g/kg, 20 degrees long, that moves east with a period of 5 days.
 
@@ -108,8 +109,7 @@ the relaxation lag.
 
 On the global 1-degree OM3 case (JRA55-do 1991, CICE ice, 30 days from an ice-free start,
 daily means, `relax_time = 21600`) the reference takes most of the offset away and leaves
-one of the opposite sign. Ocean means against the paired run, days 21 to 30, before the
-fix for negative humidity (cold Arctic cells went below zero with the reference):
+one of the opposite sign. Ocean means against the paired run, days 21 to 30:
 
 | Height | Reference | Air (K) | Humidity (g/kg) | Latent heat loss (W/m2) | SST on day 30 (K) |
 |---|---|---|---|---|---|
@@ -117,6 +117,20 @@ fix for negative humidity (cold Arctic cells went below zero with the reference)
 | 500 m | daily means | -0.19 | -0.14 | +2.8 | -0.06 |
 | 2000 m | none | -0.10 | +0.15 | -2.8 | +0.04 |
 | 2000 m | daily means | -0.24 | -0.17 | +3.9 | -0.07 |
+
+The same case over a full year, with a year of daily means as the reference. Year means
+against the paired run, and in the last three columns the means of days 336 to 365:
+
+| Height | Reference | Air (K) | Humidity (g/kg) | Latent heat loss (W/m2) | SST, last 30 days (K) | Arctic ice volume | Antarctic ice volume |
+|---|---|---|---|---|---|---|---|
+| 500 m | daily means | -0.17 | -0.15 | +1.7 | -0.13 | +1.6 % | +6.9 % |
+| 2000 m | none | -0.07 | +0.17 | -2.6 | +0.06 | -0.2 % | +5.4 % |
+
+The surface temperature offset stays near +0.06 K at 2000 m without a reference from the
+second quarter on; at 500 m with one it still falls by about 0.04 K in 100 days.
+
+The global numbers are provisional: they come from the branch that added the reference and
+are to be rerun on the code that merges.
 
 What is left is largest near the coasts, where the wind brings in land air. Before a
 long run, compare `aslab_dt`, `aslab_dq` and the surface temperature with the paired run.
