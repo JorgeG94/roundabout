@@ -26,7 +26,7 @@ module rdb_ocean_diag_netcdf
                             nc_put_var_3d_slice, nc_put_var_4d_slice, &
                             nc_put_var_3d_slice_r4, nc_put_var_4d_slice_r4, &
                             rdb_def_var_1d, NC_WP, NC_R4
-   use rdb_ocean_diag, only: ocean_diag_t, diag_var_t, DIAG_MISSING_VALUE, cadence_is_monthly
+   use rdb_ocean_diag, only: ocean_diag_t, diag_var_t, DIAG_MISSING_VALUE, DIAG_VGRID_GLOBAL, cadence_is_monthly
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IO
    implicit none
    private
@@ -199,11 +199,16 @@ contains
          if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
       end if
 
-      ! Spatial dims from var 1's output buffer (all vars share the
-      ! same horizontal extent).
+      ! Spatial dims from var 1 (all vars share the same horizontal extent; a global scalar has it
+      ! in the plane it reduces).
       if (diag%nvars > 0) then
-         n1 = size(diag%vars(1)%output_buffer, 1)
-         n2 = size(diag%vars(1)%output_buffer, 2)
+         if (diag%vars(1)%output_vgrid == DIAG_VGRID_GLOBAL) then
+            n1 = size(diag%vars(1)%layer_buffer, 1)
+            n2 = size(diag%vars(1)%layer_buffer, 2)
+         else
+            n1 = size(diag%vars(1)%output_buffer, 1)
+            n2 = size(diag%vars(1)%output_buffer, 2)
+         end if
          call nc_def_dim(diag%nc_stream%ncid, "x", n1, diag%nc_stream%x_dimid, ierr=local_ierr)
          if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
          call nc_def_dim(diag%nc_stream%ncid, "y", n2, diag%nc_stream%y_dimid, ierr=local_ierr)
@@ -229,8 +234,12 @@ contains
                             "long_name", "time", ierr=local_ierr)
             if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
 
-            ! Data var: (x, y, time) for 2D; (x, y, z_<name>, time) for 3D.
-            if (n3 == 1) then
+            ! Data var: (time) for a global scalar, always double; (x, y, time) for 2D;
+            ! (x, y, z_<name>, time) for 3D.
+            if (v%output_vgrid == DIAG_VGRID_GLOBAL) then
+               call rdb_def_var_1d(diag%nc_stream%ncid, trim(v%name), v%nc_time_dimid, v%nc_varid, ierr=local_ierr)
+               if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
+            else if (n3 == 1) then
                call nc_def_var_3d(diag%nc_stream%ncid, trim(v%name), &
                                   [diag%nc_stream%x_dimid, diag%nc_stream%y_dimid, &
                                    v%nc_time_dimid], v%nc_varid, &
@@ -373,7 +382,10 @@ contains
                           "writing diag time coord for "//trim(v%name))
 
             n3 = size(v%output_buffer, 3)
-            if (d%nc_stream%xtype == NC_R4 .and. allocated(d%nc_stream%stage)) then
+            if (v%output_vgrid == DIAG_VGRID_GLOBAL) then
+               call nc_check(nf90_put_var(d%nc_stream%ncid, v%nc_varid, v%output_buffer(:, 1, 1), &
+                                          start=[ti], count=[1]), "writing "//trim(v%name))
+            else if (d%nc_stream%xtype == NC_R4 .and. allocated(d%nc_stream%stage)) then
                ! Convert fp64 -> fp32 in the shared host staging buffer, then hand real32 data to
                ! a real32 variable. Handing the fp64 buffer straight to an NF90_FLOAT variable
                ! would work (netcdf converts internally) but doubles the bytes crossing into the

@@ -910,6 +910,62 @@ are NaN on land and in vanished layers. The surface water and heat fields need
      - layer
      - As above, by the vertical remap. Needs a ``[vcoord] vcoord_type`` that remaps.
 
+Derived: global scalars
+-----------------------
+
+One number per output time, with the names of MOM6. In the file each is a
+variable of time alone, always in double precision. The sums run over the wet
+cells of the whole domain and do not depend on the number of MPI ranks, so every
+rank's file has the same values. Intervals and time operators work as for any
+other field (``total_hfds:1d:mean``). A total needs what its field needs.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 14 46
+
+   * - Name
+     - Units
+     - Meaning
+   * - ``masso``
+     - kg
+     - Mass of the ocean: ``rho0`` times its volume.
+   * - ``thetaoga``, ``soga``
+     - degC, psu
+     - Mean potential temperature and practical salinity, weighted by volume.
+   * - ``tosga``, ``sosga``
+     - degC, psu
+     - Mean sea-surface temperature and salinity, weighted by area.
+   * - ``total_wfo``, ``total_PRCmE``
+     - kg s-1
+     - All the water that crosses the surface.
+   * - ``total_precip``, ``total_lprec``, ``total_prsn``, ``total_evs``
+     - kg s-1
+     - Rain plus snow, rain, snow, and evaporation (negative when water leaves).
+   * - ``total_friver``, ``total_lrunoff``, ``total_ficeberg``, ``total_frunoff``
+     - kg s-1
+     - Liquid runoff (first two) and frozen runoff (last two).
+   * - ``total_fsitherm``, ``total_icemelt``
+     - kg s-1
+     - Sea-ice melt. Needs ``[ocean.ice] enable``.
+   * - ``total_net_massin``, ``total_net_massout``
+     - kg s-1
+     - Totals of ``net_massin`` and ``net_massout``.
+   * - ``total_heat_content_massin``, ``total_hfevapds``
+     - W
+     - Heat content, relative to 0 degC, of the water that enters and that leaves.
+   * - ``total_hfds``, ``total_rsntds``, ``total_rlntds``, ``total_hflso``, ``total_hfsso``, ``total_hfsnthermds``, ``total_hfibthermds``, ``total_seaice_melt_heat``
+     - W
+     - Totals of the fields of the same name.
+   * - ``total_lat_evap``
+     - W
+     - Latent heat of evaporation: ``hflso`` without the melting of snow and frozen runoff.
+   * - ``total_salt_flux``, ``total_salt_Flux_In``, ``total_salt_Flux_Added``
+     - kg s-1
+     - Totals of ``salt_flux``, ``salt_flux_ice`` and ``salt_flux_added``.
+   * - ``salt_flux_global_restoring_adjustment``
+     - kg m-2 s-1
+     - Mean the salinity restoring subtracts to have no net flux; 0 when it balances by scaling, as in OM3.
+
 Derived: ice-shelf cavity
 -------------------------
 
