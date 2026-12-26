@@ -76,6 +76,7 @@ contains
                   new_unittest("tidal_edge_bt_halo_refused", test_tidal_edge_bt_halo_refused), &
                   new_unittest("periodic_y_needs_uniform_grid", test_periodic_y_needs_uniform_grid), &
                   new_unittest("diag_requests_z", test_diag_requests_z), &
+                  new_unittest("diag_list_long", test_diag_list_long), &
                   new_unittest("diag_density_requires_rho_levels", test_diag_density_requires_rho_levels), &
                   new_unittest("ice_hlim_count_leading_run", test_ice_hlim_count_leading_run), &
                   new_unittest("ice_hlim_spec_validity", test_ice_hlim_spec_validity), &
@@ -1703,6 +1704,29 @@ contains
       call check(error,.not. (diag_requests_z("") .or. diag_requests_z("temperature:zstar u:z*:mean zoo:mean")), &
                  "':zstar', ':z*' and names must not count as ':z'")
    end subroutine test_diag_requests_z
+
+   subroutine test_diag_list_long(error)
+      !! An output list of the size OM3 writes (120 entries, over 3000 characters) is read whole:
+      !! the length, the first and the last entry all survive.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: N_ENTRY = 120
+      type(config_t) :: cfg
+      character(len=:), allocatable :: list
+      character(len=32) :: entry
+      integer :: i, stat
+      list = ""
+      do i = 1, N_ENTRY
+         write (entry, "(A,I3.3)") "SST:monthly:mean:as=sst_", i
+         list = list//trim(entry)//" "
+      end do
+      call check(error, len_trim(list) > 3000, "the list must be longer than the old 512")
+      if (allocated(error)) return
+      call read_config_from_toml_string(SIM_GRID//"[ocean.diag]"//NL//"diags = '"//trim(list)//"'"//NL, &
+                                        cfg, ierr=stat)
+      call check(error, stat, OCEAN_STATUS_OK, "a long diags list must be read")
+      if (allocated(error)) return
+      call check(error, trim(cfg%ocean%diag%diags) == trim(list), "the list must arrive whole")
+   end subroutine test_diag_list_long
 
    subroutine test_diag_density_requires_rho_levels(error)
       !! PR-9 §9.5 / §5B guard.  Density bins have no auto-fill (unlike
