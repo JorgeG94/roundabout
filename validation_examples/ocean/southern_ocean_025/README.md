@@ -1,5 +1,8 @@
 # Southern Ocean 1/4 degree, wind-forced, 4-GPU MPI — eddy-resolving ACC
 
+> **Measured before the closed-face velocity remap was corrected.** The runs on this page set
+> `zfixed_closed_faces = true`, and the old remap wore the currents down. None has been repeated yet.
+
 `southern_ocean_025_wind.toml` scales `../southern_ocean_1deg/southern_ocean_1deg_wind.toml`
 from MOM6's **OM_1deg** to MOM6's **OM4_025** tripolar geometry — the same
 Antarctic-to-~30 S cut, the same north sponge, the same wind source and
