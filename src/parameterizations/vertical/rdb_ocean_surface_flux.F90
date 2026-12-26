@@ -559,6 +559,12 @@ module rdb_ocean_surface_flux
       ! ---- Surface flux diagnostics (`rdb_ocean_surface_flux_diag`) ----
       integer :: diag_therm_ratio = 1
          !! `[ocean.vmix] dt_therm_ratio`, latched for the registration checks.
+      logical :: diag_sw_chl = .false.
+         !! `[ocean.thermo] sw_scheme = "manizza05"`, latched for the registration checks.
+      logical :: diag_sw_from_qsw = .false.
+         !! `[ocean.thermo] sw_source = "q_sw"`, latched for the registration checks.
+      real(wp) :: diag_dt_therm = 0.0_wp
+         !! Length of the current thermodynamic step (s), set by the engine before the diagnostics.
       logical :: diag_thermo = .false.
          !! `[ocean.thermo] enable_thermodynamics`, latched for the registration checks.
       logical :: diag_components_set = .false.
