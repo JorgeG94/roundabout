@@ -194,7 +194,7 @@ module rdb_ocean_diag
       character(len=128) :: long_name = ""
          !! CF-compliant long_name attribute.
       character(len=32)  :: units = ""
-      character(len=64)  :: standard_name = ""
+      character(len=80)  :: standard_name = ""
 
       ! ---- Source binding ----
       ! Procedure pointer to the per-var fill routine. Set at `register` time by the slot that

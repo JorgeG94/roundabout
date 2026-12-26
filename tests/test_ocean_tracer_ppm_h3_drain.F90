@@ -24,7 +24,7 @@ module test_ocean_tracer_ppm_h3_drain
    use rdb_constants, only: wp
    use rdb_continuity, only: drain_swept_flux_x_h3, drain_swept_flux_x, drain_parabola_x, &
                              drain_fill_conc, continuity_t, continuity_tracer_drain, &
-                             continuity_batch_setup
+                             continuity_batch_setup, advection_diag_request
    use rdb_ocean_load_tracers, only: ocean_load_tracers_register, ocean_load_tracers_seed
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -49,7 +49,8 @@ contains
                   new_unittest("drain_sine_translation_order", test_sine), &
                   new_unittest("drain_step_no_new_extrema", test_step), &
                   new_unittest("drain_periodic_x_seam_halo", test_periodic_x_seam), &
-                  new_unittest("drain_batched_equals_per_tracer", test_batched_equiv) &
+                  new_unittest("drain_batched_equals_per_tracer", test_batched_equiv), &
+                  new_unittest("drain_kept_fluxes_and_variance", test_kept) &
                   ]
    end subroutine collect_ocean_tracer_ppm_h3_drain_tests
 
@@ -478,5 +479,121 @@ contains
          end do
       end block checks
    end subroutine test_batched_equiv
+
+   subroutine test_kept(error)
+      !! The per-tracer and the packed drain keep the same transports and variance production.
+      type(error_type), allocatable, intent(out) :: error
+      call kept_case(0, error)
+      if (allocated(error)) return
+      call kept_case(2, error)
+   end subroutine test_kept
+
+   subroutine kept_case(nbc, error)
+      !! What the drain keeps for `T_adx_2d` and `*_varprod_adv`, in a channel periodic in x with walls
+      !! in y (unit cells, 100 s window). Uniform T = 10: its zonal transport is 10 times the volume
+      !! moved, and advection makes no variance. Structured S: each column changes by the convergence
+      !! of the kept transport, and as the variance fluxes cancel over the closed channel, the
+      !! production adds up to the change of `sum(h S^2)`, a loss.
+      integer, intent(in) :: nbc
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NXP = 24, NYP = 8, NZ = 2, RATIO = 2
+      real(wp), parameter :: H0 = 5.0_wp, WINDOW = 100.0_wp
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(continuity_t) :: ct
+      type(ocean_metrics_t) :: metrics
+      type(ocean_bc_state_t) :: bc
+      integer :: nx, ny, i, j, k, i0, i1, j0, j1
+      real(wp) :: ph, err_col, dcol, dvar, vsum
+      character(len=16) :: tag
+      write (tag, '(a,i0)') " nbc = ", nbc
+      call grid%init(NXP, NYP, NG, 1.0_wp, 1.0_wp)
+      call make_cartesian_metrics(metrics, grid)
+      nx = grid%nx_total
+      ny = grid%ny_total
+      i0 = NG + 1
+      i1 = NG + NXP
+      j0 = NG + 1
+      j1 = NG + NYP
+      ms%nz_ml = NZ
+      call ms%init(grid)
+      ct%windowed_advection = .true.
+      ct%tracer_h3 = .true.
+      call ct%init(grid, nz_ml=NZ)
+      if (nbc > 0) call continuity_batch_setup(ct, ms, nbc)
+      call advection_diag_request(ct, 1, .true., nx, ny, NZ)
+      call advection_diag_request(ct, 2, .true., nx, ny, NZ)
+      ct%t_dyn_rel_adv = WINDOW
+      call ocean_bc_state_init(bc, grid, NZ, n_tracers=size(ms%tracers))
+      bc%periodic_x = .true.
+      bc%periodic_y = .false.
+      bc%north_fold = .false.
+      ms%h_layer = H0
+      do k = 1, NZ
+         do j = 1, ny
+            do i = 1, nx
+               ph = 2.0_wp*PI*real(i - i0, wp)/real(NXP, wp)
+               ms%tracers(ms%idx_salinity)%c(i, j, k) = 2.0_wp + sin(ph) + 0.4_wp*cos(3.0_wp*ph) &
+                                                        + 0.05_wp*real(j - j0, wp) + 0.3_wp*real(k, wp)
+               ms%tracers(ms%idx_temperature)%c(i, j, k) = 10.0_wp
+            end do
+         end do
+      end do
+      ct%uhtr = 1.0_wp
+      ct%vhtr = 0.0_wp
+      do j = j0 + 1, j1
+         do i = 1, nx
+            ph = 2.0_wp*PI*real(i - i0, wp)/real(NXP, wp)
+            ct%vhtr(i, j, :) = 0.8_wp*(1.0_wp + 0.5_wp*sin(ph))
+         end do
+      end do
+      !$acc enter data copyin(ms)
+      call ms%enter_data()
+      !$acc enter data copyin(ct)
+      call ct%enter_data()
+      !$acc enter data copyin(metrics)
+      call metrics%enter_data()
+      !$acc enter data copyin(bc)
+      call continuity_tracer_drain(grid, metrics, ct, ms, RATIO, bc=bc)
+      !$acc update self(ms%tracers(ms%idx_salinity)%c, ct%adv_h0)
+      !$acc update self(ct%adv_diag(1)%fx_2d, ct%adv_diag(1)%varprod)
+      !$acc update self(ct%adv_diag(2)%fx_2d, ct%adv_diag(2)%fy_2d, ct%adv_diag(2)%c0, ct%adv_diag(2)%varprod)
+      !$acc exit data delete(bc)
+      call metrics%exit_data()
+      !$acc exit data delete(metrics)
+      call ct%exit_data()
+      !$acc exit data delete(ct)
+      call ms%exit_data()
+      !$acc exit data delete(ms)
+
+      call check(error, maxval(abs(ct%adv_diag(1)%fx_2d(i0:i1, j0:j1) - 10.0_wp*real(NZ, wp)/WINDOW)) < 1.0e-13_wp, &
+                 "zonal transport of a uniform tracer"//tag)
+      if (.not. allocated(error)) then
+         call check(error, maxval(abs(ct%adv_diag(1)%varprod(i0:i1, j0:j1, :))) < 1.0e-12_wp, &
+                    "a uniform tracer has no variance to lose"//tag)
+      end if
+      associate (c0 => ct%adv_diag(2)%c0, c1 => ms%tracers(ms%idx_salinity)%c, h0 => ct%adv_h0, h1 => ms%h_layer, &
+                 fx => ct%adv_diag(2)%fx_2d, fy => ct%adv_diag(2)%fy_2d)
+         err_col = 0.0_wp
+         do j = j0, j1
+            do i = i0, i1
+               dcol = sum(h1(i, j, :)*c1(i, j, :) - h0(i, j, :)*c0(i, j, :))/WINDOW
+               err_col = max(err_col, abs(dcol + (fx(i + 1, j) - fx(i, j)) + (fy(i, j + 1) - fy(i, j))))
+            end do
+         end do
+         dvar = sum(h1(i0:i1, j0:j1, :)*c1(i0:i1, j0:j1, :)**2 - h0(i0:i1, j0:j1, :)*c0(i0:i1, j0:j1, :)**2)/WINDOW
+      end associate
+      vsum = sum(ct%adv_diag(2)%varprod(i0:i1, j0:j1, :))
+      write (output_unit, '(a,a,es10.3,a,2es13.5)') '  [drain kept]'//tag, '  column error = ', err_col, &
+         '  variance production, change = ', vsum, dvar
+      if (.not. allocated(error)) call check(error, err_col < 1.0e-13_wp, "column budget from the kept transports"//tag)
+      if (.not. allocated(error)) call check(error, dvar < -1.0e-5_wp, "the case must lose variance"//tag)
+      if (.not. allocated(error)) then
+         call check(error, abs(vsum - dvar) < 1.0e-10_wp*abs(dvar) + 1.0e-13_wp, "production is not the variance change"//tag)
+      end if
+      call ct%destroy()
+      call ms%destroy()
+      call destroy_cartesian_metrics(metrics)
+   end subroutine kept_case
 
 end module test_ocean_tracer_ppm_h3_drain

@@ -274,6 +274,8 @@ module rdb_ocean_epbl
       real(wp), allocatable :: kd_int(:, :, :)
          !! EPBL diapycnal diffusivity at interfaces (m^2/s),
          !! (nx, ny, nz+1); zero at bed (k=1) and surface (k=nz+1).
+      real(wp), allocatable :: mstar_used(:, :), mstar_lt(:, :)
+         !! `mstar` of the last mixed-layer iteration, and the part of it the Langmuir enhancement added.
       real(wp), allocatable :: la(:, :)
          !! Turbulent Langmuir number from the last call (diagnostic;
          !! 0 where `use_lt` is off or the column is dry).
@@ -354,6 +356,7 @@ contains
       allocate (this%b0(nx, ny), source=0.0_wp)
       allocate (this%kd_int(nx, ny, nz + 1), source=0.0_wp)
       allocate (this%la(nx, ny), source=0.0_wp)
+      allocate (this%mstar_used(nx, ny), this%mstar_lt(nx, ny), source=0.0_wp)
       allocate (this%tke_wind(nx, ny), source=0.0_wp)
       allocate (this%tke_conv(nx, ny), source=0.0_wp)
       allocate (this%tke_forcing(nx, ny), source=0.0_wp)
@@ -379,6 +382,8 @@ contains
       if (allocated(this%b0)) deallocate (this%b0)
       if (allocated(this%kd_int)) deallocate (this%kd_int)
       if (allocated(this%la)) deallocate (this%la)
+      if (allocated(this%mstar_used)) deallocate (this%mstar_used)
+      if (allocated(this%mstar_lt)) deallocate (this%mstar_lt)
       if (allocated(this%tke_wind)) deallocate (this%tke_wind)
       if (allocated(this%tke_conv)) deallocate (this%tke_conv)
       if (allocated(this%tke_forcing)) deallocate (this%tke_forcing)
@@ -417,7 +422,7 @@ contains
          !$acc enter data copyin(this%kd_int)
       end if
       if (allocated(this%la)) then
-         !$acc enter data copyin(this%la)
+         !$acc enter data copyin(this%la, this%mstar_used, this%mstar_lt)
       end if
       if (allocated(this%tke_wind)) then
          !$acc enter data copyin(this%tke_wind)
@@ -482,7 +487,7 @@ contains
          !$acc exit data delete(this%tke_wind)
       end if
       if (allocated(this%la)) then
-         !$acc exit data delete(this%la)
+         !$acc exit data delete(this%la, this%mstar_used, this%mstar_lt)
       end if
       if (allocated(this%kd_int)) then
          !$acc exit data delete(this%kd_int)
@@ -1006,7 +1011,8 @@ contains
                             runoff_field, ms%h_layer, ms%p_top, this%t0%data, this%s0%data, &
                             this%dpe_t%data, this%dpe_s%data, this%dcolht_t%data, this%dcolht_s%data, &
                             this%ctke_sw%data, ms%k_bot, this%b0, ss%stress_mag, ss%stress_shelf, &
-                            this%f_centre, ms%wet_mask, this%kd_int, this%mld, this%la, this%tke_wind, &
+                            this%f_centre, ms%wet_mask, this%kd_int, this%mld, this%la, &
+                            this%mstar_used, this%mstar_lt, this%tke_wind, &
                             this%tke_conv, this%tke_forcing, this%tke_mixing, this%tke_mech_decay, &
                             this%tke_conv_decay, this%rho0, this%eos, this%rivermix_depth, &
                             this%ustar_min, this%omega_frac, this%omega, this%tke_decay, this%use_lt, &
@@ -1028,6 +1034,7 @@ contains
                                     sw_frac, sw_kappa, wet_mask_field, runoff_field, h_layer, p_top, t0, &
                                     s0, dpe_t, dpe_s, dcolht_t, dcolht_s, ctke_sw, k_bot, b0_fld, &
                                     stress_mag, stress_shelf, f_centre, wet_mask, kd_int, mld, la, &
+                                    mstar_used, mstar_lt, &
                                     tke_wind, tke_conv, tke_forcing, tke_mixing, tke_mech_decay, &
                                     tke_conv_decay, rho0, eos, rivermix_depth, ustar_min, omega_frac, &
                                     omega, tke_decay, use_lt, mld_use_prev_guess, mld_iteration, &
@@ -1082,6 +1089,7 @@ contains
       real(wp), intent(inout) :: kd_int(nx, ny, nz + 1)
       real(wp), intent(inout) :: mld(nx, ny)
       real(wp), intent(inout) :: la(nx, ny)
+      real(wp), intent(inout) :: mstar_used(nx, ny), mstar_lt(nx, ny)
       real(wp), intent(inout) :: tke_wind(nx, ny)
       real(wp), intent(inout) :: tke_conv(nx, ny)
       real(wp), intent(inout) :: tke_forcing(nx, ny)
@@ -1145,7 +1153,7 @@ contains
       real(wp) :: min_mld, max_mld, mld_guess, mld_found
       real(wp) :: dmld_min, dmld_max
       logical :: have_min, have_max
-      real(wp) :: mstar_val, mech_tke, conv_perel, forcing_clip
+      real(wp) :: mstar_val, mstar_add, mech_tke, conv_perel, forcing_clip
       integer :: ki, ka, kb, k_sfc
       real(wp) :: htot, z_int, pres_int, mld_output
       logical :: sfc_connected, sfc_disconnect
@@ -1170,7 +1178,7 @@ contains
                ustar, absf, idecay, mech_in, b0, ctke_sfc, &
                obl_it, n_its, min_mld, max_mld, mld_guess, mld_found, &
                dmld_min, dmld_max, have_min, have_max, &
-               mstar_val, mech_tke, conv_perel, forcing_clip, &
+               mstar_val, mstar_add, mech_tke, conv_perel, forcing_clip, &
                ki, ka, kb, htot, z_int, pres_int, mld_output, &
                sfc_connected, sfc_disconnect, &
                hp_a, dpe_t_a, dpe_s_a, dch_t_a, dch_s_a, &
@@ -1351,6 +1359,8 @@ contains
          ! column; only the surface-layer average inside the MLD
          ! iteration depends on the guess.
          la_val = 0.0_wp
+         mstar_val = 0.0_wp
+         mstar_add = 0.0_wp
          lt_u10 = 0.0_wp
          lt_ustokes = 0.0_wp
          lt_kphil = 0.0_wp
@@ -1405,6 +1415,7 @@ contains
                                     rh18_cs1, rh18_cs2, &
                                     b0, ustar, mld_guess, absf, mstar_val)
                if (use_lt) then
+                  mstar_add = mstar_val
                   la_val = epbl_lf17_la(ustar, la_frac_hbl*mld_guess, &
                                         lt_ustokes, lt_kphil)
                   call epbl_lt_enhance(lt_scheme, lt_enhance_coef, &
@@ -1413,6 +1424,7 @@ contains
                                        lt_lac1, lt_lac2, lt_lac3, &
                                        lt_lac4, lt_lac5, &
                                        la_val, b0, ustar, mld_guess, absf, mstar_val)
+                  mstar_add = mstar_val - mstar_add
                end if
                mech_tke = mstar_val*mech_in
                d_wind = mech_tke
@@ -1746,6 +1758,8 @@ contains
 
          mld(i, j) = mld_found
          la(i, j) = la_val
+         mstar_used(i, j) = mstar_val
+         mstar_lt(i, j) = mstar_add
          if (tke_diags) then
             tke_wind(i, j) = d_wind/dt
             tke_conv(i, j) = d_conv/dt
@@ -1844,7 +1858,7 @@ contains
                + arr_bytes(this%mld) &
                + arr_bytes(this%b0) &
                + arr_bytes(this%kd_int) &
-               + arr_bytes(this%la) &
+               + arr_bytes(this%la) + arr_bytes(this%mstar_used) + arr_bytes(this%mstar_lt) &
                + arr_bytes(this%tke_wind) &
                + arr_bytes(this%tke_conv) &
                + arr_bytes(this%tke_forcing) &

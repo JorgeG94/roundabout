@@ -559,6 +559,14 @@ module rdb_ocean_surface_flux
       ! ---- Surface flux diagnostics (`rdb_ocean_surface_flux_diag`) ----
       integer :: diag_therm_ratio = 1
          !! `[ocean.vmix] dt_therm_ratio`, latched for the registration checks.
+      logical :: diag_sw_chl = .false.
+         !! `[ocean.thermo] sw_scheme = "manizza05"`, latched for the registration checks.
+      logical :: diag_sw = .false.
+         !! The input has penetrating shortwave, latched for the registration checks.
+      logical :: diag_sw_from_qsw = .false.
+         !! `[ocean.thermo] sw_source = "q_sw"`, latched for the registration checks.
+      real(wp) :: diag_dt_therm = 0.0_wp
+         !! Length of the current thermodynamic step (s), set by the engine before the diagnostics.
       logical :: diag_thermo = .false.
          !! `[ocean.thermo] enable_thermodynamics`, latched for the registration checks.
       logical :: diag_components_set = .false.
@@ -1430,6 +1438,7 @@ contains
 
       integer :: nx, ny, nz, idx_T
       logical :: masked
+      real(wp) :: pen
 
       if (present(active)) then
          if (.not. active) return
@@ -1458,6 +1467,86 @@ contains
       if (present(cover_frac)) then
          masked = (size(cover_frac, 1) == nx .and. size(cover_frac, 2) == ny)
       end if
+      if (.not. allocated(ms%sw_absorb)) then
+         call sw_penetration_dispatch(sf, ms, dt, idx_T, nx, ny, nz, masked, cover_frac)
+         return
+      end if
+      ! `rsdoabsorb`: run the kernel on a zeroed ledger, so what it books is this step's share.
+      call sw_ledger_hold_impl(nx, ny, nz, ms%heat_budget_surface, ms%sw_absorb)
+      call sw_penetration_dispatch(sf, ms, dt, idx_T, nx, ny, nz, masked, cover_frac)
+      pen = sf%sw_pen_frac
+      if (sf%sw_chl) pen = 1.0_wp
+      if (masked) then
+         if (sf%sw_from_qsw) then
+            call sw_ledger_release_impl(nx, ny, nz, ms%h_layer, ms%k_top, ms%wet_mask, sf%sw_net, pen, &
+                                        sf%rho0*sf%cp/dt, ms%heat_budget_surface, ms%sw_absorb, cover_frac)
+         else
+            call sw_ledger_release_impl(nx, ny, nz, ms%h_layer, ms%k_top, ms%wet_mask, sf%Q_heat, pen, &
+                                        sf%rho0*sf%cp/dt, ms%heat_budget_surface, ms%sw_absorb, cover_frac)
+         end if
+      else if (sf%sw_from_qsw) then
+         call sw_ledger_release_impl(nx, ny, nz, ms%h_layer, ms%k_top, ms%wet_mask, sf%sw_net, pen, &
+                                     sf%rho0*sf%cp/dt, ms%heat_budget_surface, ms%sw_absorb)
+      else
+         call sw_ledger_release_impl(nx, ny, nz, ms%h_layer, ms%k_top, ms%wet_mask, sf%Q_heat, pen, &
+                                     sf%rho0*sf%cp/dt, ms%heat_budget_surface, ms%sw_absorb)
+      end if
+   end subroutine ocean_surface_flux_apply_sw_penetration
+
+   pure subroutine sw_ledger_hold_impl(nx, ny, nz, budget, held)
+      !! Set the surface heat ledger aside and zero it.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(inout) :: budget(nx, ny, nz), held(nx, ny, nz)
+      integer :: i, j, k
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         held(i, j, k) = budget(i, j, k)
+         budget(i, j, k) = 0.0_wp
+      end do
+   end subroutine sw_ledger_hold_impl
+
+   pure subroutine sw_ledger_release_impl(nx, ny, nz, h_layer, k_top, wet_mask, sw_src, pen, scale, &
+                                          budget, held, cover_frac)
+      !! Put the held ledger back under this step's entries (each layer has at most one, so the sum has
+      !! the bits of the plain `budget + add`) and turn the entries into W/m2 absorbed: the surface
+      !! lump the kernel took out of the top live layer is added again.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      integer, intent(in) :: k_top(nx, ny)
+      real(wp), intent(in) :: wet_mask(nx, ny), sw_src(nx, ny)
+      real(wp), intent(in) :: pen
+         !! Penetrating fraction of `sw_src`.
+      real(wp), intent(in) :: scale
+         !! `rho0*cp/dt`, ledger units (K m) to W/m2.
+      real(wp), intent(inout) :: budget(nx, ny, nz)
+      real(wp), intent(inout) :: held(nx, ny, nz)
+         !! In: the ledger set aside. Out: the shortwave absorbed (W/m2).
+      real(wp), intent(in), optional :: cover_frac(nx, ny)
+      integer :: i, j, k, kt
+      real(wp) :: add, lump
+      do concurrent(j=1:ny, i=1:nx) local(k, kt, add, lump)
+         kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
+         lump = pen*sw_src(i, j)*wet_mask(i, j)
+         if (present(cover_frac)) lump = lump*(1.0_wp - cover_frac(i, j))
+         if (h_layer(i, j, kt) <= H_VANISHED) lump = 0.0_wp
+         do k = 1, nz
+            add = budget(i, j, k)
+            budget(i, j, k) = held(i, j, k) + add
+            held(i, j, k) = add*scale
+            if (k == kt) held(i, j, k) = held(i, j, k) + lump
+         end do
+      end do
+   end subroutine sw_ledger_release_impl
+
+   subroutine sw_penetration_dispatch(sf, ms, dt, idx_T, nx, ny, nz, masked, cover_frac)
+      !! Pick the kernel for the opacity scheme, the shortwave source and the ice-shelf cover.
+      type(ocean_surface_flux_t), intent(in) :: sf
+      type(multilayer_state_t), intent(inout) :: ms
+      real(wp), intent(in) :: dt
+      integer, intent(in) :: idx_T, nx, ny, nz
+      logical, intent(in) :: masked
+         !! `cover_frac` is present and has the shape of the grid.
+      real(wp), intent(in), optional :: cover_frac(:, :)   ! assumed-shape-ok: as in the caller
+
       if (sf%sw_chl) then
          ! Chlorophyll-dependent N-band path (Manizza et al. 2005): own
          ! kernels; the two-band calls below stay untouched.
@@ -1521,7 +1610,7 @@ contains
                                         sf%sw_band_ratio, sf%sw_zeta1, sf%sw_zeta2, &
                                         nz, nx, ny)
       end if
-   end subroutine ocean_surface_flux_apply_sw_penetration
+   end subroutine sw_penetration_dispatch
 
    pure function sw_transmission(d, R, zeta1, zeta2) result(trans)
       !! Two-band (Paulson & Simpson 1977) normalised downward

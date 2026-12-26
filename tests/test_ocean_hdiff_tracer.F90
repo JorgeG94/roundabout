@@ -43,6 +43,7 @@ contains
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
 
       testsuite = [ &
+                  new_unittest("hdiff_kept_flux", test_kept_flux), &
                   new_unittest("hdiff_constancy", test_constancy), &
                   new_unittest("hdiff_zero_coeff_noop", test_zero_coeff), &
                   new_unittest("hdiff_conservation", test_conservation), &
@@ -140,6 +141,36 @@ contains
 
       call hd%destroy(); call ms%destroy()
    end subroutine test_constancy
+
+   subroutine test_kept_flux(error)
+      !! `T_diffx_2d`: T falls eastward by 0.5 K per 2 m, so heat runs east at
+      !! `kappa * dT/dx * h * dy`; the northward flux is zero.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_hdiff_tracer_t) :: hd
+      type(ocean_metrics_t) :: metrics
+      integer :: i
+      call make_grid(grid, 12, 10, 2.0_wp, 3.0_wp)
+      ms%nz_ml = NZ
+      call ms%init(grid)
+      call hd%init(grid, nz_ml=NZ)
+      hd%kappa_h = 0.1_wp
+      allocate (hd%heat_x(grid%nx_total + 1, grid%ny_total), hd%heat_y(grid%nx_total, grid%ny_total + 1), source=0.0_wp)
+      ms%h_layer = 10.0_wp
+      do i = 1, grid%nx_total
+         ms%tracers(ms%idx_temperature)%c(i, :, :) = 20.0_wp - 0.5_wp*real(i, wp)
+      end do
+      ms%tracers(ms%idx_salinity)%c = 35.0_wp
+      call map_in(ms, hd, metrics, grid)
+      call tracer_hdiff(grid, metrics, hd, ms, 1.0_wp)
+      !$acc update self(hd%heat_x, hd%heat_y)
+      call map_out(ms, hd, metrics)
+      call check(error, abs(hd%heat_x(8, 7) - 0.1_wp*0.25_wp*10.0_wp*real(NZ, wp)*3.0_wp) < 1.0e-12_wp, &
+                 "eastward diffusive heat flux")
+      if (.not. allocated(error)) call check(error, maxval(abs(hd%heat_y)) < 1.0e-12_wp, "no northward flux")
+      call hd%destroy(); call ms%destroy()
+   end subroutine test_kept_flux
 
    subroutine test_zero_coeff(error)
       !! `kappa_h = 0` short-circuits the registry walk.  Tracer

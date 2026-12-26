@@ -210,6 +210,10 @@ module rdb_ocean_vcoord
          !! Column-total h_layer scratch, shape `(nx, ny)`.
       real(wp), allocatable :: remap_h_ref(:, :)
          !! H reference (total_h − bt_eta) scratch, shape `(nx, ny)`.
+      real(wp), allocatable :: varprod_t(:, :, :), varprod_s(:, :, :)
+         !! Spurious variance production of the last remap (conc2 m/s) for `T_varprod_remap` /
+         !! `S_varprod_remap`; the old concentration is kept here during the remap. Allocated only
+         !! when requested.
       real(wp), allocatable :: remap_h_old(:, :, :)
          !! Snapshot of `h_layer` before the remap, shape `(nx, ny, nz)`.
       real(wp), pointer, contiguous :: remap_conc_t(:, :, :) => null()
@@ -491,6 +495,8 @@ contains
       if (allocated(this%remap_total_h)) deallocate (this%remap_total_h)
       if (allocated(this%remap_h_ref)) deallocate (this%remap_h_ref)
       if (allocated(this%remap_h_old)) deallocate (this%remap_h_old)
+      if (allocated(this%varprod_t)) deallocate (this%varprod_t)
+      if (allocated(this%varprod_s)) deallocate (this%varprod_s)
       call ocean_vcoord_fp_unbind(this)
       this%remap_nwork = 0
       this%remap_nzw = 0
@@ -519,6 +525,12 @@ contains
       !$acc enter data copyin(this%rho_target)
       !$acc enter data copyin(this%remap_h_ref, this%remap_h_old)
       !$acc enter data create(this%remap_total_h)
+      if (allocated(this%varprod_t)) then
+         !$acc enter data copyin(this%varprod_t)
+      end if
+      if (allocated(this%varprod_s)) then
+         !$acc enter data copyin(this%varprod_s)
+      end if
       call device_fill(this%remap_total_h, 0.0_wp)
    end subroutine ocean_vcoord_enter_data_impl
 
@@ -535,6 +547,12 @@ contains
       if (.not. this%is_init) return
       ! One exit directive per enter directive: on ifx each also holds a reference on
       ! `this`, and an unmatched one leaves it mapped over the next stack object.
+      if (allocated(this%varprod_s)) then
+         !$acc exit data delete(this%varprod_s)
+      end if
+      if (allocated(this%varprod_t)) then
+         !$acc exit data delete(this%varprod_t)
+      end if
       !$acc exit data delete(this%remap_total_h)
       !$acc exit data delete(this%remap_h_old, this%remap_h_ref)
       !$acc exit data delete(this%rho_target)
@@ -2294,6 +2312,7 @@ contains
       class(ocean_vcoord_t), intent(in) :: this
       integer(int64) :: nbytes
       nbytes = arr_bytes(this%dsig) &
+               + arr_bytes(this%varprod_t) + arr_bytes(this%varprod_s) &
                + arr_bytes(this%z_ref_global) &
                + arr_bytes(this%target_h) &
                + arr_bytes(this%z_ref) &

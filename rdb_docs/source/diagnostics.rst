@@ -768,6 +768,148 @@ MOM6/CMOR so that output can be compared with ACCESS-OM3.
      - Total diffusivity for heat after every interior and boundary-layer
        closure has contributed (MOM6 ``difvho``).
 
+Derived: MOM6 names
+-------------------
+
+These fields are opt-in and carry the names, units and signs of MOM6, so an
+output list of ACCESS-OM3 can be written entry for entry. Water-column fields
+are NaN on land and in vanished layers. The surface water and heat fields need
+``[ocean.forcing] enable_components``. OM3's ``wfo`` is ``net_fw`` here,
+``evs`` is ``evap``, ``sfdsi`` is ``salt_flux``, ``thkcello`` is ``h_layer``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 14 52
+
+   * - Name
+     - Units
+     - Shape
+     - Meaning
+   * - ``tob``
+     - degC
+     - 2-D
+     - Potential temperature of the deepest live layer.
+   * - ``pbo``
+     - Pa
+     - 2-D
+     - Pressure at the sea floor: ``pso`` plus the weight of the water at its in-situ density. The weight of an ice shelf is not included.
+   * - ``pso``
+     - Pa
+     - 2-D
+     - Surface load on the water (sea ice, and the atmosphere when it is coupled in).
+   * - ``speed``
+     - m s-1
+     - 2-D
+     - Speed of the top layer: the root of the mean square on the faces of the cell.
+   * - ``zos``
+     - m
+     - 2-D
+     - Dynamic sea level: ``SSH`` with the depression under the surface load put back, less its global mean.
+   * - ``zossq``
+     - m2
+     - 2-D
+     - Square of ``zos``.
+   * - ``rhopot0``, ``rhopot2``
+     - kg m-3
+     - layer
+     - Potential density referenced to 0 and to 2000 dbar.
+   * - ``e``
+     - m
+     - interface
+     - Height of the bottom interface of each layer. The top of the column is ``SSH``.
+   * - ``difvso``
+     - m2 s-1
+     - interface
+     - Total vertical diffusivity for salt; ``Kd_interface`` is the one for heat (MOM6 ``difvho``).
+   * - ``Kd_bkgnd``
+     - m2 s-1
+     - interface
+     - Background vertical diffusivity.
+   * - ``MEKE_KU``
+     - m2 s-1
+     - 2-D
+     - Lateral viscosity from the mesoscale eddy energy, positive when it damps. Needs ``[ocean.meke]``.
+   * - ``kv_bbl_u``, ``kv_bbl_v``
+     - m2 s-1
+     - 2-D, u / v face
+     - Viscosity of the bottom boundary layer. Needs ``[ocean.vdiff] bbl_glue`` and a bottom drag.
+   * - ``Chl_opac``
+     - mg m-3
+     - 2-D
+     - Chlorophyll the shortwave opacity uses. Needs ``sw_scheme = "manizza05"``.
+   * - ``SW_pen``
+     - W m-2
+     - 2-D
+     - Shortwave in the penetrating bands. Needs ``sw_source = "q_sw"``.
+   * - ``friver``, ``ficeberg``
+     - kg m-2 s-1
+     - 2-D
+     - Liquid and frozen runoff.
+   * - ``fsitherm``
+     - kg m-2 s-1
+     - 2-D
+     - Water from sea-ice melt, negative where ice forms.
+   * - ``precip``
+     - kg m-2 s-1
+     - 2-D
+     - Rain plus snow that reaches the water.
+   * - ``net_massin``, ``net_massout``
+     - kg m-2 s-1
+     - 2-D
+     - Water entering and leaving (negative) the ocean. Their sum is ``net_fw`` one thermodynamic interval later.
+   * - ``massin_flux``, ``massout_flux``
+     - kg m-2
+     - 2-D
+     - The same per thermodynamic step.
+   * - ``hfrainds``, ``hfrunoffds``
+     - W m-2
+     - 2-D
+     - Heat content, relative to 0 degC, of precipitation and of runoff.
+   * - ``umo_2d``, ``vmo_2d``
+     - kg s-1
+     - 2-D, u / v face
+     - Vertical sums of ``umo`` and ``vmo``.
+   * - ``Khh``, ``Ahh``
+     - m2 s-1, m4 s-1
+     - layer
+     - Laplacian and biharmonic lateral viscosity at the cell centre, as applied after the stability bounds. Where the operator works on face viscosities this is their mean over the open faces of the cell. ``Ahh`` needs a biharmonic viscosity.
+   * - ``Kv_u``, ``Kv_v``
+     - m2 s-1
+     - layer, u / v face
+     - Vertical viscosity of the last momentum solve: the mean of the couplings above and below, times the layer thickness. Zero on closed faces. Needs the bottom boundary layer, as ``kv_bbl_u``.
+   * - ``taux_bot``, ``tauy_bot``
+     - Pa
+     - 2-D, u / v face
+     - Stress of the water on the bed: the momentum the last implicit solve gave to it. Needs the bottom boundary layer.
+   * - ``MSTAR``, ``MSTAR_LT``
+     - 1
+     - 2-D
+     - ``mstar`` the mixed-layer energetics used, and the part of it from the Langmuir enhancement. Needs ``[ocean.epbl] enable``.
+   * - ``Kd_Itidal_Work``
+     - W m-2
+     - layer
+     - Power each layer takes from the internal tide. Needs ``[ocean.tidal_mixing] enable``.
+   * - ``rsdoabsorb``
+     - W m-2
+     - layer
+     - Penetrating shortwave each layer absorbs. The column absorbs all that enters. Needs penetrating shortwave.
+   * - ``T_adx_2d``, ``T_ady_2d``
+     - W
+     - 2-D, u / v face
+     - Heat the horizontal advection carries east and north, summed over the column, relative to 0 degC. The eddy-induced transport is included. The value is that of the last closed advection window. Needs ``[ocean.vmix] dt_tracer_advect_ratio > 1``.
+   * - ``T_diffx_2d``, ``T_diffy_2d``
+     - W
+     - 2-D, u / v face
+     - Heat the lateral diffusion carries east and north, summed over the column: neutral plus along-layer. Needs ``[ocean.redi] enable`` or ``[ocean.hdiff] kappa_h > 0``.
+   * - ``T_varprod_adv``, ``S_varprod_adv``
+     - degC2 m s-1, psu2 m s-1
+     - layer
+     - Spurious production of temperature and salinity variance by the horizontal advection; negative where it mixes. Needs ``[ocean.vmix] dt_tracer_advect_ratio > 1``.
+   * - ``T_varprod_remap``, ``S_varprod_remap``
+     - degC2 m s-1, psu2 m s-1
+     - layer
+     - As above, by the vertical remap. Needs a ``[vcoord] vcoord_type`` that remaps.
+
 Derived: ice-shelf cavity
 -------------------------
 

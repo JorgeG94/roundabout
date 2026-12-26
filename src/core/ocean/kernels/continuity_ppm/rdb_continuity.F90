@@ -99,6 +99,7 @@ module rdb_continuity
    ! Phase 2 (6b) windowed horizontal tracer advection: accumulate the
    ! per-stage mass fluxes (TR_MODE_ACCUMULATE) over the DT_TRACER_ADVECT
    ! window, then drain them once at the window boundary.
+   public :: advection_diag_request
    public :: continuity_tracer_drain
    integer, parameter, public :: TR_MODE_ADVECT = 0
       !! Every-step fused mode: advance h AND advect tracers each call
@@ -167,7 +168,26 @@ module rdb_continuity
    public :: drain_swept_flux_y_h3
 #endif
 
+   type, public :: advection_diag_t
+      !! What the windowed tracer advection keeps of one tracer for the diagnostics. Nothing is
+      !! allocated unless an output asks for it (`advection_diag_request`).
+      real(wp), allocatable :: fx(:, :, :), fy(:, :, :)
+         !! Tracer moved through each face over the window (m3 conc), GM transport included.
+      real(wp), allocatable :: fx_2d(:, :), fy_2d(:, :)
+         !! Its vertical sum per second (m3 conc/s), of the last closed window.
+      real(wp), allocatable :: c0(:, :, :)
+         !! Concentration before the advection.
+      real(wp), allocatable :: varprod(:, :, :)
+         !! Spurious variance production of the last closed window (conc2 m/s).
+   contains
+      procedure, non_overridable :: bytes => advection_diag_bytes
+   end type advection_diag_t
+
    type :: continuity_t
+      type(advection_diag_t) :: adv_diag(2)
+         !! Heat (1) and salt (2).
+      real(wp), allocatable :: adv_h0(:, :, :)
+         !! Thickness (m) before the advection, kept with `adv_diag%c0`.
       logical :: is_init = .false.
          !! True between `init` and `destroy`.  Prefer this to
          !! `allocated(...)` — tracks GPU device attachment too.
@@ -512,6 +532,7 @@ contains
 
    subroutine continuity_destroy(this)
       class(continuity_t), intent(inout) :: this
+      integer :: m
       this%is_init = .false.
       call this%h_face_left_x%destroy()
       call this%h_face_right_x%destroy()
@@ -526,6 +547,13 @@ contains
       if (allocated(this%hprev_work)) deallocate (this%hprev_work)
       if (allocated(this%h_win_start)) deallocate (this%h_win_start)
       if (allocated(this%tb_it)) deallocate (this%tb_it, this%tb_bud)
+      if (allocated(this%adv_h0)) deallocate (this%adv_h0)
+      do m = 1, 2
+         if (allocated(this%adv_diag(m)%fx)) then
+            deallocate (this%adv_diag(m)%fx, this%adv_diag(m)%fy, this%adv_diag(m)%fx_2d, this%adv_diag(m)%fy_2d)
+         end if
+         if (allocated(this%adv_diag(m)%c0)) deallocate (this%adv_diag(m)%c0, this%adv_diag(m)%varprod)
+      end do
       this%ntb = 0
       call drain_fp_unbind(this)
    end subroutine continuity_destroy
@@ -542,6 +570,7 @@ contains
 
    subroutine continuity_enter_data_impl(this)
       type(continuity_t), intent(inout) :: this
+      integer :: m
       call scratch_3d_buffer_enter_data_impl(this%h_face_left_x)
       call scratch_3d_buffer_enter_data_impl(this%h_face_right_x)
       call scratch_3d_buffer_enter_data_impl(this%h_face_left_y)
@@ -563,6 +592,18 @@ contains
       if (allocated(this%tb_bud)) then
          !$acc enter data copyin(this%tb_bud)
       end if
+      if (allocated(this%adv_h0)) then
+         !$acc enter data copyin(this%adv_h0)
+      end if
+      do m = 1, 2
+         if (allocated(this%adv_diag(m)%fx)) then
+            !$acc enter data copyin(this%adv_diag(m)%fx, this%adv_diag(m)%fy)
+            !$acc enter data copyin(this%adv_diag(m)%fx_2d, this%adv_diag(m)%fy_2d)
+         end if
+         if (allocated(this%adv_diag(m)%c0)) then
+            !$acc enter data copyin(this%adv_diag(m)%c0, this%adv_diag(m)%varprod)
+         end if
+      end do
    end subroutine continuity_enter_data_impl
 
    subroutine continuity_exit_data(this)
@@ -575,6 +616,19 @@ contains
 
    subroutine continuity_exit_data_impl(this)
       type(continuity_t), intent(inout) :: this
+      integer :: m
+      do m = 1, 2
+         if (allocated(this%adv_diag(m)%c0)) then
+            !$acc exit data delete(this%adv_diag(m)%varprod, this%adv_diag(m)%c0)
+         end if
+         if (allocated(this%adv_diag(m)%fx)) then
+            !$acc exit data delete(this%adv_diag(m)%fy_2d, this%adv_diag(m)%fx_2d)
+            !$acc exit data delete(this%adv_diag(m)%fy, this%adv_diag(m)%fx)
+         end if
+      end do
+      if (allocated(this%adv_h0)) then
+         !$acc exit data delete(this%adv_h0)
+      end if
       if (allocated(this%hprev_work)) then
          !$acc exit data delete(this%hprev_work)
          !$acc exit data delete(this%h_win_start)
@@ -4267,6 +4321,8 @@ contains
          call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
       end if
 
+      call advection_diag_open(this, ms, nx, ny, nz)
+
       ! ---- Seed remaining transport from the accumulators ----
       call drain_copy_3d(nx + 1, ny, nz, this%uhtr, this%uhr_x)
       call drain_copy_3d(nx, ny + 1, nz, this%vhtr, this%uhr_y)
@@ -4318,6 +4374,9 @@ contains
                call drain_update_x_batch(nx, ny, nz, nbk, metrics%iareaT, this%fbx, this%uhh_x, &
                                          this%hprev_work, post_w, this%tb_bud(t0), this%trb(:, :, :, t0:t0 + nbk - 1), &
                                          ms%heat_budget_horiz_adv, ms%salt_budget_horiz_adv)
+               do t = 1, nbk
+                  call advection_diag_add(this, 1, this%tb_bud(t0 + t - 1), nx, ny, nz, this%uhh_x, this%fbx(:, :, :, t))
+               end do
             end do
          end if
          do it = 1, size(ms%tracers)
@@ -4378,6 +4437,8 @@ contains
                call drain_update_tracer_x(nx, ny, nz, metrics%iareaT, this%tr_flux_x, &
                                           this%uhh_x, this%hprev_work, ms%tracers(it)%c)
             end select
+            call advection_diag_add(this, 1, advection_diag_slot(ms%tracers(it)%budget_id), nx, ny, nz, &
+                                    this%uhh_x, this%tr_flux_x)
             ! The PPM / WENO paths run synchronous kernels (parabola wraps, fold, conc fill) inside
             ! this loop: drain the async update before the next tracer touches the shared work arrays.
             if (.not. this%tracer_h3) then
@@ -4417,6 +4478,9 @@ contains
                call drain_update_y_batch(nx, ny, nz, nbk, metrics%iareaT, this%fby, this%uhh_y, &
                                          this%hprev_work, post_w, this%tb_bud(t0), this%trb(:, :, :, t0:t0 + nbk - 1), &
                                          ms%heat_budget_horiz_adv, ms%salt_budget_horiz_adv)
+               do t = 1, nbk
+                  call advection_diag_add(this, 2, this%tb_bud(t0 + t - 1), nx, ny, nz, this%uhh_y, this%fby(:, :, :, t))
+               end do
             end do
          end if
          do it = 1, size(ms%tracers)
@@ -4469,6 +4533,8 @@ contains
                call drain_update_tracer_y(nx, ny, nz, metrics%iareaT, this%tr_flux_y, &
                                           this%uhh_y, this%hprev_work, ms%tracers(it)%c)
             end select
+            call advection_diag_add(this, 2, advection_diag_slot(ms%tracers(it)%budget_id), nx, ny, nz, &
+                                    this%uhh_y, this%tr_flux_y)
             ! The PPM / WENO paths run synchronous kernels (parabola wraps, fold, conc fill) inside
             ! this loop: drain the async update before the next tracer touches the shared work arrays.
             if (.not. this%tracer_h3) then
@@ -4502,6 +4568,8 @@ contains
          call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
       end if
 
+      call advection_diag_close(this, nx, ny, nz, metrics%iareaT, this%t_dyn_rel_adv)
+
       ! ---- Carry undrained transport into the next window ----
       ! A `2*ratio+1` pass cap can stop the sub-cycle with transport left in
       ! `uhr_x/uhr_y`.  That leftover is CARRIED: `uhtr/vhtr` are seeded from it,
@@ -4523,6 +4591,176 @@ contains
       call drain_fp_unbind(this)
       call field_pool_release("continuity_drain")
    end subroutine continuity_tracer_drain
+
+   subroutine advection_diag_request(this, slot, variance, nx, ny, nz)
+      !! Allocate (host side, before `enter_data`) what the advection keeps of heat (`slot = 1`) or
+      !! salt (2): the face transports, and with `variance` the fields before the advection as well.
+      type(continuity_t), intent(inout) :: this
+      integer, intent(in) :: slot, nx, ny, nz
+      logical, intent(in) :: variance
+      if (.not. allocated(this%adv_diag(slot)%fx)) then
+         allocate (this%adv_diag(slot)%fx(nx + 1, ny, nz), this%adv_diag(slot)%fy(nx, ny + 1, nz), source=0.0_wp)
+         allocate (this%adv_diag(slot)%fx_2d(nx + 1, ny), this%adv_diag(slot)%fy_2d(nx, ny + 1), source=0.0_wp)
+      end if
+      if (.not. variance) return
+      if (.not. allocated(this%adv_h0)) allocate (this%adv_h0(nx, ny, nz), source=0.0_wp)
+      if (.not. allocated(this%adv_diag(slot)%c0)) then
+         allocate (this%adv_diag(slot)%c0(nx, ny, nz), this%adv_diag(slot)%varprod(nx, ny, nz), source=0.0_wp)
+      end if
+   end subroutine advection_diag_request
+
+   pure function advection_diag_slot(budget_id) result(slot)
+      !! 1 for heat, 2 for salt, 0 for any other tracer (as `tb_bud`).
+      integer, intent(in) :: budget_id
+      integer :: slot
+      slot = 0
+      if (budget_id == TRACER_BUDGET_HEAT) slot = 1
+      if (budget_id == TRACER_BUDGET_SALT) slot = 2
+   end function advection_diag_slot
+
+   subroutine advection_diag_open(this, ms, nx, ny, nz)
+      !! Start of a window's drain: zero the face transports, keep the thickness and concentration the
+      !! passes start from (ghosts current).
+      type(continuity_t), intent(inout) :: this
+      type(multilayer_state_t), intent(in) :: ms
+      integer, intent(in) :: nx, ny, nz
+      integer :: m, it
+      if (allocated(this%adv_h0)) call drain_copy_3d(nx, ny, nz, this%hprev_work, this%adv_h0)
+      do m = 1, 2
+         if (.not. allocated(this%adv_diag(m)%fx)) cycle
+         call advection_zero_impl(nx + 1, ny, nz, this%adv_diag(m)%fx)
+         call advection_zero_impl(nx, ny + 1, nz, this%adv_diag(m)%fy)
+         if (.not. allocated(this%adv_diag(m)%c0)) cycle
+         if (this%ntb > 0) then
+            do it = 1, this%ntb
+               if (this%tb_bud(it) == m) call drain_copy_3d(nx, ny, nz, this%trb(:, :, :, it), this%adv_diag(m)%c0)
+            end do
+         else
+            do it = 1, size(ms%tracers)
+               if (.not. allocated(ms%tracers(it)%c)) cycle
+               if (advection_diag_slot(ms%tracers(it)%budget_id) == m) then
+                  call drain_copy_3d(nx, ny, nz, ms%tracers(it)%c, this%adv_diag(m)%c0)
+               end if
+            end do
+         end if
+      end do
+   end subroutine advection_diag_open
+
+   subroutine advection_diag_add(this, axis, slot, nx, ny, nz, uhh, flux)
+      !! Add one pass's face transport of the tracer in `slot` (0: none).
+      type(continuity_t), intent(inout) :: this
+      integer, intent(in) :: axis
+         !! 1 zonal, 2 meridional: the staggering of `uhh` and `flux`.
+      integer, intent(in) :: slot, nx, ny, nz
+      real(wp), intent(in) :: uhh(:, :, :), flux(:, :, :)   ! assumed-shape-ok: forwarded to explicit-shape impls
+      if (slot < 1) return
+      if (.not. allocated(this%adv_diag(slot)%fx)) return
+      if (axis == 1) then
+         call advection_add_impl(nx + 1, ny, nz, uhh, flux, this%adv_diag(slot)%fx)
+      else
+         call advection_add_impl(nx, ny + 1, nz, uhh, flux, this%adv_diag(slot)%fy)
+      end if
+   end subroutine advection_diag_add
+
+   subroutine advection_diag_close(this, nx, ny, nz, iareaT, dt)
+      !! End of a window's drain: the vertical sums and the variance production.
+      type(continuity_t), intent(inout) :: this
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: iareaT(nx, ny)
+      real(wp), intent(in) :: dt
+         !! Length of the window (s).
+      real(wp) :: idt
+      integer :: m
+      idt = 0.0_wp
+      if (dt > 0.0_wp) idt = 1.0_wp/dt
+      do m = 1, 2
+         if (.not. allocated(this%adv_diag(m)%fx)) cycle
+         call advection_sum_impl(nx + 1, ny, nz, idt, this%adv_diag(m)%fx, this%adv_diag(m)%fx_2d)
+         call advection_sum_impl(nx, ny + 1, nz, idt, this%adv_diag(m)%fy, this%adv_diag(m)%fy_2d)
+         if (.not. allocated(this%adv_diag(m)%c0)) cycle
+         call advection_variance_impl(nx, ny, nz, idt, iareaT, this%adv_h0, this%hprev_work, this%adv_diag(m)%c0, &
+                                      this%adv_diag(m)%fx, this%adv_diag(m)%fy, this%uhtr, this%vhtr, &
+                                      this%uhr_x, this%uhr_y, this%adv_diag(m)%varprod)
+      end do
+   end subroutine advection_diag_close
+
+   pure subroutine advection_zero_impl(n1, n2, n3, f)
+      integer, intent(in) :: n1, n2, n3
+      real(wp), intent(inout) :: f(n1, n2, n3)
+      integer :: i, j, k
+      do concurrent(k=1:n3, j=1:n2, i=1:n1)
+         f(i, j, k) = 0.0_wp
+      end do
+   end subroutine advection_zero_impl
+
+   pure subroutine advection_add_impl(n1, n2, n3, uhh, flux, tot)
+      !! On the drain's queue: the flux array is reused by the next tracer chunk on the same queue.
+      integer, intent(in) :: n1, n2, n3
+      real(wp), intent(in) :: uhh(n1, n2, n3), flux(n1, n2, n3)
+      real(wp), intent(inout) :: tot(n1, n2, n3)
+      integer :: i, j, k
+      !$acc kernels async(1)
+      do concurrent(k=1:n3, j=1:n2, i=1:n1)
+         if (uhh(i, j, k) /= 0.0_wp) tot(i, j, k) = tot(i, j, k) + flux(i, j, k)
+      end do
+      !$acc end kernels
+   end subroutine advection_add_impl
+
+   pure subroutine advection_sum_impl(n1, n2, n3, fac, f, tot)
+      integer, intent(in) :: n1, n2, n3
+      real(wp), intent(in) :: fac
+      real(wp), intent(in) :: f(n1, n2, n3)
+      real(wp), intent(inout) :: tot(n1, n2)
+      integer :: i, j, k
+      real(wp) :: s
+      do concurrent(j=1:n2, i=1:n1) local(k, s)
+         s = 0.0_wp
+         do k = 1, n3
+            s = s + f(i, j, k)
+         end do
+         tot(i, j) = fac*s
+      end do
+   end subroutine advection_sum_impl
+
+   pure subroutine advection_variance_impl(nx, ny, nz, idt, iareaT, h0, h1, c0, fx, fy, uhtr, vhtr, uhr_x, uhr_y, vp)
+      !! MOM6 `advection_scheme_variance_production`: the change of `h c^2` over the window less the
+      !! convergence of the variance flux `2 F c_up - U c_up^2`, `c_up` the concentration upwind of
+      !! the face before the advection. `U = uhtr - uhr` is the volume the passes moved. Over a closed
+      !! domain the fluxes cancel and the area integral is the change of `sum(h c^2)`. Ghost rim: 0.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: idt
+      real(wp), intent(in) :: iareaT(nx, ny)
+      real(wp), intent(in) :: h0(nx, ny, nz), h1(nx, ny, nz), c0(nx, ny, nz)
+      real(wp), intent(in) :: fx(nx + 1, ny, nz), fy(nx, ny + 1, nz)
+      real(wp), intent(in) :: uhtr(nx + 1, ny, nz), vhtr(nx, ny + 1, nz)
+      real(wp), intent(in) :: uhr_x(nx + 1, ny, nz), uhr_y(nx, ny + 1, nz)
+      real(wp), intent(inout) :: vp(nx, ny, nz)
+      integer :: i, j, k
+      real(wp) :: hc0, hc1, west, east, south, north
+      do concurrent(k=1:nz, j=1:ny, i=1:nx) local(hc0, hc1, west, east, south, north)
+         vp(i, j, k) = 0.0_wp
+         if (i > 1 .and. i < nx .and. j > 1 .and. j < ny .and. h1(i, j, k) > H_DIV_EPS) then
+            hc0 = h0(i, j, k)*c0(i, j, k)
+            hc1 = hc0 - ((fx(i + 1, j, k) - fx(i, j, k)) + (fy(i, j + 1, k) - fy(i, j, k)))*iareaT(i, j)
+            west = variance_flux(fx(i, j, k), uhtr(i, j, k) - uhr_x(i, j, k), c0(i - 1, j, k), c0(i, j, k))
+            east = variance_flux(fx(i + 1, j, k), uhtr(i + 1, j, k) - uhr_x(i + 1, j, k), c0(i, j, k), c0(i + 1, j, k))
+            south = variance_flux(fy(i, j, k), vhtr(i, j, k) - uhr_y(i, j, k), c0(i, j - 1, k), c0(i, j, k))
+            north = variance_flux(fy(i, j + 1, k), vhtr(i, j + 1, k) - uhr_y(i, j + 1, k), c0(i, j, k), c0(i, j + 1, k))
+            vp(i, j, k) = idt*((hc1*hc1/h1(i, j, k) - hc0*c0(i, j, k)) &
+                               + ((east - west) + (north - south))*iareaT(i, j))
+         end if
+      end do
+   end subroutine advection_variance_impl
+
+   pure function variance_flux(f, u, c_lo, c_hi) result(v)
+      !$acc routine seq
+      !! `2 F c_up - U c_up^2` through a face between `c_lo` (west/south) and `c_hi`.
+      real(wp), intent(in) :: f, u, c_lo, c_hi
+      real(wp) :: v, c_up
+      c_up = c_hi
+      if (u > 0.0_wp) c_up = c_lo
+      v = 2.0_wp*f*c_up - u*c_up*c_up
+   end function variance_flux
 
    pure subroutine drain_cfl_max(nx, ny, nz, areaT, h_min, hprev, uhr_x, uhr_y, cfl_max)
       !! Largest per-cell drain CFL `max|uhr| / (areaT*max(hprev, h_min))` over the four faces.
@@ -5982,6 +6220,15 @@ contains
       end do
    end subroutine drain_update_h_y
 
+   pure function advection_diag_bytes(this) result(nbytes)
+      !! Counted allocatable footprint (0 when unallocated).
+      class(advection_diag_t), intent(in) :: this
+      integer(int64) :: nbytes
+      nbytes = arr_bytes(this%fx) + arr_bytes(this%fy) &
+               + arr_bytes(this%fx_2d) + arr_bytes(this%fy_2d) &
+               + arr_bytes(this%c0) + arr_bytes(this%varprod)
+   end function advection_diag_bytes
+
    pure function continuity_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the continuity-PPM slot
       !! (0 when unallocated). One arr_bytes term per array — add a
@@ -6000,6 +6247,8 @@ contains
                + arr_bytes(this%vhtr) &
                + arr_bytes(this%hprev_work) &
                + arr_bytes(this%h_win_start) &
+               + arr_bytes(this%adv_h0) &
+               + this%adv_diag(1)%bytes() + this%adv_diag(2)%bytes() &
                + arr_bytes(this%tb_it) + arr_bytes(this%tb_bud)
       ! The drain's call scratch lives in the shared field pool, counted on its own report line.
    end function continuity_bytes
