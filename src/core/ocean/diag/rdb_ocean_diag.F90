@@ -112,6 +112,9 @@ module rdb_ocean_diag
       !! Fixed sigma-levels: terrain-following fractional-depth output
       !! grid (target interface depth = sigma fraction * col_h).
 
+   integer, parameter, public :: DIAG_VGRID_GLOBAL = 8
+      !! No grid at all: the `remap` reduces the field to one number for the whole ocean.
+
    real(wp), parameter, public :: DIAG_MISSING_VALUE = 1.0e20_wp
       !! Sentinel written into remapped output cells that overlap no water
       !! (below-bottom / pinched-out) when vanished-target masking is on,
@@ -766,8 +769,8 @@ contains
       !!   * non-LAYER (e.g. `Z_FIXED`): `layer_buffer(n1, n2, n3)` for the fill plus
       !!     `output_buffer(n1, n2, this%nz_out)` for the remapped result. Caller must call
       !!     `set_output_z_levels` first and bind a `remap` proc.
+      !!   * `GLOBAL`: `layer_buffer(n1, n2, n3)` and an `output_buffer(1, 1, 1)`.
       !! Caller binds `fill` to a routine that fills the layer-native buffer from the state handle.
-      !!
       !! `mask` (optional) restricts accumulation to cells where `mask%weight > 0` (see
       !! `rdb_ocean_diag_mask`).
       class(ocean_diag_t), intent(inout) :: this
@@ -829,7 +832,11 @@ contains
                nzout = this%nz_out
             end select
             if (nzout <= 0) nzout = n3
-            allocate (v%output_buffer(n1, n2, nzout), source=0.0_wp)
+            if (ovgrid == DIAG_VGRID_GLOBAL) then
+               allocate (v%output_buffer(1, 1, 1), source=0.0_wp)
+            else
+               allocate (v%output_buffer(n1, n2, nzout), source=0.0_wp)
+            end if
          end if
 
          if (v%time_op /= DIAG_OP_INSTANT) then

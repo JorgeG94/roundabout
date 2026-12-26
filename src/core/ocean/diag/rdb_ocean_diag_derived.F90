@@ -12,13 +12,19 @@ module rdb_ocean_diag_derived
    use rdb_nml_schema, only: suggest
    use rdb_ocean_diag, only: ocean_diag_t, diag_fill_proc, diag_remap_proc, &
                              DIAG_OP_MEAN, DIAG_OP_INSTANT, DIAG_OP_INTEGRAL, DIAG_OP_UNSET, &
-                             DIAG_VGRID_LAYER, DIAG_VGRID_SURFACE, DIAG_COORD_UNSET, &
+                             DIAG_VGRID_LAYER, DIAG_VGRID_SURFACE, DIAG_VGRID_GLOBAL, DIAG_COORD_UNSET, &
                              DIAG_VGRID_DENSITY, diag_spec_t, parse_diag_spec, diag_spec_output_name, &
                              DIAG_MISSING_VALUE, cadence_is_monthly
    use rdb_ocean_diag_fills, only: register_default_diags, is_canonical_diag_name, &
                                    coord_remap_proc, diag_mask_vanished_is_on, &
                                    canonical_diag_gate_hint, canonical_diag_catalog_size, &
                                    canonical_diag_catalog_name
+   use rdb_ocean_diag_globals, only: reduce_total, reduce_area_mean, reduce_volume_mean, &
+                                     fill_global_evap, fill_global_lprec, fill_global_fprec, &
+                                     fill_global_massin_heat, fill_global_massout_heat, fill_global_wfo, &
+                                     fill_global_lat_evap, fill_global_salt_adjust, fill_global_mass, &
+                                     fill_global_heat, fill_global_salt, fill_global_sst, &
+                                     fill_global_sss
    use rdb_ocean_diag_mom6, only: fill_t_adx_2d, fill_t_ady_2d, fill_t_diffx_2d, fill_t_diffy_2d, &
                                   fill_t_varprod_adv, fill_s_varprod_adv, fill_t_varprod_remap, &
                                   fill_s_varprod_remap, request_mom6_storage, fill_khh, fill_ahh, fill_kv_u, fill_kv_v, &
@@ -135,6 +141,8 @@ module rdb_ocean_diag_derived
           !! `.true.`.
       integer :: flux_slot = 0
           !! `SFD_*` plane of `surface_flux%diag_flux` the fill copies; 0 for every other entry.
+      procedure(diag_remap_proc), pointer, nopass :: reduce => null()
+          !! Reduction to one number for the whole ocean; the entry is then a time series.
    end type derived_entry_t
 
    integer, parameter :: N_BASE = 34
@@ -142,8 +150,10 @@ module rdb_ocean_diag_derived
    integer, parameter :: N_SURFACE_FLUX = 14
       !! Entries of `add_surface_flux_entries`, after the `N_BASE` first ones.
    integer, parameter :: N_MOM6 = 46
-      !! Entries of `add_mom6_entries`, the last ones.
-   integer, parameter :: N_CATALOG = N_BASE + N_SURFACE_FLUX + N_MOM6
+      !! Entries of `add_mom6_entries`, after those.
+   integer, parameter :: N_GLOBAL = 34
+      !! Entries of `add_global_entries`, after all the others.
+   integer, parameter :: N_CATALOG = N_BASE + N_SURFACE_FLUX + N_MOM6 + N_GLOBAL
    type(derived_entry_t) :: CATALOG(N_CATALOG)
    logical :: catalog_initialised = .false.
 
@@ -418,6 +428,7 @@ contains
       ! MOM6/CMOR name: difvho.
       call add_surface_flux_entries()
       call add_mom6_entries()
+      call add_global_entries()
       catalog_initialised = .true.
    end subroutine ensure_catalog_initialised
 
@@ -813,6 +824,114 @@ contains
                                               requires=DERIVED_REQ_REMAP, is_extensive=.true.)
    end subroutine add_mom6_entries
 
+   subroutine add_global_entries()
+      !! Global scalars with the names of MOM6: a total, or a mean over the ocean, of a plane. `base`
+      !! names the field whose plane, prerequisite and flux slot an entry takes over.
+      integer :: n
+      n = N_BASE + N_SURFACE_FLUX + N_MOM6
+      call add("masso", "Mass of liquid ocean", "kg", reduce_total, &
+               fill=fill_global_mass)
+      call add("thetaoga", "Global Mean Ocean Potential Temperature", "degC", reduce_volume_mean, &
+               fill=fill_global_heat, requires=DERIVED_REQ_TS)
+      call add("soga", "Global Mean Ocean Salinity", "psu", reduce_volume_mean, &
+               fill=fill_global_salt, requires=DERIVED_REQ_TS)
+      call add("tosga", "Global Area Average Sea Surface Temperature", "degC", reduce_area_mean, &
+               fill=fill_global_sst, requires=DERIVED_REQ_TS)
+      call add("sosga", "Global Area Average Sea Surface Salinity", "psu", reduce_area_mean, &
+               fill=fill_global_sss, requires=DERIVED_REQ_TS)
+      call add("total_salt_flux", "Area integrated surface salt flux", "kg s-1", reduce_total, &
+               base="salt_flux")
+      call add("total_salt_Flux_In", "Area integrated surface salt flux at surface from coupler", "kg s-1", reduce_total, &
+               base="salt_flux_ice")
+      call add("total_salt_Flux_Added", "Area integrated surface salt flux due to restoring or flux adjustment", &
+               "kg s-1", reduce_total, &
+               base="salt_flux_added")
+      call add("salt_flux_global_restoring_adjustment", "Adjustment needed to balance net global salt flux into ocean at surface", "kg m-2 s-1", reduce_area_mean, &
+               fill=fill_global_salt_adjust, requires=DERIVED_REQ_RESTORE_S)
+      call add("total_wfo", "Area integrated net surface water flux (precip+melt+liq runoff+ice calving-evap)", &
+               "kg s-1", reduce_total, &
+               fill=fill_global_wfo, requires=DERIVED_REQ_FLUX_COMPONENTS)
+      call add("total_PRCmE", "Area integrated net surface water flux (precip+melt+liq runoff+ice calving-evap)", "kg s-1", reduce_total, &
+               fill=fill_global_wfo, requires=DERIVED_REQ_FLUX_COMPONENTS)
+      call add("total_evs", "Area integrated evap/condense at ocean surface", "kg s-1", reduce_total, &
+               fill=fill_global_evap, requires=DERIVED_REQ_FLUX_COMPONENTS)
+      call add("total_fsitherm", "Area integrated sea ice melt (>0) or form (<0)", "kg s-1", reduce_total, &
+               base="fsitherm")
+      call add("total_icemelt", "Area integrated sea ice melt (>0) or form (<0)", "kg s-1", reduce_total, &
+               base="fsitherm")
+      call add("total_precip", "Area integrated liquid+frozen precip into ocean", "kg s-1", reduce_total, &
+               base="precip")
+      call add("total_prsn", "Area integrated frozen precip into ocean", "kg s-1", reduce_total, &
+               fill=fill_global_fprec, requires=DERIVED_REQ_FLUX_COMPONENTS)
+      call add("total_lprec", "Area integrated liquid precip into ocean", "kg s-1", reduce_total, &
+               fill=fill_global_lprec, requires=DERIVED_REQ_FLUX_COMPONENTS)
+      call add("total_ficeberg", "Area integrated frozen runoff (calving) & iceberg melt into ocean", "kg s-1", reduce_total, &
+               base="ficeberg")
+      call add("total_frunoff", "Area integrated frozen runoff (calving) & iceberg melt into ocean", "kg s-1", reduce_total, &
+               base="ficeberg")
+      call add("total_friver", "Area integrated liquid runoff into ocean", "kg s-1", reduce_total, &
+               base="friver")
+      call add("total_lrunoff", "Area integrated liquid runoff into ocean", "kg s-1", reduce_total, &
+               base="friver")
+      call add("total_net_massout", "Area integrated mass leaving ocean due to evap and seaice form", "kg s-1", reduce_total, &
+               base="net_massout")
+      call add("total_net_massin", "Area integrated mass entering ocean due to precip, runoff, ice melt", "kg s-1", reduce_total, &
+               base="net_massin")
+      call add("total_hfevapds", "Area integrated heat content (relative to 0C) of water leaving ocean", "W", reduce_total, &
+               fill=fill_global_massout_heat, requires=DERIVED_REQ_FLUX_COMPONENTS)
+      call add("total_heat_content_massin", "Area integrated heat content (relative to 0C) of water entering ocean", &
+               "W", reduce_total, &
+               fill=fill_global_massin_heat, requires=DERIVED_REQ_FLUX_COMPONENTS)
+      call add("total_hfds", "Area integrated surface heat flux into the ocean, with frazil and restoring", "W", reduce_total, &
+               base="hfds")
+      call add("total_rsntds", "Area integrated net downward shortwave at sea water surface", "W", reduce_total, &
+               base="rsntds")
+      call add("total_rlntds", "Area integrated net downward longwave at sea water surface", "W", reduce_total, &
+               base="rlntds")
+      call add("total_hflso", "Area integrated surface downward latent heat flux", "W", reduce_total, &
+               base="hflso")
+      call add("total_lat_evap", "Area integrated latent heat flux due to evap/condense", "W", reduce_total, &
+               base="hflso", fill=fill_global_lat_evap)
+      call add("total_hfsnthermds", "Area integrated latent heat flux due to melting frozen precip", "W", reduce_total, &
+               base="hfsnthermds")
+      call add("total_hfibthermds", "Area integrated latent heat flux due to melting frozen runoff", "W", reduce_total, &
+               base="hfibthermds")
+      call add("total_hfsso", "Area integrated downward sensible heat flux", "W", reduce_total, &
+               base="hfsso")
+      call add("total_seaice_melt_heat", "Area integrated surface heat flux from snow and sea ice melt", "W", reduce_total, &
+               base="seaice_melt_heat")
+   contains
+      subroutine add(name, long_name, units, reduce, base, fill, requires)
+         character(len=*), intent(in) :: name, long_name, units
+         procedure(diag_remap_proc) :: reduce
+         character(len=*), intent(in), optional :: base
+         procedure(diag_fill_proc), optional :: fill
+            !! The plane to reduce; default, the one of `base`.
+         integer, intent(in), optional :: requires
+         type(derived_entry_t) :: entry
+         integer :: i
+         if (present(base)) then
+            do i = 1, N_BASE + N_SURFACE_FLUX + N_MOM6
+               if (trim(CATALOG(i)%name) == base) entry = CATALOG(i)
+            end do
+            if (len_trim(entry%name) == 0 .or. entry%is_layered) error stop "add_global_entries: no plane to reduce"
+         end if
+         entry%name = name
+         entry%long_name = long_name
+         entry%units = units
+         entry%standard_name = ""
+         entry%long_name_cons_abs = ""
+         entry%standard_name_cons_abs = ""
+         entry%is_layered = .false.
+         entry%masks_land = .false.
+         if (present(fill)) entry%fill => fill
+         if (present(requires)) entry%requires = requires
+         entry%reduce => reduce
+         n = n + 1
+         CATALOG(n) = entry
+      end subroutine add
+   end subroutine add_global_entries
+
    function derived_catalog_size() result(n)
       !! Public only for the unit-test suite.
       integer :: n
@@ -1020,7 +1139,13 @@ contains
       if (present(coord) .and. entry%is_layered) ocoord = coord
       call coord_remap_proc(ocoord, remap)
 
-      if (associated(remap)) then
+      if (associated(entry%reduce)) then
+         call state%diag%register(name=trim(reg_name), units=trim(entry%units), &
+                                  fill=entry%fill, n1=nx, n2=ny, n3=1, &
+                                  long_name=trim(entry%long_name), &
+                                  time_op=time_op, dt_out=dt_out, &
+                                  output_vgrid=DIAG_VGRID_GLOBAL, remap=entry%reduce)
+      else if (associated(remap)) then
          call state%diag%register(name=trim(reg_name), units=trim(entry%units), &
                                   fill=entry%fill, n1=nx, n2=ny, n3=n3, &
                                   long_name=trim(entry%long_name), &

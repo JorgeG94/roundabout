@@ -1302,7 +1302,7 @@ be called before anything is created.
 
 .. code-block:: python
 
-   >>> rdb.available_diagnostics()
+   >>> rdb.available_diagnostics()   # shortened
    ['SSH', 'temperature', 'salinity', 'age', 'u', 'v', 'KE', 'MLD_EPBL',
     'Kd_EPBL', 'Kd_KSHEAR', 'ice_conc', 'ice_thick', 'pseudo_salt',
     'pseudo_salt_diff', 'h_layer', 'rho_layer', 'vorticity_z', 'ke_total',
@@ -1355,8 +1355,8 @@ which is seconds unless ``Duration`` says otherwise. A cadence inside a token
 ``names=`` is the unified token-list selection: a name, optionally followed
 by ``:``-separated attributes — ``off``, a time operation
 (``instant``/``mean``/``max``/``min``/``integral``), an output coordinate
-(``layer``/``z``/``zstar``/``sigma``/``density``), or a cadence like ``6h``
-or ``1d``. Each token is validated against the same grammar the Fortran
+(``layer``/``z``/``zstar``/``sigma``/``density``), a cadence like ``6h``,
+``1d`` or ``monthly``, or an output name (``as=vmo_z``). Each token is validated against the same grammar the Fortran
 parser enforces, so a typo is a ``ValueError`` at construction:
 
 .. code-block:: python
@@ -1365,7 +1365,7 @@ parser enforces, so a typo is a ``ValueError`` at construction:
    ValueError: unknown diagnostic attribute 'not_a_real_attribute' in spec
    token 'temperature:not_a_real_attribute'; valid: off |
    instant|mean|max|min|integral | layer|z|zstar|sigma|density|rho |
-   <int>s/m/h/d
+   <int>s/m/h/d | monthly | as=<name>
 
 The constructor checks the grammar only. A name that is not a diagnostic is
 refused when the model is created, with a :class:`~rdb.RdbSetupError` that
@@ -1398,7 +1398,7 @@ write a file and read it back to obtain what memory already held.
 The shape is ``(nx, ny, nz)`` in the usual interior convention: ``nz`` is the
 layer count for a layered diagnostic on the default LAYER grid, ``1`` for a
 2D one, or the remapped level count when that diagnostic has its own output
-vertical grid.
+vertical grid. A global scalar such as ``masso`` has shape ``(1, 1, 1)``.
 
 A ``DiagnosticField`` does not track the outer step count — its generation is
 the diagnostic's own per-fire counter, and it needs no refresh, because the

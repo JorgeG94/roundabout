@@ -56,6 +56,10 @@ module rdb_ocean_sss_restore
    integer, parameter :: SUM_NEG = 2
    integer, parameter :: SUM_AREA = 3
 
+   real(wp), save, public, protected :: sss_net_shift = 0.0_wp
+      !! Mean flux the last call subtracted to balance the restoring (g salt m-2 s-1): MOM6's
+      !! `salt_flux_global_restoring_adjustment`. 0 unless `SSS_NET_MEAN`.
+
    integer, save :: n_calls = 0
       !! Calls so far, for the sparse progress log line.
 
@@ -353,6 +357,7 @@ contains
             shift = (p + n)/a_open
          end if
       end if
+      sss_net_shift = shift
 
       if (present(f_export)) then
          call export_dispatch(sf, ms, metrics, idx_S, use_cover, nx, ny, nz, coef, fpos, fneg, shift, &
