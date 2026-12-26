@@ -1336,6 +1336,33 @@ SCHEME_AXIS_KNOWN_FAILURE = {
     },
 }
 
+# `stability.py --split-scheme <scheme>` forces one scheme on every case that
+# does not pin its own.  Keyed by that scheme, these REPLACE the case's own
+# marker for the forced run only: the default run, the `ssp_rk2` twins and
+# every other forced scheme keep the markers they have.
+_RK3_STEEP_BED_REASON = (
+    "rk3 only. A density-following coordinate over a steep bed. pred_corr "
+    "fails the same case at the remap check (`remap:preconditions`, a "
+    "negative layer). rk3 passes that check, because its outflux limiter "
+    "always runs, and then the run goes non-finite and stops. The marker "
+    "covers `completed` and `finite` only: a negative layer under rk3 is "
+    "still a FAIL. Measured on one GH200, nvfortran 26.9, 2026-12-22, tier 1.")
+FORCED_SCHEME_KNOWN_FAILURE = {
+    "rk3": {
+        name: {"tiers": [1],
+               "assertions": ["completed", "finite"],
+               "reason": _RK3_STEEP_BED_REASON,
+               "ref": "docs/CAPABILITIES_AND_LIMITATIONS.md"}
+        for name in (
+            "vcm_rx0_060_rho", "vcm_rx0_060_hycom",
+            "vcm_rx0_080_rho", "vcm_rx0_080_hycom",
+            "vcm_seamount_steep_rho", "vcm_seamount_steep_hycom",
+            "vcmv_rx0_040_rho",
+            "vcmv_rx0_060_rho", "vcmv_rx0_060_hycom",
+            "vcmv_slope_rho", "vcmv_slope_hycom", "vcmv_slope_hycom_wright")
+    },
+}
+
 # Tier 1 is minutes per case on a GPU, so its axis is curated rather than
 # complete. The selection covers, deliberately:
 #   * every vcoord family that reaches the outer loop -- zstar_full

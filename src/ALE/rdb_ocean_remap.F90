@@ -71,6 +71,7 @@ module rdb_ocean_remap
    public :: ocean_remap_scan_preconditions
    public :: ocean_apply_ale_remap_faces
    public :: ocean_apply_ale_remap_step
+   public :: ocean_remap_face_tendencies
    public :: ocean_remap_tracer_column   ! exposed for unit tests
    public :: ocean_remap_tracer_field_ws   ! reference kernel, exposed for the stream test
    public :: ocean_remap_tracer_field_stream
@@ -1402,6 +1403,36 @@ contains
       call ocean_vcoord_fp_unbind(vcoord)
       call field_pool_release("ale_remap")
    end subroutine ocean_apply_ale_remap_step
+
+   subroutine ocean_remap_face_tendencies(grid, vcoord, nz, method, tend_u, tend_v)
+      !! Move one stored pair of face tendencies onto the layers that
+      !! `ocean_apply_ale_remap_step` has JUST produced, as it moved the face
+      !! velocities: same old and target thickness (still on `vcoord`), same
+      !! reconstruction, depth integral kept.  No kinetic-energy rescale: a
+      !! tendency has none.  Returns early where that routine does.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_vcoord_t), intent(inout) :: vcoord
+      integer, intent(in) :: nz, method
+      real(wp), intent(inout) :: tend_u(grid%nx_total + 1, grid%ny_total, nz)
+      real(wp), intent(inout) :: tend_v(grid%nx_total, grid%ny_total + 1, nz)
+      integer :: nx, ny
+
+      if (vcoord%coord_type == VCOORD_EULERIAN_Z .or. &
+          vcoord%coord_type == VCOORD_LAGRANGIAN) return
+      if (.not. vcoord%is_init) return
+      nx = grid%nx_total
+      ny = grid%ny_total
+      call ocean_vcoord_remap_ws_ensure(vcoord)
+      call remap_face_velocity_ws(1, nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, nx + 1, ny, &
+                                  tend_u, method, .false., vcoord%zfixed_closed_faces, &
+                                  vcoord%remap_boundary_extrap, vcoord%remap_nonuniform_weights, &
+                                  vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool)
+      call ocean_vcoord_remap_ws_ensure(vcoord)
+      call remap_face_velocity_ws(2, nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, nx, ny + 1, &
+                                  tend_v, method, .false., vcoord%zfixed_closed_faces, &
+                                  vcoord%remap_boundary_extrap, vcoord%remap_nonuniform_weights, &
+                                  vcoord%remap_nwork, vcoord%remap_nzw, vcoord%remap_nblk, col_pool)
+   end subroutine ocean_remap_face_tendencies
 
    pure subroutine rmc_snapshot_impl(nx, ny, nz, h_layer, bt_eta, remap_total_h, remap_h_old, &
                                      remap_h_ref)

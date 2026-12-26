@@ -500,7 +500,7 @@ contains
       end select
    end function sponge_band_alpha
 
-   subroutine ocean_sponge_apply_maps(grid, sp, ms, dt)
+   subroutine ocean_sponge_apply_maps(grid, sp, ms, dt, tracers)
        !! Map-driven sponge dispatch (`[ocean.sponge] enable=true`). Relaxes momentum toward
        !! `u_ref`/`v_ref` (when `relax_uv`) and every registered tracer toward `ref_tracer` (when
        !! `relax_tracers`), mirroring the S/T relaxation into `ms%salt_budget_sponge` /
@@ -512,10 +512,15 @@ contains
       type(ocean_sponge_t), intent(in) :: sp
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: dt
+      logical, intent(in), optional :: tracers
+         !! `.false.`: relax the velocity only.  Absent => `.true.`.
 
       integer :: nx, ny, nz, it
+      logical :: do_tracers
 
       if (.not. sp%is_init .or. .not. sp%enable) return
+      do_tracers = sp%relax_tracers
+      if (present(tracers)) do_tracers = do_tracers .and. tracers
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -530,7 +535,7 @@ contains
                                map_nx, map_ny, nx, ny + 1, nz)
       end if
 
-      if (sp%relax_tracers .and. allocated(ms%tracers)) then
+      if (do_tracers .and. allocated(ms%tracers)) then
          call map_decay_fill(sp%idamp_h, nx, ny, dt)
          ! Outer shim: the per-tracer `it` loop stays outside the `do concurrent` kernels;
          ! `ms%tracers(it)%c` is dereferenced on the host only.

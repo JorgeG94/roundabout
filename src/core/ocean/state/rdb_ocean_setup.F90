@@ -46,7 +46,7 @@ module rdb_ocean_setup
                                cavity_datum_impl, cavity_datum_residual
    use rdb_ocean_cavity_melt, only: CAVITY_GAMMA_RATIO_ISOMIP
    use rdb_ocean_dyn, only: ocean_dt_tracer_advect_ratios_ok, &
-                            SPLIT_SCHEME_SSP_RK2, SPLIT_SCHEME_PRED_CORR
+                            ocean_dyn_alloc_scheme_arrays
    use rdb_ocean_epbl, only: parse_epbl_mstar_scheme, parse_epbl_vstar_scheme, &
                              parse_epbl_combine, parse_epbl_lt_scheme, &
                              EPBL_COMBINE_MAX_SHEAR
@@ -107,6 +107,7 @@ module rdb_ocean_setup
                              bkgnd_henyey_conflicts_profile, &
                              parse_buoyancy_coeffs, BUOY_COEFFS_INVALID
    use rdb_recon_weno, only: parse_tracer_recon, TRACER_RECON_PPM
+   use rdb_split_stage_table, only: split_step_table, split_n_inner, parse_split_scheme
    use rdb_vcoord, only: parse_remap_method, parse_z_fixed_profile, z_fixed_nominal_dz, &
                          vcoord_is_sigma_shelf_zstar, &
                          ZFIXED_PROFILE_UNIFORM, ZFIXED_PROFILE_INVALID, ZFIXED_DZ_OK

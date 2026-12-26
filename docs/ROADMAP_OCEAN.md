@@ -33,7 +33,7 @@ Cross-cutting numerics and engineering (WENO, SSP-RK3, IMEX, mixed precision, DA
 | Item | What shipped |
 |---|---|
 | C-grid core | Continuity-PPM, PV-conserving Coriolis, split-explicit barotropic loop (Phases 1-4b). |
-| Outer split scheme | `[ocean.bt] split_scheme`: `pred_corr` (default) or `ssp_rk2` (experimental). See [Appendix B](#appendix-b-detail-for-done-and-open-items). |
+| Outer split scheme | `[ocean.bt] split_scheme`: `pred_corr` (default), `ssp_rk2` (experimental), `rk3` or `ab3` (both experimental, beta). See [Appendix B](#appendix-b-detail-for-done-and-open-items). |
 | Periodic boundaries (PBCs) | Per-axis ghost-wrap, bit-exact seam (`test_ocean_periodic`). Eady runs as a periodic-x channel. |
 | Tripolar north fold | Bit-identical on every split, including `px > 1` (`b35c5f63e`, `e8d614aa1`, `42adac5ff`, `6d91130b2`, `40236aba0`, `11ed42542`). |
 | Hollingsworth-Källén Coriolis | `sadourny_hk` ships opt-in (Phase 3c). Promotion is still open, see §2. |

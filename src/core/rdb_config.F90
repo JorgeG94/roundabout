@@ -1368,18 +1368,20 @@ module rdb_config
          !! `rescale_strong_drag` stay separate. Mutually exclusive with `substep_drag`;
          !! `.false.` restores the linear-piston `bt_rem` behaviour.
       character(len=16) :: split_scheme = "pred_corr"
-         !! Outer time integration of the split-explicit ocean path (SPEC §4 S3/S4).
-         !! `"pred_corr"` (default): MOM6 predictor-corrector, neutrally stable to `ω·dt = 2`.
-         !! Refused fail-loud by `validate_config` with `eulerian_z` and `[ocean.wetdry] enable`.
-         !! `"ssp_rk2"` (EXPERIMENTAL label on the answer; the path is fully tested): two
-         !! identical stages plus an SSP average, with the widest envelope (accepts `eulerian_z`
-         !! and wet/dry). It amplifies internal gravity waves by `sqrt(1 + (ω·dt)^4/4)` per
-         !! step, so it manufactures energy from a motionless stratified state. That matters
-         !! only for quiescent or weakly damped runs. Both support `dt_tracer_advect_ratio > 1`.
+         !! Outer time scheme of the split-explicit ocean path (SPEC §4 S3/S4).
+         !! `"pred_corr"` (default): MOM6 predictor-corrector, stable to `ω·dt = 2` at rest.
+         !! Refuses `eulerian_z` and `[ocean.wetdry] enable`. `"rk3"` (experimental, beta):
+         !! stages of `dt/3`, `dt/2` and `dt`; the limit `ω·dt = 1.73` survives a current. Also
+         !! refuses `vol_cfl` and `bt_halo > 0`; rounds `n_inner` up to a multiple of 6. `"ab3"`
+         !! (experimental, beta): one stage, Adams-Bashforth Coriolis and advection; it amplifies
+         !! internal waves on a current. `"ssp_rk2"` (experimental, fully tested): two stages plus
+         !! an average; accepts `eulerian_z` and wet/dry. It amplifies internal waves by
+         !! `sqrt(1 + (ω·dt)^4/4)` per step, so it makes energy from a motionless stratified
+         !! state. All support `dt_tracer_advect_ratio > 1`.
       real(wp) :: pc_be = 0.6_wp
          !! pred_corr predictor fraction (MOM6 `BE`, 0.6 in the control run):
          !! the predictor's provisional velocity advances to `BE·dt`; only
-         !! the corrector takes the full step.  Unused under ssp_rk2.
+         !! the corrector takes the full step.  Unused by the other schemes.
       logical :: renorm_visc_rem = .false.
          !! MOM6 continuity-inversion parity (SPEC §4 S2b): pass `visc_rem_u/v` into the
          !! slow-continuity transport renormaliser, which then uses the gamma-weighted form

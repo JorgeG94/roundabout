@@ -1537,6 +1537,9 @@ def _force_scheme(case, scheme):
         spec.setdefault("overrides", {}).setdefault(
             "ocean_bt_nml", {})["split_scheme"] = scheme
     out["split_scheme"] = scheme
+    forced = _stab_manifest.FORCED_SCHEME_KNOWN_FAILURE.get(scheme, {})
+    if case["name"] in forced:
+        out["known_failure"] = dict(forced[case["name"]])
     return out
 
 
@@ -2056,6 +2059,24 @@ def self_test():
     check("...and the bar sits BETWEEN the two measured regimes",
           _stab_manifest.REST_100UM_S > 2.0e-9
           and _stab_manifest.REST_100UM_S < 2.0e-8)
+    # A forced-scheme marker must reach the forced run of ITS scheme and
+    # nothing else, and must not excuse a negative layer.
+    _byname = {c["name"]: c for c in manifest.STABILITY_CASES}
+    for _sch, _marks in _stab_manifest.FORCED_SCHEME_KNOWN_FAILURE.items():
+        check("every {} forced-run marker names a base case ({})"
+              .format(_sch, len(_marks)),
+              all(n in _byname and not _byname[n].get("split_scheme")
+                  for n in _marks))
+        check("...covers `completed` and `finite` only",
+              all(k["assertions"] == ["completed", "finite"]
+                  for k in _marks.values()))
+        check("...is what the forced run carries",
+              all(_force_scheme(_byname[n], _sch)["known_failure"] == k
+                  for n, k in _marks.items()))
+        check("...and no other scheme sees it",
+              all(_force_scheme(_byname[n], o).get("known_failure")
+                  == _byname[n].get("known_failure")
+                  for n in _marks for o in ("pred_corr", "ssp_rk2", "ab3")))
     # The suite's idea of "what a base case runs" must be the model's.  A
     # default flip that forgot this line would mislabel every result file and
     # would silently make the axis run the default TWICE.
@@ -2133,7 +2154,7 @@ def main(argv=None):
     p.add_argument("--skip-rule-check", action="store_true",
                    help="do not validate the tier-2 downscale rules first.")
     p.add_argument("--split-scheme", default=None,
-                   choices=("ssp_rk2", "pred_corr"),
+                   choices=("ssp_rk2", "pred_corr", "rk3", "ab3"),
                    help="force [ocean.bt] split_scheme on every case that "
                         "does not already pin one, for an A/B sweep of the "
                         "outer time-splitting. NOT a substitute for the "

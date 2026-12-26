@@ -48,7 +48,7 @@ program test_ocean_decomp_bitid_mpi
    use rdb_console_stats, only: console_stats_t, conservation_budget_t, console_snapshot_t
    use rdb_ocean_console_stats, only: ocean_console_stats_report
    use rdb_ocean_budgets, only: ocean_budget_stage_weight
-   use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
+   use rdb_ocean_dyn, only: SPLIT_SCHEME_SSP_RK2
    use rdb_ocean_balance_velocity, only: BALANCE_GEOSTROPHIC, ocean_balance_velocity
    use rdb_ocean_reinit, only: ocean_balance_apply
    use rdb_ocean_fold_exchange, only: ocean_fold_exchange_grow_count, ocean_fold_exchange_calls, &
@@ -286,7 +286,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_INHALO_STRIDE`, `RDB_BITID_NINNER`: in-halo march axes.
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
-   character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
+   character(len=16), parameter :: SCHEMES(4) = [character(len=16) :: "pred_corr", "ssp_rk2", "rk3", "ab3"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
    character(len=24), parameter :: CASES(289) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
@@ -454,9 +454,16 @@ program test_ocean_decomp_bitid_mpi
           (index(base, "icecav_") == 1 .and. index(base, "_fold") > 0) .or. &
           base == "file_readers_zstar") cycle
 #endif
-      ! eulerian_z refuses pred_corr (validate_config): ssp_rk2 only.
-      if (base(1:4) /= "eulz") &
+      ! eulerian_z refuses every scheme but ssp_rk2 (validate_config).  Dynamic wet/dry runs
+      ! under pred_corr and ssp_rk2 only.
+      if (base(1:4) /= "eulz") then
          call run_case(base, trim(SCHEMES(1)))
+         ! rk3 refuses a wide barotropic halo, which the `bth*` / `+w` cases pin, and wet/dry.
+         if (index(base, "bth") /= 1 .and. forced_width() <= 0 .and. .not. wl_sources_on(base) .and. &
+             .not. is_wetdry_case(base)) &
+            call run_case(base, trim(SCHEMES(3)))
+         if (.not. wl_sources_on(base) .and. .not. is_wetdry_case(base)) call run_case(base, trim(SCHEMES(4)))
+      end if
       ! diabatic_first = .false. is refused under ssp_rk2 (validate_config).
       ! (drain_ratio_h3 pins it too.)
       if (base == "diabatic_end" .or. base == "drain_ratio_h3" .or. &
@@ -4635,7 +4642,7 @@ contains
                                          engine%state%multilayer, t, DT, max(n_steps_cur, 1), &
                                          compute_rank=crank, reproducing_sums=.true., &
                                          budget_stage_weight=ocean_budget_stage_weight( &
-                                         engine%state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR), &
+                                         engine%state%dyn%split_scheme /= SPLIT_SCHEME_SSP_RK2), &
                                          ice_aice=engine%state%ice%aice, ice_vice=engine%state%ice%vice, &
                                          snapshot=csnap)
          snap%bud = csnap%budget
@@ -6288,6 +6295,13 @@ contains
                          label == "runoff_river" .or. label == "runoff_river_fold"
    end function is_fw_mass_label
 
+   pure logical function wl_sources_on(label)
+      !! WOMBAT-lite cases with `sources`, which refuse every scheme but
+      !! `pred_corr`; the `wl_transport*` cases only advect the tracers.
+      character(len=*), intent(in) :: label
+      wl_sources_on = index(label, "wl_") == 1 .and. index(label, "wl_transport") /= 1
+   end function wl_sources_on
+
    pure logical function is_wetdry_case(label)
       !! The dynamic wet/dry cases (`wetdry_*`).
       character(len=*), intent(in) :: label
@@ -6528,8 +6542,8 @@ contains
             glob = [1, 0, 1]
          else
             call compare(dec, ref, nbad, nfin, trim(tag))
-            if (is_bth_case(label)) call check_bth_counters(dec, label, tag, nbad, px)
-            if (.not. is_bth_case(label)) call check_auto_resolution(dec, label, tag, nbad, px, case_wide)
+            if (is_bth_case(label)) call check_bth_counters(dec, label, scheme, tag, nbad, px)
+            if (.not. is_bth_case(label)) call check_auto_resolution(dec, label, scheme, tag, nbad, px, case_wide)
             if (is_wetdry_case(label)) then
                call compare_ghosts(dec, ref, nghost_bad, trim(tag))
                nbad = nbad + nghost_bad
@@ -6700,20 +6714,21 @@ contains
                           label == "eulz_periodic"
    end function auto_must_be_wide
 
-   subroutine check_auto_resolution(dec, label, tag, nbad, px, case_wide)
+   subroutine check_auto_resolution(dec, label, scheme, tag, nbad, px, case_wide)
       !! A case that leaves `bt_halo` unset runs AUTO on every decomposed leg.
       !! Reports the resolved width, tallies it, and asserts (i) the packed
       !! exchange counter agrees with the resolved width (the wide march ran iff
       !! `bt_halo > 0`), (ii) an excluded configuration resolved to 0, (iii) the
       !! plain must-be-wide cases resolved wide wherever the smallest tile holds
-      !! `nghost + 2` (`+ 1` under the fold).  One rank is always 0.
+      !! `nghost + 2` (`+ 1` under the fold).  One rank is always 0, and so is
+      !! `rk3` (its stages run different numbers of substeps).
       type(snap_t), intent(in) :: dec
-      character(len=*), intent(in) :: label, tag
+      character(len=*), intent(in) :: label, scheme, tag
       integer, intent(inout) :: nbad
       integer, intent(in) :: px
       logical, intent(inout) :: case_wide
       integer :: tile, need, bad
-      logical :: fits
+      logical :: fits, must_be_wide
 
       if (nprocs == 1) return
       if (forced_width() >= 0) then
@@ -6755,35 +6770,36 @@ contains
       if (n_steps_cur > 0) then
          if (dec%bt_halo > 0 .and. dec%cnt_pk <= 0_int64) bad = bad + 1
       end if
-      if (auto_must_stay_zero(label) .and. dec%bt_halo /= 0) bad = bad + 1
+      if ((auto_must_stay_zero(label) .or. scheme == "rk3") .and. dec%bt_halo /= 0) bad = bad + 1
+      must_be_wide = auto_must_be_wide(label) .and. scheme /= "rk3"
       tile = min(NX_G/px, NY_G/(nprocs/px))
       need = 3 + 2 + merge(1, 0, index(label, "tripolar") > 0)
       fits = tile >= need
       ! (the in-halo legs, RDB_BITID_INHALO = 1 / 2, switch inhalo_march on: an AUTO exclusion)
-      if (auto_must_be_wide(label) .and. fits .and. dec%bt_halo == 0 .and. &
+      if (must_be_wide .and. fits .and. dec%bt_halo == 0 .and. &
           inhalo_mode /= 1 .and. inhalo_mode /= 2) bad = bad + 1
       if (bad > 0) then
          write (*, '(3a,i0,a,i0,a,l1,a)') "FAIL ", trim(tag), ": AUTO bt_halo resolved to ", dec%bt_halo, &
-            " pk=", dec%cnt_pk, " (wide expected: ", auto_must_be_wide(label) .and. fits, ")"
+            " pk=", dec%cnt_pk, " (wide expected: ", must_be_wide .and. fits, ")"
          nbad = nbad + bad
       else if (rank == 0) then
          write (*, '(3a,i0,a,i0,a)') "case ", trim(tag), ": AUTO bt_halo = ", dec%bt_halo, " (pk=", dec%cnt_pk, ")"
       end if
    end subroutine check_auto_resolution
 
-   subroutine check_bth_counters(dec, label, tag, nbad, px)
+   subroutine check_bth_counters(dec, label, scheme, tag, nbad, px)
       !! Non-vacuity AND message-count check of a `bth_*` case.  Per BT solve
       !! the wide march does exactly `2 + floor((n_inner - 1)/cadence)` packed
       !! exchanges (1 entry + the in-loop ones + 1 exit), `cadence` =
       !! `bt_wide_cycle_len(nghost + W)` (stretched by the thousands digit of
       !! `RDB_BT_INHALO_POISON` in the cadence-limit legs); two solves per outer
-      !! step.  It must never use the grouped `bt_group` exchange nor the
+      !! step, one under `ab3`.  It must never use the grouped `bt_group` exchange nor the
       !! mid-substep u exchange of the `bt_halo = 0` loop, and the static
       !! `H_ref` is exchanged once (centre_2d == 1).  At least four in-loop
       !! cycles per solve (three in the cadence-limit legs, where the cadence is
       !! stretched), so a stale front would have time to reach the owned cells.
       type(snap_t), intent(in) :: dec
-      character(len=*), intent(in) :: label, tag
+      character(len=*), intent(in) :: label, scheme, tag
       integer, intent(inout) :: nbad
       integer, intent(in) :: px
          !! East-west process count of this layout.
@@ -6796,7 +6812,7 @@ contains
       ninn = BTH_NINNER
       if (index(label, "bthx_dtbtinit") == 1) ninn = cur_n_inner
       cycles = (ninn - 1)/cad
-      solves = 2*n_steps_cur
+      solves = merge(1, 2, scheme == "ab3")*n_steps_cur
       expect = int(solves, int64)*int(2 + cycles, int64)
       ! Centre-2D exchanges: `H_ref` once, plus the wide `eta_forcing` once per
       ! solve when a body tide / surface pressure is on.  Face-2D exchanges: the

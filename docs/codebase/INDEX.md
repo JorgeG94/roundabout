@@ -33,7 +33,7 @@ rdb/
 │   │   ├── ocean/                      The C-grid dyn-core (operational, Tier-1)
 │   │   │   ├── state/                   rdb_ocean_state (the god state), rdb_ocean_setup,
 │   │   │   │                             rdb_ocean_metrics, rdb_ocean_porous, rdb_massless
-│   │   │   ├── dynamics/split_rk2/      rdb_ocean_dyn (split-explicit RK2 — the step entry point)
+│   │   │   ├── dynamics/split_rk2/      rdb_ocean_dyn (split-explicit step entry point), rdb_split_stage_table (what each stage of a scheme does)
 │   │   │   ├── kernels/
 │   │   │   │   ├── continuity_ppm/      rdb_continuity, rdb_ocean_min_thickness
 │   │   │   │   ├── coriolis_adv/        rdb_coriolis_adv
