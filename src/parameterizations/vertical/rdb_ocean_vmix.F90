@@ -45,6 +45,7 @@ module rdb_ocean_vmix
    public :: vmix_assemble_clip_henyey_impl
    public :: vmix_assemble_clip_henyey_pr_impl
    public :: henyey_lat_factor_impl
+   public :: vmix_background_kt
    public :: vmix_resolve_kd_min
    public :: bkgnd_henyey_conflicts_profile
    public :: vmix_apply_convection
@@ -551,6 +552,56 @@ contains
                                          this%kv_bg, this%kt_bg)
       end if
    end subroutine vmix_seed_interior_none
+
+   subroutine vmix_background_kt(this, nx, ny, nz, geolat, kt)
+      !! Background tracer diffusivity (m2/s) on the BOTTOM interface of each layer, for output: the
+      !! constant, its Henyey scaling or the Bryan-Lewis profile, whichever `vmix_assemble` floors with.
+      type(ocean_vmix_t), intent(in) :: this
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: geolat(nx, ny)
+         !! T-point latitude (degN), read under `bkgnd_henyey` only.
+      real(wp), intent(inout) :: kt(nx, ny, nz)
+
+      if (this%bkgnd_profile) then
+         call vmix_background_copy_impl(nx, ny, nz, this%kd_bg, kt)
+      else
+         call vmix_background_scalar_impl(nx, ny, nz, this%kt_bg, this%bkgnd_henyey, &
+                                          this%bkgnd_henyey_n0_2omega, this%bkgnd_henyey_max_lat, &
+                                          vmix_resolve_kd_min(this%bkgnd_kd_min, this%kt_bg), geolat, kt)
+      end if
+   end subroutine vmix_background_kt
+
+   pure subroutine vmix_background_copy_impl(nx, ny, nz, kd_bg, kt)
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: kd_bg(nx, ny, nz + 1)
+      real(wp), intent(inout) :: kt(nx, ny, nz)
+      integer :: i, j, k
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         kt(i, j, k) = kd_bg(i, j, k)
+         if (k == 1) kt(i, j, k) = 0.0_wp
+      end do
+   end subroutine vmix_background_copy_impl
+
+   pure subroutine vmix_background_scalar_impl(nx, ny, nz, kt_bg, henyey, n0_2omega, henyey_max_lat, &
+                                               kd_min, geolat, kt)
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: kt_bg
+      logical, intent(in) :: henyey
+      real(wp), intent(in) :: n0_2omega, henyey_max_lat, kd_min
+      real(wp), intent(in) :: geolat(nx, ny)
+      real(wp), intent(inout) :: kt(nx, ny, nz)
+      integer :: i, j, k
+      real(wp) :: hden, val
+      hden = henyey_norm_impl(n0_2omega)
+      do concurrent(j=1:ny, i=1:nx) local(k, val)
+         val = kt_bg
+         if (henyey) val = max(kd_min, kt_bg*henyey_lat_factor_core(geolat(i, j), n0_2omega, henyey_max_lat, hden))
+         kt(i, j, 1) = 0.0_wp
+         do k = 2, nz
+            kt(i, j, k) = val
+         end do
+      end do
+   end subroutine vmix_background_scalar_impl
 
    pure subroutine vmix_seed_none_scalar_impl(nx, ny, nzp1, kv, kt, kv_seed, kt_seed)
       !! Scalar-background seed; boundaries zero.

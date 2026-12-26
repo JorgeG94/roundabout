@@ -147,6 +147,9 @@ module rdb_ocean_vdiff
          !! the shallower bed then sits at `z_i ≈ 0`, inside the BBL, where the glue couples it.
          !! `.true.` is `HARMONIC_VISC = True`: harmonic face thickness, blended toward arithmetic
          !! on thick-to-thin flow, height above bed from harmonic thicknesses alone.
+      logical :: diag_bbl = .false.
+         !! The input asks for the per-face bottom boundary layer below, latched for the
+         !! registration checks of the diagnostics, which run before `vdiff_bbl_configure`.
       logical :: bbl_per_face = .false.
          !! The MOM6 bottom boundary layer (`set_viscous_BBL`) is computed
          !! per face once per outer step by `vdiff_set_viscous_bbl` into
