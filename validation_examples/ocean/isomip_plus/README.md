@@ -384,6 +384,10 @@ melt off and with melt on.
 
 ## v0.1.0 release validation (single GPU, z\_fixed, 2026-10-06)
 
+> **Measured before the closed-face velocity remap was corrected.** The runs in this
+> section set `zfixed_closed_faces = true`, and the old remap wore the currents down. None has been
+> repeated yet.
+
 Release-candidate check on `validate/isomip-plus` (based on
 `fix/frhat-matrix-cites` @ `bee159376`), which carries three new
 on-by-default closures relative to the numbers quoted earlier in this

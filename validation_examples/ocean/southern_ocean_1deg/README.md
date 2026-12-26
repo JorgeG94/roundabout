@@ -1,5 +1,8 @@
 # Southern Ocean 1 degree, wind-forced — a single-GPU cut of OM_1deg
 
+> **Measured before the closed-face velocity remap was corrected.** The runs on this page set
+> `zfixed_closed_faces = true`, and the old remap wore the currents down. None has been repeated yet.
+
 `southern_ocean_1deg_wind.toml` runs a **regional cut** of the MOM6
 **OM_1deg** tripolar geometry — everything from the Antarctic coast up to
 30.02 S, periodic east-west, no Arctic cap — from a **WOA13 January** ocean

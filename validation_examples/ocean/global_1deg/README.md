@@ -1,5 +1,10 @@
 # Global 1° tripolar ocean, unforced — roundabout's first global run
 
+> **The results on this page are out of date.** Every run here sets `zfixed_closed_faces = true`
+> and was measured before the velocity remap for closed faces was corrected. The old remap wore the
+> currents down, so expect stronger and more sheared currents from a current build. This includes the
+> equatorial currents of §6.3. None of the runs has been repeated yet.
+
 `global_1deg_unforced.toml` runs the MOM6 **OM_1deg** geometry (360 × 320
 tracer points, bipolar Arctic cap, periodic in x, north tripolar fold) from
 a **WOA13 January** ocean at rest, with **no forcing** — no wind, no heat or
