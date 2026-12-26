@@ -1815,6 +1815,46 @@ contains
       call schema%add_group(g)
    end subroutine register_ocean_atm_forcing
 
+   module subroutine register_ocean_atm_slab(cfg, schema)
+      !! `[ocean.atm_slab]`: the prognostic slab atmosphere (`rdb_atm_slab`). See
+      !! `ocean_atm_slab_config_t` for the per-knob docs.
+      type(config_t), target, intent(in) :: cfg
+      type(nml_schema_t), intent(inout) :: schema
+      type(nml_group_t) :: g
+      logical, pointer :: pl
+      real(wp), pointer :: pr
+
+      g%name = "ocean_atm_slab"
+      g%doc = "One well-mixed layer of air with prognostic temperature and "// &
+              "humidity, replacing the file tas/huss in the bulk fluxes."
+
+      pl => cfg%ocean%atm_slab%enable
+      call g%add(nml_logical("enable", pl, &
+                             "Master switch (needs [ocean.atm_forcing] and "// &
+                             "[ocean.bulk_flux]; no SIS2 ice)"))
+      pr => cfg%ocean%atm_slab%height
+      call g%add(nml_real("height", pr, "Constant height of the air layer", &
+                          units="m", min=1.0_wp))
+      pr => cfg%ocean%atm_slab%relax_time
+      call g%add(nml_real("relax_time", pr, &
+                          "Relaxation time towards the file tas/huss; 0 holds the "// &
+                          "slab at the file values (the prescribed atmosphere)", &
+                          units="s", min=0.0_wp))
+      pl => cfg%ocean%atm_slab%advection
+      call g%add(nml_logical("advection", pl, &
+                             "Carry the slab temperature and humidity with the file 10 m wind"))
+      pr => cfg%ocean%atm_slab%wind_max
+      call g%add(nml_real("wind_max", pr, &
+                          "Largest wind speed the advection sub-steps are sized for; a "// &
+                          "stronger wind stops the run", units="m/s", min=1.0_wp))
+      pl => cfg%ocean%atm_slab%condensation
+      call g%add(nml_logical("condensation", pl, &
+                             "Remove humidity above saturation and warm the slab by its "// &
+                             "latent heat (the water is not added to the precipitation)"))
+
+      call schema%add_group(g)
+   end subroutine register_ocean_atm_slab
+
    module subroutine register_ocean_bulk_flux(cfg, schema)
       !! `[ocean.bulk_flux]`: Monin-Obukhov bulk-flux kernel knobs (`bulk_flux_config_t`,
       !! `rdb_ocean_bulk_flux`). `enable` is REQUIRED whenever `[ocean.atm_forcing] enable` is on;

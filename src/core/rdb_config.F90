@@ -68,6 +68,7 @@ module rdb_config
              ocean_data_config_t, &
              ocean_dataovr_config_t, dataovr_entry_config_t, &
              ocean_atm_forcing_config_t, &
+             ocean_atm_slab_config_t, &
              ocean_diag_config_t, ocean_bc_config_t, &
              ocean_wetdry_config_t, ocean_mpi_config_t
    public :: read_config
@@ -3770,6 +3771,28 @@ module rdb_config
          !! Log every bracket advance of the 9 underlying readers.
    end type ocean_atm_forcing_config_t
 
+   type :: ocean_atm_slab_config_t
+      !! `[ocean.atm_slab]`: one well-mixed layer of air of constant height
+      !! over every cell, with a prognostic temperature and humidity that
+      !! stand in for the file `tas`/`huss` (`rdb_atm_slab`).  Default
+      !! `enable = .false.` allocates nothing => bit-identical.
+      logical :: enable = .false.
+         !! Master switch.  Needs `[ocean.atm_forcing] enable`.
+      real(wp) :: height = 500.0_wp
+         !! Height of the layer (m), constant in space and time.
+      real(wp) :: relax_time = 21600.0_wp
+         !! Relaxation time (s) towards the file `tas`/`huss`.  0 holds the
+         !! slab at the file values: the prescribed atmosphere, bit for bit.
+      logical :: advection = .true.
+         !! Carry the slab with the file 10 m wind.  Needs `nghost >= 2`.
+      real(wp) :: wind_max = 60.0_wp
+         !! Largest wind speed (m/s) the advection sub-steps are sized for.  A
+         !! stronger wind on any cell stops the run.
+      logical :: condensation = .true.
+         !! Remove humidity above saturation and warm the slab by its latent
+         !! heat.  The water is a diagnostic; it is not added to the rain.
+   end type ocean_atm_slab_config_t
+
    type :: ocean_diag_config_t
       logical :: enabled = .true.
          !! Enable per-step diag-manager hook in driver_run_ocean.
@@ -4067,6 +4090,8 @@ module rdb_config
          !! File-backed surface forcing (`[ocean.dataovr]`, PR-15) —
          !! the first production consumer of `data`.  Default-OFF ⇒
          !! bit-identical.
+      type(ocean_atm_slab_config_t) :: atm_slab
+         !! Prognostic slab atmosphere (`[ocean.atm_slab]`).  Default-OFF.
       type(ocean_atm_forcing_config_t) :: atm_forcing
          !! JRA55-do-style prescribed atmospheric state
          !! (`[ocean.atm_forcing]`, PR-C2c).  Default-OFF ⇒
@@ -5012,6 +5037,13 @@ module rdb_config
          type(config_t), target, intent(in) :: cfg
          type(nml_schema_t), intent(inout) :: schema
       end subroutine register_ocean_atm_forcing
+
+      module subroutine register_ocean_atm_slab(cfg, schema)
+            !! See submodule [[rdb_config_register_forcing]].
+         implicit none
+         type(config_t), target, intent(in) :: cfg
+         type(nml_schema_t), intent(inout) :: schema
+      end subroutine register_ocean_atm_slab
 
       module subroutine register_ocean_bulk_flux(cfg, schema)
             !! See submodule [[rdb_config_register_forcing]].

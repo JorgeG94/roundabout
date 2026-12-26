@@ -288,7 +288,7 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(289) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(292) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -387,7 +387,8 @@ program test_ocean_decomp_bitid_mpi
                                                  "bulk_flux_ice_cdyn", "bulk_flux_ice_cdyn_fold", "bulk_flux_ice_fold", &
                                                  "icecav_cice", "icecav_cice_seam", &
                                                  "icecav_sis2", "icecav_sis2_seam", "icecav_cice_per", "icecav_sis2_per", &
-                                                 "icecav_cice_fold", "icecav_sis2_fold"]
+                                                 "icecav_cice_fold", "icecav_sis2_fold", &
+                                                 "bulk_flux_slab", "bulk_flux_slab_fold", "cice_ice_bulk_slab"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -732,6 +733,16 @@ contains
       character(len=40) :: f_runoff, f_sss, f_dust
       logical :: no_chain
 
+      if (label == "bulk_flux_slab" .or. label == "bulk_flux_slab_fold" .or. label == "cice_ice_bulk_slab") then
+         ! The slab atmosphere, carried by the wind: its sub-step count, the exchange of its two fields and of the
+         ! wind, and the vector fold.  `bulk_flux_slab`: the lon-lat periodic-x basin; `_fold`: the tripolar cap;
+         ! `cice_ice_bulk_slab`: the periodic channel with the CICE-port ice.
+         if (label == "bulk_flux_slab") nml = case_nml("bulk_flux_bl", scheme, px, py)
+         if (label == "bulk_flux_slab_fold") nml = case_nml("bulk_flux_bl_fold", scheme, px, py)
+         if (label == "cice_ice_bulk_slab") nml = case_nml("cice_ice_bulk", scheme, px, py)
+         nml = nml//"[ocean.atm_slab]"//NL//"enable = true"//NL//"height = 200.0"//NL
+         return
+      end if
       if (label == "wl_full" .or. label == "wl_full_fold" .or. label == "wl_ice" .or. label == "wl_ice_fw") then
          ! WOMBAT-lite combined, on the deferred OM3 interval order (pred_corr, `diabatic_first = false`): the
          ! light + ecosystem sources (q_sw shortwave, KPP depth), sinking with the sediment pools and burial, air-sea

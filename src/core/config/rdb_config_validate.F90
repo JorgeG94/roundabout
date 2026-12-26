@@ -4603,9 +4603,59 @@ contains
          has_error = .true.
       end if
 
+      ! ---- [ocean.atm_slab]: prognostic air temperature and humidity ----
+      call atm_slab_validate(cfg, has_error)
+
       ! ---- [ocean.wombatlite] sources: the closed-column light + ecosystem step ----
       call wombatlite_validate(cfg, has_error)
    end subroutine validate_surface_forcing
+
+   subroutine atm_slab_validate(cfg, has_error)
+      !! Configure-time envelope of `[ocean.atm_slab]`. The slab replaces the file `tas`/`huss` between
+      !! `atm_state_update` and the bulk fluxes, so it needs both; the uniform ice atmosphere
+      !! (`[ocean.ice_atm] uni_*`) is already refused with `[ocean.atm_forcing]`.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+
+      if (.not. cfg%ocean%atm_slab%enable) return
+      if (.not. cfg%ocean%atm_forcing%enable) then
+         call logger%error("[ocean.atm_slab] enable=true requires [ocean.atm_forcing] enable=true "// &
+                           "(the slab relaxes to the file tas/huss and takes its winds, pressure "// &
+                           "and radiation from the files)")
+         has_error = .true.
+      end if
+      if (.not. cfg%ocean%bulk_flux%enable) then
+         call logger%error("[ocean.atm_slab] enable=true requires [ocean.bulk_flux] enable=true "// &
+                           "(the slab is heated and moistened by the bulk fluxes)")
+         has_error = .true.
+      end if
+      if (cfg%ocean%ice%enable .and. trim(adjustl(cfg%ocean%ice%scheme)) /= "cice") then
+         call logger%error("[ocean.atm_slab] enable=true with sea ice requires [ocean.ice] "// &
+                           "scheme='cice': under scheme='sis2' the heat and vapour the ice exchanges "// &
+                           "with the air are not available to the slab, so its budget would not close")
+         has_error = .true.
+      end if
+      ! Written so that a NaN fails too.
+      if (.not. (cfg%ocean%atm_slab%height >= 1.0_wp .and. cfg%ocean%atm_slab%height <= 1.0e5_wp)) then
+         call logger%error("[ocean.atm_slab] height must be between 1 m and 1e5 m")
+         has_error = .true.
+      end if
+      if (.not. (cfg%ocean%atm_slab%relax_time >= 0.0_wp .and. &
+                 cfg%ocean%atm_slab%relax_time <= huge(1.0_wp))) then
+         call logger%error("[ocean.atm_slab] relax_time must be finite and >= 0")
+         has_error = .true.
+      end if
+      if (cfg%ocean%atm_slab%advection) then
+         if (.not. (cfg%ocean%atm_slab%wind_max >= 1.0_wp .and. cfg%ocean%atm_slab%wind_max <= 500.0_wp)) then
+            call logger%error("[ocean.atm_slab] wind_max must be between 1 and 500 m/s")
+            has_error = .true.
+         end if
+         if (cfg%nghost < 2) then
+            call logger%error("[ocean.atm_slab] advection=true needs [grid] nghost >= 2")
+            has_error = .true.
+         end if
+      end if
+   end subroutine atm_slab_validate
 
    subroutine wombatlite_validate(cfg, has_error)
       !! Configure-time envelope of `[ocean.wombatlite] sources`, `gas_exchange`, the external inputs

@@ -568,6 +568,47 @@ are the prescribed forcing fields copied through as they are, all 2-D.
      - Cosine of the solar zenith angle. It stays 0 under
        ``sw_interp = "linear"``, which never computes it.
 
+With ``[ocean.atm_slab] enable``, ``atm_tas`` and ``atm_huss`` are the slab air
+the bulk fluxes used, not the file values.
+
+Slab atmosphere
+---------------
+
+These fields need ``[ocean.atm_slab] enable``. They are 2-D and **opt-in**: name
+them in ``diags``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 16 14 70
+
+   * - Name
+     - Units
+     - Meaning
+   * - ``aslab_t``
+     - K
+     - Slab air temperature at the end of the step.
+   * - ``aslab_q``
+     - 1
+     - Slab specific humidity at the end of the step.
+   * - ``aslab_dt``
+     - K
+     - Slab temperature minus the file ``tas``.
+   * - ``aslab_dq``
+     - 1
+     - Slab humidity minus the file ``huss``.
+   * - ``aslab_qrelax``
+     - W m-2
+     - Heat added by the relaxation to the file values.
+   * - ``aslab_shf``
+     - W m-2
+     - Sensible heat received from the ocean and the ice, positive upward.
+   * - ``aslab_evap``
+     - kg m-2 s-1
+     - Water vapour received from the ocean and the ice, positive upward.
+   * - ``aslab_cond``
+     - kg m-2 s-1
+     - Water condensed in the slab. It is not added to the precipitation.
+
 Biogeochemistry (WOMBAT-lite)
 -----------------------------
 
