@@ -24,7 +24,8 @@ module rdb_atm_state
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
-   use rdb_calendar, only: date_t, parse_date, seconds_to_date, gregorian_day_number
+   use rdb_calendar, only: date_t, parse_date, seconds_to_date, gregorian_day_number, &
+                           calendar_ryf_start_slip, date_to_string
    use rdb_config, only: config_t
    use rdb_constants, only: wp, TWO_PI, DEG2RAD
    use rdb_error_ring, only: fail
@@ -515,6 +516,8 @@ contains
                           cfg%ocean%atm_forcing%ryf_period_days, "limit", &
                           this%wb%j_lo, nlon, this%wb%nsy, this%id(IDX_TAS), ierr=ierr)
       if (setup_failed(ierr)) return
+      call warn_ryf_slip(this%epoch, reader%fields(this%id(IDX_TAS))%ryf_enabled, &
+                         reader%fields(this%id(IDX_TAS))%ryf_start_t, cfg%ocean%atm_forcing%ryf_period_days)
 
       call register_field(reader, grid, trim(cfg%ocean%atm_forcing%filelist_huss), &
                           trim(cfg%ocean%atm_forcing%var_huss), trim(cfg%start_date), &
@@ -633,6 +636,30 @@ contains
 
       this%enable = .true.
    end subroutine atm_state_configure
+
+   subroutine warn_ryf_slip(epoch, ryf_enabled, ryf_start_t, period_days)
+      !! Say so when a repeat year starts on another day of the year than the model does. Only for a
+      !! period of about a year; not refused, because a run may shift its forcing on purpose.
+      type(date_t), intent(in) :: epoch
+      logical, intent(in) :: ryf_enabled
+      real(wp), intent(in) :: ryf_start_t
+         !! Start of the repeated year, seconds since `epoch`.
+      real(wp), intent(in) :: period_days
+      type(date_t) :: forcing_date
+      character(len=19) :: model_str, forcing_str
+      integer :: slip
+
+      if (.not. ryf_enabled .or. abs(period_days - 365.0_wp) > 1.5_wp) return
+      call calendar_ryf_start_slip(epoch, ryf_start_t, period_days*86400.0_wp, forcing_date, slip)
+      if (slip == 0) return
+      model_str = date_to_string(epoch)
+      forcing_str = date_to_string(forcing_date)
+      call logger%warning("[ocean.atm_forcing] repeat_year: the model starts on "//model_str(1:10)// &
+                          " with the forcing of "//forcing_str(1:10)//", "//to_string(abs(slip))//" day(s) "// &
+                          trim(merge("behind", "ahead ", slip < 0))//". The repeated year is counted in whole "// &
+                          "periods from ryf_start_date, so the leap days in between shift it. For no shift, "// &
+                          "give [time] start_date and ryf_start_date the same year")
+   end subroutine warn_ryf_slip
 
    subroutine atm_sw_check_axis(this, reader, sw_offset_s, ierr)
       !! `coszen` only: derive the shortwave averaging interval (bucket) from

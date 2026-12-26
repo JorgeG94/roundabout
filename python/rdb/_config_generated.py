@@ -8828,7 +8828,7 @@ class OceanAtmForcing(Group):
 
     ryf_start_date = Str(
         'ryf_start_date',
-        doc='RYF window start date (time_mode=repeat_year only)',
+        doc="RYF window start date (time_mode=repeat_year only): the date of the files' first record, else refused",
         units='',
         required=False,
         default='1990-05-01',

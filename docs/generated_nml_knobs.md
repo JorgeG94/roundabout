@@ -1461,7 +1461,7 @@ JRA55-do-style prescribed atmospheric state driving bulk-flux ocean/ice surface 
 | `var_prra` | `"prra"` |  | Variable name inside the prra filelist |
 | `var_prsn` | `"prsn"` |  | Variable name inside the prsn filelist |
 | `time_mode` | `"interannual"` |  | interannual (default) or repeat_year (RYF) |
-| `ryf_start_date` | `"1990-05-01"` |  | RYF window start date (time_mode=repeat_year only) |
+| `ryf_start_date` | `"1990-05-01"` |  | RYF window start date (time_mode=repeat_year only): the date of the files' first record, else refused |
 | `ryf_period_days` | `365.0` | days | RYF window length (time_mode=repeat_year only) |
 | `states_regrid` | `"bilinear"` |  | Horizontal regrid for tas/huss/uas/vas/psl (only 'bilinear' is implemented) |
 | `fluxes_regrid` | `"conservative"` |  | Horizontal regrid for rlds/rsds/prra/prsn |

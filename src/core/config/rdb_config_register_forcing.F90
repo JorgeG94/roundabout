@@ -1773,7 +1773,7 @@ contains
                           allowed=[character(len=16) :: "interannual", "repeat_year"]))
       ps => cfg%ocean%atm_forcing%ryf_start_date
       call g%add(nml_string("ryf_start_date", ps, &
-                            "RYF window start date (time_mode=repeat_year only)"))
+                            "RYF window start date (time_mode=repeat_year only): the date of the files' first record, else refused"))
       pr => cfg%ocean%atm_forcing%ryf_period_days
       call g%add(nml_real("ryf_period_days", pr, &
                           "RYF window length (time_mode=repeat_year only)", units="days"))
