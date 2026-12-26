@@ -110,6 +110,8 @@ module rdb_ocean_remap
       !! Donor-substituted source concentration (tracer path).
    integer, parameter :: S_CLAMP = 6
       !! Content the bounding moved (tracer path).
+   integer, parameter :: S_OPEN = S_CDON
+      !! 1 where the face layer is open, 0 where it is closed (velocity path).
    integer, parameter :: S_R0 = REMAP_WS_NCOL + 1
       !! First of the `REMAP_NSLOT` scratch slots of `remap_column_l`, shared
       !! (one at a time) with `remap_close_column_l` and `remap_bound_column`.
@@ -962,7 +964,8 @@ contains
       !! the per-column kernel. Public only for the unit-test suite.
       !! Velocity treated as the face "concentration" (analogous to the tracer c at
       !! centres); per-face conservation sum_k(h_face·u_face) preserved
-      !! (momentum-conserving). Outer-wall faces take the adjacent cell's
+      !! (momentum-conserving; with closed faces, over the column with its closed
+      !! layers at the borrowed velocity). Outer-wall faces take the adjacent cell's
       !! thickness verbatim (no across-cell to average).
       type(hgrid_t), intent(in) :: grid
       type(ocean_vcoord_t), intent(inout) :: vcoord
@@ -979,10 +982,10 @@ contains
          !! Enable the KE-conserving baroclinic-anomaly rescale (default
          !! `.false.` ⇒ momentum-only remap, bit-identical).
       logical, intent(in), optional :: zlevel_faces
-         !! `[vcoord] zfixed_closed_faces` — build the face columns as
-         !! `min(h_L, h_R)` and drop the closed layers, so the remap
-         !! neither fills nor drains an inert filler.  Default `.false.`
-         !! ⇒ bit-identical.  See `remap_face_velocity_ws`.
+         !! `[vcoord] zfixed_closed_faces` — a layer that is a filler on
+         !! either side (`min(h_L, h_R) <= H_VANISHED`) is closed: it ends
+         !! with zero velocity and does not touch the open layers' velocity.
+         !! Default `.false.` ⇒ bit-identical.  See `remap_face_velocity_ws`.
       logical, intent(in), optional :: bnd_extrap
          !! Linear-exact boundary-cell reconstruction (default `.false.`
          !! ⇒ the PCM flatten, bit-identical).
@@ -1039,12 +1042,13 @@ contains
       logical, intent(in) :: conserve_ke
          !! KE-conserving baroclinic-anomaly rescale.
       logical, intent(in) :: zlevel_faces
-         !! Builds the face column as the OVERLAP of the two cell columns, `min(h_L, h_R)`,
-         !! not their arithmetic mean, and drops any layer at or below `H_VANISHED` from both
-         !! source and target. A one-sided filler then has an exactly-zero target thickness,
-         !! so no momentum is deposited into, or carried out of, a closed layer. With the mean,
-         !! a one-sided filler gives `0.5*h_live > 0` and deposits momentum where no water is.
-         !! `.false.` (default) keeps the arithmetic-mean form, bit-identical.
+         !! Closes a layer that is at or below `H_VANISHED` in either cell, before or after
+         !! the regrid. Every layer keeps the mean thickness, so source and target totals
+         !! match and the open layers stay on their target. A closed layer enters with the
+         !! velocity of the open layer next to it and leaves with zero, so what crosses its
+         !! interface neither dilutes nor drains the open column. (Dropping it instead leaves
+         !! the open totals unequal wherever its thickness moves, and the surface pays.)
+         !! `.false.` (default) uses the mean in every layer, bit-identical.
       logical, intent(in) :: bnd_extrap
          !! Linear-exact boundary-cell reconstruction in the column kernel.
       logical, intent(in) :: nonunif
@@ -1136,7 +1140,7 @@ contains
       logical, intent(in) :: conserve_ke, zlevel_faces, bnd_extrap, nonunif
       integer, intent(in) :: nzw, nblk
       real(wp), intent(inout) :: ws(RM_WL, nzw, RM_NSLOT, nblk)
-      integer :: a, b, il, jl, k
+      integer :: a, b, il, jl, ih, jh, k, k_low, k_open
       logical :: lo_edge, hi_edge
 
       ! Face (a, b) sits between the cells (il, jl) and (a, b).
@@ -1151,6 +1155,16 @@ contains
       end if
       lo_edge = il < 1 .or. jl < 1
       hi_edge = a > nx .or. b > ny
+      ! The one cell of an array-edge face stands on both sides.
+      ih = a
+      jh = b
+      if (hi_edge) then
+         ih = il
+         jh = jl
+      else if (lo_edge) then
+         il = a
+         jl = b
+      end if
       !$acc loop seq
       do k = 1, nz
          if (lo_edge) then
@@ -1159,21 +1173,39 @@ contains
          else if (hi_edge) then
             ws(lane, k, S_HO, blk) = h_old(il, jl, k)
             ws(lane, k, S_HN, blk) = h_new(il, jl, k)
-         else if (zlevel_faces) then
-            ws(lane, k, S_HO, blk) = min(h_old(il, jl, k), h_old(a, b, k))
-            ws(lane, k, S_HN, blk) = min(h_new(il, jl, k), h_new(a, b, k))
          else
             ws(lane, k, S_HO, blk) = 0.5_wp*(h_old(il, jl, k) + h_old(a, b, k))
             ws(lane, k, S_HN, blk) = 0.5_wp*(h_new(il, jl, k) + h_new(a, b, k))
          end if
-         if (zlevel_faces) then
-            if (ws(lane, k, S_HO, blk) <= H_VANISHED .or. ws(lane, k, S_HN, blk) <= H_VANISHED) then
-               ws(lane, k, S_HO, blk) = 0.0_wp
-               ws(lane, k, S_HN, blk) = 0.0_wp
-            end if
-         end if
          ws(lane, k, S_QO, blk) = vel(a, b, k)
       end do
+      if (conserve_ke .and. .not. zlevel_faces) then
+         !$acc loop seq
+         do k = 1, nz
+            ws(lane, k, S_OPEN, blk) = 1.0_wp
+         end do
+      end if
+      if (zlevel_faces) then
+         ! A closed layer borrows the velocity of the open layer below it, or of the lowest
+         ! open one where nothing is open below.
+         k_low = 0
+         k_open = 0
+         !$acc loop seq
+         do k = 1, nz
+            if (min(h_old(il, jl, k), h_old(ih, jh, k), h_new(il, jl, k), h_new(ih, jh, k)) <= H_VANISHED) then
+               ws(lane, k, S_OPEN, blk) = 0.0_wp
+               if (k_open > 0) ws(lane, k, S_QO, blk) = vel(a, b, k_open)
+            else
+               ws(lane, k, S_OPEN, blk) = 1.0_wp
+               if (k_low == 0) k_low = k
+               k_open = k
+            end if
+         end do
+         !$acc loop seq
+         do k = 1, k_low - 1
+            ws(lane, k, S_QO, blk) = vel(a, b, k_low)
+         end do
+      end if
       call remap_close_column_l(RM_WL, nz, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), 0, &
                                 ws(lane, 1, S_R0, blk), ws(lane, 1, S_R0 + 1, blk))
       call remap_column_l(mth, RM_WL, nz, nzw, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), &
@@ -1181,15 +1213,21 @@ contains
                           ws(lane, 1, S_R0, blk))
       if (conserve_ke) then
          call rescale_anomaly_ke(RM_WL, nz, ws(lane, 1, S_HO, blk), ws(lane, 1, S_HN, blk), &
-                                 ws(lane, 1, S_QO, blk), ws(lane, 1, S_QN, blk))
+                                 ws(lane, 1, S_OPEN, blk), ws(lane, 1, S_QO, blk), ws(lane, 1, S_QN, blk))
       end if
       !$acc loop seq
       do k = 1, nz
          vel(a, b, k) = ws(lane, k, S_QN, blk)
       end do
+      if (zlevel_faces) then
+         !$acc loop seq
+         do k = 1, nz
+            if (ws(lane, k, S_OPEN, blk) == 0.0_wp) vel(a, b, k) = 0.0_wp
+         end do
+      end if
    end subroutine face_column
 
-   pure subroutine rescale_anomaly_ke(ld, nz, h_old_face, h_new_face, u_old_col, u_new_col)
+   pure subroutine rescale_anomaly_ke(ld, nz, h_old_face, h_new_face, open_col, u_old_col, u_new_col)
       !$acc routine seq
       !$omp declare target
       !! KE-conserving rescale of a remapped face-velocity column.
@@ -1198,12 +1236,16 @@ contains
       !!   scale = sqrt(KE_old_anom/KE_new_anom), clamped to [0, 1.25]
       !!   u_new(k) = u_bar_new + scale·(u_new(k) - u_bar_new)
       !! Barotropic mean u_bar preserved verbatim; degenerate columns untouched.
+      !! With closed layers the scale comes from the whole column, whose old and new totals
+      !! match, and is applied about the mean of the open layers, which is what is kept.
       integer, intent(in) :: ld
          !! Lane stride: 1 for a plain column, `RM_WL` for one lane of the
          !! column-remap workspace.
       integer, intent(in) :: nz
       real(wp), intent(in) :: h_old_face(ld, nz)
       real(wp), intent(in) :: h_new_face(ld, nz)
+      real(wp), intent(in) :: open_col(ld, nz)
+         !! 1 in an open layer, 0 in a closed one.
       real(wp), intent(in) :: u_old_col(ld, nz)
       real(wp), intent(inout) :: u_new_col(ld, nz)
       integer :: k
@@ -1238,6 +1280,14 @@ contains
       scale_fac = sqrt(ke_old/ke_new)
       if (scale_fac > 1.25_wp) scale_fac = 1.25_wp
       if (scale_fac < 0.0_wp) scale_fac = 0.0_wp
+      h_new_sum = 0.0_wp
+      mom_new = 0.0_wp
+      do k = 1, nz
+         h_new_sum = h_new_sum + open_col(1, k)*h_new_face(1, k)
+         mom_new = mom_new + open_col(1, k)*h_new_face(1, k)*u_new_col(1, k)
+      end do
+      if (h_new_sum <= H_FLOOR) return
+      u_bar_new = mom_new/h_new_sum
       do k = 1, nz
          u_new_col(1, k) = u_bar_new + scale_fac*(u_new_col(1, k) - u_bar_new)
       end do
