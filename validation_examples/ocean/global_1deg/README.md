@@ -1043,7 +1043,8 @@ Two sources serve the atmosphere files:
   `*.padded.nc` files, and **no runoff**. `tools/fetch_om1deg.py --jra-wind` fetches only
   `uas`/`vas` from it.
 - **The ESGF input4MIPs data node** (JRA55-do v1.4.0, Tsujino et al., 2018; `source_id
-  MRI-JRA55-do-1-4-0`, version `v20190429`), any year, over HTTPS or Globus:
+  MRI-JRA55-do-1-4-0`, version `v20190429`), any year, over HTTPS or Globus (for a year other
+  than 1958 set both `[time] start_date` and `ryf_start_date` to 1 January of that year):
   <https://g-52ba3.fd635.8443.data.globus.org/user_pub_work/input4MIPs/CMIP6/OMIP/MRI/MRI-JRA55-do-1-4-0/>.
   The atmosphere is under `atmos/3hrPt` (instantaneous: `tas`, `huss`, `uas`, `vas`, `psl`)
   and `atmos/3hr` (interval means: `rlds`, `rsds`, `prra`, `prsn`); the runoff under

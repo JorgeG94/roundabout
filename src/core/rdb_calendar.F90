@@ -27,7 +27,7 @@ module rdb_calendar
    public :: next_month_start, date_to_string
    public :: parse_date, parse_time_units
    public :: calendar_name_is_implemented
-   public :: calendar_ryf_wrap_time
+   public :: calendar_ryf_wrap_time, calendar_ryf_start_slip
    public :: calendar_clim365_time, calendar_noleap_clim365_time, CLIM365_YEAR_SECONDS
 
    real(wp), parameter :: SEC_PER_DAY = 86400.0_wp
@@ -316,6 +316,24 @@ contains
       real(wp), intent(out) :: t_wrapped
       t_wrapped = ryf_start_t + modulo(t_query - ryf_start_t, period_seconds)
    end subroutine calendar_ryf_wrap_time
+
+   pure subroutine calendar_ryf_start_slip(epoch, ryf_start_t, period_seconds, forcing_date, slip_days)
+      !! The forcing date a repeat-year run reads at time 0, and how many days of the year it is ahead of
+      !! `epoch` (negative: behind). The wrap counts whole periods, so with a 365-day period every leap day
+      !! between `epoch` and the RYF start shifts the forcing by one day.
+      type(date_t), intent(in) :: epoch
+      real(wp), intent(in) :: ryf_start_t, period_seconds
+      type(date_t), intent(out) :: forcing_date
+      integer, intent(out) :: slip_days
+         !! In [-182, 182], counted in a 365-day year.
+      real(wp) :: t_forcing
+
+      call calendar_ryf_wrap_time(0.0_wp, ryf_start_t, period_seconds, t_forcing)
+      call seconds_to_date(t_forcing, epoch, forcing_date)
+      slip_days = sum(MDAYS_365(1:forcing_date%m - 1)) + forcing_date%d &
+                  - sum(MDAYS_365(1:epoch%m - 1)) - epoch%d
+      slip_days = modulo(slip_days + 182, 365) - 182
+   end subroutine calendar_ryf_start_slip
 
    pure subroutine calendar_clim365_time(t, epoch, t_clim)
       !! Map a model time `t` (seconds since `epoch`, a proleptic-Gregorian date) onto the axis of a climatological

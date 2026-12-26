@@ -32,7 +32,7 @@ module rdb_ocean_data_input
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
    use rdb_calendar, only: date_t, parse_date, parse_time_units, seconds_to_date, calendar_noleap_clim365_time, &
-                           date_to_seconds_since, calendar_ryf_wrap_time, calendar_clim365_time, &
+                           date_to_seconds_since, date_to_string, calendar_ryf_wrap_time, calendar_clim365_time, &
                            calendar_name_is_implemented, CLIM365_YEAR_SECONDS
    use rdb_config, only: ocean_data_config_t
    use rdb_constants, only: wp
@@ -743,8 +743,9 @@ contains
       !!
       !! `oor_mode` (`"limit"`/`"extend"`) maps to `DATA_OOR_ERROR`/`_CLAMP`.
       !! `time_mode="repeat_year"` wraps the query time into `[ryf_start_date, +ryf_period_days)`,
-      !! so `ryf_start_date` must land exactly on the first file's first record. `win_*` (all or
-      !! none) override the read hyperslab. `hold` freezes the field at record `n0`; `quiet_clamp`
+      !! so `ryf_start_date` must be the date of the first file's first record, to within one record
+      !! (interval means are stamped mid-interval): refused otherwise. `win_*` (all or none)
+      !! override the read hyperslab. `hold` freezes the field at record `n0`; `quiet_clamp`
       !! silences the extend warning.
       class(ocean_data_input_t), intent(inout) :: this
       character(len=*), intent(in) :: files(:)
@@ -766,7 +767,7 @@ contains
       integer :: nfiles, ifile, ncid, varid, var_ndims
       integer :: var_dimids(4)
       integer :: d1, d2, dt, tvarid, tdimid, status, local_ierr, k, cum, oor_code
-      real(wp) :: t_scale_eff
+      real(wp) :: t_scale_eff, ryf_start_t, rec_spacing
       character(len=:), allocatable :: units_str
       logical :: units_ok, date_ok, is_ryf
       real(wp), allocatable :: raw_axis(:), abs_axis(:)
@@ -1000,8 +1001,20 @@ contains
                          "'", ierr, OCEAN_STATUS_ERR_SETUP)
                return
             end if
+            ryf_start_t = date_to_seconds_since(ryf_date, epoch_date)
+            rec_spacing = 86400.0_wp
+            if (fld%nt > 1) rec_spacing = fld%t_axis(2) - fld%t_axis(1)
+            if (abs(fld%t_axis(1) - ryf_start_t) > rec_spacing) then
+               call seconds_to_date(fld%t_axis(1), epoch_date, file_date)
+               call filelist_close_partial(fld, nfiles)
+               call fail("ocean_data_input: ryf_start_date '"//trim(ryf_start_date)//"' is not the start of '"// &
+                         trim(var)//"': the first record of "//trim(files(1))//" is at "// &
+                         date_to_string(file_date)//". The year would repeat out of step with the calendar. "// &
+                         "Set ryf_start_date to the date of the first record", ierr, OCEAN_STATUS_ERR_SETUP)
+               return
+            end if
             fld%ryf_enabled = .true.
-            fld%ryf_start_t = date_to_seconds_since(ryf_date, epoch_date)
+            fld%ryf_start_t = ryf_start_t
             fld%time_mode = DATA_TIME_CYCLIC
             fld%cycle_period = ryf_period_days*86400.0_wp
          else
