@@ -1131,7 +1131,8 @@ class Model:
         convention) — ``nz`` is the layer count for a layered diagnostic
         at the default LAYER output grid, ``1`` for a 2D diagnostic
         (e.g. ``"SSH"``), or the remapped level count when the
-        diagnostic's own ``output_vgrid`` is not LAYER. The generation
+        diagnostic's own ``output_vgrid`` is not LAYER. A global scalar
+        (e.g. ``"masso"``) has shape ``(1, 1, 1)``. The generation
         is the diagnostic's own per-fire counter (see
         :class:`~rdb._field.DiagnosticField`) — reading before the
         diagnostic has ever fired returns its allocation-time value
@@ -1156,9 +1157,12 @@ class Model:
             ctypes.byref(nx), ctypes.byref(ny), ctypes.byref(nz),
             ctypes.byref(gen))
         check(status, "rdb_ocean_get_diagnostic_ptr")
+        # A global scalar is one number, with no ghost cells to strip.
+        is_scalar = nx.value == 1 and ny.value == 1
         return DiagnosticField(self, name, ptr.value,
                                (nx.value, ny.value, nz.value), gen.value,
-                               (C, C, C), long_name=f"diagnostic {name!r}")
+                               (C, C, C), long_name=f"diagnostic {name!r}",
+                               interior=not is_scalar)
 
     @property
     def temperature(self) -> Field:
