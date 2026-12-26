@@ -98,6 +98,9 @@ def test_available_diagnostics_is_nonempty_with_known_names():
     # Derived-catalog names are also reachable.
     assert "vorticity_z" in names
     assert "ke_total" in names
+    # So are the readable names of the fields with MOM6 names.
+    assert "hfds" in names
+    assert "net_surface_heat_flux" in names
 
 
 def test_diagnostics_available_matches_module_level(ocean_toml):
