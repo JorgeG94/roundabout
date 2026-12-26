@@ -30,7 +30,8 @@ module rdb_ocean_diag_fills
    use rdb_ocean_kappa_shear, only: KC_CALLS, KC_ACTIVE, KC_ITERS_SUM, KC_ITERS_MAX, KC_SUB_SUM, KC_TRIALS, &
                                     KC_CAP_INNER, KC_CAP_SUB, KC_RIMIN, KC_NSRC, KC_NWEAK
    use rdb_ocean_state, only: ocean_state_t
-   use rdb_ocean_vcoord, only: invert_density_targets_l
+   use rdb_ocean_vcoord, only: invert_density_targets_l, density_edge, density_limit_edges, &
+                               density_newton_xi, DENSITY_MATCH_TOL
 #ifdef LFORTRAN_PASSING
    use rdb_remap_column, only: remap_column_l
 #else
@@ -39,6 +40,7 @@ module rdb_ocean_diag_fills
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
+   use rdb_field_pool, only: fld_pool, field_pool_acquire, field_pool_release
    use rdb_ice_column, only: ICE_RHO_ICE
    use rdb_ice_frazil_suspended, only: frazil_supercooling, frazil_inventory, frazil_surfacing
    use rdb_ocean_diag_ice_cice, only: cice_fill, cice_scheme_active, CD_CONGEL, CD_FRAZIL, CD_SNOICE, &
@@ -98,6 +100,7 @@ module rdb_ocean_diag_fills
    public :: set_diag_remap_method, parse_diag_remap_scheme
    public :: set_diag_mask_vanished, diag_mask_vanished_is_on
    public :: set_diag_remap_flat, diag_remap_workspace_cleanup
+   public :: diag_density_share_begin, diag_density_share_end
 
    integer, save :: diag_remap_method = REMAP_PPM
        !! Reconstruction for the conservative diagnostic vertical remap (`remap_column`). Set from
@@ -116,6 +119,12 @@ module rdb_ocean_diag_fills
        !! kernel (`remap_layer_to_vcoord_flat_impl`). `.false.` forces the per-column
        !! `remap_column` kernel for every scheme, the reference the flat kernel is gated against
        !! (`set_diag_remap_flat`; test hook, no input knob).
+
+   logical, save :: diag_density_share = .false.
+       !! Inside `diag_density_share_begin` / `_end` the state does not change, so the density
+       !! classes' interface depths are found once and reused by every density diagnostic.
+   logical, save :: diag_density_ready = .false.
+       !! The interface depths of this sharing window are in `diag_density_zo` / `zn` / `dzn`.
 
    ! Column workspace of the per-column diagnostic remaps (`remap_layer_to_vcoord_impl`,
    ! `remap_layer_to_density_impl`): a `(WS_LANES, n+2, DC_NSLOT, nblk)` region of the shared
@@ -145,6 +154,14 @@ module rdb_ocean_diag_fills
       !! Target interface depth below output cell `m` (`(nx,ny,nz_out)`).
    real(wp), allocatable, save :: diag_remap_dzn(:, :, :)
       !! Target cell thickness, clipped to the column (`(nx,ny,nz_out)`).
+   ! The same three for the density classes.  Their own arrays, because a sharing window keeps
+   ! them across remaps onto other output grids.
+   real(wp), allocatable, save :: diag_density_zo(:, :, :)
+      !! Source interface depth below work layer `k` (`(nx,ny,n)`).
+   real(wp), allocatable, save :: diag_density_zn(:, :, :)
+      !! Interface depth below density class `m` (`(nx,ny,n_bin)`).
+   real(wp), allocatable, save :: diag_density_dzn(:, :, :)
+      !! Thickness of density class `m` (`(nx,ny,n_bin)`).
 
    integer, parameter :: N_CANONICAL_DIAGS = 129
    real(wp), parameter :: CM_DAY_PER_M_S = 8.64e6_wp
@@ -2370,8 +2387,45 @@ contains
       !$acc enter data copyin(diag_remap_zo, diag_remap_zn, diag_remap_dzn)
    end subroutine diag_remap_workspace_ensure
 
+   subroutine diag_density_workspace_ensure(nx, ny, n, n_bin)
+      !! Size and device-map the density classes' interface depths (exact shape; a new shape ends
+      !! what a sharing window holds).
+      integer, intent(in) :: nx, ny, n, n_bin
+      if (allocated(diag_density_zo)) then
+         if (all(shape(diag_density_zo) == [nx, ny, n]) .and. &
+             all(shape(diag_density_zn) == [nx, ny, n_bin])) return
+         call diag_density_workspace_cleanup()
+      end if
+      allocate (diag_density_zo(nx, ny, n), source=0.0_wp)
+      allocate (diag_density_zn(nx, ny, n_bin), source=0.0_wp)
+      allocate (diag_density_dzn(nx, ny, n_bin), source=0.0_wp)
+      !$acc enter data copyin(diag_density_zo, diag_density_zn, diag_density_dzn)
+   end subroutine diag_density_workspace_ensure
+
+   subroutine diag_density_workspace_cleanup()
+      !! Release the density classes' interface depths (idempotent).
+      diag_density_ready = .false.
+      if (.not. allocated(diag_density_zo)) return
+      !$acc exit data delete(diag_density_zo, diag_density_zn, diag_density_dzn)
+      deallocate (diag_density_zo, diag_density_zn, diag_density_dzn)
+   end subroutine diag_density_workspace_cleanup
+
+   subroutine diag_density_share_begin()
+      !! Open a sharing window: until `diag_density_share_end` the caller keeps h, T, S and the
+      !! density levels unchanged, so the classes' interface depths are found at most once.
+      diag_density_share = .true.
+      diag_density_ready = .false.
+   end subroutine diag_density_share_begin
+
+   subroutine diag_density_share_end()
+      !! Close the sharing window: every later density remap finds its depths anew.
+      diag_density_share = .false.
+      diag_density_ready = .false.
+   end subroutine diag_density_share_end
+
    subroutine diag_remap_workspace_cleanup()
       !! Release the flat remap's scratch (engine teardown; idempotent).
+      call diag_density_workspace_cleanup()
       if (.not. allocated(diag_remap_zo)) return
       !$acc exit data delete(diag_remap_zo, diag_remap_zn, diag_remap_dzn)
       deallocate (diag_remap_zo, diag_remap_zn, diag_remap_dzn)
@@ -2513,8 +2567,7 @@ contains
        !! read that docstring). Restructured for the device as one thread per target cell over flat
        !! scratch, so a target reconstructs only the source cells it overlaps.
        !! Kernel 1 (per column) accumulates source interfaces `zo` and clipped target interfaces
-       !! `zn`/`dzn`; kernel 2 bisects for the first overlapping source cell and integrates each
-       !! reconstruction in the same order as `remap_column_{pcm,plm,ppm}`. **Equivalence:**
+       !! `zn`/`dzn`; kernel 2 is `remap_overlap_flat_impl`. **Equivalence:**
        !! identical, except a target cell clipped at the column bottom may differ by an ulp (gate:
        !! `test_ocean_diag_remap`, flat vs column).
       integer, intent(in)    :: coord_type
@@ -2533,11 +2586,8 @@ contains
          !! Scratch: target interface below output cell `m`.
       real(wp), intent(inout) :: dzn(nx, ny, nz_out)
          !! Scratch: clipped target thickness.
-      integer :: i, j, k, m, ko, lo, hi, mid
+      integer :: i, j, k, m
       real(wp) :: href, acc, h, col_h, lvl_scale, zf_prev, zf, dz, zacc
-      real(wp) :: zn_lo, zn_hi, zo_lo, zo_hi, z_lo, z_hi, overlap, integral, dzo
-      real(wp) :: xi_lo, xi_hi, qm2, qm1, q0, qp1, qp2, e_l, e_r, q_l, q_r, q_6
-      real(wp) :: q_min, q_max, dq, dq_l, dq_r, slope, qn
 
       href = levels(nz_out)   ! ZSTAR reference total depth (deepest interface)
 
@@ -2578,7 +2628,35 @@ contains
          end do
       end do
 
-      ! ---- kernel 2: overlap integral + emit, one thread per target cell ----
+      call remap_overlap_flat_impl(nx, ny, nz, nz_out, n, h_layer, layer_buf, output_buf, &
+                                   is_extensive, method, mask_vanished, missing, zo, zn, dzn)
+   end subroutine remap_layer_to_vcoord_flat_impl
+
+   pure subroutine remap_overlap_flat_impl(nx, ny, nz, nz_out, n, h_layer, layer_buf, output_buf, &
+                                           is_extensive, method, mask_vanished, missing, zo, zn, dzn)
+      !! Overlap integral of the flat remaps, one thread per target cell: bisects for the first
+      !! source cell a target reaches, then integrates each reconstruction (PCM / PLM / PPM) in the
+      !! order of `remap_column_{pcm,plm,ppm}`.  Shared by the depth and the density outputs.
+      integer, intent(in)    :: nx, ny, nz, nz_out, n
+      real(wp), intent(in)    :: h_layer(nx, ny, nz)
+      real(wp), intent(in)    :: layer_buf(nx, ny, nz)
+      real(wp), intent(inout) :: output_buf(nx, ny, nz_out)
+      logical, intent(in)    :: is_extensive
+      integer, intent(in)    :: method
+      logical, intent(in)    :: mask_vanished
+      real(wp), intent(in)    :: missing
+      real(wp), intent(in)    :: zo(nx, ny, n)
+         !! Source interface below work layer `k` (top-down).
+      real(wp), intent(in)    :: zn(nx, ny, nz_out)
+         !! Target interface below output cell `m`.
+      real(wp), intent(in)    :: dzn(nx, ny, nz_out)
+         !! Target thickness.
+      integer :: i, j, m, ko, lo, hi, mid
+      real(wp) :: dz
+      real(wp) :: zn_lo, zn_hi, zo_lo, zo_hi, z_lo, z_hi, overlap, integral, dzo
+      real(wp) :: xi_lo, xi_hi, qm2, qm1, q0, qp1, qp2, e_l, e_r, q_l, q_r, q_6
+      real(wp) :: q_min, q_max, dq, dq_l, dq_r, slope, qn
+
       do concurrent(j=1:ny, m=1:nz_out, i=1:nx) &
          local(ko, lo, hi, mid, dz, zn_lo, zn_hi, zo_lo, zo_hi, z_lo, z_hi, overlap, integral, &
                dzo, xi_lo, xi_hi, qm2, qm1, q0, qp1, qp2, e_l, e_r, q_l, q_r, q_6, q_min, &
@@ -2711,7 +2789,7 @@ contains
             output_buf(i, j, m) = qn
          end if
       end do
-   end subroutine remap_layer_to_vcoord_flat_impl
+   end subroutine remap_overlap_flat_impl
 
    pure subroutine remap_layer_to_vcoord_impl(coord_type, nx, ny, nz, nz_out, hx, hy, hz, &
                                               ox, oy, oz, h_layer, levels, layer_buf, &
@@ -2862,14 +2940,46 @@ contains
       real(wp), intent(inout) :: output_buf(:, :, :)
       logical, intent(in) :: is_extensive
       integer :: nwork, nlev, nblk
+      integer :: nx, ny, nz, n, n_bin
+      integer(int64) :: nc
+      logical :: flat
       real(wp), pointer, contiguous :: s_rho(:, :, :)
 
       if (ms%idx_temperature <= 0 .or. ms%idx_salinity <= 0) then
          call fill_zero_impl(output_buf)
          return
       end if
-      call diag_col_workspace_ensure(size(layer_buf, 1)*size(layer_buf, 2), &
-                                     max(size(layer_buf, 3), size(z_out)), nwork, nlev, nblk)
+      nx = size(layer_buf, 1)
+      ny = size(layer_buf, 2)
+      nz = size(layer_buf, 3)
+      n_bin = size(z_out)
+      n = max(nz, n_bin)
+      flat = diag_remap_flat .and. nz >= 2 .and. n >= 3 .and. n_bin >= 1 .and. &
+             (diag_remap_method == REMAP_PCM .or. diag_remap_method == REMAP_PLM .or. &
+              diag_remap_method == REMAP_PPM) .and. &
+             all(shape(ms%h_layer) == [nx, ny, nz]) .and. &
+             all(shape(output_buf) == [nx, ny, n_bin])
+      if (flat) then
+         call diag_density_workspace_ensure(nx, ny, n, n_bin)
+         if (.not. diag_density_ready) then
+            call density_salinity(ms, s_rho)
+            nc = int(nx, int64)*ny*nz
+            call field_pool_acquire(3*nc, 0_int64, "diag_density")
+            call density_interfaces_flat_impl(nx, ny, nz, n, n_bin, ms%h_layer, &
+                                              ms%tracers(ms%idx_temperature)%c, s_rho, eos, pref, &
+                                              z_out, fld_pool(1), fld_pool(nc + 1), &
+                                              fld_pool(2*nc + 1), diag_density_zo, &
+                                              diag_density_zn, diag_density_dzn)
+            call field_pool_release("diag_density")
+            diag_density_ready = diag_density_share
+         end if
+         call remap_overlap_flat_impl(nx, ny, nz, n_bin, n, ms%h_layer, layer_buf, output_buf, &
+                                      is_extensive, diag_remap_method, .false., &
+                                      DIAG_MISSING_VALUE, diag_density_zo, diag_density_zn, &
+                                      diag_density_dzn)
+         return
+      end if
+      call diag_col_workspace_ensure(nx*ny, n, nwork, nlev, nblk)
       call density_salinity(ms, s_rho)
       call remap_layer_to_density_impl(size(layer_buf, 1), size(layer_buf, 2), &
                                        size(layer_buf, 3), size(z_out), &
@@ -2881,6 +2991,145 @@ contains
                                        layer_buf, output_buf, is_extensive, &
                                        diag_remap_method, nwork, nlev, nblk, col_pool)
    end subroutine remap_state_to_density
+
+   pure subroutine density_interfaces_flat_impl(nx, ny, nz, n, n_bin, h_layer, hT, hS, eos, rho_ref_p, &
+                                                rho_tgt, rhoc, rhoL, rhoR, zo, zn, dzn)
+      !! Interface depths of the density classes, for `remap_overlap_flat_impl`.  Same contract and
+      !! arithmetic as the first half of `remap_layer_to_density_impl` (vanished layers, density at
+      !! `rho_ref_p`, inversion of `invert_density_targets_l`, last class down to the bed), laid out
+      !! as one thread per layer or per class instead of one per column.
+      integer, intent(in) :: nx, ny, nz, n, n_bin
+         !! Grid, layers, work layers `n = max(nz, n_bin)`, density classes.
+      real(wp), intent(in) :: h_layer(nx, ny, nz), hT(nx, ny, nz), hS(nx, ny, nz)
+      type(eos_t), intent(in) :: eos
+      real(wp), intent(in) :: rho_ref_p
+      real(wp), intent(in) :: rho_tgt(n_bin)
+      real(wp), intent(inout) :: rhoc(nx, ny, nz), rhoL(nx, ny, nz), rhoR(nx, ny, nz)
+         !! Scratch, top-down: layer density and its limited edges.
+      real(wp), intent(inout) :: zo(nx, ny, n), zn(nx, ny, n_bin), dzn(nx, ny, n_bin)
+      integer :: i, j, k, m, ii, k_live
+      real(wp) :: h, acc, rho_live, h_up, h_mid, h_dn, el, er, er_up, tgt, z, z_top, z_prev, z_this, dz, zacc
+      logical :: placed
+
+      ! ---- layer densities, top-down ----
+      do concurrent(j=1:ny, k=1:nz, i=1:nx)
+         if (rdb_vl_is_live(h_layer(i, j, nz - k + 1))) then
+            rhoc(i, j, k) = eos_density_point(eos, hT(i, j, nz - k + 1), hS(i, j, nz - k + 1), rho_ref_p)
+         end if
+      end do
+
+      ! ---- source interfaces; a vanished layer takes the nearest live density (above, else below) ----
+      do concurrent(j=1:ny, i=1:nx) local(k, k_live, h, acc, rho_live)
+         k_live = 0
+         do k = 1, nz
+            if (rdb_vl_is_live(h_layer(i, j, nz - k + 1))) then
+               k_live = k
+               exit
+            end if
+         end do
+         if (k_live > 0) then
+            rho_live = rhoc(i, j, k_live)
+         else
+            rho_live = eos_density_point(eos, 0.0_wp, 0.0_wp, rho_ref_p)
+         end if
+         acc = 0.0_wp
+         do k = 1, n
+            if (k <= nz) then
+               h = h_layer(i, j, nz - k + 1)
+               if (rdb_vl_is_live(h)) then
+                  rho_live = rhoc(i, j, k)
+                  acc = acc + h
+               else
+                  rhoc(i, j, k) = rho_live
+               end if
+            end if
+            zo(i, j, k) = acc
+         end do
+      end do
+
+      ! ---- limited PPM edges of each layer ----
+      do concurrent(j=1:ny, k=1:nz, i=1:nx) local(h_up, h_mid, h_dn, el, er)
+         h_mid = h_layer(i, j, nz - k + 1)
+         if (.not. rdb_vl_is_live(h_mid)) h_mid = 0.0_wp
+         if (k == 1) then
+            el = rhoc(i, j, 1)
+         else
+            h_up = h_layer(i, j, nz - k + 2)
+            if (.not. rdb_vl_is_live(h_up)) h_up = 0.0_wp
+            el = density_edge(h_up, h_mid, rhoc(i, j, k - 1), rhoc(i, j, k))
+         end if
+         if (k == nz) then
+            er = rhoc(i, j, nz)
+         else
+            h_dn = h_layer(i, j, nz - k)
+            if (.not. rdb_vl_is_live(h_dn)) h_dn = 0.0_wp
+            er = density_edge(h_mid, h_dn, rhoc(i, j, k), rhoc(i, j, k + 1))
+         end if
+         call density_limit_edges(rhoc(i, j, k), el, er)
+         rhoL(i, j, k) = el
+         rhoR(i, j, k) = er
+      end do
+
+      ! ---- depth of each class's lower interface; -1 = no crossing found, takes the one above ----
+      do concurrent(j=1:ny, m=1:n_bin, i=1:nx) &
+         local(tgt, z, z_top, el, er, er_up, h_mid, ii, placed)
+         tgt = rho_tgt(m)
+         if (tgt <= rhoL(i, j, 1)) then
+            z = 0.0_wp
+         else if (tgt >= rhoR(i, j, nz)) then
+            z = zo(i, j, nz)
+         else
+            z = -1.0_wp
+            z_top = 0.0_wp
+            er_up = 0.0_wp
+            placed = .false.
+            do ii = 1, nz
+               el = rhoL(i, j, ii)
+               er = rhoR(i, j, ii)
+               if (ii > 1) then
+                  if (er_up <= tgt .and. tgt <= el) placed = .true.
+               end if
+               if (placed) then
+                  z = z_top
+               else if (el == er) then
+                  if (abs(tgt - el) < DENSITY_MATCH_TOL) then
+                     z = z_top
+                     placed = .true.
+                  end if
+               else if ((el - tgt)*(er - tgt) <= 0.0_wp) then
+                  h_mid = h_layer(i, j, nz - ii + 1)
+                  if (.not. rdb_vl_is_live(h_mid)) h_mid = 0.0_wp
+                  z = z_top + density_newton_xi(rhoc(i, j, ii), el, er, tgt)*h_mid
+                  placed = .true.
+               end if
+               if (placed) exit
+               er_up = er
+               z_top = zo(i, j, ii)
+            end do
+         end if
+         zn(i, j, m) = z
+      end do
+
+      ! ---- monotone interfaces, class thicknesses, and the interfaces they sum to ----
+      ! Class m spans targets m-1 to m (class 1 from the surface); the last one reaches the bed.
+      do concurrent(j=1:ny, i=1:nx) local(m, z_prev, z_this, dz, zacc)
+         z_prev = 0.0_wp
+         zacc = 0.0_wp
+         do m = 1, n_bin
+            if (m < n_bin) then
+               z_this = max(zn(i, j, m), z_prev)
+            else
+               z_this = max(zo(i, j, nz), max(zn(i, j, m), z_prev))
+            end if
+            dz = z_this - z_prev
+            if (dz < 0.0_wp) dz = 0.0_wp
+            zacc = zacc + dz
+            dzn(i, j, m) = dz
+            zn(i, j, m) = zacc
+            z_prev = z_this
+         end do
+      end do
+   end subroutine density_interfaces_flat_impl
 
    pure subroutine remap_layer_to_density_impl(nx, ny, nz, n_bin, hx, hy, hz, ox, oy, oz, &
                                                h_layer, hT, hS, eos, rho_ref_p, &
