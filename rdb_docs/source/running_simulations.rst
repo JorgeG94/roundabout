@@ -391,7 +391,8 @@ grid, so a single knob covers instantaneous values, time means, extrema and
 integrals, on layers or remapped to :math:`z`, sigma, z\* or density bins.
 The full list of fields you can name, with units and the knobs some of them
 need, is on :doc:`diagnostics`; the sea-ice fields are also described on
-:doc:`sea_ice`.
+:doc:`sea_ice`. It includes fields and global totals with the names of MOM6, for
+comparison with ACCESS-OM3.
 
 ``vgrid`` sets the default output vertical grid for the whole stream —
 ``layer`` (the default, native model layers), ``z_fixed``, ``sigma``,
@@ -432,7 +433,8 @@ Profiling
 The model times its main phases as named profiler regions
 (``src/core/rdb_profiler.F90``). Two optional build settings send those
 regions to an external profiler. Both are off by default and change no
-results.
+results. The region ``ocean_diag_step`` holds the cost of the diagnostics:
+filling, remapping and averaging the fields, and writing the files.
 
 **Nsight Systems on one node.** Build with ``-DRDB_ENABLE_NVTX=ON`` and run
 under ``nsys profile``. Each region shows up as an NVTX range on the
