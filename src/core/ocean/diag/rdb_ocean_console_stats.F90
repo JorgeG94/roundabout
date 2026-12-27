@@ -19,7 +19,7 @@ module rdb_ocean_console_stats
    use rdb_constants, only: wp, RHO_WATER
    use rdb_efp, only: efp_t, EFP_DIGITS, &
                       efp_carry, efp_to_real, efp_from_real, efp_plus, &
-                      efp_decompose_impl, efp_summands_guard
+                      efp_decompose_impl, efp_summands_guard, EFP_MAX_SUMMANDS
    use rdb_grid, only: hgrid_t
    use rdb_halo, only: halo_allreduce_sum, halo_allreduce_max, halo_allreduce_efp_list
    use rdb_multilayer_state, only: multilayer_state_t
@@ -603,17 +603,31 @@ contains
    ! for the fixed-point decomposition + the cross-rank combine (`halo_allreduce_efp_list`), and
    ! `docs/CAPABILITIES_AND_LIMITATIONS.md` for the achievable guarantee.
 
+   pure function efp_layers_per_block(nx, ny) result(nk)
+       !! Layers one device EFP reduction may sum over without exceeding `EFP_MAX_SUMMANDS`
+       !! (`efp_summands_guard` has already checked that a single layer fits).
+      integer, intent(in) :: nx, ny
+      integer :: nk
+      integer(int64) :: cells
+
+      cells = max(1_int64, int(nx, int64)*int(ny, int64))
+      nk = int(min(EFP_MAX_SUMMANDS/cells, int(huge(1)/2, int64)))
+      nk = max(1, nk)
+   end function efp_layers_per_block
+
    function compute_total_h_efp(h_layer, areaT, nghost) result(total)
        !! EFP twin of `compute_total_h`: order-invariant fixed-point Sigma h_layer*areaT over
-       !! PHYSICAL cells. K-SLAB BLOCKED: a host loop over `k`, one device `reduction(+:e1..e6)`
-       !! per slab, then a host-side `efp_carry` into the running total, which keeps each device
-       !! reduction within `EFP_MAX_SUMMANDS` (MOM6's i/j block partition is not ported; the
-       !! k-slab suffices at `EFP_PREC_WIDTH = 36`). Ghost exclusion + extent clamping match
-       !! `compute_total_h`; a divergence would change what is summed between the FP and EFP paths.
+       !! PHYSICAL cells. K-BLOCKED: a host loop over blocks of `efp_layers_per_block` layers
+       !! (normally the whole column), one device `reduction(+:e1..e6)` per block, then a host-side
+       !! `efp_carry` into the running total, which keeps each device reduction within
+       !! `EFP_MAX_SUMMANDS`.  The bins are integers, so the blocking cannot change the sum.
+       !! Ghost exclusion + extent clamping match `compute_total_h`; a divergence would change
+       !! what is summed between the FP and EFP paths.
       real(wp), intent(in) :: h_layer(:, :, :)
       real(wp), intent(in) :: areaT(:, :)
       integer, intent(in) :: nghost
       type(efp_t) :: total
+      integer :: k0, nk
       integer :: i, j, k, nx, ny, nz, i_lo, i_hi, j_lo, j_hi
       integer(int64) :: e1, e2, e3, e4, e5, e6, epoison
       integer(int64) :: d1, d2, d3, d4, d5, d6, dpoison
@@ -631,7 +645,8 @@ contains
 
       total%v = 0_int64
       total%poison = 0_int64
-      do k = 1, nz
+      nk = efp_layers_per_block(i_hi - i_lo + 1, j_hi - j_lo + 1)
+      do k0 = 1, nz, nk
          e1 = 0_int64
          e2 = 0_int64
          e3 = 0_int64
@@ -639,20 +654,22 @@ contains
          e5 = 0_int64
          e6 = 0_int64
          epoison = 0_int64
-         ! acc-kept: EFP reproducing-sum path, left exactly as-is + assumed-shape dummy
-         !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
+         ! acc-kept: EFP reproducing-sum path + assumed-shape dummy
+         !$acc parallel loop collapse(3) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
          !$acc&         private(val, d1, d2, d3, d4, d5, d6, dpoison) present(h_layer, areaT)
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               val = real(h_layer(i, j, k), real64)*real(areaT(i, j), real64)
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
+         do k = k0, min(nz, k0 + nk - 1)
+            do j = j_lo, j_hi
+               do i = i_lo, i_hi
+                  val = real(h_layer(i, j, k), real64)*real(areaT(i, j), real64)
+                  call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+                  e1 = e1 + d1
+                  e2 = e2 + d2
+                  e3 = e3 + d3
+                  e4 = e4 + d4
+                  e5 = e5 + d5
+                  e6 = e6 + d6
+                  epoison = epoison + dpoison
+               end do
             end do
          end do
          slab_e = [e1, e2, e3, e4, e5, e6]
@@ -664,7 +681,7 @@ contains
    end function compute_total_h_efp
 
    function compute_total_tracer_efp(c, h, areaT, nghost) result(total)
-       !! EFP twin of `compute_total_tracer`; see `compute_total_h_efp` for the k-slab blocking.
+       !! EFP twin of `compute_total_tracer`; see `compute_total_h_efp` for the k blocking.
        !! Ghost exclusion + extent clamping match `compute_total_tracer`.
       real(wp), intent(in) :: c(:, :, :)
          !! Tracer concentration `c`.
@@ -673,6 +690,7 @@ contains
       real(wp), intent(in) :: areaT(:, :)
       integer, intent(in) :: nghost
       type(efp_t) :: total
+      integer :: k0, nk
       integer :: i, j, k, nx, ny, nz, i_lo, i_hi, j_lo, j_hi
       integer(int64) :: e1, e2, e3, e4, e5, e6, epoison
       integer(int64) :: d1, d2, d3, d4, d5, d6, dpoison
@@ -690,7 +708,8 @@ contains
 
       total%v = 0_int64
       total%poison = 0_int64
-      do k = 1, nz
+      nk = efp_layers_per_block(i_hi - i_lo + 1, j_hi - j_lo + 1)
+      do k0 = 1, nz, nk
          e1 = 0_int64
          e2 = 0_int64
          e3 = 0_int64
@@ -698,20 +717,22 @@ contains
          e5 = 0_int64
          e6 = 0_int64
          epoison = 0_int64
-         ! acc-kept: EFP reproducing-sum path, left exactly as-is + assumed-shape dummy
-         !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
+         ! acc-kept: EFP reproducing-sum path + assumed-shape dummy
+         !$acc parallel loop collapse(3) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
          !$acc&         private(val, d1, d2, d3, d4, d5, d6, dpoison) present(c, h, areaT)
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               val = real(h(i, j, k)*c(i, j, k), real64)*real(areaT(i, j), real64)
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
+         do k = k0, min(nz, k0 + nk - 1)
+            do j = j_lo, j_hi
+               do i = i_lo, i_hi
+                  val = real(h(i, j, k)*c(i, j, k), real64)*real(areaT(i, j), real64)
+                  call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+                  e1 = e1 + d1
+                  e2 = e2 + d2
+                  e3 = e3 + d3
+                  e4 = e4 + d4
+                  e5 = e5 + d5
+                  e6 = e6 + d6
+                  epoison = epoison + dpoison
+               end do
             end do
          end do
          slab_e = [e1, e2, e3, e4, e5, e6]
@@ -723,12 +744,13 @@ contains
    end function compute_total_tracer_efp
 
    function compute_total_content_efp(content, areaT, nghost) result(total)
-       !! EFP twin of `compute_total_content`; see `compute_total_h_efp` for the k-slab blocking.
+       !! EFP twin of `compute_total_content`; see `compute_total_h_efp` for the k blocking.
        !! Ghost exclusion + extent clamping match `compute_total_content`.
       real(wp), intent(in) :: content(:, :, :)
       real(wp), intent(in) :: areaT(:, :)
       integer, intent(in) :: nghost
       type(efp_t) :: total
+      integer :: k0, nk
       integer :: i, j, k, nx, ny, nz, i_lo, i_hi, j_lo, j_hi
       integer(int64) :: e1, e2, e3, e4, e5, e6, epoison
       integer(int64) :: d1, d2, d3, d4, d5, d6, dpoison
@@ -746,7 +768,8 @@ contains
 
       total%v = 0_int64
       total%poison = 0_int64
-      do k = 1, nz
+      nk = efp_layers_per_block(i_hi - i_lo + 1, j_hi - j_lo + 1)
+      do k0 = 1, nz, nk
          e1 = 0_int64
          e2 = 0_int64
          e3 = 0_int64
@@ -754,20 +777,22 @@ contains
          e5 = 0_int64
          e6 = 0_int64
          epoison = 0_int64
-         ! acc-kept: EFP reproducing-sum path, left exactly as-is + assumed-shape dummy
-         !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
+         ! acc-kept: EFP reproducing-sum path + assumed-shape dummy
+         !$acc parallel loop collapse(3) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
          !$acc&         private(val, d1, d2, d3, d4, d5, d6, dpoison) present(content, areaT)
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               val = real(content(i, j, k), real64)*real(areaT(i, j), real64)
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
+         do k = k0, min(nz, k0 + nk - 1)
+            do j = j_lo, j_hi
+               do i = i_lo, i_hi
+                  val = real(content(i, j, k), real64)*real(areaT(i, j), real64)
+                  call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+                  e1 = e1 + d1
+                  e2 = e2 + d2
+                  e3 = e3 + d3
+                  e4 = e4 + d4
+                  e5 = e5 + d5
+                  e6 = e6 + d6
+                  epoison = epoison + dpoison
+               end do
             end do
          end do
          slab_e = [e1, e2, e3, e4, e5, e6]
@@ -779,13 +804,14 @@ contains
    end function compute_total_content_efp
 
    function compute_total_ke_efp(h_layer, u_face, v_face, areaT, nghost) result(total)
-       !! EFP twin of `compute_total_ke`; see `compute_total_h_efp` for the k-slab blocking.
+       !! EFP twin of `compute_total_ke`; see `compute_total_h_efp` for the k blocking.
        !! Face averaging + extent clamping match `compute_total_ke`.
       real(wp), intent(in) :: h_layer(:, :, :)
       real(wp), intent(in) :: u_face(:, :, :), v_face(:, :, :)
       real(wp), intent(in) :: areaT(:, :)
       integer, intent(in) :: nghost
       type(efp_t) :: total
+      integer :: k0, nk
       integer :: i, j, k, nx, ny, nz, i_lo, i_hi, j_lo, j_hi
       integer(int64) :: e1, e2, e3, e4, e5, e6, epoison
       integer(int64) :: d1, d2, d3, d4, d5, d6, dpoison
@@ -804,7 +830,8 @@ contains
 
       total%v = 0_int64
       total%poison = 0_int64
-      do k = 1, nz
+      nk = efp_layers_per_block(i_hi - i_lo + 1, j_hi - j_lo + 1)
+      do k0 = 1, nz, nk
          e1 = 0_int64
          e2 = 0_int64
          e3 = 0_int64
@@ -812,23 +839,25 @@ contains
          e5 = 0_int64
          e6 = 0_int64
          epoison = 0_int64
-         ! acc-kept: EFP reproducing-sum path, left exactly as-is + assumed-shape dummy
-         !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
+         ! acc-kept: EFP reproducing-sum path + assumed-shape dummy
+         !$acc parallel loop collapse(3) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
          !$acc&         private(val, uc, vc, d1, d2, d3, d4, d5, d6, dpoison) &
          !$acc&         present(h_layer, u_face, v_face, areaT)
-         do j = j_lo, j_hi
-            do i = i_lo, i_hi
-               uc = 0.5_wp*(u_face(i, j, k) + u_face(i + 1, j, k))
-               vc = 0.5_wp*(v_face(i, j, k) + v_face(i, j + 1, k))
-               val = real(0.5_wp*h_layer(i, j, k)*(uc*uc + vc*vc)*areaT(i, j), real64)
-               call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
-               e1 = e1 + d1
-               e2 = e2 + d2
-               e3 = e3 + d3
-               e4 = e4 + d4
-               e5 = e5 + d5
-               e6 = e6 + d6
-               epoison = epoison + dpoison
+         do k = k0, min(nz, k0 + nk - 1)
+            do j = j_lo, j_hi
+               do i = i_lo, i_hi
+                  uc = 0.5_wp*(u_face(i, j, k) + u_face(i + 1, j, k))
+                  vc = 0.5_wp*(v_face(i, j, k) + v_face(i, j + 1, k))
+                  val = real(0.5_wp*h_layer(i, j, k)*(uc*uc + vc*vc)*areaT(i, j), real64)
+                  call efp_decompose_impl(val, d1, d2, d3, d4, d5, d6, dpoison)
+                  e1 = e1 + d1
+                  e2 = e2 + d2
+                  e3 = e3 + d3
+                  e4 = e4 + d4
+                  e5 = e5 + d5
+                  e6 = e6 + d6
+                  epoison = epoison + dpoison
+               end do
             end do
          end do
          slab_e = [e1, e2, e3, e4, e5, e6]
