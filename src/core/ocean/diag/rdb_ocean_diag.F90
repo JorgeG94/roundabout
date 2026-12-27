@@ -83,6 +83,21 @@ module rdb_ocean_diag
          real(wp), intent(inout) :: output_buf(:, :, :)
          logical, intent(in) :: is_extensive
       end subroutine diag_remap_proc
+
+      subroutine diag_fold_group_proc(state_handle, levels, nf, b1, b2, b3, b4, dt, a1, a2, a3, a4, done)
+          !! Remap `nf` (2 to 4) intensive fields to one output grid and add each to its time mean:
+          !! `diag_remap_proc` and the mean's fold for all of them in one pass.  Only the first `nf`
+          !! of `b*` / `a*` are touched.  `done = .false.`: not supported here, nothing was changed.
+         import :: wp
+         implicit none
+         class(*), intent(in) :: state_handle
+         real(wp), intent(in) :: levels(:)
+         integer, intent(in) :: nf
+         real(wp), intent(in) :: b1(:, :, :), b2(:, :, :), b3(:, :, :), b4(:, :, :)
+         real(wp), intent(in) :: dt
+         real(wp), intent(inout) :: a1(:, :, :), a2(:, :, :), a3(:, :, :), a4(:, :, :)
+         logical, intent(out) :: done
+      end subroutine diag_fold_group_proc
    end interface
 
    ! ---- Source-array location tags ----
@@ -359,6 +374,12 @@ module rdb_ocean_diag
          !! Device work arrays shared by all variables, one per buffer shape and role. A sample only
          !! lives from its fill to its fold or emit, so device memory grows by one accumulator per
          !! mean, not by two or three full arrays. Built in `enter_data`.
+      type(diag_work_t), allocatable :: group(:)
+         !! `GROUP_MAX` device arrays the fields of one group are filled into (`fold_groups`).
+         !! Allocated only when at least two variables can be grouped.
+      procedure(diag_remap_proc), pointer, nopass :: group_remap => null()
+         !! The remap `fold_group` stands in for: only variables bound to it are grouped.
+      procedure(diag_fold_group_proc), pointer, nopass :: fold_group => null()
       logical :: sample_slow_once = .false.
          !! Sample `thermo_paced` fields once per thermo interval (`[ocean.diag] sample_slow_once`,
          !! latched by the engine only when the stepping makes them constant in between).
@@ -399,6 +420,8 @@ module rdb_ocean_diag
    end type ocean_diag_t
 
    integer, parameter :: INITIAL_CAPACITY = 16
+   integer, parameter :: GROUP_MAX = 4
+      !! Fields `fold_group` takes at once.
    integer, parameter :: MAX_ALIAS_LEN = 63
       !! Longest `as=` name: `diag_var_t%name` holds 64, and the 64-byte name buffer the Python layer hands
       !! the C ABI needs room for the terminating null.
@@ -697,6 +720,11 @@ contains
          do i = 1, size(this%work)
             !$acc enter data copyin(this%work(i)%a)
          end do
+         if (allocated(this%group)) then
+            do i = 1, size(this%group)
+               !$acc enter data create(this%group(i)%a)
+            end do
+         end if
          do i = 1, this%nvars
             ! Full component paths, no `associate`: ifx can materialise an
             ! associate name as a stack copy, so a map through it gets a
@@ -753,7 +781,50 @@ contains
          this%work(i)%is_layer = pool(i)%is_layer
          call move_alloc(pool(i)%a, this%work(i)%a)
       end do
+      call assign_group(this)
    end subroutine assign_work
+
+   subroutine assign_group(this)
+      !! Allocate the arrays of `fold_groups` when two variables or more can use them.
+      type(ocean_diag_t), intent(inout) :: this
+      integer :: i, first, n, dims(3)
+
+      if (allocated(this%group)) deallocate (this%group)
+      first = 0
+      n = 0
+      do i = 1, this%nvars
+         if (.not. can_group(this, i)) cycle
+         if (first == 0) first = i
+         if (all(shape(this%vars(i)%layer_buffer) == shape(this%vars(first)%layer_buffer))) n = n + 1
+      end do
+      if (n < 2) return
+      dims = shape(this%vars(first)%layer_buffer)
+      allocate (this%group(GROUP_MAX))
+      do i = 1, GROUP_MAX
+         this%group(i)%is_layer = .true.
+         ! Scratch, filled on the device before it is read: the host pages stay untouched.
+         allocate (this%group(i)%a(dims(1), dims(2), dims(3)))
+      end do
+   end subroutine assign_group
+
+   function can_group(this, i) result(yes)
+      !! Can variable `i` be folded by `fold_group`: an unmasked time mean or integral of an
+      !! intensive field, remapped by `group_remap`?
+      type(ocean_diag_t), intent(in) :: this
+      integer, intent(in) :: i
+      logical :: yes
+
+      yes = .false.
+      if (.not. associated(this%fold_group)) return
+      if (.not. associated(this%vars(i)%fill)) return
+      if (.not. associated(this%vars(i)%remap, this%group_remap)) return
+      if (.not. allocated(this%vars(i)%accumulator)) return
+      if (.not. allocated(this%vars(i)%layer_buffer)) return
+      if (allocated(this%vars(i)%mask)) return
+      yes = this%vars(i)%enabled .and. .not. this%vars(i)%is_extensive .and. &
+            .not. this%vars(i)%thermo_paced .and. &
+            (this%vars(i)%time_op == DIAG_OP_MEAN .or. this%vars(i)%time_op == DIAG_OP_INTEGRAL)
+   end function can_group
 
    subroutine find_work(pool, n, dims, is_layer, slot)
       !! Entry of `pool(1:n)` with this shape and role, added when missing.
@@ -816,6 +887,12 @@ contains
             this%vars(i)%work_out = 0
             this%vars(i)%work_layer = 0
          end do
+      end if
+      if (allocated(this%group)) then
+         do i = size(this%group), 1, -1
+            !$acc exit data delete(this%group(i)%a)
+         end do
+         deallocate (this%group)
       end if
       if (allocated(this%work)) then
          do i = size(this%work), 1, -1
@@ -1103,6 +1180,8 @@ contains
       logical :: fire, month_end, hold_slow
       character(len=256) :: line
       character(len=64) :: missing_tag
+      logical :: grouped(this%nvars)
+         !! This step's sample is already in the mean (`fold_groups`).
       real(wp), pointer, contiguous :: out(:, :, :), layer(:, :, :)
          !! The current variable's sample: shared work arrays, or its own buffers before `enter_data`.
 
@@ -1122,6 +1201,8 @@ contains
          month_end = t + MONTH_END_TOL >= this%t_month_end
          if (month_end) this%t_month_end = next_month_start(t + MONTH_END_TOL, this%start_date)
       end if
+
+      call fold_groups(this, state_handle, dt, grouped)
 
       do i = 1, this%nvars
          associate (v => this%vars(i))
@@ -1153,9 +1234,11 @@ contains
             case (DIAG_OP_MEAN, DIAG_OP_INTEGRAL, DIAG_OP_MAX, DIAG_OP_MIN)
                v%dt_pending = v%dt_pending + dt
                if (v%thermo_paced .and. hold_slow .and. .not. fire) cycle
-               call fill_and_remap(v, out, layer, state_handle, this%z_out, this%rho_out, &
-                                   this%sigma_out, this%zstar_out)
-               call fold_sample(v, out, v%dt_pending)
+               if (.not. grouped(i)) then
+                  call fill_and_remap(v, out, layer, state_handle, this%z_out, this%rho_out, &
+                                      this%sigma_out, this%zstar_out)
+                  call fold_sample(v, out, v%dt_pending)
+               end if
                v%dt_pending = 0.0_wp
                if (.not. fire) cycle
                call finalise_accumulator(v, out)
@@ -1280,6 +1363,63 @@ contains
       end do
       if (present(n_valid)) n_valid = nv
    end subroutine diag_reduce_stats
+
+   subroutine fold_groups(this, state_handle, dt, grouped)
+      !! Sample the variables that share `group_remap` up to `GROUP_MAX` at a time.  The remap
+      !! reads the same thickness and depths for each of them, so one pass for several costs little
+      !! more than for one.  `grouped(i)` tells `ocean_diag_step` that variable `i` is folded.
+      type(ocean_diag_t), intent(inout), target :: this
+      class(*), intent(in) :: state_handle
+      real(wp), intent(in) :: dt
+      logical, intent(out) :: grouped(:)
+      integer :: i, k, nf, ids(GROUP_MAX)
+      logical :: done
+
+      grouped = .false.
+      if (.not. allocated(this%group)) return
+      nf = 0
+      do i = 1, this%nvars + 1
+         if (i <= this%nvars) then
+            if (.not. can_group(this, i)) cycle
+            if (any(shape(this%vars(i)%layer_buffer) /= shape(this%group(1)%a))) cycle
+            nf = nf + 1
+            ids(nf) = i
+            if (nf < GROUP_MAX) cycle
+         end if
+         if (nf < 2) exit   ! a single field left over takes the ordinary path
+         ids(nf + 1:) = ids(1)
+         do k = 1, nf
+            call this%vars(ids(k))%fill(state_handle, this%group(k)%a)
+            if (this%vars(ids(k))%n_accum == 0) call reset_accumulator(this%vars(ids(k)))
+         end do
+         call fold_group_call(this, state_handle, nf, dt, ids, done)
+         if (.not. done) return
+         do k = 1, nf
+            this%vars(ids(k))%n_accum = this%vars(ids(k))%n_accum + 1
+            grouped(ids(k)) = .true.
+         end do
+         nf = 0
+      end do
+   end subroutine fold_groups
+
+   subroutine fold_group_call(this, state_handle, nf, dt, ids, done)
+      !! `fold_group` on the means of variables `ids(1:nf)`.  The places past `nf` get a shared work
+      !! array of the same shape, which the kernel does not touch.
+      type(ocean_diag_t), intent(inout), target :: this
+      class(*), intent(in) :: state_handle
+      integer, intent(in) :: nf, ids(GROUP_MAX)
+      real(wp), intent(in) :: dt
+      logical, intent(out) :: done
+      real(wp), pointer, contiguous :: a3(:, :, :), a4(:, :, :)
+
+      a3 => this%work(this%vars(ids(1))%work_out)%a
+      a4 => a3
+      if (nf >= 3) a3 => this%vars(ids(3))%accumulator
+      if (nf >= 4) a4 => this%vars(ids(4))%accumulator
+      call this%fold_group(state_handle, this%z_out, nf, this%group(1)%a, this%group(2)%a, &
+                           this%group(3)%a, this%group(4)%a, dt, this%vars(ids(1))%accumulator, &
+                           this%vars(ids(2))%accumulator, a3, a4, done)
+   end subroutine fold_group_call
 
    subroutine fill_and_remap(v, out, layer, state_handle, z_out, rho_out, sigma_out, zstar_out)
       !! Invoke the var's `fill` (and `remap` if non-LAYER) so
@@ -1596,6 +1736,11 @@ contains
       if (allocated(this%work)) then
          do i = 1, size(this%work)
             nbytes = nbytes + this%work(i)%bytes()
+         end do
+      end if
+      if (allocated(this%group)) then
+         do i = 1, size(this%group)
+            nbytes = nbytes + this%group(i)%bytes()
          end do
       end if
    end function ocean_diag_bytes

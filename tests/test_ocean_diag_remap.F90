@@ -21,10 +21,10 @@ module test_ocean_diag_remap
    use rdb_eos, only: eos_density_point
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
-   use rdb_ocean_diag, only: DIAG_OP_INSTANT, DIAG_VGRID_Z_FIXED, DIAG_VGRID_DENSITY, &
+   use rdb_ocean_diag, only: DIAG_OP_INSTANT, DIAG_OP_MEAN, DIAG_VGRID_Z_FIXED, DIAG_VGRID_DENSITY, &
                              DIAG_VGRID_SIGMA, DIAG_VGRID_ZSTAR, DIAG_MISSING_VALUE, &
                              DIAG_VGRID_LAYER, diag_remap_proc, diag_spec_t, parse_diag_spec
-   use rdb_ocean_diag_fills, only: fill_temperature, &
+   use rdb_ocean_diag_fills, only: fill_temperature, fill_salinity, fold_group_to_z, &
                                    remap_layer_to_z, &
                                    remap_layer_to_sigma, remap_layer_to_zstar, &
                                    remap_layer_to_density, &
@@ -66,6 +66,7 @@ contains
                   new_unittest("diag_remap_density_flat_matches_column", test_density_flat_matches_column), &
                   new_unittest("diag_remap_density_share", test_density_share), &
                   new_unittest("diag_remap_depth_share", test_depth_share), &
+                  new_unittest("diag_remap_group_matches_single", test_group_matches_single), &
                   new_unittest("diag_remap_density_face_split", test_density_face_split), &
                   new_unittest("diag_remap_density_face_conserves", test_density_face_conserves), &
                   new_unittest("diag_remap_deep_column_nwork_invariance", test_deep_nwork), &
@@ -672,6 +673,92 @@ contains
       call diag_remap_share_end()
       call state%destroy()
    end subroutine test_depth_share
+
+   subroutine test_group_matches_single(error)
+      !! Time means folded two to four at a time equal the ones remapped and folded one by one,
+      !! with a leftover field, a thickness-weighted field that must stay out of the group, uneven
+      !! columns, a vanished layer and output cells without water.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), allocatable :: one(:, :, :, :), grp(:, :, :, :)
+      logical :: used
+      integer :: nf
+
+      do nf = 2, 5
+         call run_group_case(nf, .false., one, used)
+         call check(error,.not. used, "no group arrays without a group remap")
+         if (allocated(error)) return
+         call run_group_case(nf, .true., grp, used)
+         call check(error, used, "the group arrays must be in use")
+         if (allocated(error)) return
+         call check(error, any(one == DIAG_MISSING_VALUE) .and. any(one /= DIAG_MISSING_VALUE), &
+                    "the case needs cells with and without water")
+         if (allocated(error)) return
+         call check(error, all((one == DIAG_MISSING_VALUE) .eqv. (grp == DIAG_MISSING_VALUE)), &
+                    "grouped means must mark the same cells missing")
+         if (allocated(error)) return
+         call check(error, all(abs(grp - one) <= 16.0_wp*epsilon(1.0_wp)*max(abs(one), 1.0_wp)), &
+                    "grouped means must equal the single ones")
+         if (allocated(error)) return
+         call check(error, any(one(:, :, :, 1) /= one(:, :, :, 2)), "the fields must differ")
+         if (allocated(error)) return
+      end do
+   end subroutine test_group_matches_single
+
+   subroutine run_group_case(nf, group, means, used)
+      !! Two steps of `nf` intensive depth means and an extensive one; `means` are their outputs.
+      integer, intent(in) :: nf
+      logical, intent(in) :: group
+      real(wp), allocatable, intent(out) :: means(:, :, :, :)
+      logical, intent(out) :: used
+      type(hgrid_t) :: grid
+      type(ocean_state_t), target :: state
+      real(wp), parameter :: LEV(6) = [3.0_wp, 7.0_wp, 14.0_wp, 21.0_wp, 40.0_wp, 90.0_wp]
+      character(len=2) :: tag
+      integer :: i, j, k, v
+
+      call setup_state(grid, state)
+      do k = 1, NZ
+         do j = 1, size(state%multilayer%h_layer, 2)
+            do i = 1, size(state%multilayer%h_layer, 1)
+               state%multilayer%h_layer(i, j, k) = 4.0_wp + 1.5_wp*real(i, wp) + 0.7_wp*real(j*k, wp)
+               state%multilayer%tracers(state%multilayer%idx_temperature)%c(i, j, k) = &
+                  real(k*k, wp) + 0.3_wp*real(i, wp)
+               state%multilayer%tracers(state%multilayer%idx_salinity)%c(i, j, k) = &
+                  34.0_wp + 0.1_wp*real(k + j, wp)
+            end do
+         end do
+      end do
+      state%multilayer%h_layer(2, 2, 1) = 0.0_wp
+      call set_diag_mask_vanished(.true.)
+      call state%diag%set_output_z_levels(LEV)
+      if (group) then
+         state%diag%group_remap => remap_layer_to_z
+         state%diag%fold_group => fold_group_to_z
+      end if
+      do v = 1, nf + 1
+         write (tag, "(a,i0)") "f", v
+         if (mod(v, 2) == 1) then
+            call state%diag%register(tag, units="1", fill=fill_temperature, n1=NX, n2=NY, n3=NZ, &
+                                     output_vgrid=DIAG_VGRID_Z_FIXED, remap=remap_layer_to_z, &
+                                     time_op=DIAG_OP_MEAN, dt_out=2.0_wp, is_extensive=v == nf + 1)
+         else
+            call state%diag%register(tag, units="1", fill=fill_salinity, n1=NX, n2=NY, n3=NZ, &
+                                     output_vgrid=DIAG_VGRID_Z_FIXED, remap=remap_layer_to_z, &
+                                     time_op=DIAG_OP_MEAN, dt_out=2.0_wp, is_extensive=v == nf + 1)
+         end if
+      end do
+      call ocean_state_enter_data(state)
+      used = allocated(state%diag%group)
+      call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+      call state%diag%step(state, dt=1.0_wp, t=2.0_wp)
+      call ocean_state_exit_data(state)
+      allocate (means(NX, NY, size(LEV), nf + 1))
+      do v = 1, nf + 1
+         means(:, :, :, v) = state%diag%vars(v)%output_buffer
+      end do
+      call set_diag_mask_vanished(.false.)
+      call state%destroy()
+   end subroutine run_group_case
 
    subroutine test_density_face_split(error)
       !! A transport through a face is sorted by the water on BOTH sides (MOM6

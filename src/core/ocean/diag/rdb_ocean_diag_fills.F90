@@ -89,7 +89,7 @@ module rdb_ocean_diag_fills
    public :: fill_atm_tas, fill_atm_huss, fill_atm_uas, fill_atm_vas, fill_atm_psl
    public :: fill_atm_rlds, fill_atm_rsds, fill_atm_prra, fill_atm_prsn, fill_atm_cosz
    public :: fill_fw_net, fill_fw_evap, fill_fw_lprec, fill_fw_fprec, fill_fw_passdown
-   public :: remap_layer_to_z
+   public :: remap_layer_to_z, fold_group_to_z
    public :: remap_layer_to_sigma, remap_layer_to_zstar
    public :: remap_layer_to_density
    public :: remap_layer_to_density_u, remap_layer_to_density_v
@@ -2538,12 +2538,7 @@ contains
              size(h_layer, 3) == nz .and. size(output_buf, 1) == nx .and. &
              size(output_buf, 2) == ny .and. size(output_buf, 3) == nz_out
       if (flat) then
-         call diag_remap_workspace_ensure(nx, ny, n, nz_out)
-         if (diag_remap_held /= coord_type) then
-            call vcoord_interfaces_flat_impl(coord_type, nx, ny, nz, nz_out, n, h_layer, levels, &
-                                             diag_remap_zo, diag_remap_zn, diag_remap_dzn)
-            diag_remap_held = merge(coord_type, 0, diag_remap_share)
-         end if
+         call vcoord_interfaces_ensure(coord_type, nx, ny, nz, nz_out, n, h_layer, levels)
          call remap_overlap_flat_impl(nx, ny, nz, nz_out, n, h_layer, layer_buf, output_buf, &
                                       is_extensive, diag_remap_method, diag_mask_vanished, &
                                       DIAG_MISSING_VALUE, diag_remap_zo, diag_remap_zn, &
@@ -2558,6 +2553,18 @@ contains
                                          DIAG_MISSING_VALUE, nwork, nlev, nblk, col_pool)
       end if
    end subroutine remap_layer_to_vcoord
+
+   subroutine vcoord_interfaces_ensure(coord_type, nx, ny, nz, nz_out, n, h_layer, levels)
+      !! Interface depths of a depth-type output grid in `diag_remap_zo` / `zn` / `dzn`, found again
+      !! unless this sharing window already holds them.
+      integer, intent(in) :: coord_type, nx, ny, nz, nz_out, n
+      real(wp), intent(in) :: h_layer(nx, ny, nz), levels(nz_out)
+      call diag_remap_workspace_ensure(nx, ny, n, nz_out)
+      if (diag_remap_held == coord_type) return
+      call vcoord_interfaces_flat_impl(coord_type, nx, ny, nz, nz_out, n, h_layer, levels, &
+                                       diag_remap_zo, diag_remap_zn, diag_remap_dzn)
+      diag_remap_held = merge(coord_type, 0, diag_remap_share)
+   end subroutine vcoord_interfaces_ensure
 
    pure function diag_remap_src_q(nx, ny, nz, i, j, kw, h_layer, layer_buf, is_extensive) &
       result(q)
@@ -2761,6 +2768,238 @@ contains
          end do
       end do
    end subroutine remap_overlap_flat_impl
+
+   subroutine fold_group_to_z(state_handle, levels, nf, b1, b2, b3, b4, dt, a1, a2, a3, a4, done)
+      !! `diag_fold_group_proc` for `remap_layer_to_z`: PPM through the flat kernel only.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(in) :: levels(:)
+      integer, intent(in) :: nf
+      ! assumed-shape-ok: host dispatcher, no kernel here - the flat impl is explicit-shape.
+      real(wp), intent(in) :: b1(:, :, :), b2(:, :, :), b3(:, :, :), b4(:, :, :)
+      real(wp), intent(in) :: dt
+      real(wp), intent(inout) :: a1(:, :, :), a2(:, :, :), a3(:, :, :), a4(:, :, :)
+      logical, intent(out) :: done
+      integer :: nx, ny, nz, nz_out, n
+
+      done = .false.
+      nx = size(b1, 1)
+      ny = size(b1, 2)
+      nz = size(b1, 3)
+      nz_out = size(levels)
+      n = max(nz, nz_out)
+      if (.not. diag_remap_flat .or. diag_remap_method /= REMAP_PPM .or. n < 3 .or. nz_out < 1) return
+      if (any(shape(a1) /= [nx, ny, nz_out])) return
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         if (any(shape(state%multilayer%h_layer) /= [nx, ny, nz])) return
+         call vcoord_interfaces_ensure(DIAG_VGRID_Z_FIXED, nx, ny, nz, nz_out, n, &
+                                       state%multilayer%h_layer, levels)
+         call fold_group_ppm_impl(nx, ny, nz, nz_out, n, nf, state%multilayer%h_layer, b1, b2, b3, b4, &
+                                  dt, a1, a2, a3, a4, diag_mask_vanished, DIAG_MISSING_VALUE, &
+                                  diag_remap_zo, diag_remap_zn, diag_remap_dzn)
+         done = .true.
+      end select
+   end subroutine fold_group_to_z
+
+   pure subroutine fold_group_ppm_impl(nx, ny, nz, nz_out, n, nf, h_layer, b1, b2, b3, b4, &
+                                       dt, a1, a2, a3, a4, mask_vanished, missing, zo, zn, dzn)
+      !! The walk of `remap_overlap_flat_impl` (PPM, intensive) for `nf` = 2 to 4 fields at once,
+      !! adding `dt` times each target value to that field's running sum by the rules of a time mean:
+      !! a missing sample makes the cell missing for the window.  Thickness and depths are read once,
+      !! and nothing is written that is only read back.  Variables `*_1` to `*_4` belong to the
+      !! fields; scalars, because a `local()` array would live in GPU stack memory.
+      integer, intent(in) :: nx, ny, nz, nz_out, n
+         !! `n >= 3`.
+      integer, intent(in) :: nf
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: b1(nx, ny, nz), b2(nx, ny, nz), b3(nx, ny, nz), b4(nx, ny, nz)
+      real(wp), intent(in) :: dt
+      real(wp), intent(inout) :: a1(nx, ny, nz_out), a2(nx, ny, nz_out)
+      real(wp), intent(inout) :: a3(nx, ny, nz_out), a4(nx, ny, nz_out)
+      logical, intent(in) :: mask_vanished
+      real(wp), intent(in) :: missing
+      real(wp), intent(in) :: zo(nx, ny, n), zn(nx, ny, nz_out), dzn(nx, ny, nz_out)
+         !! As in `remap_overlap_flat_impl`.
+      integer :: i, j, m, ko, k
+      logical :: gone
+      real(wp) :: dz, zn_lo, zn_hi, zo_lo, zo_hi, overlap, dzo, h, xi_lo, xi_hi, w1, w2, w3
+      real(wp) :: qm2_1, qm1_1, q0_1, qp1_1, qp2_1, ql_1, qr_1, q6_1, sum_1
+      real(wp) :: qm2_2, qm1_2, q0_2, qp1_2, qp2_2, ql_2, qr_2, q6_2, sum_2
+      real(wp) :: qm2_3, qm1_3, q0_3, qp1_3, qp2_3, ql_3, qr_3, q6_3, sum_3
+      real(wp) :: qm2_4, qm1_4, q0_4, qp1_4, qp2_4, ql_4, qr_4, q6_4, sum_4
+
+      do concurrent(j=1:ny, i=1:nx) &
+         local(m, ko, k, gone, dz, zn_lo, zn_hi, zo_lo, zo_hi, overlap, dzo, h, xi_lo, xi_hi, w1, w2, w3, &
+               qm2_1, qm1_1, q0_1, qp1_1, qp2_1, ql_1, qr_1, q6_1, sum_1, &
+               qm2_2, qm1_2, q0_2, qp1_2, qp2_2, ql_2, qr_2, q6_2, sum_2, &
+               qm2_3, qm1_3, q0_3, qp1_3, qp2_3, ql_3, qr_3, q6_3, sum_3, &
+               qm2_4, qm1_4, q0_4, qp1_4, qp2_4, ql_4, qr_4, q6_4, sum_4)
+         ! Above the first source cell; the walk below steps into it.
+         ko = 0
+         zo_lo = 0.0_wp
+         zo_hi = 0.0_wp
+         zn_hi = 0.0_wp
+         dzo = 0.0_wp
+         qm2_1 = 0.0_wp
+         qm1_1 = 0.0_wp
+         q0_1 = 0.0_wp
+         qp1_1 = 0.0_wp
+         qp2_1 = 0.0_wp
+         ql_1 = 0.0_wp
+         qr_1 = 0.0_wp
+         q6_1 = 0.0_wp
+         qm2_2 = 0.0_wp
+         qm1_2 = 0.0_wp
+         q0_2 = 0.0_wp
+         qp1_2 = 0.0_wp
+         qp2_2 = 0.0_wp
+         ql_2 = 0.0_wp
+         qr_2 = 0.0_wp
+         q6_2 = 0.0_wp
+         qm2_3 = 0.0_wp
+         qm1_3 = 0.0_wp
+         q0_3 = 0.0_wp
+         qp1_3 = 0.0_wp
+         qp2_3 = 0.0_wp
+         ql_3 = 0.0_wp
+         qr_3 = 0.0_wp
+         q6_3 = 0.0_wp
+         qm2_4 = 0.0_wp
+         qm1_4 = 0.0_wp
+         q0_4 = 0.0_wp
+         qp1_4 = 0.0_wp
+         qp2_4 = 0.0_wp
+         ql_4 = 0.0_wp
+         qr_4 = 0.0_wp
+         q6_4 = 0.0_wp
+         if (rdb_vl_is_live(h_layer(i, j, nz))) then
+            qp1_1 = b1(i, j, nz)
+            qp1_2 = b2(i, j, nz)
+            if (nf >= 3) qp1_3 = b3(i, j, nz)
+            if (nf >= 4) qp1_4 = b4(i, j, nz)
+         end if
+         if (nz > 1) then
+            if (rdb_vl_is_live(h_layer(i, j, nz - 1))) then
+               qp2_1 = b1(i, j, nz - 1)
+               qp2_2 = b2(i, j, nz - 1)
+               if (nf >= 3) qp2_3 = b3(i, j, nz - 1)
+               if (nf >= 4) qp2_4 = b4(i, j, nz - 1)
+            end if
+         end if
+         do m = 1, nz_out
+            dz = dzn(i, j, m)
+            zn_lo = zn_hi
+            zn_hi = zn(i, j, m)
+            sum_1 = 0.0_wp
+            sum_2 = 0.0_wp
+            sum_3 = 0.0_wp
+            sum_4 = 0.0_wp
+            if (dz > 0.0_wp) then
+               do
+                  ! ---- source cell ko inside target m ----
+                  if (zo_hi > zn_lo) then
+                     overlap = min(zn_hi, zo_hi) - max(zn_lo, zo_lo)
+                     if (overlap > 0.0_wp) then
+                        if (dzo > 0.0_wp) then
+                           xi_lo = (max(zn_lo, zo_lo) - zo_lo)/dzo
+                           xi_hi = (min(zn_hi, zo_hi) - zo_lo)/dzo
+                           w1 = xi_hi - xi_lo
+                           w2 = xi_hi*xi_hi - xi_lo*xi_lo
+                           w3 = xi_hi*xi_hi*xi_hi - xi_lo*xi_lo*xi_lo
+                           sum_1 = sum_1 + diag_ppm_overlap(dzo, w1, w2, w3, ql_1, qr_1, q6_1)
+                           sum_2 = sum_2 + diag_ppm_overlap(dzo, w1, w2, w3, ql_2, qr_2, q6_2)
+                           if (nf >= 3) sum_3 = sum_3 + diag_ppm_overlap(dzo, w1, w2, w3, ql_3, qr_3, q6_3)
+                           if (nf >= 4) sum_4 = sum_4 + diag_ppm_overlap(dzo, w1, w2, w3, ql_4, qr_4, q6_4)
+                        else
+                           sum_1 = sum_1 + q0_1*overlap
+                           sum_2 = sum_2 + q0_2*overlap
+                           if (nf >= 3) sum_3 = sum_3 + q0_3*overlap
+                           if (nf >= 4) sum_4 = sum_4 + q0_4*overlap
+                        end if
+                     end if
+                     if (zo_hi > zn_hi) exit   ! the cell goes on into the next target
+                  end if
+                  if (ko == n) exit
+                  ! ---- step down to the next source cell ----
+                  ko = ko + 1
+                  zo_lo = zo_hi
+                  zo_hi = zo(i, j, ko)
+                  dzo = 0.0_wp
+                  if (ko <= nz) then
+                     dzo = h_layer(i, j, nz - ko + 1)
+                     if (.not. rdb_vl_is_live(dzo)) dzo = 0.0_wp
+                  end if
+                  qm2_1 = qm1_1
+                  qm1_1 = q0_1
+                  q0_1 = qp1_1
+                  qp1_1 = qp2_1
+                  qp2_1 = 0.0_wp
+                  qm2_2 = qm1_2
+                  qm1_2 = q0_2
+                  q0_2 = qp1_2
+                  qp1_2 = qp2_2
+                  qp2_2 = 0.0_wp
+                  qm2_3 = qm1_3
+                  qm1_3 = q0_3
+                  q0_3 = qp1_3
+                  qp1_3 = qp2_3
+                  qp2_3 = 0.0_wp
+                  qm2_4 = qm1_4
+                  qm1_4 = q0_4
+                  q0_4 = qp1_4
+                  qp1_4 = qp2_4
+                  qp2_4 = 0.0_wp
+                  k = nz - ko - 1   ! state layer of work layer ko + 2
+                  h = 0.0_wp
+                  if (k >= 1) h = h_layer(i, j, k)
+                  if (rdb_vl_is_live(h)) then
+                     qp2_1 = b1(i, j, k)
+                     qp2_2 = b2(i, j, k)
+                     if (nf >= 3) qp2_3 = b3(i, j, k)
+                     if (nf >= 4) qp2_4 = b4(i, j, k)
+                  end if
+                  if (dzo > 0.0_wp) then
+                     call diag_ppm_edges(ko, n, qm2_1, qm1_1, q0_1, qp1_1, qp2_1, ql_1, qr_1, q6_1)
+                     call diag_ppm_edges(ko, n, qm2_2, qm1_2, q0_2, qp1_2, qp2_2, ql_2, qr_2, q6_2)
+                     if (nf >= 3) call diag_ppm_edges(ko, n, qm2_3, qm1_3, q0_3, qp1_3, qp2_3, ql_3, qr_3, q6_3)
+                     if (nf >= 4) call diag_ppm_edges(ko, n, qm2_4, qm1_4, q0_4, qp1_4, qp2_4, ql_4, qr_4, q6_4)
+                  end if
+               end do
+               sum_1 = sum_1/dz
+               sum_2 = sum_2/dz
+               sum_3 = sum_3/dz
+               sum_4 = sum_4/dz
+            end if
+            gone = mask_vanished .and. dz <= VANISHED_TARGET_FLOOR
+            a1(i, j, m) = diag_fold_mean(a1(i, j, m), sum_1, dt, gone, missing)
+            a2(i, j, m) = diag_fold_mean(a2(i, j, m), sum_2, dt, gone, missing)
+            if (nf >= 3) a3(i, j, m) = diag_fold_mean(a3(i, j, m), sum_3, dt, gone, missing)
+            if (nf >= 4) a4(i, j, m) = diag_fold_mean(a4(i, j, m), sum_4, dt, gone, missing)
+         end do
+      end do
+   end subroutine fold_group_ppm_impl
+
+   pure function diag_ppm_overlap(dzo, w1, w2, w3, q_l, q_r, q_6) result(part)
+      !$acc routine seq
+      !! Integral of a source cell's parabola over the part of the cell between `xi_lo` and `xi_hi`;
+      !! `w1`, `w2`, `w3` are the differences of the first, second and third powers of those.
+      real(wp), value :: dzo, w1, w2, w3, q_l, q_r, q_6
+      real(wp) :: part
+      part = dzo*(w1*q_l + 0.5_wp*w2*(q_r - q_l + q_6) - w3*q_6/3.0_wp)
+   end function diag_ppm_overlap
+
+   pure function diag_fold_mean(a, q, dt, gone, missing) result(a_new)
+      !$acc routine seq
+      !! Running sum `a` after a sample `q` that stands for `dt`; `gone`: the target holds no water.
+      real(wp), value :: a, q, dt, missing
+      logical, value :: gone
+      real(wp) :: a_new
+      if (gone .or. q == missing .or. a == missing) then
+         a_new = missing
+      else
+         a_new = a + q*dt
+      end if
+   end function diag_fold_mean
 
    pure function diag_plm_slope(ko, n, qm1, q0, qp1) result(slope)
       !$acc routine seq
@@ -3738,6 +3977,9 @@ contains
       dcoord = DIAG_VGRID_LAYER
       if (present(default_coord)) dcoord = default_coord
       nz = state%multilayer%nz_ml
+      ! Time means on the fixed-depth grid are remapped and folded several at a time.
+      state%diag%group_remap => remap_layer_to_z
+      state%diag%fold_group => fold_group_to_z
 
       call register_one_canonical(state, specs, dcoord, dtout, "SSH", "m", fill_ssh, &
                                   1, DIAG_OP_INSTANT, "sea_surface_height_above_geoid", &

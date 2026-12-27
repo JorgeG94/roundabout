@@ -125,6 +125,11 @@ not before) and a time-op test.
   in / multiplies out by thickness so the column integral is preserved. `z_out`
   carries target INTERFACE depths (implicit 0 surface) clipped to the column total;
   density targets reuse the RHO `invert_density_targets_l` bracket+Newton solve.
+- **Fixed-depth time means are remapped in groups** (`fold_groups`): up to four
+  intensive MEAN / INTEGRAL fields bound to `remap_layer_to_z` go through
+  `fold_group_ppm_impl` together. It repeats the walk of `remap_overlap_flat_impl`
+  and the fold of `fold_sample`, so change them together; the test
+  `diag_remap_group_matches_single` compares the two paths.
 - **MPI I/O-server hand-off is pending.** The current writer emits one
   `output_rank_NNNNNN.nc` per process with no gather -- merge offline with
   `tools/merge_output.py`. A warm restart opens a new file,
