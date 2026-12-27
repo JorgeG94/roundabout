@@ -53,6 +53,7 @@ contains
                   new_unittest("shadj_non_finite_state_does_not_mix", test_non_finite), &
                   new_unittest("shadj_options_degenerate_finite", test_options_degenerate), &
                   new_unittest("shadj_spread_energy", test_spread_energy), &
+                  new_unittest("shadj_wall_layer", test_wall_layer), &
                   new_unittest("shadj_mixed_layer_base", test_mixed_layer_base), &
                   new_unittest("shadj_self_limiting", test_self_limiting), &
                   new_unittest("shadj_coarsest_factors", test_coarsest_factors), &
@@ -313,7 +314,7 @@ contains
       !! any time step, as long as the cap does not bind. The second state is split between T and S
       !! and between u and v, in unequal layers.
       type(error_type), allocatable, intent(out) :: error
-      real(wp), parameter :: DT_CASE(4) = [60.0_wp, 7200.0_wp, 7200.0_wp, 7200.0_wp]
+      real(wp), parameter :: DT_CASE(4) = [300.0_wp, 7200.0_wp, 21600.0_wp, 21600.0_wp]
       real(wp), parameter :: RI_CASE(4) = [0.24_wp, 0.24_wp, 0.10_wp, 0.10_wp]
       real(wp), parameter :: H1(4) = [50.0_wp, 50.0_wp, 50.0_wp, 30.0_wp]
       real(wp), parameter :: H2 = 50.0_wp, DU = 0.4_wp, DV = 0.3_wp
@@ -336,7 +337,7 @@ contains
                            35.0_wp - 0.4_wp*db/(GRAVITY*BETA_K))
             call shear_adjust_compute(grid, sa, ms, DT_CASE(n))
             kd = sa%kd_int(IP, JP, 2)
-            cap = sa%c_r*sqrt(DU**2 + DV**2)/dz*min(dz, H1(n))**2
+            cap = sqrt(DU**2 + DV**2)/dz/(1.0_wp/(sqrt(sa%c_r)*dz) + 1.0_wp/(0.4_wp*H1(n)) + 1.0_wp/(0.4_wp*H2))**2
             call check(error, kd > 0.0_wp .and. kd < 0.999_wp*cap, "isolated interface: the cap must not bind")
             if (allocated(error)) exit checks
             call mix_column(grid, vd, ms, sa, DT_CASE(n))
@@ -358,7 +359,7 @@ contains
       !! needs, with it the interface gets there. Long: the cap binds in neither.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: H = 50.0_wp, DU = 0.4_wp, DV = 0.3_wp, RI = 0.01_wp
-      real(wp), parameter :: DT_CAP = 900.0_wp, DT_MID = 1.0e5_wp, DT_LONG = 1.0e6_wp
+      real(wp), parameter :: DT_CAP = 900.0_wp, DT_MID = 1.0e5_wp, DT_LONG = 1.0e7_wp
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
       type(ocean_shear_adjust_t) :: sa
@@ -368,7 +369,7 @@ contains
          call make_case(grid, ms, sa, 2)
          call set_layer(ms, 1, H, 0.0_wp, 0.0_wp, 10.0_wp, 35.0_wp)
          call set_layer(ms, 2, H, DU, DV, 10.0_wp + RI*(DU**2 + DV**2)/(H*GRAVITY*ALPHA_K), 35.0_wp)
-         cap = sa%c_r*sqrt(DU**2 + DV**2)/H*H**2
+         cap = sqrt(DU**2 + DV**2)/H*(H/(1.0_wp/sqrt(sa%c_r) + 2.0_wp/0.4_wp))**2
 
          call both(DT_CAP)
          write (msg, '(3(a,es16.8))') "cap binds: kd=", kd_off, " with cap_start_shear ", kd_on, " cap ", cap
@@ -505,40 +506,38 @@ contains
       !! at no grid of the cascade at dt 3600 s, where it must change nothing.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 40
-      real(wp), parameter :: BULK(13) = [ &
-                             1.00946823298373053e-03_wp, 1.18923856126203098e-01_wp, 3.23934709782411123e-01_wp, &
-                             4.98729838812399962e-01_wp, 6.79250636449536982e-01_wp, 8.31226344151787866e-01_wp, &
-                             9.77493698806441103e-01_wp, 9.56147418605748589e-01_wp, 8.99432331262262075e-01_wp, &
-                             6.60737203147526708e-01_wp, 4.37379221205128177e-01_wp, 1.68630128357026343e-01_wp, &
-                             2.26361241747613205e-02_wp]
+      real(wp), parameter :: BULK(9) = [ &
+                             4.43885756652381280e-02_wp, 1.38752276055249646e-01_wp, 2.41349522882799622e-01_wp, &
+                             2.73668045911676261e-01_wp, 3.01746304130505738e-01_wp, 2.83492432588694165e-01_wp, &
+                             2.61742055745004198e-01_wp, 1.52631863634811238e-01_wp, 5.14027110747938068e-02_wp]
       real(wp), parameter :: SPREAD_KD(39) = [ &
-                             2.49746614250006549e-02_wp, 4.05838248156260642e-02_wp, 5.24207737201836596e-02_wp, &
-                             6.26620289251151180e-02_wp, 7.19198949805188031e-02_wp, 8.04789128782149726e-02_wp, &
-                             8.85028381115755269e-02_wp, 9.60976008090810296e-02_wp, 1.03336979442517643e-01_wp, &
-                             1.10275061555759488e-01_wp, 1.16953029301323702e-01_wp, 1.23240010637923739e-01_wp, &
-                             1.28215918589648870e-01_wp, 1.31326359042341190e-01_wp, 1.32395216080012174e-01_wp, &
-                             1.31907044914608612e-01_wp, 1.30242631373909845e-01_wp, 1.27640717835123596e-01_wp, &
-                             1.24304869229321185e-01_wp, 1.20741454541353585e-01_wp, 1.17031829753791922e-01_wp, &
-                             1.13189293567368496e-01_wp, 1.09264460776745356e-01_wp, 1.05250569522154613e-01_wp, &
-                             1.01139837516066602e-01_wp, 9.69232277633117478e-02_wp, 9.25901391266669288e-02_wp, &
-                             8.81279895695750298e-02_wp, 8.35216420154240718e-02_wp, 7.87525921261857664e-02_wp, &
-                             7.37977823705290720e-02_wp, 6.86278026423583210e-02_wp, 6.32040264904910748e-02_wp, &
-                             5.74737652488381962e-02_wp, 5.13613692457113580e-02_wp, 4.47498930049892996e-02_wp, &
-                             3.74361324626174136e-02_wp, 2.89828122291231616e-02_wp, 1.78355767563834824e-02_wp]
+                             5.03978422912400564e-03_wp, 8.18964937232651013e-03_wp, 1.05782971059217423e-02_wp, &
+                             1.26449403964922508e-02_wp, 1.45131397905653055e-02_wp, 1.62403144930987620e-02_wp, &
+                             1.78595096909275400e-02_wp, 1.93921016494520183e-02_wp, 2.08529785616382336e-02_wp, &
+                             2.22530550719720541e-02_wp, 2.36006415699016245e-02_wp, 2.49022534030577981e-02_wp, &
+                             2.61631193269913007e-02_wp, 2.71039599317459586e-02_wp, 2.77475717466940490e-02_wp, &
+                             2.78010233513684007e-02_wp, 2.68805183218068545e-02_wp, 2.57438386243934898e-02_wp, &
+                             2.48618835558637417e-02_wp, 2.40487381663685960e-02_wp, 2.32989622011968850e-02_wp, &
+                             2.25339813788637197e-02_wp, 2.17526167618435039e-02_wp, 2.09535221837516480e-02_wp, &
+                             2.01351483291294930e-02_wp, 1.92956960924746124e-02_wp, 1.84330549753356915e-02_wp, &
+                             1.75447201173275155e-02_wp, 1.66276779948936262e-02_wp, 1.56782447224348108e-02_wp, &
+                             1.46918299542983972e-02_wp, 1.36625786598341958e-02_wp, 1.25828009975011527e-02_wp, &
+                             1.14420075881087983e-02_wp, 1.02251379233756889e-02_wp, 8.90891023257772002e-03_wp, &
+                             7.45287018959269170e-03_wp, 5.76996401774918129e-03_wp, 3.55074708784564996e-03_wp]
       real(wp), parameter :: BOTH(39) = [ &
-                             4.73340177000723603e-02_wp, 7.69177787626175863e-02_wp, 9.93521309017143806e-02_wp, &
-                             1.18762194040985591e-01_wp, 1.36308457763011842e-01_wp, 1.52530207390385447e-01_wp, &
-                             1.67737805706002496e-01_wp, 1.82132020139344514e-01_wp, 1.95852681674703266e-01_wp, &
-                             2.09002301441880395e-01_wp, 2.21649712521656800e-01_wp, 2.32962447418237517e-01_wp, &
-                             2.41944179723728392e-01_wp, 2.48224507321755133e-01_wp, 2.51608077319897760e-01_wp, &
-                             2.52147714502850784e-01_wp, 2.49952133273612431e-01_wp, 2.45689304709476974e-01_wp, &
-                             2.39961525942105292e-01_wp, 2.33698516213155155e-01_wp, 2.26898799363363962e-01_wp, &
-                             2.19513080622300072e-01_wp, 2.11901476117636184e-01_wp, 2.04117156533967226e-01_wp, &
-                             1.96145029331565385e-01_wp, 1.87967568659824807e-01_wp, 1.79564215257205811e-01_wp, &
-                             1.70910568215123237e-01_wp, 1.61977271521060479e-01_wp, 1.52728438881204298e-01_wp, &
-                             1.43119353789474490e-01_wp, 1.33092979906240222e-01_wp, 1.22574407219915221e-01_wp, &
-                             1.11461454233976437e-01_wp, 9.96074101425075131e-02_wp, 8.67854773313600641e-02_wp, &
-                             7.26015730327231323e-02_wp, 5.62076694446888708e-02_wp, 3.45893350428854579e-02_wp]
+                             1.26101665633230435e-02_wp, 2.04915206653999461e-02_wp, 2.64682141928082627e-02_wp, &
+                             3.16392125800939589e-02_wp, 3.63136796726772557e-02_wp, 4.06352854583063930e-02_wp, &
+                             4.46867131018074543e-02_wp, 4.85214486761838953e-02_wp, 5.21767442907708004e-02_wp, &
+                             5.56799097427120443e-02_wp, 5.90517386593501642e-02_wp, 6.23085332502853612e-02_wp, &
+                             6.51779223660396839e-02_wp, 6.72309109345584910e-02_wp, 6.81784073558394793e-02_wp, &
+                             6.81468600702862248e-02_wp, 6.71791289274791120e-02_wp, 6.56835494157251565e-02_wp, &
+                             6.37715205096812815e-02_wp, 6.18167950133257579e-02_wp, 5.98895110608664294e-02_wp, &
+                             5.79231433306282503e-02_wp, 5.59146613875484907e-02_wp, 5.38606049381649965e-02_wp, &
+                             5.17569914984299106e-02_wp, 4.95991965040404673e-02_wp, 4.73817949614174366e-02_wp, &
+                             4.50983481776074391e-02_wp, 4.27411099512643167e-02_wp, 4.03006109289706996e-02_wp, &
+                             3.77650517200771377e-02_wp, 3.51193820867293366e-02_wp, 3.23438354467914732e-02_wp, &
+                             2.94114490632272629e-02_wp, 2.62835102041341050e-02_wp, 2.29001735487952621e-02_wp, &
+                             1.91574520701992441e-02_wp, 1.48315757962832872e-02_wp, 9.12712356694356068e-03_wp]
       real(wp), parameter :: LONG_DT(17) = [ &
                              3.75175856641904844e-05_wp, 4.06621411275101075e-04_wp, 1.10460172401580107e-03_wp, &
                              2.15275356106338356e-03_wp, 3.54650561668883686e-03_wp, 5.26530400190359550e-03_wp, &
@@ -563,7 +562,7 @@ contains
       real(wp) :: h(NZ)
 
       h = 1.0_wp
-      call check_options(error, h, "fine", .true., .false., 10.0_wp, 11, BULK)
+      call check_options(error, h, "fine", .true., .false., 10.0_wp, 13, BULK)
       if (allocated(error)) return
       call check_options(error, h, "fine", .false., .true., 10.0_wp, 2, SPREAD_KD)
       if (allocated(error)) return
@@ -582,16 +581,16 @@ contains
       !! 10 layers of 4 m: one interface holds the shear layer.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 10
-      real(wp), parameter :: BULK(3) = [ &
-                             3.29508423212633350e-01_wp, 9.92546679835252577e-01_wp, 3.36289552016252713e-01_wp]
+      real(wp), parameter :: BULK(1) = [ &
+                             2.29750027963710218e-01_wp]
       real(wp), parameter :: SPREAD_KD(9) = [ &
-                             5.58928994230852780e-02_wp, 9.08259615625135741e-02_wp, 1.17316867018246701e-01_wp, &
-                             1.36049854324140795e-01_wp, 1.17393814516847564e-01_wp, 1.02282332348745550e-01_wp, &
-                             8.55656781562848523e-02_wp, 6.62443959919624681e-02_wp, 4.07657821488999761e-02_wp]
+                             4.05705188585578271e-03_wp, 6.59270931451564745e-03_wp, 8.51558286458271169e-03_wp, &
+                             1.36720380291081908e-02_wp, 7.32926476810736704e-03_wp, 6.03463540759862326e-03_wp, &
+                             5.04717974484667539e-03_wp, 3.90749399601032950e-03_wp, 2.40461168985251026e-03_wp]
       real(wp), parameter :: BOTH(9) = [ &
-                             1.17059575263716617e-01_wp, 1.90221809803539504e-01_wp, 2.45703170996238507e-01_wp, &
-                             2.65102140861764646e-01_wp, 2.39273760047980066e-01_wp, 2.08473319895821463e-01_wp, &
-                             1.74401195052498736e-01_wp, 1.35020280040644175e-01_wp, 8.30894031019348833e-02_wp]
+                             1.56988632103845227e-02_wp, 2.55106527168748494e-02_wp, 3.29512597592966777e-02_wp, &
+                             4.10380305701390571e-02_wp, 3.26198654477927244e-02_wp, 2.84208834395075806e-02_wp, &
+                             2.37758771183517806e-02_wp, 1.84071306722723461e-02_wp, 1.13274650290906744e-02_wp]
       real(wp), parameter :: LONG_DT(3) = [ &
                              3.60438759717534923e-03_wp, 1.14168295933609557e-02_wp, 3.60438759717534923e-03_wp]
       real(wp), parameter :: LONG_DT_SPREAD(9) = [ &
@@ -601,7 +600,7 @@ contains
       real(wp) :: h(NZ)
 
       h = 4.0_wp
-      call check_options(error, h, "coarse", .true., .false., 10.0_wp, 4, BULK)
+      call check_options(error, h, "coarse", .true., .false., 10.0_wp, 5, BULK)
       if (allocated(error)) return
       call check_options(error, h, "coarse", .false., .true., 10.0_wp, 2, SPREAD_KD)
       if (allocated(error)) return
@@ -620,21 +619,21 @@ contains
       !! 16 layers of 0.875 to 3.625 m.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 16
-      real(wp), parameter :: BULK(5) = [ &
-                             1.73136022474330402e-02_wp, 3.44033982900333324e-01_wp, 6.87892299209913571e-01_wp, &
-                             7.52931635976234581e-01_wp, 6.25304100875648694e-01_wp]
+      real(wp), parameter :: BULK(4) = [ &
+                             6.31393897660159215e-02_wp, 2.28615800053144802e-01_wp, 2.70766750215849950e-01_wp, &
+                             1.77571860894453842e-01_wp]
       real(wp), parameter :: SPREAD_KD(15) = [ &
-                             1.33540155706456630e-02_wp, 2.69004059154182747e-02_wp, 3.94651997686278622e-02_wp, &
-                             5.20728424412641722e-02_wp, 6.49182933129849038e-02_wp, 7.80511535632442549e-02_wp, &
-                             8.39306735598685377e-02_wp, 8.89024155243006847e-02_wp, 8.97597956543178810e-02_wp, &
-                             8.55344625229678968e-02_wp, 7.66496685093680935e-02_wp, 6.56633777837178634e-02_wp, &
-                             5.14801332214644830e-02_wp, 4.18607131671175081e-02_wp, 2.74168750744893802e-02_wp]
+                             4.99083481274751380e-03_wp, 1.00535664055105972e-02_wp, 1.47494431061068396e-02_wp, &
+                             1.94613338197577070e-02_wp, 2.42621012785695020e-02_wp, 2.91702830746143407e-02_wp, &
+                             3.13676530661470762e-02_wp, 3.38893162948269294e-02_wp, 3.53128612432228872e-02_wp, &
+                             3.25905535935273744e-02_wp, 2.92052472862606126e-02_wp, 2.50192234763578804e-02_wp, &
+                             1.96150883663476563e-02_wp, 1.59498730183741458e-02_wp, 1.04464459134498925e-02_wp]
       real(wp), parameter :: BOTH(15) = [ &
-                             3.37586915493847811e-02_wp, 6.80037027849551695e-02_wp, 9.97672571876103836e-02_wp, &
-                             1.31639132572117817e-01_wp, 1.64112182457159167e-01_wp, 1.97311797659363547e-01_wp, &
-                             2.11803925533232823e-01_wp, 2.24030358438458088e-01_wp, 2.26776558806728035e-01_wp, &
-                             2.18582137059803422e-01_wp, 1.95877168728386036e-01_wp, 1.67801854587865257e-01_wp, &
-                             1.31556769093504361e-01_wp, 1.06974474066041145e-01_wp, 7.00634454056963951e-02_wp]
+                             1.03469912432685440e-02_wp, 2.08430387829587234e-02_wp, 3.05785233108046214e-02_wp, &
+                             4.03472080664806568e-02_wp, 5.03001519568332112e-02_wp, 6.04757870899239741e-02_wp, &
+                             6.50313712584357911e-02_wp, 6.95738179521202399e-02_wp, 7.10447885166031329e-02_wp, &
+                             6.75430795534920914e-02_wp, 6.05271197733529415e-02_wp, 5.18516936749995536e-02_wp, &
+                             4.06517634066860603e-02_wp, 3.30556993779356698e-02_wp, 2.16499890177849173e-02_wp]
       real(wp), parameter :: LONG_DT(6) = [ &
                              1.81774175850548704e-03_wp, 3.73190772365645206e-03_wp, 7.00593303847219222e-03_wp, &
                              9.92678141172103137e-03_wp, 5.68217945876670419e-03_wp, 1.37974215945670890e-03_wp]
@@ -650,7 +649,7 @@ contains
       do k = 1, NZ
          h(k) = 0.5_wp + 0.25_wp*real(mod(k, 7), wp) + 0.125_wp*real(k, wp)
       end do
-      call check_options(error, h, "uneven", .true., .false., 10.0_wp, 7, BULK)
+      call check_options(error, h, "uneven", .true., .false., 10.0_wp, 8, BULK)
       if (allocated(error)) return
       call check_options(error, h, "uneven", .false., .true., 10.0_wp, 2, SPREAD_KD)
       if (allocated(error)) return
@@ -787,6 +786,40 @@ contains
       end function width
    end subroutine test_spread_energy
 
+   subroutine test_wall_layer(error)
+      !! Uniform shear without stratification, 40 layers of 5 m, a step too short to change it: the cap is
+      !! the answer everywhere, with `l` the thickness of the whole sheared layer. Towards bed and surface it
+      !! must tend to `(0.4 d)**2 S`: `c_r S d**2` would be over 20 times smaller at the edges.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NZ = 40
+      real(wp), parameter :: H = 5.0_wp, S = 0.002_wp, C_R = 0.004_wp
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_shear_adjust_t) :: sa
+      integer :: k
+      real(wp) :: z, kd
+      character(len=128) :: msg
+
+      call make_case(grid, ms, sa, NZ)
+      do k = 1, NZ
+         call set_layer(ms, k, H, S*H*real(k, wp), 0.0_wp, 10.0_wp, 35.0_wp)
+      end do
+      sa%c_r = C_R
+      sa%coarsest_factor = 1
+      call shear_adjust_compute(grid, sa, ms, 1.0e-6_wp)
+      do k = 2, NZ
+         z = H*real(k - 1, wp)
+         kd = S/(1.0_wp/(sqrt(C_R)*H*real(NZ - 1, wp)) + 1.0_wp/(0.4_wp*z) + 1.0_wp/(0.4_wp*(H*NZ - z)))**2
+         write (msg, '(a,i0,2(a,es16.8))') "interface ", k, ": kd=", sa%kd_int(IP, JP, k), " expected ", kd
+         call check(error, abs(sa%kd_int(IP, JP, k) - kd) <= 1.0e-6_wp*kd, trim(msg))
+         if (allocated(error)) exit
+      end do
+      if (.not. allocated(error)) call check(error, sa%kd_int(IP, JP, 2) > 0.5_wp*S*(0.4_wp*H)**2, &
+                                             "the interface next to the bed must be near its wall-layer value")
+      call sa%destroy()
+      call ms%destroy()
+   end subroutine test_wall_layer
+
    subroutine test_mixed_layer_base(error)
       !! A sheared mixed layer of 100 m on strong, unsheared stratification, 5 m layers. The decay length is
       !! the distance to the surface in the first and under 1 m in the second: next to nothing may get
@@ -914,8 +947,8 @@ contains
 
    subroutine test_golden_tall(error)
       !! `set_tall_column`, dt 600 s: the kernel solves only the layers its mixing can reach, the reference
-      !! all 160. Options off, `bulk_length` (N2 < 0 gives no bulk length, so the distance to the bed is the
-      !! limit) and all options.
+      !! all 160. Options off, `bulk_length` (N2 < 0 gives no bulk length, so the thickness of the column
+      !! is the limit) and all options.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 160, N_CASE = 3
       real(wp), parameter :: GOLDEN(NZ - 1, N_CASE) = reshape([G_TALL, G_TALL_BULK, G_TALL_ALL_ENERGY], &
@@ -1085,7 +1118,7 @@ contains
 
    subroutine test_non_finite(error)
       !! One layer of a mixing column with a NaN in T, S or u: the projection carries it through the
-      !! column, and kd must be 0, not the cap. With a velocity whose square overflows, kd must be 0
+      !! column, and kd must be 0, not the cap. With a velocity whose square overflows on every grid, kd must be 0
       !! at its two interfaces and finite elsewhere.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 96, K_BAD = 50
@@ -1094,7 +1127,7 @@ contains
       type(ocean_shear_adjust_t) :: sa
       integer :: n, n_opt
       real(wp) :: nan
-      character(len=64) :: msg
+      character(len=128) :: msg
       checks: block
          nan = ieee_value(1.0_wp, ieee_quiet_nan)
          call make_case(grid, ms, sa, NZ)
@@ -1108,9 +1141,10 @@ contains
                if (n == 1) ms%tracers(ms%idx_temperature)%c(:, :, K_BAD) = nan
                if (n == 2) ms%tracers(ms%idx_salinity)%c(:, :, K_BAD) = nan
                if (n == 3) ms%u_face_x_layer(:, :, K_BAD) = nan
-               if (n == 4) ms%u_face_x_layer(:, :, K_BAD) = sqrt(huge(1.0_wp))*2.0_wp
+               if (n == 4) ms%u_face_x_layer(:, :, K_BAD) = 1.0e200_wp
                call shear_adjust_compute(grid, sa, ms, 600.0_wp)
-               write (msg, '(2(a,i0))') "non-finite state ", n, ", options ", n_opt
+               write (msg, '(2(a,i0),a,3es10.2)') "non-finite state ", n, ", options ", n_opt, ", kd (peak, at the layer)", &
+                  maxval(sa%kd_int), sa%kd_int(IP, JP, K_BAD:K_BAD + 1)
                if (n < 4) then
                   call check(error, all(sa%kd_int == 0.0_wp), trim(msg)//": kd must be 0")
                else

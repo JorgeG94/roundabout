@@ -10,7 +10,8 @@ here a second time, from its description and not from the Fortran, in 50-digit d
 The scheme.  Layers bottom-up, interfaces 0 (bed) .. n (surface), kd = 0 at both.  On each grid of a
 fixed list (groups of m layers merged from the bed) the start-of-step u, v, b are diffused over dt by
 backward Euler with the kd of the grid before, and every interface gets the kd that takes it to Ri_m,
-at most c_r S l**2 (`adjust`).  `spread` is the optional spreading after Jackson, Hallberg & Legg
+at most S e**2 with the eddy size e of Blackadar (1962), 1/e = 1/(sqrt(c_r) l) + 1/(0.4 d) summed over
+both walls, l the thickness of the layer being mixed and d the distance to the wall (`adjust`).  `spread` is the optional spreading after Jackson, Hallberg & Legg
 (2008), J. Phys. Oceanogr. 38, 1033-1053, `energy` its second pass.  Vanished layers are not part of the column.
 
 Inputs are formed in double precision, as the test forms them, and are exact from there on.
@@ -25,6 +26,7 @@ ZERO, HALF, ONE, TWO = D(0), D("0.5"), D(1), D(2)
 
 GRAVITY, ALPHA, BETA = 9.80665, 2.0e-4, 7.6e-4  # the test's linear equation of state
 RI_M, C_R = D(0.25), D(0.089)
+KARMAN = D("0.4")
 C_N, C_S, LAMBDA = D(0.24), D(0.14), D(0.82)
 H_VANISHED = 1.5e-4
 
@@ -99,7 +101,10 @@ def adjust(g, s2, n2, k0, dt, bulk, s2_start=None):
     for i in range(1, g.n):
         if s2[i] <= 0:
             continue
-        cap = C_R*(max(s2[i], s2_start[i]) if s2_start else s2[i]).sqrt()*min(length[i], g.dist[i])**2
+        shear = (max(s2[i], s2_start[i]) if s2_start else s2[i]).sqrt()
+        depth, z = sum(g.h), sum(g.h[:i])
+        eddy = ONE/(ONE/(C_R.sqrt()*min(length[i], depth)) + ONE/(KARMAN*z) + ONE/(KARMAN*(depth - z)))
+        cap = shear*eddy**2
         if n2[i] <= 0:
             kd[i] = cap
             continue

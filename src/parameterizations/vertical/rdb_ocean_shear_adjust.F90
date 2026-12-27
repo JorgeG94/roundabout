@@ -9,7 +9,7 @@ module rdb_ocean_shear_adjust
    !! `coarsest_factor`, ..., 4, 2, 1, 1 layers merged from the bed. Each grid starts from the
    !! diffusivity of the grid before it, projects the start-of-step column with it over the whole
    !! step, and resets the diffusivity at every interface to the one that would bring that interface
-   !! to `ri_m` (`sa_adjust`), at most `c_r S l**2` with `l` the thickness of the layer being mixed.
+   !! to `ri_m` (`sa_adjust`), at most `c_r S l**2` with `l` the thickness of the mixed layer, less near walls.
    !! The coarse grids carry the mixing across thick unstable layers, which one pass over thin
    !! layers cannot. There is no convergence loop and no state kept between steps. Vanished layers
    !! (`sa_column_kernel`) and those out of the mixing's reach (`sa_find_unstable`) are left out.
@@ -94,6 +94,9 @@ module rdb_ocean_shear_adjust
       !! Most workers of the column kernel.
    integer, parameter :: SA_MIN_COARSE_LAYERS = 3
       !! A merged grid with fewer layers than this is skipped.
+
+   real(wp), parameter :: SA_VON_KARMAN = 0.4_wp
+      !! Von Karman constant: size of the eddies near bed or surface over their distance to it.
 
    ! Constants of `sa_spread`: the 2008 set of Jackson, Hallberg & Legg (2008), J. Phys. Oceanogr. 38,
    ! 1033-1053, as in the kappa-shear defaults (nondimensional).
@@ -696,13 +699,13 @@ contains
       !! New diffusivity of the grid from its projection. Diffusing an isolated interface over `dt`
       !! divides its jumps, and multiplies its Ri, by `1 + kd/kw` with `kw = dz hm hp/(dt (hm + hp))`.
       !! The projection already used `k0`, so the total that ends at `ri_m` is `kd = R (kw + k0) - kw`,
-      !! `R = ri_m S2/N2`. Cut to `[0, c_r S l**2]`; where N2 <= 0 no diffusivity reaches `ri_m` and
-      !! the cap is the answer; without shear, or where S2 or N2 is not finite, it is 0.
-      !!
-      !! `l` is the thickness of the run of neighbouring interfaces that are unstable or already
-      !! mixing, at least the interface's own `dz`, at most its distance to bed and surface. With
-      !! `use_bulk` also at least `ri_m dU**2/dB` (no limit where `dB <= 0`), the thickness of the run
-      !! once it is mixed to `ri_m`; `dU` and `dB` are the sums of `S dz` and `N2 dz` over the run.
+      !! `R = ri_m S2/N2`. Cut to `[0, S e**2]`; where N2 <= 0 no diffusivity reaches `ri_m` and the cap is
+      !! the answer; without shear, or where S2 or N2 is not finite, it is 0. The eddy size is
+      !! `1/e = 1/(sqrt(c_r) l) + 1/(0.4 z_bed) + 1/(0.4 z_surf)`, with the distances to bed and surface.
+      !! `l` is the thickness of the run of neighbouring interfaces that are unstable or already mixing,
+      !! at least the interface's own `dz`, at most that of the column. With `use_bulk` also at least
+      !! `ri_m dU**2/dB` (no limit where `dB <= 0`), the thickness of the run once it is mixed to `ri_m`;
+      !! `dU` and `dB` are the sums of `S dz` and `N2 dz` over the run.
       !$acc routine seq
       integer, intent(in) :: nzw
       real(wp), intent(inout) :: wsl(SA_WL, SA_NSLOT, nzw)
@@ -711,7 +714,7 @@ contains
       logical, intent(in) :: use_bulk, use_start_shear
       integer :: k
       real(wp) :: hm, hp, dz, idz, s2, n2, run, run_above, z_bed, z_surf, l_mix, kd_cap, kw
-      real(wp) :: du_run, db_run, l_bulk, l_bulk_above, s2_start, s2_cap
+      real(wp) :: du_run, db_run, l_bulk, l_bulk_above, s2_start, s2_cap, l_wall, l_eddy, c_r_sqrt
 
       ! Upward: gradients, and the thickness (and bulk length) of the run up to each interface.
       run = 0.0_wp
@@ -760,6 +763,7 @@ contains
       run_above = 0.0_wp
       l_bulk_above = 0.0_wp
       z_surf = z_above
+      c_r_sqrt = sqrt(c_r)
       do k = nc, 2, -1
          hm = wsl(1, S_HC, k - 1)
          hp = wsl(1, S_HC, k)
@@ -776,7 +780,12 @@ contains
          l_bulk_above = l_bulk
          z_surf = z_surf + hp
          dz = 0.5_wp*(hm + hp)
-         l_mix = min(max(run, dz, l_bulk), z_bed, z_surf)
+         l_mix = min(max(run, dz, l_bulk), z_bed + z_surf)
+         ! The walls limit the size of the eddies, `sqrt(c_r) l`, and not `l`, the thickness of the whole
+         ! layer they mix, which may be many times that.
+         l_eddy = c_r_sqrt*l_mix
+         l_wall = SA_VON_KARMAN*z_bed*(z_surf/(z_bed + z_surf))
+         l_eddy = l_eddy*(l_wall/(l_eddy + l_wall))
          z_bed = z_bed - hm
          ! The projection has no forcing in it: over a long step its shear falls far below the one a
          ! forced layer keeps.
@@ -786,7 +795,7 @@ contains
                         + (wsl(1, S_VC, k) - wsl(1, S_VC, k - 1))**2)/(dz*dz)
             if (ieee_is_finite(s2_start)) s2_cap = max(s2, s2_start)
          end if
-         kd_cap = c_r*sqrt(s2_cap)*l_mix*l_mix
+         kd_cap = sqrt(s2_cap)*l_eddy*l_eddy
          wsl(1, S_KD, k) = 0.0_wp
          if (s2 > 0.0_wp) then
             if (n2 > 0.0_wp) then
