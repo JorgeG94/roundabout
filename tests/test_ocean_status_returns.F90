@@ -196,7 +196,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       character(len=*), parameter :: NL = new_line("a")
       character(len=*), parameter :: KEYS(5) = [character(len=20) :: "", "auto_n_inner = true", &
-                                                "n_inner = 20", "dtbt = -0.9", "n_inner = 0"]
+                                                                                       "n_inner = 20", "dtbt = -0.9", "n_inner = 0"]
       type(config_t) :: cfg
       type(ocean_engine_t) :: engine
       integer :: ierr, i
