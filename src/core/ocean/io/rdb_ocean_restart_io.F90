@@ -9,7 +9,8 @@ module rdb_ocean_restart_io
    !! into place, so a crash mid-write leaves the previous checkpoint intact.
    use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char, c_ptr, c_loc
    use netcdf, only: nf90_def_var, nf90_put_var, nf90_get_var, nf90_inq_varid, &
-                     nf90_double, nf90_int, nf90_noerr
+                     nf90_double, nf90_int, nf90_noerr, nf90_open, nf90_get_att, &
+                     nf90_nowrite, nf90_global, nf90_strerror
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
    use rdb_constants, only: wp
@@ -290,7 +291,7 @@ contains
       !! Validate schema + decomposition (+ optional grid/vcoord/tracer)
       !! metadata in `filename` against the live `decomp`/`meta`.
       !! `ierr` = 0 on match; 1 = schema, 2 = decomposition,
-      !! 3 = grid/vcoord/tracer mismatch.
+      !! 3 = grid/vcoord/tracer mismatch, 4 = the file cannot be read.
       character(len=*), intent(in) :: filename
       type(decomp_t), intent(in) :: decomp
       integer, intent(out) :: ierr
@@ -299,11 +300,22 @@ contains
       integer :: ncid, file_schema, fpx, fpy, fnxg, fnyg, fnxl, fnyl
       integer :: fis, fjs
       integer :: fnz, fng, fvc, fntr, fidxs, fidxt
+      integer :: status
       character(len=:), allocatable :: msg
 
       ierr = 0
-      call nc_open_read(filename, ncid)
-      call nc_get_att_int(ncid, "schema_version", file_schema)
+      status = nf90_open(trim(filename), nf90_nowrite, ncid)
+      if (status == nf90_noerr) then
+         status = nf90_get_att(ncid, nf90_global, "schema_version", file_schema)
+         if (status /= nf90_noerr) call nc_close(ncid)
+      end if
+      if (status /= nf90_noerr) then
+         msg = "Cannot read "//trim(filename)//" as an ocean restart: "//trim(nf90_strerror(status))
+         call error_ring_push(msg)
+         call logger%error(msg)
+         ierr = 4
+         return
+      end if
       if (file_schema /= RESTART_SCHEMA_VERSION) then
          msg = "Restart schema mismatch: file v"//to_string(file_schema)// &
                " but build expects v"//to_string(RESTART_SCHEMA_VERSION)
@@ -440,6 +452,10 @@ contains
                call error_ring_push(msg)
                call logger%error(msg)
                call nc_close(ncid)
+               if (present(ierr)) then
+                  ierr = 1
+                  return
+               end if
                error stop "ocean_restart_read_local: missing required field"
             end if
             en%found = .true.

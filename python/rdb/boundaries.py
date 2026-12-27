@@ -1,5 +1,5 @@
-"""P5 D2.11 -- boundaries. `[ocean.bc]` (`rdb._config_generated.OceanBc`,
-schema-generated since P4.5) plus `[ocean.sponge]` (`SpongeMap`).
+"""Open and closed edges. `[ocean.bc]` (`rdb._config_generated.OceanBc`,
+see there for every knob) plus `[ocean.sponge]` (`SpongeMap`).
 
 `Periodic()` is NOT here -- it is a grid topology (`rdb.grids.Topology`).
 `Boundaries.apply` raises if an edge the grid's topology has made periodic
@@ -19,7 +19,10 @@ last-writer-wins bug the raw config has no way to catch).
 
 from __future__ import annotations
 
-from ._errors import ConfigConflictError, RdbUnsupportedError
+from pathlib import Path
+
+from ._errors import ConfigConflictError, RdbIOError, RdbUnsupportedError
+from ._options import check_options, write_options
 
 _EDGES = ("west", "east", "south", "north")
 
@@ -60,12 +63,7 @@ class Flather:
 
     ``form`` is `"legacy"` (v1 Flather, u_ext=0, no interior velocity --
     the Fortran default) or `"full"` (half-characteristic form, Flather
-    1976) -> the SHARED `flather_form` knob. (The design sketch showed a
-    default of `"anomaly"`, which is not a legal `flather_form` member --
-    that string belongs to `radiation_scheme`, i.e. the `radiation=`
-    argument below; this implementation uses the Fortran's own
-    `flather_form` default, `"legacy"`, to avoid shipping an invalid
-    default.)
+    1976) -> the SHARED `flather_form` knob.
     """
 
     def __init__(self, external_normal_velocity=0.0, form="legacy",
@@ -204,7 +202,7 @@ class Boundaries:
     sponge_width=None, sponge_strength=None, mask_wall_velocity=None)``
 
     An edge left `None` keeps the Fortran default (`"wall"`) unwritten --
-    consistent with "absence is the default" (D2.0 rule 2). An edge whose
+    what you do not give stays unwritten. An edge whose
     grid topology is PERIODIC (or, on `TripolarGrid`, the structurally
     fold-owned `north`) must not be given a condition; doing so raises.
 
@@ -242,7 +240,7 @@ class Boundaries:
                         f"boundary condition cannot be set on a periodic "
                         f"edge. Remove {edge}= or change the grid "
                         f"topology (Topology.PERIODIC lives on the grid, "
-                        f"not on Boundaries -- see D2.11).")
+                        f"not on Boundaries).")
                 continue
             if cond is None:
                 continue
@@ -260,7 +258,8 @@ class Boundaries:
 
 
 class SpongeMap:
-    """Map-driven sponge. -> `[ocean.sponge] enable=true`
+    """Map-driven sponge. -> `[ocean.sponge] enable=true`. Goes in
+    ``boundaries=``, alone or next to ``Boundaries(...)``.
 
     ``SpongeMap(damp_source="band", target_source="ic", relax_uv=True,
     relax_tracers=True, widths=None)``
@@ -288,3 +287,82 @@ class SpongeMap:
             setattr(config.ocean_sponge, f"{edge}_width", int(width))
             setattr(config.ocean_sponge, f"{edge}_strength",
                     float(strength))
+
+
+class OceanEdgeFiles:
+    """The ocean beyond the open edges, from NetCDF files.
+    -> `[ocean.obc_data]`.
+
+    ``OceanEdgeFiles(west=None, east=None, south=None, north=None,
+    **options)``: a file per edge, as ``tools/ocean_edge_to_model.f90``
+    writes them, next to ``Boundaries(...)``, which says what kind of open
+    edge it is. ``options`` are the other knobs of the group (``var_temp``,
+    ``ssh_offset``, ...); a variable name of ``""`` is not read.
+    """
+
+    def __init__(self, west=None, east=None, south=None, north=None,
+                 **options):
+        files = _edge_files("OceanEdgeFiles", west, east, south, north)
+        if not files:
+            raise ValueError("OceanEdgeFiles needs a file for an edge")
+        self.options = check_options("OceanEdgeFiles", "ocean_obc_data",
+                                     dict(options, **files))
+
+    def apply(self, config):
+        write_options(config, "ocean_obc_data", self.options)
+
+
+class IceInflow:
+    """Sea ice beyond an open edge, for `IceBoundaries`: ``IceInflow(
+    concentration, thickness, snow=None, temperature=None)``."""
+
+    def __init__(self, concentration, thickness, snow=None,
+                 temperature=None):
+        self.values = {"conc": concentration, "h_ice": thickness,
+                       "h_snow": snow, "t_ice": temperature}
+
+
+class IceBoundaries:
+    """What the sea ice does at an open ocean edge. -> `[ocean.ice_obc]`.
+
+    ``IceBoundaries(west=None, east=None, south=None, north=None,
+    **options)``. An edge is ``"closed"`` (land for the ice),
+    ``"zero_gradient"`` (ice leaves and returns as it is at the edge), an
+    `IceInflow`, or the path of a file from ``tools/ice_edge_to_model.f90``.
+    Goes in ``boundaries=`` next to ``Boundaries(...)``; the model asks for
+    one on every open edge of a run with moving ice, which needs
+    ``SeaIce("cice")``.
+    """
+
+    def __init__(self, west=None, east=None, south=None, north=None,
+                 **options):
+        given = dict(options)
+        for edge, value in (("west", west), ("east", east),
+                            ("south", south), ("north", north)):
+            if value is None:
+                continue
+            if isinstance(value, IceInflow):
+                given[edge] = "prescribed"
+                given.update({f"{edge}_{k}": v
+                              for k, v in value.values.items()})
+            elif value in ("closed", "zero_gradient"):
+                given[edge] = value
+            else:
+                given[edge] = "file"
+                given.update(_edge_files("IceBoundaries", **{edge: value}))
+        self.options = check_options("IceBoundaries", "ocean_ice_obc", given)
+
+    def apply(self, config):
+        write_options(config, "ocean_ice_obc", self.options)
+
+
+def _edge_files(owner, west=None, east=None, south=None, north=None):
+    out = {}
+    for edge, path in (("west", west), ("east", east), ("south", south),
+                       ("north", north)):
+        if path is None:
+            continue
+        if not Path(path).is_file():
+            raise RdbIOError(f"{owner}: {edge} file not found: {path}")
+        out[f"{edge}_file"] = str(path)
+    return out

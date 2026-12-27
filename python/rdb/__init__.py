@@ -1,9 +1,9 @@
-"""Roundabout ocean C-grid dyn-core -- Python runtime driver (P3).
+"""Python driver of the Roundabout ocean model.
 
-Stdlib only (no numpy; see ``_ffi.py``'s module docstring). A handle-based
-driver over the ocean C ABI (``include/rdb_ocean.h``): build a config
-(TOML text, for now), create a solver, step it, read and write state
-arrays, destroy it.
+Builds a configuration, creates a solver in this process, steps it, and reads
+and writes its arrays, through the C calls of ``include/rdb_ocean.h``. The
+guide is ``rdb_docs/source/python_interface.rst``. Only the standard library
+is needed; numpy is used where it is installed.
 
     import rdb
     with rdb.Model(config_text) as model:
@@ -24,9 +24,10 @@ from ._errors import (AlreadyExistsError, BadShapeError,
                        RdbRestartError, RdbSetupError,
                        RdbUnsupportedError, RestartDecompMismatch,
                        RestartGridMismatch, RestartSchemaMismatch,
-                       TracerNotFoundError)
+                       TracerNotFoundError, UnknownKnobError)
 from ._ffi import (BATHY_DEPTH_POSITIVE_DOWN, BATHY_HEIGHT_POSITIVE_UP,
-                    LibraryNotFoundError, available_diagnostics,
+                    LibraryNotFoundError, LibraryVersionError,
+                    available_diagnostics,
                     find_library, get_lib)
 from ._field import DiagnosticField, Field, Loc
 from ._knob import RdbDeadKnobWarning
@@ -38,6 +39,7 @@ __all__ = [
     "Config", "RdbDeadKnobWarning",
     "Diagnostics", "Duration", "Restart", "available_diagnostics",
     "find_library", "get_lib", "LibraryNotFoundError",
+    "LibraryVersionError",
     "BATHY_DEPTH_POSITIVE_DOWN", "BATHY_HEIGHT_POSITIVE_UP",
     "RdbError", "RdbConfigError", "ConfigParseError",
     "ConfigValidationError", "RdbSetupError",
@@ -47,8 +49,12 @@ __all__ = [
     "RdbRestartError", "RestartSchemaMismatch", "RestartDecompMismatch",
     "RestartGridMismatch", "RdbClosedError", "RdbReadOnlyError",
     "RdbUnsupportedError", "BathymetrySignError", "ConfigConflictError",
-    "NoBoundaryLayerWarning",
+    "NoBoundaryLayerWarning", "UnknownKnobError",
 ]
+
+
+#: Version of the source, as in CMakeLists.txt.
+__version__ = "0.1.0"
 
 
 def working_precision() -> int:

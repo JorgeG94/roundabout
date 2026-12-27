@@ -1269,6 +1269,7 @@ contains
       logical, pointer :: pl
       real(wp), pointer :: pr
       integer, pointer :: pi
+      character(len=:), pointer :: ps
 
       g%name = "ocean_tracers"
       g%doc = "Prognostic-tracer registry switches."
@@ -1291,6 +1292,11 @@ contains
       call g%add(nml_int("n_load_tracers", pi, &
                          "BENCHMARK: register N passive tracers seeded from salinity (transport/mixing load; "// &
                          "no surface flux, no output)", min=0, max=64))
+      ps => cfg%ocean%tracers%passive
+      call g%add(nml_string("passive", ps, &
+                            "Passive tracers to carry, comma-separated name[:units[:initial]], e.g. "// &
+                            "'dye, cfc11: mol m-3: 0.5' (units default 1, initial concentration 0; "// &
+                            "at most 8). Each is also a diagnostic of its name"))
       call schema%add_group(g)
    end subroutine register_ocean_tracers
 

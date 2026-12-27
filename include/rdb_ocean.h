@@ -1,47 +1,23 @@
-/* Ocean C ABI — lifecycle (P1) + accessors and the error ring (P2).
+/* Ocean C ABI: create, step, read, write and destroy a solver from C, C++ or
+ * any language that can call C. The Python package python/rdb is built on it.
  *
- * Hand-written; no C header ever existed for the pre-carve-out FFI (ctypes
- * was the only client there — see tmp_local_artifacts/python_ffi_scope/
- * 03_removed_ffi_precedent.md, section 3). This one exists so a non-Python
- * C/C++ caller has a real prototype set to compile against, and so the
- * Fortran `bind(c, name=...)` signatures in src/api/rdb_ocean_api.F90 have
- * a single documented source of truth to be checked against.
+ * Every function returns a status (below), except the stateless queries.
+ * After a failure the reason is in the error ring (rdb_ocean_last_error).
  *
- * P1 scope: create / step / destroy, plus enough introspection (time, step
- * count, grid shape, one scalar mass diagnostic, working precision) to prove
- * a solver actually advanced.
+ * Getters return a pointer into the live host array, its extents and a
+ * `generation`, the outer-step count of the handle at the call. They do not
+ * copy from the device: when `generation` has moved on since a pointer was
+ * taken, call rdb_ocean_refresh_host() before reading through it. Arrays are
+ * FULL, ghosts included; rdb_ocean_get_grid_info() gives the ghost width.
+ * Tracer arrays hold the CONCENTRATION (degC, psu, ...); the content is
+ * `h_layer*c`. A vanished layer (h <= H_VANISHED) holds its last value.
  *
- * P2 scope (this revision): the error ring (rdb_ocean_last_error /
- * rdb_flush_logs), rdb_ocean_refresh_host, ~17 raw-pointer state
- * getters, tracer-by-name access, 8 narrow setters, and a kinetic-energy
- * scalar. See docs/ocean_python_api_plan.md S3 and
- * tmp_local_artifacts/python_ffi_scope/06_python_surface_design.md D3/D4
- * for the D<->H contract these follow: getters return (ptr, extents,
- * generation) WITHOUT refreshing the host copy themselves — a caller must
- * compare `generation` against what it last saw and call
- * rdb_ocean_refresh_host() before dereferencing a stale pointer.
- * `generation` is the handle's outer-step count at the moment of the call.
- * Raw pointers point at FULL (ghost-inclusive) arrays; ghost width comes
- * from rdb_ocean_get_grid_info(). Tracer arrays are the stored
- * CONCENTRATION (degC, psu, ...); the conserved content is `h_layer*c`.
- * A vanished layer (h <= H_VANISHED) holds the last value it had.
+ * There are two ways to create a solver. rdb_ocean_create_from_string() does
+ * it in one call. To give arrays before the setup reads them, call
+ * rdb_ocean_create_pending(), then any of the rdb_ocean_stage_...() functions
+ * in any order, then rdb_ocean_create_finalize().
  *
- * P2.5 scope (this revision): pre-create GEOMETRY INJECTION
- * (Oceananigans-style — docs/ocean_python_api_plan.md S5b) via a
- * two-phase create: rdb_ocean_create_pending() builds + validates a
- * config and allocates a handle WITHOUT running setup or mapping the
- * device, then any of rdb_ocean_stage_bathymetry() /
- * _stage_metrics() / _stage_topology() may be called (in any order, any
- * subset) to inject an in-memory bathymetry array, MOM6-style supergrid
- * metrics, and/or grid topology (per-dimension periodicity), and finally
- * rdb_ocean_create_finalize() runs setup (consuming whatever was
- * staged) through device mapping — exactly like the tail of
- * rdb_ocean_create_from_string(), which remains the normal one-call
- * path for a caller with nothing to inject and is entirely unaffected by
- * this phase. rdb_ocean_required_halo() is a stateless query (no
- * handle) folding the library's scattered minimum-nghost rules so a
- * caller sizing a grid's halo agrees with what create_finalize() will
- * itself enforce.
+ * docs/howto/extend_c_api.md says how to add a function.
  *
  * Link against librdb_core.so (RDB_BUILD_SHARED=ON) or the static
  * core_rdb archive; both export these symbols (the API sources compile
@@ -63,10 +39,8 @@ typedef void *rdb_ocean_handle;
  *
  * 0           success.
  * 1-5         config/setup path (rdb_ocean_status::OCEAN_STATUS_ERR_*,
- *             shared with the Fortran-only config-file create path —
- *             P0 of the API plan).
- * 10-19       handle-lifecycle + P2-accessor path (this API only); 15/16
- *             are P2.5 geometry injection (bathymetry sign, pending-state).
+ *             shared with the Fortran-only config-file create path).
+ * 10-19       handle, accessor and staging errors (this API only).
  * 20-22       restart-resume mismatch (schema/decomp/grid) — see
  *             rdb_ocean_status.F90.
  *
@@ -93,7 +67,7 @@ typedef void *rdb_ocean_handle;
 #define RDB_OCEAN_ERR_RESTART_DECOMP 21
 #define RDB_OCEAN_ERR_RESTART_GRID 22
 
-/* ---- Lifecycle ---------------------------------------------------- */
+/* ---- Lifecycle ---- */
 
 /* Build a config from an in-memory TOML document (a whole config file as text;
  * no filesystem touch), set up the ocean dyn-core, map it onto the
@@ -109,9 +83,26 @@ int rdb_ocean_create_from_string(const char *config_text, int config_len,
                                     rdb_ocean_handle *handle_out);
 
 /* Advance n_steps fixed-dt outer steps. n_steps <= 0 is a successful no-op.
+ * Writes a restart every [output] restart_interval seconds and a console
+ * report every [logging] status_interval, when those are set.
  * On an error the steps completed before it stay done, in the fields, the
  * time and the step count. */
 int rdb_ocean_step(rdb_ocean_handle handle, int n_steps);
+
+/* Write a restart of the current state to path (path_len bytes, need not be
+ * NUL-terminated). path_len = 0 writes <output_dir>/restart_rank_000000.nc,
+ * the file [output] restart_interval writes during rdb_ocean_step.
+ *
+ * To resume, create a model from the same config with [output] restart_file
+ * set to the file; time and step count continue from it. Staging h, u, v, a
+ * tracer or a balance together with restart_file is refused at finalize.
+ * Wind and fluxes given through the set_* calls are not in the file: give
+ * them again after a resume.
+ *
+ * RDB_OCEAN_ERR_SETUP inside an open tracer-advection interval
+ * (dt_tracer_advect_ratio > 1): write after a whole number of them. */
+int rdb_ocean_write_restart(rdb_ocean_handle handle, const char *path,
+                            int path_len);
 
 /* Idempotent: NULL, an already-destroyed handle, or garbage is a no-op
  * success — safe for a Python __del__ (or any caller) to invoke blind.
@@ -120,12 +111,12 @@ int rdb_ocean_step(rdb_ocean_handle handle, int n_steps);
  * to NULL on return either way. */
 int rdb_ocean_destroy(rdb_ocean_handle *handle);
 
-/* ---- P2.5: pre-create geometry injection ----------------------------
+/* ---- pre-create geometry injection ----
  * Two-phase create: create_pending() -> any subset of stage_*() (any
  * order) -> create_finalize(). Geometry MUST land before create_finalize()
  * (which runs engine setup through device mapping) — there is no
  * post-create equivalent to stage_metrics()/stage_topology(), and
- * rdb_ocean_set_bathymetry() (below, P2) is a NARROWER mid-run
+ * rdb_ocean_set_bathymetry() (below) is a NARROWER mid-run
  * perturbation, not a re-seed (it does not redo land masking / the ALE
  * z_ref table / n_inner derivation the way create_finalize()'s pipeline
  * does).
@@ -260,23 +251,23 @@ int rdb_ocean_stage_balance(rdb_ocean_handle handle, int mode, int ref_level);
 int rdb_ocean_create_finalize(rdb_ocean_handle *handle);
 
 /* Stateless (no handle — like rdb_working_precision()): the minimum
- * nghost for a given scheme/topology selection, folding the library's six
+ * nghost for a given scheme/topology selection, folding the library's
  * scattered minimum-nghost rules (PV-advection WENO order, tracer
  * reconstruction WENO order, periodic topology, tripolar fold,
- * MPI-decomposed run, kappa-shear vertex form) behind ONE query, so a
+ * MPI-decomposed run, kappa-shear vertex form, CICE sea ice) behind ONE query, so a
  * caller sizing a grid's halo before create() agrees with what
  * create_finalize() will itself enforce. A zero-length scheme string
  * means "unset" (baseline 2, the centered/PPM/non-periodic/single-rank
- * floor). Nonzero = true for the four topology/scheme flags. Always
+ * floor). Nonzero = true for the five topology/scheme flags. Always
  * succeeds (returns a halo width, never a status code). */
 int rdb_ocean_required_halo(const char *pv_adv_scheme,
                                int pv_adv_scheme_len,
                                const char *tracer_recon,
                                int tracer_recon_len, int periodic,
                                int tripolar_fold, int decomposed,
-                               int kappa_shear_at_vertex);
+                               int kappa_shear_at_vertex, int ice_cice);
 
-/* ---- Queries -------------------------------------------------------
+/* ---- Queries ----
  * Every query below returns RDB_OCEAN_ERR_BAD_HANDLE on a bad handle and
  * RDB_OCEAN_ERR_NOT_INITIALISED on a handle that never finished create().
  */
@@ -297,14 +288,20 @@ int rdb_ocean_get_grid_info(rdb_ocean_handle handle, int *nx, int *ny,
 /* Total water mass over the physical domain (sum(h_layer) * dx * dy *
  * reference density) — the one scalar diagnostic exposed at this phase, so
  * a caller can prove the solver advanced (and, in a closed basin, that it is
- * conserving mass) without any state-array accessor (those are P2). */
+ * conserving mass) without any state-array accessor. */
 int rdb_ocean_get_total_mass(rdb_ocean_handle handle, double *m_out);
 
 /* Bytes per working-precision float (4 or 8) — no handle required; resolve
  * float32 vs float64 once at library load instead of guessing. */
 int rdb_working_precision(void);
 
-/* ---- P2: the error ring --------------------------------------------
+/* Version of this interface, RDB_OCEAN_ABI_VERSION in the header it was built
+ * with. No handle required. A caller compares the two once, at load: with
+ * different versions a call can pass the wrong arguments. */
+#define RDB_OCEAN_ABI_VERSION 1
+int rdb_ocean_abi_version(void);
+
+/* ---- the error ring ----
  * A ring, not a single slot: several create()-path failures thread a
  * specific inner reason up through an outer wrapper, and a single slot
  * would keep only the wrapper's generic message. Index 0 is the most
@@ -323,7 +320,7 @@ int rdb_ocean_last_error(int idx, char *buf, int cap);
  * is the channel to trust for the specific failure reason. */
 void rdb_flush_logs(void);
 
-/* ---- P2: D<->H refresh ----------------------------------------------
+/* ---- D<->H refresh ----
  * Every getter below returns (ptr, extents..., generation) WITHOUT
  * refreshing the host copy. generation is the handle's outer-step count
  * at the call. Compare it against what you last saw; on a mismatch, call
@@ -331,7 +328,29 @@ void rdb_flush_logs(void);
  */
 int rdb_ocean_refresh_host(rdb_ocean_handle handle);
 
-/* ---- P2: getters ------------------------------------------------------
+/* A 2D array by name. Same contract as the getters below. The extents give
+ * the stagger: one more than a cell field's on an axis means faces or
+ * corners there.
+ *
+ *   geolon, geolat                 cell centres, degrees (0 on a Cartesian grid)
+ *   geolon_corner, geolat_corner   cell corners, degrees (0 on a Cartesian grid)
+ *   dx, dy, area                   cell widths (m) and area (m^2)
+ *   dy_u, dx_v                     open widths of the u and v faces (m), 0 on land
+ *
+ *   ice_shelf_draft                depth of the ice base (m), with a cavity
+ *   ice_concentration              0..1, with [ocean.ice] enable, any scheme
+ *   ice_volume, snow_volume        volume per cell area (m), likewise
+ *   ice_u, ice_v                   ice velocity on the u and v faces (m/s)
+ *
+ * RDB_OCEAN_ERR_NOT_FOUND for any other name, and for ice this run lacks. */
+int rdb_ocean_get_field2d_ptr(rdb_ocean_handle handle, const char *name,
+                              int name_len, void **ptr, int *nx, int *ny,
+                              int *generation);
+
+/* 1 when the grid has longitudes and latitudes, 0 on a Cartesian grid. */
+int rdb_ocean_get_has_lonlat(rdb_ocean_handle handle, int *on_out);
+
+/* ---- getters ----
  * Raw pointers into the live host arrays — FULL extent, ghosts included
  * (see rdb_ocean_get_grid_info for nghost). Never refreshed by the
  * getter itself; see rdb_ocean_refresh_host above. All real values are
@@ -398,7 +417,7 @@ int rdb_ocean_get_ks_ptr(rdb_ocean_handle handle, void **ptr, int *nx,
 int rdb_ocean_get_wet_t_ptr(rdb_ocean_handle handle, void **ptr,
                                int *nx, int *ny, int *gen);
 
-/* ---- P2: tracers by name --------------------------------------------- */
+/* ---- tracers by name ---- */
 
 /* Number of registered tracers (S, T, + any passive tracers). */
 int rdb_ocean_get_tracer_count(rdb_ocean_handle handle, int *count_out);
@@ -415,7 +434,7 @@ int rdb_ocean_get_tracer_ptr(rdb_ocean_handle handle, const char *name,
                                 int name_len, void **ptr, int *nx, int *ny,
                                 int *nz, int *gen);
 
-/* ---- P2: narrow setters -----------------------------------------------
+/* ---- narrow setters ----
  * Each pushes ONLY the array(s) it mutates to device — never a broad
  * "push everything" that would rewind live device prognostics to a stale
  * host snapshot if called mid-run with no intervening read. All data
@@ -529,14 +548,14 @@ int rdb_ocean_rebaseline(rdb_ocean_handle handle);
  * RDB_OCEAN_ERR_SETUP. */
 int rdb_ocean_balance(rdb_ocean_handle handle, int mode, int ref_level);
 
-/* ---- P2: scalar diagnostics -------------------------------------------
+/* ---- scalar diagnostics ----
  * Unlike the getters above, this refreshes the host itself — it hands
  * back a number, not a pointer a caller could otherwise defer syncing.
  */
 int rdb_ocean_get_kinetic_energy(rdb_ocean_handle handle,
                                     double *ke_out);
 
-/* ---- P7: diagnostics discoverability -----------------------------------
+/* ---- diagnostics discoverability ----
  * Two STATIC catalogs (no handle needed -- "what CAN I request", callable
  * before create()) plus the LIVE registered set on one handle ("what IS
  * this instance actually emitting"). Name getters share the
@@ -565,10 +584,10 @@ int rdb_ocean_get_diag_count(rdb_ocean_handle handle, int *count_out);
 int rdb_ocean_list_diags(rdb_ocean_handle handle, int idx, char *buf,
                             int cap);
 
-/* ---- P7: in-memory diagnostic access -----------------------------------
+/* ---- in-memory diagnostic access ----
  * The diag manager's OWN output_buffer for a registered diagnostic, by
  * name -- no NetCDF round-trip. output_buffer is pulled host-ward
- * unconditionally at every cadence fire, so (unlike the P2 state getters)
+ * unconditionally at every cadence fire, so (unlike the state getters)
  * this needs no separate refresh call: by the time rdb_ocean_step
  * returns, every diagnostic that fired is already host-current. gen is a
  * per-variable fire count (not the global step count) -- a diagnostic on

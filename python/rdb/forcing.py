@@ -1,10 +1,11 @@
-"""P5 D2.13 -- surface forcing and initial-condition overlays."""
+"""Surface forcing and initial-condition overlays."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from ._errors import RdbIOError
+from ._options import check_options, write_options
 
 # ======================================================================
 # Wind
@@ -58,7 +59,7 @@ class Thermodynamics:
     density stays at `rho_0` and T/S drift cannot reach the dynamics
     (see `double_gyre_mom6.py`'s own note on why it ALSO zeroes the
     coastal-legacy `tracer.alpha_T`/`beta_S` belt-and-braces -- those
-    are dead on the ocean path either way, per the P4 dead-knob sweep).
+    are dead on the ocean path either way).
     """
 
     def __init__(self, enabled=True):
@@ -115,21 +116,38 @@ class ShortwavePenetration:
 
 class BuoyancyRestoring:
     """``BuoyancyRestoring(sst=None, sss=None, piston_t=0.0,
-    piston_s=0.0)`` -> `[ocean.restore]`.
+    piston_s=0.0, sss_file=None, **options)`` -> `[ocean.restore]`.
+
+    ``sss_file`` restores to a salinity map ``(x, y, time)`` on the model
+    grid instead of the number ``sss``; ``options`` are the other knobs of
+    the group, for example ``sss_var="salt"``.
 
     Passing `sst`/`sss` without a matching non-zero piston raises: the
     Fortran would silently restore with zero piston velocity (a no-op
     that looks configured).
     """
 
-    def __init__(self, sst=None, sss=None, piston_t=0.0, piston_s=0.0):
+    def __init__(self, sst=None, sss=None, piston_t=0.0, piston_s=0.0,
+                 sss_file=None, **options):
+        if sss is not None and sss_file is not None:
+            raise ValueError("BuoyancyRestoring takes sss= or sss_file=, "
+                             "not both")
+        if sss_file is not None:
+            if not Path(sss_file).is_file():
+                raise RdbIOError(
+                    f"BuoyancyRestoring: file not found: {sss_file}")
+            # The only form the model has for a file, so it is not a choice.
+            options.setdefault("sss_as_sflux", True)
+        self.sss_file = sss_file
+        self.options = check_options("BuoyancyRestoring", "ocean_restore",
+                                     options)
         if sst is not None and piston_t == 0.0:
             raise ValueError(
                 "BuoyancyRestoring(sst=...) needs a non-zero piston_t -- "
                 "the Fortran would silently restore at zero rate")
-        if sss is not None and piston_s == 0.0:
+        if (sss is not None or sss_file is not None) and piston_s == 0.0:
             raise ValueError(
-                "BuoyancyRestoring(sss=...) needs a non-zero piston_s -- "
+                "BuoyancyRestoring(sss=... or sss_file=...) needs a non-zero piston_s -- "
                 "the Fortran would silently restore at zero rate")
         self.sst, self.sss = sst, sss
         self.piston_t, self.piston_s = piston_t, piston_s
@@ -143,6 +161,11 @@ class BuoyancyRestoring:
             config.ocean_restore.enable_restore_salt = True
             config.ocean_restore.restore_sss = float(self.sss)
             config.ocean_restore.piston_s = float(self.piston_s)
+        if self.sss_file is not None:
+            config.ocean_restore.enable_restore_salt = True
+            config.ocean_restore.sss_file = str(self.sss_file)
+            config.ocean_restore.piston_s = float(self.piston_s)
+        write_options(config, "ocean_restore", self.options)
 
 
 class Geothermal:
@@ -160,19 +183,28 @@ class Geothermal:
 class AtmosphericPressure:
     """``AtmosphericPressure(p_const=0.0)`` -> `[ocean.psurf] enable`
     + `p_surf_const`. Requires `SurfaceFluxComponents()` in the same
-    `forcing=` list (checked at compose time)."""
+    `forcing=` list (checked at compose time). Other knobs of the group are
+    arguments too: ``ice_load=True`` is the weight of the sea ice,
+    ``atm_load=True`` the pressure of the bulk forcing's atmosphere."""
 
-    def __init__(self, p_const=0.0):
+    def __init__(self, p_const=0.0, **options):
         self.p_const = p_const
+        self.options = check_options("AtmosphericPressure", "ocean_psurf",
+                                     options)
 
     def apply(self, config):
         config.ocean_psurf.enable = True
         config.ocean_psurf.p_surf_const = float(self.p_const)
+        write_options(config, "ocean_psurf", self.options)
 
 
 class SurfaceFluxComponents:
-    """``SurfaceFluxComponents()`` -> `[ocean.forcing]
-    enable_components`.
+    """``SurfaceFluxComponents(freshwater=None, **options)`` ->
+    `[ocean.forcing] enable_components`.
+
+    ``freshwater``: how rain, evaporation and runoff act: ``"none"`` (the
+    model default), ``"virtual"`` or ``"mass"``. ``options`` are the other
+    knobs of the group.
 
     Turning this on makes `Q_heat`/`Q_salt` DERIVED: the sum of every
     component, sea ice included. `model.Q_heat[:] = x` then sets the
@@ -189,8 +221,14 @@ class SurfaceFluxComponents:
     fluxes, through sea ice), and yours is absorbed in the surface layer.
     """
 
+    def __init__(self, freshwater=None, **options):
+        self.options = check_options(
+            "SurfaceFluxComponents", "ocean_forcing",
+            dict(options, freshwater=freshwater))
+
     def apply(self, config):
         config.ocean_forcing.enable_components = True
+        write_options(config, "ocean_forcing", self.options)
 
 
 class FileVar:
@@ -212,23 +250,23 @@ def _as_filevar(value):
 
 class FileForcing:
     """``FileForcing(tau_x=None, tau_y=None, heat=None, evap=None,
-    lprec=None, salt=None, time_mode="linear", cycle_period=0.0,
-    t_offset=0.0, clamp=False)`` -> `[ocean.dataovr]`.
+    lprec=None, salt=None, lrunoff=None, frunoff=None, time_mode="linear",
+    cycle_period=0.0, t_offset=0.0, clamp=False)`` -> `[ocean.dataovr]`.
 
     Each argument is a `(path, var)` pair or a `FileVar(path, var,
-    scale=1.0, add=0.0)`. This is the ERA5 keystone and also the
-    single largest remaining `error stop` surface in the Fortran (20
-    NetCDF-backed sites, P0 review F5) -- this object pre-flights path
-    existence before `create()` ever runs.
+    scale=1.0, add=0.0)`. A missing file raises here.
     """
 
-    _FIELDS = ("tau_x", "tau_y", "heat", "evap", "lprec", "salt")
+    _FIELDS = ("tau_x", "tau_y", "heat", "evap", "lprec", "salt", "lrunoff",
+               "frunoff")
 
     def __init__(self, tau_x=None, tau_y=None, heat=None, evap=None,
                  lprec=None, salt=None, time_mode="linear",
-                 cycle_period=0.0, t_offset=0.0, clamp=False):
+                 cycle_period=0.0, t_offset=0.0, clamp=False, *,
+                 lrunoff=None, frunoff=None):
         _args = {"tau_x": tau_x, "tau_y": tau_y, "heat": heat,
-                  "evap": evap, "lprec": lprec, "salt": salt}
+                 "evap": evap, "lprec": lprec, "salt": salt,
+                 "lrunoff": lrunoff, "frunoff": frunoff}
         self.vars = {name: _as_filevar(_args[name])
                      for name in self._FIELDS}
         for name, fv in self.vars.items():
@@ -252,6 +290,63 @@ class FileForcing:
             setattr(config.ocean_dataovr, f"{name}_var", fv.var)
             setattr(config.ocean_dataovr, f"{name}_scale", float(fv.scale))
             setattr(config.ocean_dataovr, f"{name}_add", float(fv.add))
+
+
+class JRA55do:
+    """An atmosphere from JRA55-do files, through the bulk formulae.
+    -> `[ocean.atm_forcing]` + `[ocean.bulk_flux]`.
+
+    ``JRA55do(filelists, *, repeat_year=None, bulk=None, **options)``
+
+    - ``filelists``: a directory holding ``tas.txt``, ``huss.txt``, and so on
+      (one file path per line in time order, as ``tools/jra_filelist.py``
+      writes them), or a dict of variable name to list file. The nine
+      variables are ``tas huss uas vas psl rlds rsds prra prsn``.
+    - ``repeat_year="1990-05-01"``: repeat the 365 days from that date;
+      without it the run follows the calendar.
+    - ``bulk``: knobs of `[ocean.bulk_flux]`, for example
+      ``dict(z_ta=10.0)``. ``options``: other knobs of
+      `[ocean.atm_forcing]`.
+
+    Needs ``forcing=[..., SurfaceFluxComponents()]`` and
+    ``duration=Duration(..., start_date="1958-01-01")``.
+    """
+
+    VARIABLES = ("tas", "huss", "uas", "vas", "psl", "rlds", "rsds", "prra",
+                 "prsn")
+
+    def __init__(self, filelists, *, repeat_year=None, bulk=None, **options):
+        if isinstance(filelists, dict):
+            unknown = set(filelists) - set(self.VARIABLES)
+            if unknown:
+                raise ValueError(f"JRA55do: unknown variables "
+                                 f"{sorted(unknown)}; it reads "
+                                 f"{', '.join(self.VARIABLES)}")
+            lists = {name: Path(p) for name, p in filelists.items()}
+        else:
+            lists = {name: Path(filelists) / f"{name}.txt"
+                     for name in self.VARIABLES}
+        missing = [name for name in self.VARIABLES
+                   if name not in lists or not lists[name].is_file()]
+        if missing:
+            raise RdbIOError(
+                "JRA55do: no file list for " + ", ".join(
+                    f"{name} ({lists[name]})" if name in lists else name
+                    for name in missing))
+        given = {f"filelist_{name}": str(p) for name, p in lists.items()}
+        if repeat_year is not None:
+            given.update(time_mode="repeat_year",
+                         ryf_start_date=str(repeat_year))
+        self.options = check_options("JRA55do", "ocean_atm_forcing",
+                                     dict(options, **given))
+        self.bulk = check_options("JRA55do(bulk=)", "ocean_bulk_flux",
+                                  bulk or {})
+
+    def apply(self, config):
+        config.ocean_atm_forcing.enable = True
+        write_options(config, "ocean_atm_forcing", self.options)
+        config.ocean_bulk_flux.enable = True
+        write_options(config, "ocean_bulk_flux", self.bulk)
 
 
 # ======================================================================
@@ -420,11 +515,13 @@ class UniformInitialCondition:
 
 
 class StratifiedInitialCondition:
-    """``StratifiedInitialCondition(T_surface=None, T_bottom=None)`` ->
-    `[tracer] T_init_surface`/`T_init_bottom` -- linear T(z), bed
-    (k=1) at `T_bottom`, surface (k=nz) at `T_surface`.
+    """``StratifiedInitialCondition(T_surface=None, T_bottom=None,
+    S_surface=None, S_bottom=None)`` -> `[tracer] T_init_surface`/
+    `T_init_bottom` and `S_init_surface`/`S_init_bottom` -- a profile
+    linear in layer index, bed (k=1) at the bottom value, surface (k=nz) at
+    the surface value. Temperature and salinity are independent.
 
-    The Fortran only builds this linear profile when BOTH are non-zero
+    The Fortran only builds a linear profile when BOTH ends are non-zero
     AND `nz > 1` (the `stratify` condition in `ocean_state_seed_from_cfg`,
     `src/core/ocean/state/ocean_state/rdb_ocean_state_seed.F90`);
     otherwise it falls back to the UNIFORM `tracer.initial_temperature`
@@ -432,25 +529,30 @@ class StratifiedInitialCondition:
     non-zero) is the documented way to get a genuinely uniform T while
     still routing through the stratified code path (see
     `acc_channel_quiescent.py`).
-
-    There is NO curated route for the analogous SALINITY profile
-    (`S_init_surface`/`S_init_bottom`) -- unlike their temperature
-    siblings, the P4 dead-knob sweep found these are accepted and
-    validated but READ NOWHERE on the ocean path (2026-09-10). Use
-    `UniformInitialCondition(salinity=...)` for a uniform S; there is
-    no ocean-path stratified-salinity IC today.
     """
 
-    def __init__(self, T_surface=None, T_bottom=None):
-        if (T_surface is None) != (T_bottom is None):
-            raise ValueError(
-                "StratifiedInitialCondition needs T_surface= and "
-                "T_bottom= TOGETHER -- the Fortran's stratify condition "
-                "requires both non-zero; passing only one would "
-                "silently fall back to the uniform initial_temperature")
+    def __init__(self, T_surface=None, T_bottom=None, S_surface=None,
+                 S_bottom=None):
+        for var, top, bed in (("T", T_surface, T_bottom),
+                              ("S", S_surface, S_bottom)):
+            if (top is None) != (bed is None):
+                raise ValueError(
+                    f"StratifiedInitialCondition needs {var}_surface= and "
+                    f"{var}_bottom= TOGETHER; with only one the model would "
+                    f"silently fall back to the uniform initial value")
+            if top is not None and 0.0 in (float(top), float(bed)):
+                raise ValueError(
+                    f"StratifiedInitialCondition: {var}_surface and "
+                    f"{var}_bottom must both be non-zero; the model reads "
+                    f"zero as 'not set' and would silently fall back to the "
+                    f"uniform initial value")
         self.T_surface, self.T_bottom = T_surface, T_bottom
+        self.S_surface, self.S_bottom = S_surface, S_bottom
 
     def apply(self, config):
         if self.T_surface is not None:
             config.tracer.T_init_surface = float(self.T_surface)
             config.tracer.T_init_bottom = float(self.T_bottom)
+        if self.S_surface is not None:
+            config.tracer.S_init_surface = float(self.S_surface)
+            config.tracer.S_init_bottom = float(self.S_bottom)

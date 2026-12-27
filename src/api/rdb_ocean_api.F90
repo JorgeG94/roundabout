@@ -1,8 +1,8 @@
-!! Ocean C ABI: lifecycle (P1), accessors and the error ring (P2).
+!! Ocean C ABI: lifecycle, accessors and the error ring.
 !!
 !! `bind(c)` entry points for create / step / destroy, introspection (time, step count, grid
-!! shape, scalar diagnostics), the error ring, and the P2 state-array getters/setters. The D<->H
-!! contract is in `docs/ocean_python_api_plan.md` (S3) and `06_python_surface_design.md` (D3/D4).
+!! shape, scalar diagnostics), the error ring, and the state-array getters/setters. The D<->H
+!! contract is at `host_is_current` in `rdb_handle`; how to add an entry, in `docs/howto/extend_c_api.md`.
 !!
 !! Every entry point returns `integer(c_int)` status and never `error stop`: a library cannot
 !! abort its host. Status codes reuse `rdb_ocean_status`, plus three handle-specific codes.
@@ -29,6 +29,9 @@ module rdb_ocean_api
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail, error_ring_push, error_ring_get, error_ring_count, &
                              error_ring_clear, ERROR_RING_MSG_LEN
+#ifndef RDB_NO_NETCDF
+   use rdb_io_netcdf, only: ensure_directory_exists
+#endif
    use rdb_handle, only: ocean_handle_t, handle_create, handle_destroy, handle_check, &
                          HANDLE_OK
    use rdb_ice_dyn_c, only: ice_dyn_c_face_fraction
@@ -38,8 +41,9 @@ module rdb_ocean_api
    ! RDB_ENABLE_NETCDF=ON purely because it also contains the NetCDF
    ! reader — see rdb_ocean_bathymetry_inject's module docstring). Renamed
    ! on import so the existing rdb_ocean_set_bathymetry call sites below
-   ! (P2) are untouched.
+   ! are untouched.
    use rdb_ocean_bathymetry_inject, only: fill_bathymetry_ghosts_array => bathymetry_fill_ghosts_array
+   use rdb_ocean_console, only: print_status_heading
    use rdb_ocean_diag_derived, only: derived_catalog_size, derived_catalog_name
    use rdb_ocean_diag_fills, only: canonical_diag_catalog_size, canonical_diag_catalog_name
    use rdb_ocean_dyn, only: ocean_dyn_flush_tracer_window
@@ -53,8 +57,10 @@ module rdb_ocean_api
                                    ocean_seam_refresh_surface_stress
    use rdb_ocean_halo_width, only: required_halo
    use rdb_ocean_ic_inject, only: staged_tracer_t
+   use rdb_ocean_metrics, only: GRID_CONFIG_CARTESIAN, parse_grid_config
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
    use rdb_ocean_reinit, only: ocean_rebaseline_apply, ocean_balance_apply
+   use rdb_ocean_state, only: ocean_state_restart_write
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_CONFIG_VALIDATE, &
                                OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_BAD_HANDLE, &
                                OCEAN_STATUS_ERR_ALREADY_EXISTS, &
@@ -65,10 +71,16 @@ module rdb_ocean_api
    implicit none
    private
 
+   integer(c_int), parameter :: ABI_VERSION = 1_c_int
+      !! Version of this interface. Keep equal to `RDB_OCEAN_ABI_VERSION` in `include/rdb_ocean.h`
+      !! and to `ABI_VERSION` in `python/rdb/_ffi.py` (`python/tests/test_library.py` compares them),
+      !! and raise all three when an existing function changes its arguments or meaning.
+
    public :: rdb_ocean_create_from_string
    public :: rdb_ocean_step
+   public :: rdb_ocean_write_restart
    public :: rdb_ocean_destroy
-   ! ---- P2.5: pre-create geometry injection ----
+   ! ---- pre-create geometry injection ----
    public :: rdb_ocean_create_pending
    public :: rdb_ocean_create_finalize
    public :: rdb_ocean_stage_bathymetry
@@ -85,12 +97,13 @@ module rdb_ocean_api
    public :: rdb_ocean_get_grid_info
    public :: rdb_ocean_get_total_mass
    public :: rdb_working_precision
-   ! ---- P2: error ring ----
+   public :: rdb_ocean_abi_version
+   ! ---- error ring ----
    public :: rdb_ocean_last_error
    public :: rdb_flush_logs
-   ! ---- P2: D<->H refresh ----
+   ! ---- D<->H refresh ----
    public :: rdb_ocean_refresh_host
-   ! ---- P2: getters ----
+   ! ---- getters ----
    public :: rdb_ocean_get_h_layer_ptr
    public :: rdb_ocean_get_u_face_x_layer_ptr
    public :: rdb_ocean_get_v_face_y_layer_ptr
@@ -108,11 +121,13 @@ module rdb_ocean_api
    public :: rdb_ocean_get_kt_ptr
    public :: rdb_ocean_get_ks_ptr
    public :: rdb_ocean_get_wet_t_ptr
-   ! ---- P2: tracers by name ----
+   public :: rdb_ocean_get_field2d_ptr
+   public :: rdb_ocean_get_has_lonlat
+   ! ---- tracers by name ----
    public :: rdb_ocean_get_tracer_count
    public :: rdb_ocean_list_tracers
    public :: rdb_ocean_get_tracer_ptr
-   ! ---- P2: narrow setters ----
+   ! ---- narrow setters ----
    public :: rdb_ocean_set_tracer
    public :: rdb_ocean_rebaseline
    public :: rdb_ocean_balance_live
@@ -124,16 +139,16 @@ module rdb_ocean_api
    public :: rdb_ocean_set_wind
    public :: rdb_ocean_set_heat_flux
    public :: rdb_ocean_set_salt_flux
-   ! ---- P2: scalar diagnostics ----
+   ! ---- scalar diagnostics ----
    public :: rdb_ocean_get_kinetic_energy
-   ! ---- P7: diagnostics discoverability ----
+   ! ---- diagnostics discoverability ----
    public :: rdb_ocean_derived_catalog_size
    public :: rdb_ocean_derived_catalog_name
    public :: rdb_ocean_canonical_catalog_size
    public :: rdb_ocean_canonical_catalog_name
    public :: rdb_ocean_get_diag_count
    public :: rdb_ocean_list_diags
-   ! ---- P7: in-memory diagnostic access ----
+   ! ---- in-memory diagnostic access ----
    public :: rdb_ocean_get_diagnostic_ptr
 
    logical, save :: g_handle_live = .false.
@@ -245,6 +260,8 @@ contains
       end if
 
       if (h%cfg%dt_fixed <= 0.0_wp) then
+         call error_ring_push("[time] dt_fixed must be positive, got "//to_string(h%cfg%dt_fixed)// &
+                              ": the model advances with a fixed time step")
          status = int(OCEAN_STATUS_ERR_CONFIG_VALIDATE, c_int)
          call handle_destroy(c_handle)
          h => null()
@@ -256,11 +273,11 @@ contains
 
    subroutine complete_ocean_create(c_handle, h, status)
       !! Shared tail of `rdb_ocean_create_from_string` AND
-      !! `rdb_ocean_create_finalize` (P2.5): `engine_setup` ->
+      !! `rdb_ocean_create_finalize`: `engine_setup` ->
       !! resolved-`n_inner` check -> `engine_enter_data` -> finalize handle
       !! bookkeeping. Consumes whatever geometry `h%engine%staged_*` fields
       !! carry (empty/unset for the single-call path — byte-identical to
-      !! before P2.5). On any failure, destroys the WHOLE handle (F9) and
+      !! a create without staging). On any failure, destroys the WHOLE handle (F9) and
       !! clears the single-live-handle guard; `c_handle` is `c_null_ptr` and
       !! `h` is null on return in that case, matching `rdb_ocean_destroy`'s
       !! out-null convention.
@@ -281,7 +298,11 @@ contains
          end do
       end if
 
-      call engine_setup(h%engine, h%cfg, ierr)
+      call refuse_restart_misuse(h, ierr)
+      if (ierr == OCEAN_STATUS_OK) then
+         call engine_setup(h%engine, h%cfg, ierr, restart_file=h%cfg%restart_file, &
+                           t_restart=h%clock%t, step_restart=h%clock%step)
+      end if
       if (ierr /= OCEAN_STATUS_OK) then
          status = int(ierr, c_int)
          call handle_destroy(c_handle)
@@ -305,11 +326,12 @@ contains
       ! ---- Device placement ----
       call engine_enter_data(h%engine, h%cfg)
       ! `h%grid`/`h%state` are views onto the engine (see `ocean_handle_t`'s
-      ! docstring) so every existing P2 accessor body below (`h%grid%...`,
+      ! docstring) so every accessor body below (`h%grid%...`,
       ! `h%state%...`) keeps working unchanged.
       h%grid = h%engine%grid
       h%state => h%engine%state
       h%device_mapped = .true.
+      call pull_ice_fields(h)
 
       ! Staged balance: needs the device-resident state, so it runs here and
       ! not inside `engine_setup`.  The rebaseline tail follows, so the caller
@@ -327,10 +349,58 @@ contains
          end if
       end if
 
+      if (parse_grid_config(h%cfg%ocean%grid%grid_config) /= GRID_CONFIG_CARTESIAN) h%has_lonlat = .true.
+      call start_run_services(h)
+
       h%is_initialised = .true.
       h%is_pending = .false.
       status = int(OCEAN_STATUS_OK, c_int)
    end subroutine complete_ocean_create
+
+   subroutine refuse_restart_misuse(h, ierr)
+      !! Restarts the run cannot honour. A build without NetCDF writes none, so a cadence is refused
+      !! as `restart_file` already is. A restart replaces `h`, `u`, `v` and the tracers, so a staged initial state would be read,
+      !! accepted and lost. Staged geometry is not part of the restart and stays allowed.
+      type(ocean_handle_t), pointer, intent(in) :: h
+      integer, intent(out) :: ierr
+
+      ierr = OCEAN_STATUS_OK
+#ifdef RDB_NO_NETCDF
+      if (h%cfg%restart_interval > 0.0_wp) then
+         call fail("rdb_ocean_create: [output] restart_interval is set, but this library was built "// &
+                   "without NetCDF and cannot write restarts", ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
+#endif
+      if (len_trim(h%cfg%restart_file) == 0) return
+      if (allocated(h%engine%staged_h) .or. allocated(h%engine%staged_u) .or. &
+          allocated(h%engine%staged_v) .or. allocated(h%engine%staged_tracers) .or. &
+          h%engine%staged_balance_mode /= 0) then
+         call fail("rdb_ocean_create: an initial state (h, u, v, a tracer or a balance) was staged, but "// &
+                   "[output] restart_file replaces the initial state; drop one of the two", &
+                   ierr, OCEAN_STATUS_ERR_SETUP)
+      end if
+   end subroutine refuse_restart_misuse
+
+   subroutine start_run_services(h)
+      !! Arm the restart cadence and the console report from the start time, as the `rdb` driver
+      !! does. The console stays silent unless `[logging] status_interval` is set.
+      type(ocean_handle_t), pointer, intent(in) :: h
+
+      h%clock%dt = h%cfg%dt_fixed
+      h%clock%t_end = h%cfg%t_end
+#ifndef RDB_NO_NETCDF
+      if (h%cfg%restart_interval > 0.0_wp) call ensure_directory_exists(trim(h%cfg%output_dir))
+      call h%restarts%init(h%cfg, h%clock, 0)
+#endif
+      call h%console%init(h%cfg, h%engine, 0)
+      if (h%cfg%status_interval > 0.0_wp) then
+         ! The first report is the reference the drift is measured against.
+         call h%console%report(h%engine, h%clock)
+         call print_status_heading()
+         call h%clock%wall%start()
+      end if
+   end subroutine start_run_services
 
    pure function is_ts_name(name) result(is_ts)
       !! `.true.` for the two tracers that set the equation-of-state density.
@@ -563,7 +633,7 @@ contains
 
    function rdb_ocean_stage_bathymetry(c_handle, b_data, nx_p, ny_p, convention) &
       result(status) bind(c, name="rdb_ocean_stage_bathymetry")
-      !! P2.5: stage an interior-sized `(nx_p, ny_p)` bathymetry array on
+      !! Stage an interior-sized `(nx_p, ny_p)` bathymetry array on
       !! the PENDING handle `c_handle` (`rdb_ocean_create_pending`).
       !! Consumed by `engine_setup` inside `rdb_ocean_create_finalize` —
       !! see `rdb_ocean_bathymetry_inject` for the sign-normalisation +
@@ -621,12 +691,13 @@ contains
       allocate (h%engine%staged_metrics_dx(nx, nyp), source=real(dx, wp))
       allocate (h%engine%staged_metrics_dy(nxp, ny), source=real(dy, wp))
       allocate (h%engine%staged_metrics_area(nx, ny), source=real(area, wp))
+      h%has_lonlat = .true.
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_stage_metrics
 
    function rdb_ocean_stage_topology(c_handle, periodic_x, periodic_y) &
       result(status) bind(c, name="rdb_ocean_stage_topology")
-      !! P2.5: stage Oceananigans-style grid topology (per-dimension
+      !! Stage Oceananigans-style grid topology (per-dimension
       !! periodicity — "the grid owns periodicity", not the per-edge
       !! `[ocean.bc]` tags) on the PENDING handle `c_handle`. Consumed
       !! inside `rdb_ocean_create_finalize` via
@@ -761,11 +832,11 @@ contains
    function rdb_ocean_required_halo(pv_adv_scheme, pv_adv_scheme_len, &
                                     tracer_recon, tracer_recon_len, &
                                     periodic, tripolar_fold, decomposed, &
-                                    kappa_shear_at_vertex) result(ng) &
+                                    kappa_shear_at_vertex, ice_cice) result(ng) &
       bind(c, name="rdb_ocean_required_halo")
       !! Stateless (no handle required — like `rdb_working_precision`):
       !! the minimum `nghost` for a given scheme/topology selection,
-      !! folding the six scattered per-scheme/per-topology minimums behind
+      !! folding the scattered per-scheme/per-topology minimums behind
       !! `rdb_ocean_halo_width::required_halo` so a Python caller sizing
       !! a grid's halo before `create()` agrees with what `engine_setup`
       !! will itself enforce. A zero-length scheme string means "unset"
@@ -776,7 +847,7 @@ contains
       integer(c_int), intent(in), value :: tracer_recon_len
       character(kind=c_char), intent(in) :: tracer_recon(tracer_recon_len)
       integer(c_int), intent(in), value :: periodic, tripolar_fold, decomposed
-      integer(c_int), intent(in), value :: kappa_shear_at_vertex
+      integer(c_int), intent(in), value :: kappa_shear_at_vertex, ice_cice
       integer(c_int) :: ng
 
       character(len=:), allocatable :: pv_s, tr_s
@@ -787,14 +858,17 @@ contains
                              periodic=(periodic /= 0_c_int), &
                              tripolar_fold=(tripolar_fold /= 0_c_int), &
                              decomposed=(decomposed /= 0_c_int), &
-                             kappa_shear_at_vertex=(kappa_shear_at_vertex /= 0_c_int)), c_int)
+                             kappa_shear_at_vertex=(kappa_shear_at_vertex /= 0_c_int), &
+                             ice_cice=(ice_cice /= 0_c_int)), c_int)
    end function rdb_ocean_required_halo
 
    function rdb_ocean_step(c_handle, n_steps) result(status) &
       bind(c, name="rdb_ocean_step")
       !! Advance `n_steps` fixed-`dt` outer steps. Each step advances the
       !! dyn-core, runs sea-ice physics, then assembles surface fluxes and
-      !! diagnostics. Sea-ice physics is a no-op when disabled.
+      !! diagnostics. Sea-ice physics is a no-op when disabled. A restart is written and the
+      !! console reports at the cadences `[output] restart_interval` and `[logging]
+      !! status_interval` give.
       !! `n_steps <= 0` is a successful no-op.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: n_steps
@@ -809,34 +883,84 @@ contains
       if (status /= OCEAN_STATUS_OK) return
       if (n_steps <= 0_c_int) return
 
-      ! P2 D<->H contract (docs/ocean_python_api_plan.md S3): a step only
+      ! D<->H contract: a step only
       ! CLEARS the lazy-sync flag, never syncs — the next accessor that
       ! needs a live host view calls rdb_ocean_refresh_host itself.
       ! Before the loop: a failed step returns with the device state changed.
       h%host_is_current = .false.
       dt = h%cfg%dt_fixed
       do i = 1, int(n_steps)
-         call engine_step(h%engine, dt, h%t_current, ierr=step_ierr)
+         call engine_step(h%engine, dt, h%clock%t, ierr=step_ierr)
          if (step_ierr /= OCEAN_STATUS_OK) then
             status = int(step_ierr, c_int)
             return
          end if
-         call engine_step_ice(h%engine, h%cfg, dt, h%t_current, ierr=step_ierr)
+         call engine_step_ice(h%engine, h%cfg, dt, h%clock%t, ierr=step_ierr)
          if (step_ierr /= OCEAN_STATUS_OK) then
             status = int(step_ierr, c_int)
             return
          end if
          call complete_short_interval(h)
-         call engine_step_finalize(h%engine, dt, h%t_current, ierr=step_ierr)
+         call engine_step_finalize(h%engine, dt, h%clock%t, ierr=step_ierr)
          if (step_ierr /= OCEAN_STATUS_OK) then
             status = int(step_ierr, c_int)
             return
          end if
          call restore_held_fluxes(h)
-         h%t_current = h%t_current + dt
+         h%clock%t = h%clock%t + dt
+         h%clock%step = h%clock%step + 1
+#ifndef RDB_NO_NETCDF
+         if (h%restarts%due(h%clock, h%engine)) then
+            call h%restarts%checkpoint(h%engine, h%clock, ierr=step_ierr)
+            if (step_ierr /= OCEAN_STATUS_OK) then
+               status = int(step_ierr, c_int)
+               return
+            end if
+         end if
+#endif
+         if (h%cfg%status_interval > 0.0_wp) then
+            if (h%console%due(h%clock)) call h%console%report(h%engine, h%clock)
+         end if
       end do
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_step
+
+   function rdb_ocean_write_restart(c_handle, path, path_len) result(status) &
+      bind(c, name="rdb_ocean_write_restart")
+      !! Write a restart of the current state to `path` (`path_len = 0`: the file the cadence
+      !! writes, `<output_dir>/restart_rank_000000.nc`). The device copy stays authoritative.
+      !!
+      !! Refused inside an open tracer-advection window (`dt_tracer_advect_ratio > 1`), which the
+      !! file does not carry: draining it early would change the trajectory (`rdb_restart_schedule`).
+      type(c_ptr), intent(in), value :: c_handle
+      integer(c_int), intent(in), value :: path_len
+      character(kind=c_char), intent(in) :: path(path_len)
+      integer(c_int) :: status
+
+      type(ocean_handle_t), pointer :: h
+      character(len=:), allocatable :: fname
+      integer :: ierr_local
+
+      call error_ring_clear()
+      status = resolve_ocean(c_handle, h)
+      if (status /= OCEAN_STATUS_OK) return
+      if (h%state%continuity%t_dyn_rel_adv > 0.0_wp) then
+         call fail("rdb_ocean_write_restart: a tracer advection interval is open; write after a "// &
+                   "whole number of dt_tracer_advect_ratio steps", ierr_local, OCEAN_STATUS_ERR_SETUP)
+         status = int(ierr_local, c_int)
+         return
+      end if
+      call c_to_f_string(path, path_len, fname)
+#ifndef RDB_NO_NETCDF
+      if (len_trim(fname) == 0) then
+         call ensure_directory_exists(trim(h%cfg%output_dir))
+         fname = h%restarts%filename
+      end if
+#endif
+      call ocean_state_restart_write(h%engine%state, h%engine%grid, h%engine%decomp, trim(fname), &
+                                     h%clock%t, h%clock%step, ierr=ierr_local)
+      status = int(ierr_local, c_int)
+   end function rdb_ocean_write_restart
 
    function rdb_ocean_destroy(c_handle) result(status) &
       bind(c, name="rdb_ocean_destroy")
@@ -864,7 +988,7 @@ contains
          call engine_exit_data(h%engine)
          h%device_mapped = .false.
       end if
-      ! P2.5: a handle that never got past rdb_ocean_create_pending (no
+      ! A handle that never got past rdb_ocean_create_pending (no
       ! finalize call, abandoned mid-staging) never ran engine_setup —
       ! engine%state was never init_from_config'd, ocean_halo_init/
       ! engine%geo%init never ran, so there is nothing for engine_teardown
@@ -894,7 +1018,7 @@ contains
       t_out = 0.0_c_double
       status = resolve_ocean(c_handle, h)
       if (status /= OCEAN_STATUS_OK) return
-      t_out = real(h%t_current, c_double)
+      t_out = real(h%clock%t, c_double)
    end function rdb_ocean_get_time
 
    function rdb_ocean_get_step_count(c_handle, step_out) result(status) &
@@ -955,7 +1079,7 @@ contains
       !! One scalar diagnostic — total water mass over the physical domain
       !! (`sum(h_layer * areaT) * RHO0_DIAG`) — so a caller can prove the
       !! solver actually advanced (and, in a closed quiescent/wall basin,
-      !! that it is conserving mass) without any state-array accessor (P2).
+      !! that it is conserving mass) without any state-array accessor.
       !! `!$acc update self` on the leaf array via `associate` (never the
       !! aggregate `ocean_state_t`/`multilayer_state_t`) before summing, per
       !! the D<->H contract — inert on a host build, load-bearing on GPU.
@@ -1025,8 +1149,16 @@ contains
       bytes = int(storage_size(1.0_wp)/8, c_int)
    end function rdb_working_precision
 
+   pure function rdb_ocean_abi_version() result(version) &
+      bind(c, name="rdb_ocean_abi_version")
+      !! Version of the C interface this library was built with.
+      integer(c_int) :: version
+
+      version = ABI_VERSION
+   end function rdb_ocean_abi_version
+
    ! ================================================================
-   ! P2 — the error ring
+   ! The error ring
    ! ================================================================
 
    function rdb_ocean_last_error(idx, buf, cap) result(len_out) &
@@ -1073,12 +1205,12 @@ contains
    end subroutine rdb_flush_logs
 
    ! ================================================================
-   ! P2 — D<->H refresh
+   ! D<->H refresh
    ! ================================================================
 
    function rdb_ocean_refresh_host(c_handle) result(status) &
       bind(c, name="rdb_ocean_refresh_host")
-      !! Lazy device->host refresh of every P2-exposed leaf array, gated on
+      !! Lazy device->host refresh of every exposed leaf array, gated on
       !! `host_is_current` (a second call with nothing new on device is a
       !! cheap flag check, not a re-copy). `!$acc update self` runs on
       !! LEAF component names only, via `associate` — never the aggregate
@@ -1099,7 +1231,7 @@ contains
    end function rdb_ocean_refresh_host
 
    ! ================================================================
-   ! P2 getters: (ptr, extents..., generation)
+   ! Getters: (ptr, extents..., generation)
    !
    ! Getters do not refresh the host copy. The pointer and `generation` (`dyn%outer_step_count`
    ! at issue) are cheap to return, so the caller compares `generation` with its last value and
@@ -1249,7 +1381,7 @@ contains
    function rdb_ocean_get_rho_layer_ptr(c_handle, ptr, nx, ny, nz, gen) result(status) &
       bind(c, name="rdb_ocean_get_rho_layer_ptr")
       !! In-situ density (kg/m^3): `multilayer%rho_layer`, same shape as
-      !! `h_layer`. Filled by the EOS each thermo step (and by every P2
+      !! `h_layer`. Filled by the EOS each thermo step (and by every
       !! setter that touches T/S/h).
       type(c_ptr), intent(in), value :: c_handle
       type(c_ptr), intent(out) :: ptr
@@ -1500,8 +1632,109 @@ contains
       call fill_getter_2d(ptr, nx, ny, gen, tmp, h%state%dyn%outer_step_count)
    end function rdb_ocean_get_wet_t_ptr
 
+   function rdb_ocean_get_has_lonlat(c_handle, on_out) result(status) &
+      bind(c, name="rdb_ocean_get_has_lonlat")
+      !! 1 when the grid has longitudes and latitudes, 0 on a Cartesian grid.
+      type(c_ptr), intent(in), value :: c_handle
+      integer(c_int), intent(out) :: on_out
+      integer(c_int) :: status
+
+      type(ocean_handle_t), pointer :: h
+
+      on_out = 0_c_int
+      status = resolve_ocean(c_handle, h)
+      if (status /= OCEAN_STATUS_OK) return
+      if (h%has_lonlat) on_out = 1_c_int
+   end function rdb_ocean_get_has_lonlat
+
+   function rdb_ocean_get_field2d_ptr(c_handle, name, name_len, ptr, nx, ny, gen) &
+      result(status) bind(c, name="rdb_ocean_get_field2d_ptr")
+      !! A 2D array by name (list in `include/rdb_ocean.h`). The extents give the stagger: one
+      !! more than `nx_total` / `ny_total` on an axis means faces or corners. Read-only by contract.
+      !! `OCEAN_STATUS_ERR_NOT_FOUND` for a name that does not exist or that this run does not have.
+      type(c_ptr), intent(in), value :: c_handle
+      integer(c_int), intent(in), value :: name_len
+      character(kind=c_char), intent(in) :: name(name_len)
+      type(c_ptr), intent(out) :: ptr
+      integer(c_int), intent(out) :: nx, ny, gen
+      integer(c_int) :: status
+
+      type(ocean_handle_t), pointer :: h
+      real(wp), pointer :: tmp(:, :)
+      character(len=:), allocatable :: fname
+      integer :: ierr_local
+
+      ptr = c_null_ptr
+      nx = 0
+      ny = 0
+      gen = 0
+      status = resolve_ocean(c_handle, h)
+      if (status /= OCEAN_STATUS_OK) return
+
+      call c_to_f_string(name, name_len, fname)
+      call find_field2d(h, fname, tmp)
+      if (.not. associated(tmp)) then
+         call fail("rdb_ocean_get_field2d_ptr: this run has no field '"//fname//"'", &
+                   ierr_local, OCEAN_STATUS_ERR_NOT_FOUND)
+         status = int(ierr_local, c_int)
+         return
+      end if
+      call fill_getter_2d(ptr, nx, ny, gen, tmp, h%state%dyn%outer_step_count)
+   end function rdb_ocean_get_field2d_ptr
+
+   subroutine find_field2d(h, name, arr)
+      !! The array behind a `rdb_ocean_get_field2d_ptr` name; null when there is none. An array that
+      !! changes while the model steps must also be in `ocean_handle_refresh_host`; the grid metrics
+      !! are fixed after setup and valid on the host.
+      type(ocean_handle_t), pointer, intent(in) :: h
+      character(len=*), intent(in) :: name
+      real(wp), pointer, intent(out) :: arr(:, :)
+
+      nullify (arr)
+      select case (name)
+      case ("geolon")
+         arr => h%state%metrics%geolonT
+      case ("geolat")
+         arr => h%state%metrics%geolatT
+      case ("geolon_corner")
+         arr => h%state%metrics%geolonBu
+      case ("geolat_corner")
+         arr => h%state%metrics%geolatBu
+      case ("dx")
+         arr => h%state%metrics%dxT
+      case ("dy")
+         arr => h%state%metrics%dyT
+      case ("area")
+         arr => h%state%metrics%areaT
+      case ("dy_u")
+         arr => h%state%metrics%dy_cu
+      case ("dx_v")
+         arr => h%state%metrics%dx_cv
+      case ("ice_shelf_draft")
+         if (h%state%metrics%use_cavity) arr => h%state%metrics%z_draft
+      case default
+         ! Not one of these: `arr` stays null, which is the "not found" answer.
+      end select
+
+      if (.not. h%state%ice%is_init) return
+      select case (name)
+      case ("ice_concentration")
+         arr => h%state%ice%aice
+      case ("ice_volume")
+         arr => h%state%ice%vice
+      case ("snow_volume")
+         arr => h%state%ice%vsno
+      case ("ice_u")
+         arr => h%state%ice%u_ice
+      case ("ice_v")
+         arr => h%state%ice%v_ice
+      case default
+         ! Keep what the first list found, or null.
+      end select
+   end subroutine find_field2d
+
    ! ================================================================
-   ! P2 — tracers by name (not index; budget attribution is
+   ! Tracers by name (not index; budget attribution is
    ! `tracer_t%budget_id`, not an index comparison, and the recovered
    ! code had none)
    ! ================================================================
@@ -1598,7 +1831,7 @@ contains
    end function rdb_ocean_get_tracer_ptr
 
    ! ================================================================
-   ! P2 — narrow setters. NARROW, NEVER BROAD (D3.5): each pushes only the
+   ! Narrow setters: each pushes only the
    ! device array(s) it just mutated, so calling one mid-run with no
    ! intervening read/refresh cannot rewind live device state to a stale
    ! host snapshot — the exact regression `ocean_setter_no_clobber` guards.
@@ -2299,7 +2532,7 @@ contains
    end function rdb_ocean_rebaseline
 
    ! ================================================================
-   ! P2 — scalar diagnostics
+   ! Scalar diagnostics
    ! ================================================================
 
    function rdb_ocean_get_kinetic_energy(c_handle, ke_out) result(status) &
@@ -2358,7 +2591,7 @@ contains
    end function rdb_ocean_get_kinetic_energy
 
    ! ================================================================
-   ! P7 — diagnostics discoverability. Two STATIC catalogs (no handle
+   ! Diagnostics discoverability. Two STATIC catalogs (no handle
    ! needed — a Python user should be able to ask "what CAN I request"
    ! before ever calling create()) plus the LIVE registered set on one
    ! handle ("what IS this instance actually emitting"). Mirrors the
@@ -2491,7 +2724,7 @@ contains
    end function rdb_ocean_list_diags
 
    ! ================================================================
-   ! P7 in-memory diagnostics: the diag manager's own `output_buffer` for a registered diagnostic,
+   ! In-memory diagnostics: the diag manager's own `output_buffer` for a registered diagnostic,
    ! by name, with no NetCDF round-trip. The buffer is pulled host-ward at every cadence fire, so
    ! no `refresh_host` is needed: once `rdb_ocean_step` returns, fired diagnostics are
    ! host-current.
@@ -2589,7 +2822,7 @@ contains
    end function resolve_ocean
 
    function resolve_ocean_pending(c_handle, h) result(status)
-      !! P2.5: resolve + verify a handle is a live, PENDING (not yet
+      !! Resolve + verify a handle is a live, PENDING (not yet
       !! finalised) ocean simulation — the window every
       !! `rdb_ocean_stage_*` geometry-injection call requires. Mirrors
       !! `resolve_ocean`'s shape, checking `is_pending` instead of
@@ -2632,7 +2865,7 @@ contains
    end subroutine c_to_f_string
 
    subroutine fill_getter_3d(ptr, nx, ny, nz, gen, arr, step)
-      !! Shared tail of every 3D P2 getter: base-address `c_loc`, actual
+      !! Shared tail of every 3D getter: base-address `c_loc`, actual
       !! array extents (never assumed from grid metadata — read straight
       !! off the pointer), and the generation stamp. `arr` must already be
       !! pointer-associated with a live, non-empty state array.
@@ -2662,7 +2895,7 @@ contains
    end subroutine fill_getter_2d
 
    subroutine ocean_handle_refresh_host(h)
-      !! Lazy D->H refresh of every P2-exposed leaf array, gated on
+      !! Lazy D->H refresh of every exposed leaf array, gated on
       !! `h%host_is_current`. `!$acc update self` on LEAF component names
       !! only, via `associate` — never the aggregate `ocean_state_t`/
       !! sub-state derived type (`rdb_ocean_dyn.F90:2949`). Inert on a
@@ -2690,8 +2923,21 @@ contains
          !$acc update self(vm%kv, vm%kt, vm%ks)
          !$acc update self(mt%wet_T)
       end associate
+      call pull_ice_fields(h)
       h%host_is_current = .true.
    end subroutine ocean_handle_refresh_host
+
+   subroutine pull_ice_fields(h)
+      !! D->H copy of the exposed sea ice arrays; no-op without ice. Called by the lazy refresh and
+      !! once at create: `ice%enter_data` builds the aggregates on the device only, so the host copies
+      !! are still zero when `host_is_current` starts out true.
+      type(ocean_handle_t), pointer, intent(in) :: h
+
+      if (.not. h%state%ice%is_init) return
+      associate (ice => h%state%ice)
+         !$acc update self(ice%aice, ice%vice, ice%vsno, ice%u_ice, ice%v_ice)
+      end associate
+   end subroutine pull_ice_fields
 
    pure function tracer_index_by_name(h, name) result(idx)
       !! Registry index (1-based) of the tracer named `name`, or 0 if none
@@ -2716,7 +2962,7 @@ contains
    pure function shape_matches_interior(h, nx_p, ny_p, nz_p) result(ok)
       !! True iff `(nx_p, ny_p, nz_p)` matches the live handle's physical
       !! interior shape (`grid%nx_phys`, `grid%ny_phys`,
-      !! `multilayer%nz_ml`) — the shape every P2 3D setter's caller-
+      !! `multilayer%nz_ml`) — the shape every 3D setter's caller-
       !! supplied array must have.
       type(ocean_handle_t), pointer, intent(in) :: h
       integer(c_int), intent(in) :: nx_p, ny_p, nz_p

@@ -1043,6 +1043,17 @@ contains
       if (cfg%ocean%bt%n_inner >= 1) then
          call ocean_halo_centre(engine%state%dyn%bt_work%bt_H_ref, device_resident=.false.)
       end if
+      ! Tidal-mixing fields read from a file: the reader extends its edge cells into the ghosts, also
+      ! across a periodic edge and the fold, and `c_e` was folded with the depth before its own wrap.
+      ! The first owned face averages the ghost `kv` these feed.
+      if (engine%state%vmix_tidal%enable .and. engine%state%vmix_tidal%use_fields) then
+         call ocean_halo_exchange_centre_field(engine%state%vmix_tidal%tideamp, engine%grid, &
+                                               engine%state%bc, device_resident=.false.)
+         call ocean_halo_exchange_centre_field(engine%state%vmix_tidal%h2, engine%grid, &
+                                               engine%state%bc, device_resident=.false.)
+         call ocean_halo_exchange_centre_field(engine%state%vmix_tidal%c_e, engine%grid, &
+                                               engine%state%bc, device_resident=.false.)
+      end if
       ! Chapman phase-speed scale: global south-west corner `bt_H_ref` and
       ! `idx_cu`, latched once (static data; collective, all ranks call it).
       if (cfg%ocean%bt%n_inner >= 1) then

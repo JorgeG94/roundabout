@@ -160,7 +160,7 @@ module rdb_ocean_diag
       integer  :: coord = DIAG_COORD_UNSET  !! `:layer/z/zstar/sigma` output-vgrid override
       character(len=64) :: alias = ""       !! `:as=<name>` output name (case kept); blank => `name`
       character(len=128) :: entry = ""      !! the entry as written, for messages
-      character(len=128) :: problem = ""    !! why the `as=` attribute is not usable; blank => fine
+      character(len=256) :: problem = ""    !! why an attribute is not usable; blank => fine
    end type diag_spec_t
 
    type :: ocean_diag_nc_stream_t
@@ -387,8 +387,8 @@ contains
       !!   * `as=<name>` sets the output name, which lets one field appear in several entries
       !! The first colon field is the diagnostic name (case-sensitive); attributes are
       !! case-insensitive. A blank string yields a zero-length array (the bit-identical default).
-      !! An unrecognised attribute fails loud. A bad `as=` is recorded in `problem`, and repeats are not
-      !! judged here: `apply_diag_selection` refuses both.
+      !! An unrecognised attribute or a bad `as=` is recorded in `problem`, and repeats are not judged
+      !! here: `apply_diag_selection` refuses them.
       character(len=*), intent(in) :: spec
       type(diag_spec_t), allocatable :: specs(:)
       character(len=len(spec)) :: buf
@@ -440,7 +440,7 @@ contains
 
    subroutine parse_one_spec_token(tok, s)
       !! Parse a single `name[:attr]...` token into a `diag_spec_t`.
-      !! Fails loud on an unrecognised attribute.
+      !! The first unrecognised attribute or bad `as=` is recorded in `s%problem`, and ends the parse.
       character(len=*), intent(in) :: tok
       type(diag_spec_t), intent(out) :: s
       integer :: p, q, m
@@ -460,7 +460,7 @@ contains
 
       ! Remaining colon-separated fields are attributes.
       p = p + 1
-      do while (p <= m)
+      do while (p <= m .and. len_trim(s%problem) == 0)
          q = index(tok(p:m), ":")
          if (q == 0) then
             attr = tok(p:m)
@@ -506,11 +506,9 @@ contains
             if (ok) then
                s%dt_out = secs
             else
-               call logger%error("unknown diag attribute '"//attr// &
-                                 "' in spec token '"//trim(tok)// &
-                                 "'; valid: off | instant|mean|max|min|integral | "// &
-                                 "layer|z|zstar|sigma|density | <int>s/m/h/d | monthly | as=<name>")
-               error stop "parse_diag_spec: unknown attribute"
+               s%problem = "unknown attribute '"//attr// &
+                           "'; valid: off, instant, mean, max, min, integral, layer, z, zstar, "// &
+                           "sigma, density, <int>s/m/h/d, monthly, as=<name>"
             end if
          end select
       end do

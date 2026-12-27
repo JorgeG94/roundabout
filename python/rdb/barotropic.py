@@ -1,12 +1,12 @@
-"""P5 D2.9 -- barotropic solver, continuity, porous barriers, wet/dry.
+"""The barotropic solver, continuity, porous barriers, wet/dry.
 
 The `[ocean.bt]` MOM6-parity chain (`use_cont_type`,
 `cont_corr_bounds`, `upstream_h_face`, `correction_visc_rem`,
 `renorm_visc_rem`, `forcing_visc_rem`, `correction_bc_pgf`,
 `substep_zeta_ke`) is DELIBERATELY generated-layer only: it has
 documented prerequisite CHAINS that belong in the Fortran's own
-`cross_check` callback, not re-encoded in Python where they would drift
-(D2.9). Use `model.config.ocean_bt.<knob>` for those.
+`cross_check` callback, not re-encoded in Python where they would drift.
+Use `model.config.ocean_bt.<knob>` for those.
 (`correction_h_weighted` is RETIRED -- refused at configure.)
 """
 
@@ -16,13 +16,12 @@ from __future__ import annotations
 class WaveDrag:
     """``WaveDrag(form="uniform", r=0.0, scale=1.0)`` -> `[ocean.bt]
     wave_drag=true` + `wave_drag_form`/`r_uniform`/`scale`.
-    `form="file"` raises (reserved for PR-14, unused today)."""
+    `form="file"` raises (the model has no reader for it yet)."""
 
     def __init__(self, form="uniform", r=0.0, scale=1.0):
         if form == "file":
             raise ValueError(
-                "WaveDrag(form='file') is reserved for PR-14 and unused "
-                "today")
+                "WaveDrag(form='file'): the model has no reader for it yet")
         if form not in ("uniform", "roughness_proxy"):
             raise ValueError(f"form must be 'uniform' or "
                               f"'roughness_proxy', got {form!r}")
@@ -98,8 +97,9 @@ class PorousBarriers:
     masking_depth=0.0)`` -> `[ocean.porous] enable=true`
 
     `source="file"` raises (deferred in the Fortran). Incompatible with
-    `BarotropicSolver(halo>0)` and with `WetDry` -- checked at compose
-    time, where both objects are visible.
+    `BarotropicSolver(halo>0)` and with `WetDry`; the model refuses either
+    pair at create. Give it next to the solver:
+    ``barotropic=[BarotropicSolver(auto=True), PorousBarriers()]``.
     """
 
     def __init__(self, source="resolved", eta_interp="max",
@@ -120,7 +120,9 @@ class PorousBarriers:
 
 class WetDry:
     """``WetDry(dry_depth=0.05, rewet_depth=0.1, land_margin=5.0,
-    heat_full_depth=0.0)`` -> `[ocean.wetdry] enable=true` Single-rank."""
+    heat_full_depth=0.0)`` -> `[ocean.wetdry] enable=true` Single-rank.
+    ``barotropic=[BarotropicSolver(auto=True), WetDry()]``, with
+    ``continuity=Continuity(ppm_limit_pos=True)``."""
 
     def __init__(self, dry_depth=0.05, rewet_depth=0.1, land_margin=5.0,
                  heat_full_depth=0.0):

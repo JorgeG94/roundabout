@@ -868,7 +868,7 @@ contains
          end if
       end if
       if (present(ierr)) then
-         ! Translate the INTERNAL 1/2/3 restart_mismatch_kind convention (private to
+         ! Translate the INTERNAL 1-4 restart_mismatch_kind convention (private to
          ! `ocean_restart_check_decomp`/`ocean_restart_read_local`) into a named
          ! `OCEAN_STATUS_ERR_RESTART_*` code before it reaches the caller: the raw integers collide
          ! with `OCEAN_STATUS_ERR_CONFIG_PARSE`/`_CONFIG_VALIDATE`/`_SETUP`.
@@ -1066,7 +1066,7 @@ contains
    end subroutine convert_legacy_tracer_content
 
    pure function restart_mismatch_kind(code) result(kind)
-      !! Map the check-decomp ierr code (INTERNAL 1/2/3 convention, see
+      !! Map the check-decomp ierr code (INTERNAL 1-4 convention, see
       !! `ocean_restart_check_decomp`) to a human-readable kind for the legacy `error stop` message.
       integer, intent(in) :: code
       character(len=:), allocatable :: kind
@@ -1077,13 +1077,15 @@ contains
          kind = "decomposition"
       case (3)
          kind = "grid/vcoord/tracer"
+      case (4)
+         kind = "file"
       case default
          kind = "unknown"
       end select
    end function restart_mismatch_kind
 
    pure function restart_mismatch_status_code(code) result(status_code)
-      !! Map the check-decomp ierr code (INTERNAL 1/2/3 convention) onto the PUBLIC, collision-free
+      !! Map the check-decomp ierr code (INTERNAL 1-4 convention) onto the PUBLIC, collision-free
       !! `OCEAN_STATUS_ERR_RESTART_*` codes returned through `ocean_state_restart_read`'s `ierr`.
       !! review F4).
       integer, intent(in) :: code
@@ -1095,6 +1097,8 @@ contains
          status_code = OCEAN_STATUS_ERR_RESTART_DECOMP
       case (3)
          status_code = OCEAN_STATUS_ERR_RESTART_GRID
+      case (4)
+         status_code = OCEAN_STATUS_ERR_IO
       case default
          status_code = OCEAN_STATUS_ERR_RESTART_GRID
       end select

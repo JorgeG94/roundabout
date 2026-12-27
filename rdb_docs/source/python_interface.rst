@@ -95,13 +95,17 @@ If you want the shared core explicitly, and nothing else:
    cmake -B build_shared -S . -DRDB_BUILD_SHARED=ON
    cmake --build build_shared
 
-There is no ``install()`` rule and nothing to ``pip install``. Point
-``PYTHONPATH`` at ``python/`` and import:
+Nothing needs installing. Point ``PYTHONPATH`` at ``python/`` and import:
 
 .. code-block:: bash
 
    export PYTHONPATH=$PWD/python
    python3 -c "import rdb; print(rdb.find_library())"
+
+``cmake --install build_shared --prefix DIR`` copies the library to
+``DIR/lib`` and the package to ``DIR/lib/python``; there ``PYTHONPATH`` is
+``DIR/lib/python``. (Some systems use ``lib64``.) ``pip install ./python``
+installs the package alone, and ``RDB_LIB`` then names the library.
 
 The toolchain environment that built the library has to be loaded in the shell
 that imports it, or ``dlopen`` will not find NetCDF and HDF5 — load it exactly
@@ -113,7 +117,9 @@ Finding the library
 
 :func:`rdb.find_library` runs a fixed search, first hit wins:
 
-#. ``$RDB_LIB`` — an explicit path to the ``.so``.
+#. ``$RDB_LIB`` — an explicit path to the ``.so``. When it is set nothing
+   else is tried, so a wrong path is an error rather than another build.
+#. Next to an installed package: ``DIR/lib/librdb_core.so``.
 #. ``<repo root>/build_shared/librdb_core.so``.
 #. Any other ``build*/librdb_core.so`` or ``build*/*/librdb_core.so`` under
    the repository root, sorted.
@@ -128,6 +134,9 @@ else is named outright:
 .. code-block:: bash
 
    export RDB_LIB=/scratch/me/roundabout/build_gpu/librdb_core.so
+
+A library built from another version of the source is refused with
+``LibraryVersionError``: rebuild it after updating.
 
 Failure is explicit. ``LibraryNotFoundError`` lists every path that was
 tried and tells you the CMake line that would produce one — it never falls
@@ -159,8 +168,8 @@ reproduce a double-precision one and nothing else will tell you.
 numpy is optional
 -----------------
 
-The package imports no third-party module anywhere, including in the array
-plumbing. A :class:`~rdb.Field` exposes ``__array_interface__``, which numpy
+The package needs no third-party module; it uses numpy where it is installed.
+A :class:`~rdb.Field` exposes ``__array_interface__``, which numpy
 consumes zero-copy when it is present:
 
 .. code-block:: python
@@ -168,15 +177,19 @@ consumes zero-copy when it is present:
    import numpy as np
    arr = np.asarray(model.h)        # a view, not a copy
 
-Without numpy, ``field[...]`` and ``field.copy()`` return nested Python
-lists, and a full integer index returns a float. What is *not* available
-without numpy is general slicing — ``field[:, :, -1]`` raises
-:class:`~rdb.RdbUnsupportedError` with that advice in the message. When numpy
-is importable the same expression works, because the field quietly hands
-numpy its own buffer and lets numpy do the slicing.
+Without numpy, ``field[...]``, ``field.copy()`` and slices such as
+``field[:, :, -1]`` return nested Python lists, and a full integer index
+returns a float. With numpy a slice returns a numpy view;
+``field[...]`` and ``field.copy()`` return nested lists either way. Only numpy's own
+index forms (masks, index arrays) need numpy.
 
-Writes (``field[...] = x``, ``set_wind``, ``stage_bathymetry``) accept nested
-lists or any object exposing ``__array_interface__`` (``<f8``, ``<f4``,
+In-place forms (``field[0] += 1``) raise, because the view is read-only: write
+``field[0] = field[0] + 1``. A view made by ``np.asarray(field)`` or by slicing points into solver memory.
+Once the model is closed that memory is gone, so copy what you keep with
+``np.array(field)``.
+
+Writes (``field[...] = x``, ``set_wind``, ``stage_bathymetry``) accept one
+number, which fills the whole array, nested lists, or any object exposing ``__array_interface__`` (``<f8``, ``<f4``,
 ``<i4``, ``<i8``; any strides; absent ``strides`` means C order, as in numpy).
 A little-endian float64 array that is already Fortran-contiguous
 (``np.asfortranarray(a)``) is handed to the library by address with no copy;
@@ -264,8 +277,7 @@ The **curated objects** are named physics: ``RectilinearGrid``,
 ``Smagorinsky``, ``EPBL``, ``Flather``. They are the readable surface, and
 they check things that cross object boundaries.
 
-The **generated config** is every config knob the schema carries — 57
-groups, 613 keys — typed and validated, reachable by name. It is the escape
+The **generated config** is every config knob the model has, typed and validated, reachable by name (``rdb.Config``). It is the escape
 hatch, and nothing is missing from it.
 
 The curated objects
@@ -310,8 +322,18 @@ The keyword names are fixed and exhaustive — ``grid``, ``bathymetry``,
 ``timestep``, ``coriolis``, ``momentum_advection``, ``buoyancy``,
 ``pressure``, ``vcoord``, ``closures``, ``boundaries``, ``forcing``,
 ``tracers``, ``initial_condition``, ``barotropic``, ``continuity``,
-``diagnostics``, ``restart``, ``duration`` — so a misspelling is a
+``diagnostics``, ``restart``, ``duration``, ``sea_ice``, ``ice_shelf``,
+``biogeochemistry`` — so a misspelling is a
 ``TypeError`` at the call rather than a setting that silently did nothing.
+Except ``grid``, ``bathymetry`` and ``timestep``, each takes one object or a
+list of them, which is how the objects that modify another one are used:
+
+.. code-block:: python
+
+   vcoord=[ZStar(), ALE(remap="ppm_h4")],
+   pressure=[FiniteVolumeMOM6(), VelocityTruncation(maxvel=6.0)],
+   barotropic=[BarotropicSolver(auto=True), WetDry()],
+   boundaries=[Boundaries(west=Flather()), SpongeMap()],
 
 The modules, and what each covers:
 
@@ -331,25 +353,30 @@ The modules, and what each covers:
        ``KappaShear``, ``TidalMixing``, ``ConvectiveAdjustment``,
        ``DoubleDiffusion``, ``BryanLewisBackground``, ``HenyeyBackground``,
        ``ConstantBackground``, ``ImplicitVerticalFriction``,
-       ``DiffusivityLimits``, ``ThermoSubcycling``. Lateral:
+       ``DiffusivityLimits``, ``NearSurfaceViscosity``,
+       ``HarmonicFaceThickness``, ``ThermoSubcycling``. Lateral:
        ``Smagorinsky``, ``Leith``, ``ConstantViscosity``,
        ``HorizontalDiffusivity``, ``Anisotropy``, ``MEKE``,
        ``GentMcWilliams``, ``Redi``, ``VariableMixing``,
+       ``IsopycnalSlopes``, ``WaveSpeed``,
        ``MixedLayerRestratification``, ``Bodner``. Bottom drag:
        ``QuadraticDrag``, ``LinearDrag``, ``ChannelDrag``.
    * - ``rdb.forcing``
      - ``ConstantWind``, ``DoubleGyreWind``, ``Neverworld2Wind``,
        ``Thermodynamics``, ``SurfaceHeatFlux``, ``SurfaceSaltFlux``,
        ``ShortwavePenetration``, ``BuoyancyRestoring``, ``Geothermal``,
-       ``AtmosphericPressure``, ``SurfaceFluxComponents``, ``FileForcing``,
+       ``AtmosphericPressure``, ``SurfaceFluxComponents``, ``FileForcing``
+       (``FileVar`` scales a variable), ``JRA55do``,
        ``ScalarSAL``, ``EquilibriumTide``, and the initial-condition
        overlays (``UniformInitialCondition``,
        ``StratifiedInitialCondition``, ``ZLevelInitialCondition``,
-       ``LayerDensities``, ``EadyIC``, ``BaroclinicJetIC``, …).
+       ``LayerDensities``, ``DensityRange``, ``EadyIC``,
+       ``BaroclinicJetIC``, ``GeostrophicAdjustmentIC``).
    * - ``rdb.boundaries``
      - ``Wall``, ``Flather``, ``Clamped``, ``Chapman``, ``Sponge``,
        ``TidalBoundary``, ``Radiation``, ``Nudging``, and ``Boundaries``,
-       which holds one per edge.
+       which holds one per edge; ``SpongeMap``, ``OceanEdgeFiles``,
+       ``IceBoundaries``, ``IceInflow``.
    * - ``rdb.vcoord``
      - ``Sigma``, ``ZSigma``, ``ZStar``, ``ZStarSigma``, ``ZStarFull``,
        ``Isopycnal``, ``Hycom``, ``Lagrangian``, ``ALE``.
@@ -362,19 +389,79 @@ The modules, and what each covers:
    * - ``rdb.buoyancy``
      - ``LinearEquationOfState``, ``Wright1997``, ``RoquetSPV``, ``TEOS10``.
    * - ``rdb.tracers``
-     - ``IdealAge``, ``PseudoSalt``, ``TracerBounds``.
+     - ``PassiveTracer``, ``IdealAge``, ``PseudoSalt``, ``TracerBounds``.
+   * - ``rdb.ice``
+     - ``SeaIce``, ``InitialIce``, ``LandfastIce``, ``SuspendedFrazil``.
+   * - ``rdb.cavity``
+     - ``IceShelf``, ``BasalMelt``, ``TopDrag``.
+   * - ``rdb.biogeochemistry``
+     - ``WombatLite``.
    * - ``rdb.barotropic``
      - ``BarotropicSolver``, ``Continuity``, ``WaveDrag``,
        ``PorousBarriers``, ``WetDry``.
    * - ``rdb.diagnostics``
      - ``Diagnostics``, ``Duration``, ``Restart``.
 
+Sea ice, ice shelves, biogeochemistry and an atmosphere from files have
+objects too. They name the arguments most runs need and take every other knob
+of their config group by its name, so ``SeaIce(hfreeze=10.0)`` works and
+``SeaIce(hfreze=10.0)`` raises with a suggestion:
+
+.. code-block:: python
+
+   # A regional sea ice run under a JRA55-do atmosphere. `jra/` holds one
+   # list of files per variable (tools/jra_filelist.py writes them). Open
+   # edges for the ice need the "cice" scheme.
+   buoyancy=Wright1997(),
+   sea_ice=[SeaIce("cice", transport=True, dynamics=True, ncat=5, nilyr=4,
+                   hfreeze=10.0, thermo=dict(update_ocn_f=True),
+                   rheology=dict(advection="upwind")),
+            InitialIce(1.0, concentration=0.9)],
+   forcing=[SurfaceFluxComponents(freshwater="mass"),
+            JRA55do("jra/", repeat_year="1990-05-01"),
+            AtmosphericPressure(ice_load=True, obc_inverse_barometer=True)],
+   boundaries=[Boundaries(west=Flather(), east=Flather()),
+               IceBoundaries(west=IceInflow(0.8, 1.5), east="zero_gradient")],
+   duration=Duration(365, "days", start_date="1990-05-01"),
+
+   # An ice-shelf cavity.
+   ice_shelf=[IceShelf(file="geometry.nc", draft_var="iceDraft",
+                       draft_sign="elevation"),
+              BasalMelt(), TopDrag(cd=2.5e-3)],
+   pressure=FiniteVolumeMOM6(p_top_in_bc=True),
+   forcing=SurfaceFluxComponents(),
+
+   # Biogeochemistry, with uniform starting values in mol/kg. The gas
+   # exchange needs the winds of JRA55do.
+   biogeochemistry=WombatLite(gas_exchange=True,
+                              initial=dict(no3=3e-5, dic=2.25e-3, alk=2.4e-3)),
+   forcing=[SurfaceFluxComponents(freshwater="mass"), JRA55do("jra/"),
+            ShortwavePenetration(source="q_sw")],
+
+A tracer of your own needs a name. It starts from a number or an array, is
+read and written through ``model.tracer(name)``, and is a diagnostic of its
+name. Writing it between steps gives it a source:
+
+.. code-block:: python
+
+   with rdb.Model(..., tracers=PassiveTracer("dye", units="kg m-3")) as model:
+       dye = model.tracer("dye")
+       for _ in range(24):
+           dye[10, 5, 0] = dye[10, 5, 0] + 0.1    # a leak at the bed
+           model.step(6)
+
+These parts of the model depend on each other. A combination it cannot run is
+refused at creation with a message that names the setting to change.
+
 What the curated layer adds over the raw knobs is the checks that need two
 objects in view at once, which no config can express and no single knob can
 catch. KPP and EPBL are mutually exclusive, so asking for both raises
 :class:`~rdb.ConfigConflictError`. ``HenyeyBackground`` on a
 ``RectilinearGrid`` raises, because a Cartesian grid has no latitude and
-every column would read as equatorial. ``MEKE(backscatter=True)`` without a
+every column would read as equatorial. Two objects that give the same knob
+different values raise too, naming both: ``ConstantViscosity(nu_h=500)`` next
+to ``Smagorinsky()`` is refused, and ``Smagorinsky(nu_h=500)`` is the way to
+have both terms. ``MEKE(backscatter=True)`` without a
 non-zero biharmonic backstop somewhere in the same ``closures=[...]`` raises,
 naming the three objects that could provide one — it does not invent a
 dissipation scale, because picking one is guessing at physics.
@@ -496,6 +583,16 @@ be edited:
    with model:                                     # create() happens here
        model.run(steps=100)
 
+A name that is not a knob or a group raises
+:class:`~rdb.UnknownKnobError` with the closest match, instead of becoming a
+Python attribute the model never sees:
+
+.. code-block:: python
+
+   >>> model.config.ocean_hvisc.nu_hh = 5.0
+   rdb._errors.UnknownKnobError: [ocean.hvisc] has no knob 'nu_hh' -- did you
+   mean 'nu_h'?
+
 ``defer=True`` requires the explicit ``create()`` even inside ``with``, for
 scripts that want the creation point named.
 
@@ -608,10 +705,12 @@ one source of truth for it. ``axis_units`` mirrors MOM6's ``AXIS_UNITS``:
 under ``"degrees"`` the extent is read as degrees and ``dx`` becomes an arc
 length, which is the mode the MOM6 double-gyre reference uses.
 
-``SupergridGrid`` reads a MOM6 mosaic NetCDF and is the route to a stretched
-horizontal mesh. Only ``file=`` works: the in-memory array form needs a
-Fortran symbol that is still ``private``, and asking for it raises
-:class:`~rdb.RdbUnsupportedError` saying which one.
+``SupergridGrid`` is the route to a stretched or curvilinear horizontal mesh.
+``file=`` reads a MOM6 mosaic NetCDF; ``x=, y=, dx=, dy=, area=`` give the same
+supergrid as arrays, at twice the model's resolution (degrees, m and m²; the
+docstring has the shapes). A global one takes ``topology=(Topology.PERIODIC,
+Topology.BOUNDED)``, and ``north_fold=True`` when it closes in a tripolar
+seam.
 
 ``LatitudeLongitudeGrid`` derives topology when none is given: x is periodic
 exactly when the longitude extent is 360 degrees, y is always bounded.
@@ -945,6 +1044,38 @@ What is on the model
      - ``(nx, ny)``
      - no
      - 1 wet, 0 land, at T points.
+   * - ``ice_concentration``
+     - ``(nx, ny)``
+     - no
+     - Sea-ice area fraction, 0 to 1. These five need sea ice and raise
+       without it; they are the same for both ice schemes.
+   * - ``ice_volume``, ``snow_volume``
+     - ``(nx, ny)``
+     - no
+     - Volume per cell area, m. Divide by the concentration for the
+       thickness of the floes.
+   * - ``ice_u``, ``ice_v``
+     - ``(nx+1, ny)``, ``(nx, ny+1)``
+     - no
+     - Sea-ice velocity, m/s.
+   * - ``ice_shelf_draft``
+     - ``(nx, ny)``
+     - no
+     - Depth of the ice-shelf base, m, 0 in open water. Needs a cavity.
+   * - ``lon``, ``lat``; ``lon_corner``, ``lat_corner``
+     - ``(nx, ny)``; ``(nx+1, ny+1)``
+     - no
+     - Degrees, at cell centres and corners. A Cartesian grid has none and
+       raises. ``field.nodes()`` works on both.
+   * - ``dx``, ``dy``, ``area``
+     - ``(nx, ny)``
+     - no
+     - Cell widths, m, and area, m².
+   * - ``dy_u``, ``dx_v``
+     - ``(nx+1, ny)``, ``(nx, ny+1)``
+     - no
+     - Open widths of the ``u`` and ``v`` faces, m, 0 on land. The volume
+       transport through a face is ``hu * dy_u`` or ``hv * dx_v``.
    * - ``temperature``, ``salinity``
      - ``(nx, ny, nz)``
      - yes
@@ -963,6 +1094,23 @@ Celsius and the view is zero-copy and writable:
 A vanished (filler) layer holds the last concentration it carried: it is
 finite, **not** NaN. Where a plot or an average must skip such layers, mask
 on ``model.h`` (the solver's dynamic-vanish threshold is ``1.5e-4 m``).
+
+Where a field sits
+------------------
+
+``field.nodes()`` returns the horizontal position of every point of a field at
+its own stagger: longitude and latitude in degrees, or ``x`` and ``y`` in
+metres on a ``RectilinearGrid``. ``model.z`` has the height of the layer
+centres, m, positive up from the resting surface. With matplotlib:
+
+.. code-block:: python
+
+   lon, lat = model.temperature.nodes()
+   plt.pcolormesh(lon, lat, model.temperature[:, :, -1])
+
+   j = 40                                     # a section along x
+   x = [[row[j]] * nz for row in lon]
+   plt.pcolormesh(x, np.array(model.z)[:, j], model.temperature[:, j])
 
 Lazy synchronisation
 --------------------
@@ -1045,17 +1193,21 @@ Writing goes through the field's own narrow Fortran setter instead:
 
 .. code-block:: python
 
-   nx, ny, nz = model.temperature.shape
-   model.temperature[...] = [[[18.0] * nz for _ in range(ny)]
-                             for _ in range(nx)]
+   model.temperature[...] = 18.0             # everywhere
+   model.temperature[:, :, -1] = 20.0        # the surface layer
+   warm = model.temperature[10:20, 5, :] + 0.5  # with numpy
+   model.temperature[10:20, 5, :] = warm
+   model.temperature[...] = [4.0, 10.0, 18.0]   # with numpy: one per layer
 
    model.set_wind(tau_x, tau_y)          # the two components together
+   model.set_wind(0.1, 0.0)              # a uniform wind
 
-Each setter pushes only what changed, and does the bookkeeping that write
-implies — flushing the tracer window before a tracer write, recomputing
-density after one, re-deriving the barotropic reference depth after a
-bathymetry write. A broad push would rewind live device state to a stale host
-snapshot, which is why there is no "write everything" call.
+Every write sends the whole field, a partial one after reading it back, so
+write a slice rather than its cells one by one. Each setter does the
+bookkeeping that write implies — flushing the tracer window before a tracer
+write, recomputing density after one, re-deriving the barotropic reference
+depth after a bathymetry write. A broad push would rewind live device state to
+a stale host snapshot, which is why there is no "write everything" call.
 
 Post-create writes to ``h``, ``u``, ``v`` and tracers also leave the
 setup-time snapshots (sponge reference, pseudo-salt, land-face mask) describing
@@ -1071,23 +1223,23 @@ Writing a read-only field raises with the list of the ones that are not:
    Q_heat, Q_salt, bathymetry, h, salinity, temperature, u, v. (ssh/eta are
    diagnostic -- sum_k h - b -- set `h` or `bathymetry` instead.)
 
+The ``[...]`` is what makes it a write. ``model.h = x`` would only replace the
+Python name, so it raises for every field and says what to write instead. An
+integer index outside the interior raises ``IndexError``.
+
 Reading without numpy
 ---------------------
-
-Three access patterns work with no dependencies:
 
 .. code-block:: python
 
    model.h[...]          # nested lists, numpy-style indexing: a[i][j][k]
    model.h.copy()        # the same thing, named for what it is
    model.h[3, 2, 0]      # a full integer index -> one float
+   model.h[:, :, -1]     # integers and slices -> nested lists
 
-Anything else — ``model.h[:, :, -1]``, a mix of ints and slices, fewer
-indices than dimensions — is handed to numpy over the same zero-copy
-``__array_interface__``, when numpy is importable. When it is not, it raises
-:class:`~rdb.RdbUnsupportedError` and says which of the three forms above to
-use instead. The nested lists index the way numpy does, so
-``full[i][j][k]`` and ``arr[i, j, k]`` agree.
+The nested lists index the way numpy does, so ``full[i][j][k]`` and
+``arr[i, j, k]`` agree. A mask or an index array raises
+:class:`~rdb.RdbUnsupportedError` when numpy is missing.
 
 
 Stepping
@@ -1188,13 +1340,17 @@ Configuring the stream
        ...,
        diagnostics=Diagnostics(
            names=["temperature:6h:mean", "vorticity_z:z:1d", "KE:off"],
-           every=3600.0,
+           every=1.0,                 # days: the time_unit set below
            vgrid="z_fixed", levels=[0.0, 50.0, 100.0, 500.0, 2000.0],
            filename="tasman", output_dir="./out",
            precision="single", deflate=4,
-           status_interval=86400.0),
+           status_interval=1.0),      # days as well
        duration=Duration(t_end=30.0, time_unit="day"),
    )
+
+``every=`` and ``status_interval=`` are read in the run's ``time_unit``,
+which is seconds unless ``Duration`` says otherwise. A cadence inside a token
+(``6h``, ``1d``) carries its own unit.
 
 ``names=`` is the unified token-list selection: a name, optionally followed
 by ``:``-separated attributes — ``off``, a time operation
@@ -1211,23 +1367,15 @@ parser enforces, so a typo is a ``ValueError`` at construction:
    instant|mean|max|min|integral | layer|z|zstar|sigma|density|rho |
    <int>s/m/h/d
 
-This matters because that particular Fortran branch still ``error stop``\ s,
-which from Python means the interpreter dies. Catching it in the constructor
-is the difference between a traceback and a lost session.
+The constructor checks the grammar only. A name that is not a diagnostic is
+refused when the model is created, with a :class:`~rdb.RdbSetupError` that
+suggests the nearest one.
 
 ``Diagnostics(enabled=False)`` is the off switch, and the reason the object
 exists: with no ``diagnostics=`` at all the Fortran defaults leave output on,
 writing to a relative ``./output/`` path. ``output_dir``, ``status_interval``
 and ``log_level`` are applied even when disabled, because they are console
 and output plumbing rather than diagnostic selection.
-
-.. note::
-
-   ``Diagnostics(...).apply()`` also sets ``[output] output_to_file`` for
-   parity with the hand-written escape hatch, which emits a
-   ``RdbDeadKnobWarning`` — that knob is dead on the ocean path. The warning
-   is accurate and harmless; ``[ocean.diag] enabled`` is the gate that
-   actually does the work.
 
 Reading a diagnostic out of memory
 ----------------------------------
@@ -1285,31 +1433,52 @@ reliable first-run stumble, which is what this object is for.
 It does not scale ``dt_fixed``, which is always seconds — the same trap the
 config has, carried over unchanged.
 
-:class:`rdb.Restart` sets the restart half of ``[output]`` without
-dropping to the escape hatch:
+:class:`rdb.Restart` writes restarts while the model runs, and starts a model
+from one. In the first script:
 
 .. code-block:: python
 
    from rdb.diagnostics import Restart
-   Restart(every=86400.0, file="tasman_restart.nc")
+   model = rdb.Model(..., restart=Restart(every=30 * 86400.0))
+   model.run(until=365 * 86400.0)
+   model.write_restart("year1.nc")
+   model.close()
 
-Restart is the thinnest part of this interface, and it is worth being plain
-about why.
+and in the next one, with every other argument the same:
 
-Writing a restart *from a live handle* has no entry point at all.
-``model.write_restart()`` raises :class:`~rdb.RdbUnsupportedError` naming the
-gap rather than quietly doing nothing. The same is true of
-``model.write_diagnostics()``: the diagnostic cadence already runs inside
-``step()``, but the C ABI exposes no way to force an out-of-cadence write, so
-set ``every=`` small enough that the cadence covers what you need.
+.. code-block:: python
 
-**Warm-starting from a restart file is not wired through this path.** The C
-ABI's create routine deliberately does not pass ``restart_file`` through to
-the setup chain — its own comment says so, in as many words, and calls it a
-future phase's concern. ``Restart(file=...)`` writes the knob, and the knob
-is carried in the config text faithfully, but a model created from Python
-starts from its initial condition. Restarting a run is a job for the ``rdb``
-executable today.
+   model = rdb.Model(..., restart=Restart(file="year1.nc"))
+   model.time                               # 365 * 86400.0
+   model.run(until=2 * 365 * 86400.0)
+
+``every=`` is in simulated seconds whatever ``time_unit`` says. It writes
+``<output_dir>/restart_rank_000000.nc`` during ``step()``, each write
+replacing the last. ``model.write_restart(path)`` writes one on demand, to
+that same file when ``path`` is left out. ``close()`` writes nothing, so end a
+run you mean to continue with ``write_restart()``.
+
+The resumed run matches the uninterrupted one bit for bit, and ``model.time``
+and ``model.step_count`` continue. Files are interchangeable with those of the
+``rdb`` executable. Four things to know:
+
+- **Give the forcing again.** The file holds the model state, not what the
+  script put in: call ``model.set_wind(...)`` and write ``Q_heat`` and
+  ``Q_salt`` after a resume. Forcing given through the configuration needs
+  nothing.
+- **A restart replaces the initial state.** An initial condition the
+  configuration builds is overwritten by the file. One given as arrays (staged
+  ``h``, ``u``, ``v`` or tracers) is refused together with ``file=``.
+- **A mismatch raises.** A file of another grid, vertical coordinate or set of
+  tracers is a :class:`~rdb.RdbRestartError`; one that is missing or
+  unreadable is a :class:`~rdb.RdbIOError`.
+- **Tracer intervals must be complete.** With ``dt_tracer_advect_ratio > 1``,
+  the ``every=`` write waits for the step that closes the interval, and
+  ``write_restart()`` raises :class:`~rdb.RdbSetupError` inside one.
+
+``Diagnostics(status_interval=)`` prints the conservation errors and the
+estimated remaining time as the model steps, in the format of the ``rdb``
+executable. Without it the console stays quiet.
 
 
 Error handling
@@ -1414,8 +1583,12 @@ The hierarchy
    * - ``RdbUnsupportedError``
      - —
      - A real concept with no Roundabout analogue, or a deliberate refusal —
-       ``z=``, ``Topology.FLAT``, partial slicing without numpy,
-       ``write_restart()``.
+       ``z=``, ``Topology.FLAT``, mask indexing without numpy,
+       ``write_diagnostics()``.
+   * - ``UnknownKnobError``
+     - 1
+     - A misspelt knob or group assigned on a ``Config``. Also an
+       ``AttributeError``.
    * - ``ConfigConflictError``
      - —
      - Two curated objects set the same knob to different values, or an
@@ -1506,7 +1679,7 @@ no communicator argument, no rank query, and no decomposition control.
 deliberately not exposed. A multi-rank run is a job for the ``rdb``
 executable and a config.
 
-**The GPU build works.** This was verified rather than assumed: the NVHPC
+**The GPU build works,** checked with an earlier version of this interface: the NVHPC
 GPU ``.so`` does ``dlopen`` from stock CPython, ``acc_init`` creates a CUDA
 context inside the loaded library and sees the devices, and a ``do
 concurrent`` device kernel with Fortran I/O in it runs under a CPython main.
@@ -1514,21 +1687,10 @@ No Fortran main is needed. The lazy-sync design above is what makes that
 worth doing — state stays device-resident, and a transfer happens only where
 a script actually reads.
 
-**No restart or out-of-cadence diagnostic write from a live handle.** The C
-ABI has no entry point for either. Both raise
-:class:`~rdb.RdbUnsupportedError` naming the gap. Restart and diagnostic
-output are config-driven: set them before ``create()``.
-
-**No grid coordinates.** ``field.nodes()`` raises — the C ABI exposes no
-longitude/latitude accessor yet. Derive coordinates from ``grid_info`` and
-the grid object's own parameters.
-
-**No passive-tracer registration from Python.** The registry is locked by the
-device map, so a tracer must be registered before ``enter_data``, which is
-why tracers are a constructor argument rather than a method. The shipped
-packages — ``IdealAge``, ``PseudoSalt`` — are reachable;
-``PassiveTracer(...)`` for an arbitrary new name raises, since it needs a
-Fortran-side entry point that does not exist yet.
+**No out-of-cadence diagnostic write.** The diagnostic cadence runs inside
+``step()``, and the C ABI has no way to force a write between two:
+``model.write_diagnostics()`` raises :class:`~rdb.RdbUnsupportedError`. Set
+``every=`` small enough to cover what you need.
 
 **No vertical grid input, in any form.** Not a limitation of this layer —
 Roundabout itself has none. See `Grids, geometry and topology`_.
@@ -1537,12 +1699,14 @@ Roundabout itself has none. See `Grids, geometry and topology`_.
 ``model.config`` after ``create()`` changes a record, not a solver. Close the
 model and build another.
 
-**Errors in the Fortran are mostly, but not entirely, returnable.** The setup
-chain was converted to return status codes, which is what makes the typed
-hierarchy above possible. A few paths — notably some branches of the
-diagnostic spec parser — still ``error stop``, and from inside CPython that
-takes the interpreter down without a traceback. Where such a path was
-reachable from a plausible mistake, the Python layer duplicates the *grammar*
-check in front of it (see `Configuring the stream`_) so the mistake raises
-instead. If a script dies with no Python traceback at all, that is the
-signature.
+**A run that blows up does not raise.** The model resets values that are not
+finite, prints ``[nan-catch]`` with the step, and continues. Watch a number in
+a long run, for example ``max(abs(...))`` of a velocity or
+``model.kinetic_energy`` in the callback of ``run()``, and stop when it leaves
+its range.
+
+**A few Fortran errors still end the process.** Creating a model reports its
+failures as exceptions, and so does a file that is missing or cannot be
+created. Checks deep inside a kernel, and a NetCDF failure halfway through a write (a full
+disk), still ``error stop``, which takes the interpreter down with a message on
+the console and no Python traceback.

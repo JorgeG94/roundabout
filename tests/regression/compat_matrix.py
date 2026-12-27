@@ -399,6 +399,7 @@ AXES = [
         ("ts", {}),
         ("ideal_age", {"ocean_tracers_nml": {"enable_ideal_age": True}}),
         ("pseudo_salt", {"ocean_tracers_nml": {"enable_pseudo_salt": True}}),
+        ("passive", {"ocean_tracers_nml": {"passive": "dye: kg m-3: 1.0"}}),
     ]),
     ("pgf", [
         ("mont", {"ocean_pgf_nml": {"form": "mont"}}),

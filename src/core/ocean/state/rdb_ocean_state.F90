@@ -49,6 +49,8 @@ module rdb_ocean_state
    use rdb_ocean_mle, only: ocean_mle_t
    use rdb_ocean_obc, only: ocean_obc_t
    use rdb_ocean_p_surf, only: ocean_p_surf_t
+   use rdb_ocean_passive_tracers, only: ocean_passive_tracers_register, ocean_passive_tracers_seed, &
+                                        parse_passive_tracers, passive_tracer_t
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
    use rdb_ocean_pressure_force, only: ocean_pressure_force_t, parse_opgf_variant, &
                                        OPGF_VARIANT_MONT, OPGF_VARIANT_FV_LITE, &
@@ -364,6 +366,9 @@ module rdb_ocean_state
          !! MOM6 `USE_IDEAL_AGE_TRACER`. Set by the driver from cfg BEFORE `init(grid)` so the
          !! multilayer state registers the age tracer at index 3; per-step aging + surface reset
          !! is then called by the dyn step driver.
+      type(passive_tracer_t), allocatable :: passive(:)
+         !! `[ocean.tracers] passive`. Set by the driver from cfg BEFORE `init(grid)`, like
+         !! `enable_pseudo_salt`; unallocated: none.
       integer :: n_load_tracers = 0
          !! `[ocean.tracers] n_load_tracers` (benchmark load tracers). Set by the driver from cfg
          !! BEFORE `init(grid)`, like `enable_pseudo_salt`.
@@ -600,8 +605,9 @@ contains
          call this%wombatlite%init()
          if (this%wombatlite%enable) call ocean_wombatlite_register(this%multilayer, grid, this%wombatlite)
          call this%wombatlite%alloc(grid, this%multilayer%nz_ml)
-         ! Last tracer: the others keep their registry positions, hence their restart tags.
+         ! Last tracers: the others keep their registry positions, hence their restart tags.
          if (this%ice_frazil%enable) call ice_frazil_suspended_register(this%ice_frazil, this%multilayer, grid)
+         if (allocated(this%passive)) call ocean_passive_tracers_register(this%passive, this%multilayer, grid)
          call this%dyn%init(grid, nz_ml=this%multilayer%nz_ml)
       else
          call this%dyn%init(grid)
@@ -733,6 +739,10 @@ contains
       type(config_t), intent(in) :: cfg
       type(hgrid_t), intent(in) :: grid
 
+      character(len=:), allocatable :: reason
+         !! Empty: `validate_config` has refused a list that does not parse.
+
+      call parse_passive_tracers(cfg%ocean%tracers%passive, this%passive, reason)
       this%multilayer%nz_ml = cfg%nz_layers
       this%enable_ideal_age = cfg%ocean%tracers%enable_ideal_age
       this%enable_pseudo_salt = cfg%ocean%tracers%enable_pseudo_salt

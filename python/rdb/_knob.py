@@ -1,9 +1,8 @@
-"""P4 -- the descriptor machinery behind the generated config layer.
+"""The descriptor machinery behind the generated config layer.
 
 Hand-written and stable; ``python/rdb/_config_generated.py`` (generated
 by ``tools/gen_python_config.py`` from the live ``nml_schema_t``, which
-now covers every config group including ``[ocean.bc]`` since its
-P4.5 schema migration) imports from here.
+now covers every config group including ``[ocean.bc]``) imports from here.
 
 Two rules make this non-drifting:
 
@@ -21,14 +20,17 @@ Two rules make this non-drifting:
    as :class:`~rdb._errors.ConfigValidationError` through the error ring
    when the composed config reaches ``read_config_from_toml_string``.
 
-Stdlib only -- no numpy (P3/P4 rule; see ``_ffi.py``'s module docstring).
+Stdlib only -- no numpy (see ``_ffi.py``'s module docstring).
 """
 
 from __future__ import annotations
 
+import difflib
+import os
+import sys
 import warnings
 
-from ._errors import ConfigParseError
+from ._errors import ConfigParseError, UnknownKnobError
 
 
 class RdbDeadKnobWarning(UserWarning):
@@ -73,12 +75,12 @@ class _KnobDescriptor:
         return obj.__dict__.get(self._attr, MISSING)
 
     def __set__(self, obj, value):
-        value = self._validate(value)
+        value = self._validate(_plain(value))
         if self.dead_on_ocean_path:
             warnings.warn(
                 f"{self.name!r} ({self.doc}) has no effect on the ocean "
                 f"path: {self.dead_on_ocean_path}",
-                RdbDeadKnobWarning, stacklevel=2)
+                RdbDeadKnobWarning, stacklevel=_caller_level())
         obj.__dict__[self._attr] = value
         explicit = obj.__dict__.setdefault("_explicit", [])
         if self.name not in explicit:
@@ -97,6 +99,12 @@ def _toml_str(value) -> str:
     return f'"{esc}"'
 
 
+def suggest(name, known) -> str:
+    """`` -- did you mean 'x'?`` for the closest of `known`, else ``""``."""
+    near = difflib.get_close_matches(name, list(known), n=1)
+    return f" -- did you mean {near[0]!r}?" if near else ""
+
+
 class _Missing:
     """Sentinel type for an unset knob. A single instance (`MISSING`) is
     used everywhere; identity comparison (`is MISSING`), never equality."""
@@ -109,6 +117,30 @@ class _Missing:
 
 
 MISSING = _Missing()
+
+
+_PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _caller_level():
+    """The `stacklevel` for a warning raised by the calling function that
+    names the first line outside this package: the user's, also when a
+    curated object sets the knob for them."""
+    level, frame = 1, sys._getframe(1)
+    while frame.f_back is not None and os.path.dirname(
+            os.path.abspath(frame.f_code.co_filename)) == _PACKAGE_DIR:
+        level, frame = level + 1, frame.f_back
+    return level
+
+
+def _plain(value):
+    """`value` as the Python type a config text can hold: a numpy scalar or
+    0-d array becomes its Python number, a path its string."""
+    if isinstance(value, os.PathLike):
+        return os.fspath(value)
+    if getattr(value, "shape", None) == () and hasattr(value, "item"):
+        return value.item()
+    return value
 
 
 def _require_number(name, value, kind):
@@ -288,7 +320,7 @@ class RealArray(_KnobDescriptor):
                 f"key '{self.name}' accepts at most {self.size} values, "
                 f"got {len(values)}")
         out = []
-        for i, v in enumerate(values):
+        for v in map(_plain, values):
             _require_number(self.name, v, "real")
             out.append(float(v))
         return tuple(out)
@@ -308,6 +340,26 @@ class Group:
 
     _group: str = ""
     _table: str = ""
+
+    def __setattr__(self, name, value):
+        # Without this a misspelt knob would become a plain attribute that
+        # never reaches the config text.
+        if not name.startswith("_") and not hasattr(
+                getattr(type(self), name, None), "kind"):
+            known = [n for n in vars(type(self))
+                     if hasattr(getattr(type(self), n), "kind")]
+            raise UnknownKnobError(
+                f"[{self._table}] has no knob {name!r}"
+                + suggest(name, known))
+        object.__setattr__(self, name, value)
+
+    def _adopt(self, name, value):
+        """Record an already validated `value` for knob `name`, without the
+        dead-knob warning its first assignment gave."""
+        self.__dict__[getattr(type(self), name)._attr] = value
+        explicit = self.__dict__.setdefault("_explicit", [])
+        if name not in explicit:
+            explicit.append(name)
 
     def _explicit_names(self):
         """Knob names assigned on THIS instance, in assignment order."""

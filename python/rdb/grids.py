@@ -1,9 +1,9 @@
-"""P5 D2.1/D2.2/D2.3 -- topology, grids, and the immersed bottom (bathymetry).
+"""Topology, grids, and the immersed bottom (bathymetry).
 
-Every class here is a WRITER over the P4 generated `Config` (D2.0 rule 1):
+Every class here is a WRITER over the generated `Config`:
 its only effect is `.apply(config)` setting named knobs, or -- for the one
 array-shaped object, `Bathymetry` -- carrying a normalised interior array
-plus enough metadata for `rdb._compose` to stage it through the P2.5
+plus enough metadata for `rdb._compose` to stage it through the
 pending/finalize window. This module states the mapping
 and the guards, not the rationale.
 
@@ -15,6 +15,7 @@ without ever importing numpy itself).
 from __future__ import annotations
 
 import enum
+import math
 import warnings
 from pathlib import Path
 
@@ -33,21 +34,21 @@ def _reject_z(z):
             "z= is not supported: Roundabout has no explicit vertical-grid "
             "input in any form (no interface list) -- only nz_layers + "
             "vcoord_type + scalar family parameters. Use nz= (on the grid's "
-            "`size`) and vcoord= (on Model(...)) instead. See D6.4.")
+            "`size`) and vcoord= (on Model(...)) instead.")
 
 
 class Topology(enum.Enum):
     """Per-dimension domain topology (mirrors Oceananigans Periodic/Bounded).
 
     PERIODIC wraps BOTH edges by construction (the config's per-edge
-    'periodic' spelling collapses to this single per-dimension flag,
-    D2.1). BOUNDED has two physical ends; what happens there is a
+    'periodic' spelling collapses to this single per-dimension
+    flag). BOUNDED has two physical ends; what happens there is a
     `boundaries=` condition, set separately on `Model(...)`.
 
     There is no FLAT -- Oceananigans' Flat is compile-time dispatch to
     zero/identity operators; Roundabout's ny=1 still runs live differencing.
     The string "flat" (any case) in a topology tuple raises
-    RdbUnsupportedError (D6.5).
+    RdbUnsupportedError.
     """
     PERIODIC = "periodic"
     BOUNDED = "bounded"
@@ -63,8 +64,7 @@ def _check_topology(topology):
                 "Topology.FLAT has no analogue: Oceananigans' Flat is "
                 "compile-time dispatch to zero/identity operators; "
                 "Roundabout's ny=1 (or nx=1) still runs live differencing "
-                "kernels. Use a size-1 dimension with BOUNDED, not Flat. "
-                "See D6.5.")
+                "kernels. Use a size-1 dimension with BOUNDED, not Flat.")
         if isinstance(t, Topology):
             out.append(t)
         else:
@@ -75,12 +75,12 @@ def _check_topology(topology):
 
 def required_halo(*, periodic=False, pv_advection="centered",
                    tracer_recon="ppm", north_fold=False, decomposed=False,
-                   kappa_shear_at_vertex=False) -> int:
+                   kappa_shear_at_vertex=False, cice=False) -> int:
     """Minimum `nghost` for this grid + numerics -- max() over every rule,
     queried directly from the Fortran (`rdb_ocean_required_halo`, a
     stateless ABI call, no handle needed) so this NEVER re-implements the
-    six scattered minimum-nghost rules in Python, where they would drift
-    (D2.2). `halo=None` on a grid derives through this; `halo=` given and
+    scattered minimum-nghost rules in Python, where they would drift
+    `halo=None` on a grid derives through this; `halo=` given and
     short raises, naming the binding rule.
     """
     lib = _ffi.get_lib()
@@ -88,7 +88,8 @@ def required_halo(*, periodic=False, pv_advection="centered",
     tr = tracer_recon.encode("utf-8")
     return lib.rdb_ocean_required_halo(
         pv, len(pv), tr, len(tr), int(bool(periodic)), int(bool(north_fold)),
-        int(bool(decomposed)), int(bool(kappa_shear_at_vertex)))
+        int(bool(decomposed)), int(bool(kappa_shear_at_vertex)),
+        int(bool(cice)))
 
 
 class _GridBase:
@@ -113,12 +114,12 @@ class RectilinearGrid(_GridBase):
     axis_units="meters", radius=None)``
 
     ``size=(nx, ny, nz)`` -- nz is a LAYER COUNT (-> `[nonhydrostatic]
-    nz_layers`), not an interface list (D6.4). Give exactly one of
+    nz_layers`), not an interface list. Give exactly one of
     ``extent=(Lx, Ly[, Lz])`` or ``x=(lo, hi), y=(lo, hi)`` -- in
     METRES under the default ``axis_units="meters"``, in DEGREES under
     ``axis_units="degrees"`` (see below; a non-zero ``x=``/``y=`` origin
-    is recorded for `repr()` only -- Roundabout's cartesian metric has no
-    origin). Both route to ``[ocean.grid] len_lon=Lx, len_lat=Ly``,
+    only shifts what ``field.nodes()`` returns -- Roundabout's cartesian
+    metric has no origin). Both route to ``[ocean.grid] len_lon=Lx, len_lat=Ly``,
     from which the Fortran itself derives ``dx``/``dy`` -- this object
     never computes them, so there is one source of truth for the
     derivation. ``Lz`` (from a 3-element ``extent``), if given, is
@@ -177,6 +178,15 @@ class RectilinearGrid(_GridBase):
             raise ValueError("give extent=(Lx, Ly[, Lz]) or x=(lo, hi), "
                               "y=(lo, hi)")
         self.len_lon, self.len_lat = Lx, Ly
+
+    @property
+    def origin_m(self):
+        """The ``x=``, ``y=`` start in metres; (0, 0) with ``extent=``."""
+        unit = {"meters": 1.0, "km": 1000.0,
+                "degrees": math.radians(
+                    6.378e6 if self.radius is None else self.radius)}
+        x0, y0 = self.origin or (0.0, 0.0)
+        return (x0 * unit[self.axis_units], y0 * unit[self.axis_units])
 
     def apply(self, config):
         config.ocean_grid.grid_config = "cartesian"
@@ -301,44 +311,63 @@ class TripolarGrid(_GridBase):
 
 
 class SupergridGrid(_GridBase):
-    """MOM6 mosaic-backed grid. -> `grid_config="supergrid"`.
+    """A curvilinear or stretched grid, from a MOM6 mosaic file or arrays.
 
-    ``SupergridGrid(*, size, file, halo=None, z=None)``
+    ``SupergridGrid(*, size, file=None, x=None, y=None, dx=None, dy=None,
+    area=None, topology=(BOUNDED, BOUNDED), north_fold=False, halo=None)``
 
-    The in-memory array form (`x, y, dx, dy, area` arrays, the ONLY route
-    to a stretched horizontal mesh) needs
-    `metrics_assemble_from_supergrid_arrays`
-    (`rdb_ocean_metrics.F90:1061`) exported past `private` -- a one-line
-    Fortran change out of scope for this (pure-Python) phase, so it raises
-    here. Only `file=` works today.
+    ``file=`` reads a mosaic NetCDF (`grid_config="supergrid"`). The array
+    form is the same supergrid in memory, at twice the resolution of the
+    model, for ``size=(nx, ny, nz)``:
+
+    - ``x``, ``y``: longitude and latitude in degrees, (2nx+1, 2ny+1);
+    - ``dx``: metres along x, (2nx, 2ny+1); ``dy``: along y, (2nx+1, 2ny);
+    - ``area``: m^2, (2nx, 2ny).
+
+    A global grid takes ``topology=(PERIODIC, BOUNDED)``, and
+    ``north_fold=True`` when its last row is a tripolar seam.
     """
 
     def __init__(self, *, size, file=None, x=None, y=None, dx=None, dy=None,
-                 area=None, halo=None, z=None):
+                 area=None, topology=(Topology.BOUNDED, Topology.BOUNDED),
+                 north_fold=False, halo=None, z=None):
         _reject_z(z)
-        if any(v is not None for v in (x, y, dx, dy, area)):
-            raise RdbUnsupportedError(
-                "SupergridGrid's in-memory array form needs "
-                "metrics_assemble_from_supergrid_arrays "
-                "(rdb_ocean_metrics.F90:1061) exported past `private` -- a "
-                "one-line Fortran change not made in this (pure-Python) "
-                "phase. Use file= (a MOM6 mosaic NetCDF) instead.")
-        if file is None:
-            raise ValueError("SupergridGrid requires file=")
-        p = Path(file)
-        if not p.is_file():
-            raise RdbIOError(f"supergrid file not found: {file}")
         if len(size) != 3:
             raise ValueError("size must be (nx, ny, nz)")
         self.nx, self.ny, self.nz = size
-        self.file = str(p)
-        self.requested_halo = halo
-        self.periodic_x = False
+        arrays = (x, y, dx, dy, area)
+        given = [a is not None for a in arrays]
+        if (file is not None) == any(given) or any(given) != all(given):
+            raise ValueError("SupergridGrid takes file= or all five arrays "
+                             "x=, y=, dx=, dy=, area=")
+        self.file = self.metrics = None
+        if file is not None:
+            if not Path(file).is_file():
+                raise RdbIOError(f"supergrid file not found: {file}")
+            self.file = str(file)
+        else:
+            self.metrics = (x, y, dx, dy, area, 2 * self.nx + 1,
+                            2 * self.ny + 1, 2 * self.nx, 2 * self.ny)
+        self.topology = _check_topology(topology)
+        self.periodic_x = self.topology[0] is Topology.PERIODIC
         self.periodic_y = False
+        if self.topology[1] is Topology.PERIODIC:
+            raise RdbUnsupportedError(
+                "PERIODIC latitude is not representable on a SupergridGrid; "
+                "a global grid closes in the north with north_fold=True")
+        self.tripolar_fold = bool(north_fold)
+        if self.tripolar_fold and not self.periodic_x:
+            raise ValueError("north_fold=True needs "
+                             "topology=(PERIODIC, BOUNDED)")
+        self.requested_halo = halo
+        self.forced_edges = ({"west": "periodic", "east": "periodic",
+                              "north": "tripolar_fold"}
+                             if self.tripolar_fold else {})
 
     def apply(self, config):
-        config.ocean_grid.grid_config = "supergrid"
-        config.ocean_grid.supergrid_file = self.file
+        if self.file is not None:
+            config.ocean_grid.grid_config = "supergrid"
+            config.ocean_grid.supergrid_file = self.file
         config.grid.nx = self.nx
         config.grid.ny = self.ny
         config.nonhydrostatic.nz_layers = self.nz
@@ -363,7 +392,7 @@ class Bathymetry:
     never by the caller.
 
     ``convention`` is REQUIRED, no default -- the single most dangerous
-    argument in this API (D6.2): ``"depth_positive_down"`` is Roundabout's own
+    argument in this API: ``"depth_positive_down"`` is Roundabout's own
     ``%barotropic%b`` (a 4000 m deep cell is +4000.0);
     ``"height_positive_up"`` is GEBCO/ETOPO/Oceananigans (the same cell is
     -4000.0). Getting this backwards makes every cell read as land -- a
@@ -382,7 +411,7 @@ class Bathymetry:
         if convention not in _CONVENTIONS:
             raise ValueError(
                 f"convention must be one of {_CONVENTIONS!r} (no default "
-                f"exists -- see D6.2), got {convention!r}")
+                f"exists), got {convention!r}")
         self.convention = convention
         self.land_threshold = land_threshold
         self.minimum_depth = minimum_depth
@@ -394,6 +423,11 @@ class Bathymetry:
         self.nx, self.ny = shape
 
         flat = _ffi.flatten_nested(depth, shape)
+        n_bad = sum(not math.isfinite(v) for v in flat)
+        if n_bad:
+            raise ValueError(
+                f"bathymetry has {n_bad} cell(s) that are NaN or infinite; "
+                f"give land cells a depth of 0")
         if convention == "height_positive_up":
             flat = [-v for v in flat]
 
@@ -415,7 +449,7 @@ class Bathymetry:
                 f"convention={convention!r} (median depth {median!r} m, "
                 f"land_threshold={land_threshold} m). This is almost "
                 f"always the sign convention read backwards -- try "
-                f"convention={other!r}. See D6.2.")
+                f"convention={other!r}.")
         if wet_fraction < 0.01:
             warnings.warn(
                 f"Bathymetry: only {wet_fraction * 100:.3f}% wet cells "

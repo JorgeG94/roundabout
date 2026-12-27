@@ -28,7 +28,7 @@ module rdb_ocean_console
    implicit none
    private
 
-   public :: ocean_console_t, format_startup_detail, format_startup_real
+   public :: ocean_console_t, format_startup_detail, format_startup_real, print_status_heading
 
    type :: ocean_console_t
       !! Console state: the reference snapshot, the cadence and the running counters.

@@ -122,6 +122,7 @@ FEATURES = {
     # tracers
     "ideal_age": ("ideal age", lambda n: bool(_g(n, "ocean_tracers_nml", "enable_ideal_age", False))),
     "pseudo_salt": ("pseudo-salt", lambda n: bool(_g(n, "ocean_tracers_nml", "enable_pseudo_salt", False))),
+    "passive": ("passive tracers", lambda n: bool(_g(n, "ocean_tracers_nml", "passive", ""))),
     # PGF / EOS
     "pgf_mont": ("Montgomery PGF", lambda n: _g(n, "ocean_pgf_nml", "form", "mont") == "mont"),
     "pgf_fv_mom6": ("FV-MOM6 PGF", lambda n: _g(n, "ocean_pgf_nml", "form", "mont") == "fv_mom6"),
@@ -599,6 +600,7 @@ VALUE_PATHS.update({
     ("tracers", "ts"): ["src/core/rdb_tracer.F90"],
     ("tracers", "ideal_age"): ["src/core/rdb_tracer.F90", "src/tracer/rdb_ocean_ideal_age.F90"],
     ("tracers", "pseudo_salt"): ["src/core/rdb_tracer.F90", "src/tracer/rdb_ocean_pseudo_salt.F90"],
+    ("tracers", "passive"): ["src/core/rdb_tracer.F90", "src/tracer/rdb_ocean_passive_tracers.F90"],
     ("pgf", "mont"): list(_PGF),
     ("pgf", "fv_mom6"): list(_PGF),
     ("pgf", "fv_mom6_plm"): _PGF + ["src/pressure_force/rdb_ocean_pgf_reconstruct.F90"],

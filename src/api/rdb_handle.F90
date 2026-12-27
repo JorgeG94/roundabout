@@ -8,8 +8,13 @@ module rdb_handle
    use rdb_config, only: config_t
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
+   use rdb_ocean_console, only: ocean_console_t
    use rdb_ocean_engine, only: ocean_engine_t
    use rdb_ocean_state, only: ocean_state_t
+#ifndef RDB_NO_NETCDF
+   use rdb_restart_schedule, only: restart_schedule_t
+#endif
+   use rdb_sim_clock, only: sim_clock_t
    implicit none
    private
 
@@ -46,7 +51,17 @@ module rdb_handle
       type(ocean_state_t), pointer :: state => null()
       integer :: n_inner = 0
          !! Mirrors `engine%n_inner`; the C ABI requires it to resolve to >= 1.
-      real(wp) :: t_current = 0.0_wp
+      type(sim_clock_t) :: clock
+         !! Model time and outer step, from the restart file on a warm start.
+      type(ocean_console_t) :: console
+         !! Status and conservation lines; reports only when `[logging] status_interval > 0`.
+#ifndef RDB_NO_NETCDF
+      type(restart_schedule_t) :: restarts
+         !! `[output] restart_interval` cadence and the default restart filename.
+#endif
+      logical :: has_lonlat = .false.
+         !! The grid has longitudes and latitudes: any `grid_config` but Cartesian, or a staged
+         !! supergrid.
       logical :: is_initialised = .false.
          !! True once create() has completed device mapping. `step`/
          !! `get_*` reject a handle that never got this far.
@@ -57,8 +72,7 @@ module rdb_handle
          !! True between `ocean_state_enter_data` and `ocean_state_exit_data`
          !! — tells `destroy` whether an exit_data pairing is owed.
       logical :: host_is_current = .true.
-         !! P2 lazy-sync gate (`docs/ocean_python_api_plan.md`,
-         !! `06_python_surface_design.md` D3.4): true iff the HOST copies of
+         !! Lazy-sync gate: true iff the HOST copies of
          !! the API-exposed prognostic/forcing arrays match the (possibly
          !! more advanced) device copies. `rdb_ocean_step` clears it
          !! unconditionally — it does not sync; `rdb_ocean_refresh_host`

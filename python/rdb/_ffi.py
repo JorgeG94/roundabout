@@ -6,9 +6,10 @@ raw ``ctypes`` pointers; ``_field.py`` turns them into Python-usable views
 (including an ``__array_interface__`` dict that numpy can consume without
 this module ever importing it).
 
-Library discovery order (first hit wins), per the P3 spec:
+Library discovery order (first hit wins):
 
-  1. ``RDB_LIB`` environment variable — explicit path to the .so.
+  1. ``RDB_LIB`` environment variable — explicit path to the .so. If it is
+     set, nothing else is tried: a path that does not exist is an error.
   2. The build tree: ``build_shared/librdb_core.so`` next to the repo
      root (also probes any other ``build*/`` directory, so a differently
      named shared build is still found).
@@ -54,16 +55,20 @@ BATHY_HEIGHT_POSITIVE_UP = 2
 
 _LIB_NAME = "librdb_core.so"
 
+#: `RDB_OCEAN_ABI_VERSION` of include/rdb_ocean.h, which these prototypes
+#: follow. A library of another version is refused at load.
+ABI_VERSION = 1
+
 
 class LibraryNotFoundError(FileNotFoundError):
     """Raised when no usable librdb_core.so can be located."""
 
 
-def _candidate_paths():
-    env = os.environ.get("RDB_LIB")
-    if env:
-        yield Path(env)
+class LibraryVersionError(ImportError):
+    """The library found was built from another version of the source."""
 
+
+def _candidate_paths():
     # python/rdb/_ffi.py -> repo root is two parents up.
     repo_root = Path(__file__).resolve().parents[2]
     yield repo_root / "build_shared" / _LIB_NAME
@@ -71,6 +76,8 @@ def _candidate_paths():
         yield cand
     for cand in sorted(repo_root.glob(f"build*/*/{_LIB_NAME}")):
         yield cand
+    # `cmake --install` puts the package in <libdir>/python.
+    yield repo_root / _LIB_NAME
 
 
 def _loader_search():
@@ -86,6 +93,13 @@ def _loader_search():
 def find_library() -> str:
     """Locate librdb_core.so. Raises LibraryNotFoundError with a clear
     account of every location that was tried."""
+    env = os.environ.get("RDB_LIB")
+    if env:
+        if Path(env).is_file():
+            return env
+        raise LibraryNotFoundError(
+            f"RDB_LIB is set to {env!r}, which is not a file. Correct it, "
+            f"or unset it to search the build directories.")
     tried = []
     for cand in _candidate_paths():
         tried.append(str(cand))
@@ -107,6 +121,20 @@ def find_library() -> str:
     )
 
 
+def _check_abi(cdll, path):
+    """Refuse a library whose C interface is not the one declared here."""
+    try:
+        version = cdll.rdb_ocean_abi_version()
+    except AttributeError:
+        version = 0
+    if version != ABI_VERSION:
+        raise LibraryVersionError(
+            f"{path} has version {version} of the C interface and this "
+            f"Python package needs {ABI_VERSION}. Rebuild the library from "
+            f"the same source as the package, or point RDB_LIB at one that "
+            f"was.")
+
+
 class _Lib:
     """Lazily-loaded, module-singleton wrapper around the CDLL handle."""
 
@@ -121,7 +149,9 @@ class _Lib:
         if self._cdll is not None:
             return
         path = find_library()
-        self._cdll = ctypes.CDLL(path)
+        cdll = ctypes.CDLL(path)
+        _check_abi(cdll, path)
+        self._cdll = cdll
         self._path = path
         _declare_prototypes(self._cdll)
         self.wp_bytes = self._cdll.rdb_working_precision()
@@ -157,7 +187,7 @@ def get_lib() -> _Lib:
 
 
 def _read_catalog(size_fn, name_fn, cap=64):
-    """Shared tail for the four P7 catalog getters: call `size_fn()`,
+    """Shared tail for the four catalog getters: call `size_fn()`,
     then `name_fn(i, buf, cap)` for each index, decoding the returned
     name. `size_fn`/`name_fn` are bound ctypes functions (module-level,
     no handle)."""
@@ -175,10 +205,7 @@ def available_diagnostics():
     CANONICAL catalog (``SSH``, ``temperature``, ``u``, ...) plus the
     DERIVED catalog (``vorticity_z``, ``ke_total``, ``mld_density``,
     ...). Static: no live :class:`~rdb.Model` is required, so this
-    can be called before ``create()`` — the biggest remaining
-    discoverability gap the P7 design set out to close (a user
-    previously had no way to learn what they could ask for without
-    reading source).
+    can be called before ``create()``.
 
     Some canonical names are conditionally registered by another
     config group (e.g. ``temperature``/``salinity`` need
@@ -219,10 +246,13 @@ def _declare_prototypes(lib):
     lib.rdb_ocean_step.argtypes = [HANDLE, c_int]
     lib.rdb_ocean_step.restype = c_int
 
+    lib.rdb_ocean_write_restart.argtypes = [HANDLE, c_char_p, c_int]
+    lib.rdb_ocean_write_restart.restype = c_int
+
     lib.rdb_ocean_destroy.argtypes = [HANDLE_OUT]
     lib.rdb_ocean_destroy.restype = c_int
 
-    # ---- P2.5: pre-create geometry injection ----
+    # ---- pre-create geometry injection ----
     lib.rdb_ocean_create_pending.argtypes = [c_char_p, c_int, HANDLE_OUT]
     lib.rdb_ocean_create_pending.restype = c_int
 
@@ -253,7 +283,7 @@ def _declare_prototypes(lib):
     lib.rdb_ocean_create_finalize.restype = c_int
 
     lib.rdb_ocean_required_halo.argtypes = [
-        c_char_p, c_int, c_char_p, c_int, c_int, c_int, c_int, c_int,
+        c_char_p, c_int, c_char_p, c_int, c_int, c_int, c_int, c_int, c_int,
     ]
     lib.rdb_ocean_required_halo.restype = c_int
 
@@ -320,6 +350,13 @@ def _declare_prototypes(lib):
         f.argtypes = _getter_2d
         f.restype = c_int
 
+    lib.rdb_ocean_get_field2d_ptr.argtypes = [
+        HANDLE, c_char_p, c_int, p_void_p, p_int, p_int, p_int]
+    lib.rdb_ocean_get_field2d_ptr.restype = c_int
+
+    lib.rdb_ocean_get_has_lonlat.argtypes = [HANDLE, p_int]
+    lib.rdb_ocean_get_has_lonlat.restype = c_int
+
     # ---- Tracers by name ----
     lib.rdb_ocean_get_tracer_count.argtypes = [HANDLE, p_int]
     lib.rdb_ocean_get_tracer_count.restype = c_int
@@ -372,7 +409,7 @@ def _declare_prototypes(lib):
     lib.rdb_ocean_get_kinetic_energy.argtypes = [HANDLE, p_double]
     lib.rdb_ocean_get_kinetic_energy.restype = c_int
 
-    # ---- P7: diagnostics discoverability. The two catalog-size/-name
+    # ---- diagnostics discoverability. The two catalog-size/-name
     # pairs take NO handle -- they are static build-time information,
     # reachable before create(). ----
     lib.rdb_ocean_derived_catalog_size.argtypes = []
@@ -393,7 +430,7 @@ def _declare_prototypes(lib):
     lib.rdb_ocean_list_diags.argtypes = [HANDLE, c_int, c_char_p, c_int]
     lib.rdb_ocean_list_diags.restype = c_int
 
-    # ---- P7: in-memory diagnostic access ----
+    # ---- in-memory diagnostic access ----
     lib.rdb_ocean_get_diagnostic_ptr.argtypes = [
         HANDLE, c_char_p, c_int, p_void_p, p_int, p_int, p_int, p_int,
     ]
@@ -435,34 +472,26 @@ def read_element(address: int, ctype) -> float:
     return ctype.from_address(address).value
 
 
-def read_flat(address: int, n: int, ctype) -> list:
-    """Read `n` contiguous elements of `ctype` starting at `address` into a
-    flat Python list."""
-    arr_type = ctype * n
-    return list(arr_type.from_address(address))
-
-
 def strided_offset(index, strides):
     """Byte offset for a full integer index tuple, given Fortran strides."""
     return sum(i * s for i, s in zip(index, strides))
 
 
 def nest_flat(flat, shape):
-    """Reshape a flat, Fortran-ordered list into nested Python lists whose
+    """Reshape a flat, Fortran-ordered sequence into nested Python lists whose
     indexing matches numpy's: nested[i][j][k] == flat[i + j*n0 + k*n0*n1]."""
-    if len(shape) == 1:
-        return list(flat)
+    if not shape:
+        return flat[0]
     strides = f_strides(shape, 1)
-    return [_nest_axis(flat, shape, strides, (i,)) for i in range(shape[0])]
+    last, step = shape[-1], strides[-1]
 
+    def rec(axis, off):
+        if axis == len(shape) - 1:
+            return list(flat[off:off + last * step:step])
+        return [rec(axis + 1, off + i * strides[axis])
+                for i in range(shape[axis])]
 
-def _nest_axis(flat, shape, strides, prefix):
-    depth = len(prefix)
-    if depth == len(shape):
-        idx = sum(p * s for p, s in zip(prefix, strides))
-        return flat[idx]
-    n = shape[depth]
-    return [_nest_axis(flat, shape, strides, prefix + (i,)) for i in range(n)]
+    return rec(0, 0)
 
 
 _AI_TYPECODES = {"f8": "d", "f4": "f", "i4": "i", "i8": "q", "u4": "I"}
@@ -580,6 +609,17 @@ def _prod(shape):
     return p
 
 
+def as_scalar(value):
+    """`value` as a float when it is a single number (a Python number or a
+    0-d array, without importing numpy), else None."""
+    if hasattr(value, "__len__") and getattr(value, "shape", None) != ():
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def make_double_array(flat):
     """Copy a flat sequence of floats into a ``c_double`` array."""
     buf = array.array("d", flat)
@@ -592,7 +632,8 @@ def as_double_buffer(value, shape):
     """Return a ctypes object usable as a ``double*`` argument holding
     `value` laid out Fortran-ordered for `shape`.
 
-    Accepted: nested lists/tuples (``value[i][j][k]``), or any object with
+    Accepted: one number (fills the array), nested lists/tuples
+    (``value[i][j][k]``), or any object with
     ``__array_interface__`` (numpy arrays, no numpy import) of dtype
     ``<f8``/``<f4``/``<i4``/``<i8`` and ANY strides.
 
@@ -601,6 +642,9 @@ def as_double_buffer(value, shape):
     is passed by address with no copy; the source is kept alive by the
     returned object. Everything else costs exactly one bulk conversion.
     """
+    scalar = as_scalar(value)
+    if scalar is not None:
+        return make_double_array(array.array("d", [scalar]) * _prod(shape))
     if hasattr(value, "__array_interface__"):
         info = value.__array_interface__
         vshape = tuple(info["shape"])

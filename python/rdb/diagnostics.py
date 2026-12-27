@@ -1,14 +1,8 @@
-"""P5/P7 D2.14 -- output & diagnostics. `[ocean.diag]` + `[output]`.
+"""Output, run length and restarts: `Diagnostics` (`[ocean.diag]` and
+`[output]`), `Duration` (`[time]`) and `Restart`.
 
-Follows the P5 pattern exactly (D2.0 rule 1): a writer over the generated
-config, setting config knobs and nothing else. Exists because P5 deferred
-this object, which left NO way to turn diagnostics off from the curated
-layer except the raw escape hatch (``model.config.ocean_diag.enabled =
-False``) -- and a user who does not know that escape hatch exists gets the
-Fortran defaults: file output ON, writing a relative ``./output/...nc``
-path that does not exist on a fresh checkout (P7 F1, now fixed so it
-raises instead of aborting -- but "raises on every first run" is still a
-worse default than "off unless asked for").
+Without a `Diagnostics` the model's own defaults hold: file output is on and
+writes `./output/`. ``Diagnostics(enabled=False)`` turns it off.
 """
 
 from __future__ import annotations
@@ -56,13 +50,9 @@ def _is_cadence(attr: str) -> bool:
 def _validate_token(token: str) -> str:
     """Mirror `parse_one_spec_token`'s grammar (`rdb_ocean_diag.F90`) so a
     malformed `[ocean.diag] diags` token is a Python ``ValueError`` at
-    ``Diagnostics(...)`` construction, not a Fortran ``error stop`` inside
-    ``create()`` -- `parse_one_spec_token`'s unknown-attribute branch is
-    one of the `configure_ocean_diag` paths P0.1 explicitly did NOT
-    convert to a returnable status (see its "Residual scope" note).  This
-    duplicates the GRAMMAR only (never the dispatch/registration logic,
-    which stays exclusively in Fortran, per D5.5) -- returns the token
-    unchanged, it does not rewrite it.
+    ``Diagnostics(...)`` construction, before any model is built. This
+    duplicates the grammar only: whether the name exists is decided in
+    Fortran, which refuses an unknown one at create.
     """
     parts = token.split(":")
     if not parts[0]:
@@ -153,12 +143,8 @@ class Diagnostics:
     and is skipped when ``enabled=False``.
 
     - ``enabled=False`` is the explicit OFF switch this object exists to
-      provide: sets ``[ocean.diag] enabled = false`` (the actual
-      gate `engine_configure_diag` checks -- ``[output]
-      output_to_file`` is ALSO set for documentation parity with the
-      escape hatch, but is a no-op on the ocean path per the P4
-      dead-knob sweep: it is validated but read nowhere in ``src/``).
-      When ``enabled=False``, every other keyword is ignored (nothing
+      provide: sets ``[ocean.diag] enabled = false``, the gate the
+      model checks. When ``enabled=False``, every other keyword is ignored (nothing
       to configure) rather than silently building unreachable knobs.
     - ``names=`` -- the unified ``[ocean.diag] diags`` token-list
       selection: a single pre-built token string, OR an iterable of
@@ -170,7 +156,10 @@ class Diagnostics:
       A field may appear several times with its own output name:
       ``["vmo:density:mean", "vmo:z:mean:as=vmo_z"]``. That name is
       what ``model.diagnostic(name)`` takes.
-    - ``every=`` -- global output cadence in seconds, ``dt_out``.
+    - ``every=`` -- global output cadence ``dt_out``, in the run's
+      ``time_unit`` (see :class:`Duration`): seconds unless that object
+      names another unit. A cadence inside a token (``"SSH:6h"``) carries
+      its own unit.
     - ``vgrid=`` -- default output vertical grid for layered
       diagnostics: one of ``"layer"``/``"z_fixed"``/``"sigma"``/
       ``"zstar"``/``"density"``.
@@ -196,8 +185,7 @@ class Diagnostics:
       Applied even when ``enabled=False``.
     - ``status_interval=`` -- ``[logging] status_interval``, the
       console ``[stats]`` print cadence, in ``time_unit`` (see
-      :class:`Duration`) -- NOT the same cadence as ``every=``
-      (``[ocean.diag] dt_out``, always seconds). Applied even when
+      :class:`Duration`), like ``every=``. Applied even when
       ``enabled=False``.
     - ``log_level=`` -- ``[logging] log_level``, one of ``"debug"``/
       ``"verbose"``/``"info"``/``"performance"``/``"warning"``/
@@ -244,7 +232,6 @@ class Diagnostics:
         if self.log_level is not None:
             config.logging.log_level = self.log_level
         config.ocean_diag.enabled = self.enabled
-        config.output.output_to_file = self.enabled
         if not self.enabled:
             return
         if self.names is not None:
@@ -271,8 +258,9 @@ class Diagnostics:
 
 
 class Duration:
-    """``Duration(t_end, time_unit="s")`` -> ``[time] t_end`` +
-    ``time_unit``. Pass as ``Model(..., duration=Duration(...))``.
+    """``Duration(t_end, time_unit="s", start_date=None)`` -> ``[time]
+    t_end`` + ``time_unit`` + ``start_date``. ``start_date="1958-01-01"``
+    puts the run on the calendar, which dated forcing files need. Pass as ``Model(..., duration=Duration(...))``.
 
     `t_end`/`time_unit` were previously reachable ONLY through the
     escape hatch (`model.config.time.t_end = ...`). :meth:`Model.run`
@@ -294,31 +282,38 @@ class Duration:
     time-ish curated value in this `Model(...)` is meant to be read in.
     """
 
-    def __init__(self, t_end, time_unit="s"):
+    def __init__(self, t_end, time_unit="s", start_date=None):
         if time_unit not in _TIME_UNITS:
             raise ValueError(
                 f"time_unit must be one of {_TIME_UNITS!r} (mirrors "
                 f"apply_time_unit_cascade's own case list, "
                 f"rdb_config_read.F90 :: apply_time_unit_cascade), got {time_unit!r}")
         self.t_end, self.time_unit = t_end, time_unit
+        self.start_date = start_date
 
     def apply(self, config):
         config.time.t_end = float(self.t_end)
         config.time.time_unit = self.time_unit
+        if self.start_date is not None:
+            config.time.start_date = str(self.start_date)
 
 
 class Restart:
     """``Restart(every=, file=)`` -> ``[output] restart_interval`` /
     ``restart_file``.
 
-    Writing a restart from a live handle has no C-ABI entry point yet
-    (:meth:`~rdb._model.Model.write_restart` raises, naming the
-    same gap) -- this object still lets a curated ``Model`` schedule
-    periodic CONFIG-DRIVEN restart writes without dropping to the
-    escape hatch (``model.config.output.restart_interval = ...``).
+    ``every``: simulated seconds between restarts (always seconds, not
+    ``time_unit``), written while the model steps to
+    ``<output_dir>/restart_rank_000000.nc``, each replacing the last.
+    ``file``: start from this restart instead of the initial condition;
+    time and step count continue from it, and a missing or mismatched file
+    raises. :meth:`~rdb.Model.write_restart` writes one on demand.
     """
 
     def __init__(self, every=None, file=None):
+        if every is not None and not every > 0:
+            raise ValueError(
+                f"Restart(every=) must be positive, got {every!r}")
         self.every = every
         self.file = file
 

@@ -967,6 +967,7 @@ Prognostic-tracer registry switches.
 | `ideal_age_sfc_growth_rate` | `0.0` | 1/s | Exponential growth rate of the ideal-age surface value (0 = constant) |
 | `enable_pseudo_salt` | `false` |  | Register the pseudo-salt verification tracer (diagnostic; seeded to S, given salinity's boundary fluxes) |
 | `n_load_tracers` | `0` |  | BENCHMARK: register N passive tracers seeded from salinity (transport/mixing load; no surface flux, no output) |
+| `passive` | `""` |  | Passive tracers to carry, comma-separated name[:units[:initial]], e.g. 'dye, cfc11: mol m-3: 0.5' (units default 1, initial concentration 0; at most 8). Each is also a diagnostic of its name |
 
 ### [ocean.wombatlite]
 

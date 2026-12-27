@@ -261,6 +261,13 @@ if(RDB_BUILD_SHARED)
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   install(FILES ${PROJECT_SOURCE_DIR}/include/rdb_ocean.h
           DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  # The Python package finds the library one directory up from its own.
+  install(
+    DIRECTORY ${PROJECT_SOURCE_DIR}/python/rdb
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/python
+    FILES_MATCHING
+    PATTERN "*.py"
+    PATTERN "__pycache__" EXCLUDE)
 endif()
 
 # Distributable core linked by the app + FFI: a SHARED .so when requested, else
@@ -306,6 +313,18 @@ add_executable(rdb_cfg_dump ${PROJECT_SOURCE_DIR}/app/cfg_dump.F90)
 target_include_directories(rdb_cfg_dump PRIVATE "${CMAKE_BINARY_DIR}/modules"
                                                 "${RDB_SHARED_INCLUDE_DIR}")
 target_link_libraries(rdb_cfg_dump PRIVATE ${core_dist})
+
+# These tools use no NVHPC CPU math routine, so the linker drops libnvcpumath
+# and the loader finds it through the RPATH of libnetcdff instead. A NetCDF
+# built with an older SDK then supplies the old copy, and libnvc fails to start
+# with "undefined symbol: __nv_mth_has_f16c". Record the library explicitly.
+if(CMAKE_Fortran_COMPILER_ID STREQUAL "NVHPC")
+  foreach(_tool rdb_nml_doc rdb_nml_json rdb_cfg_dump)
+    target_link_options(
+      ${_tool} PRIVATE
+      "LINKER:--push-state,--no-as-needed,-lnvcpumath,--pop-state")
+  endforeach()
+endif()
 
 if(RDB_ENABLE_TESTING)
   add_subdirectory(tests)

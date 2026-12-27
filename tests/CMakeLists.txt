@@ -392,6 +392,7 @@ set(RDB_TESTS
     "test_ocean_hvisc_biharm_stress|test_ocean_hvisc_biharm_stress|collect_ocean_hvisc_biharm_stress_tests|ocean_hvisc_biharm_stress|ocean"
     "test_ocean_ideal_age|test_ocean_ideal_age|collect_ocean_ideal_age_tests|ocean_ideal_age|ocean"
     "test_ocean_fail_loud_dispatch|test_ocean_fail_loud_dispatch|collect_ocean_fail_loud_dispatch_tests|ocean_fail_loud_dispatch|ocean"
+    "test_ocean_passive_tracers|test_ocean_passive_tracers|collect_ocean_passive_tracers_tests|ocean_passive_tracers|ocean"
     "test_ocean_pseudo_salt|test_ocean_pseudo_salt|collect_ocean_pseudo_salt_tests|ocean_pseudo_salt|ocean"
     "test_ocean_wombatlite_registry|test_ocean_wombatlite_registry|collect_ocean_wombatlite_registry_tests|ocean_wombatlite_registry|ocean"
     "test_ocean_eady_ic|test_ocean_eady_ic|collect_ocean_eady_ic_tests|ocean_eady_ic|ocean"
@@ -476,7 +477,7 @@ set(RDB_TESTS
     # rdb_ocean_set_heat_flux / set_salt_flux: held, with the ice's share added
     # once. Own binary: single-live-handle module state in rdb_ocean_api.
     "test_ocean_api_heat_salt_flux|test_ocean_api_heat_salt_flux|collect_ocean_api_heat_salt_flux_tests|ocean_api_heat_salt_flux|ocean"
-    # P2.5 pre-create geometry injection. Own binary: same single-live-handle
+    # Pre-create geometry injection. Own binary: same single-live-handle
     # module-state reasoning as test_rdb_ocean_api/test_ocean_api_p2.
     "test_ocean_geometry_inject|test_ocean_geometry_inject|collect_ocean_geometry_inject_tests|ocean_geometry_inject|ocean"
     # Staged initial state (h/u/v/tracers) in the pending-create window, applied
@@ -592,6 +593,10 @@ set(NETCDF_REQUIRED_TESTS
     test_ocean_periodic_seam_file
     test_ocean_surface_flux_seam
     test_ocean_surface_flux_interval_mean
+    # these two switch [ocean.diag] on in an engine run, which is refused
+    # without NetCDF
+    test_ocean_surface_flux_diags
+    test_ocean_gm_transport_diags
     test_ocean_diag_netcdf
     test_ocean_diag_precision
     test_ocean_diag_calendar

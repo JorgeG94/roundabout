@@ -150,14 +150,14 @@ contains
                           dead_on_ocean_path="accepted and type/range-validated but read "// &
                           "nowhere in src/ -- the ocean path's adaptive-timestep ceiling "// &
                           "comes from the barotropic gravity-wave CFL (auto_n_inner), not "// &
-                          "this knob (found by the P4 dead-knob sweep, 2026-09-10)."))
+                          "this knob"))
       pr => cfg%dt_fixed
       call g%add(nml_real("dt_fixed", pr, "Fixed timestep (0 = adaptive CFL)", units="s"))
       pi => cfg%cfl_interval
       call g%add(nml_int("cfl_interval", pi, "Recompute CFL timestep every N steps", min=1, &
                          dead_on_ocean_path="accepted and range-validated but read nowhere "// &
                          "in src/ -- there is no adaptive-CFL recompute cadence on the ocean "// &
-                         "path to interval-gate (found by the P4 dead-knob sweep, 2026-09-10)."))
+                         "path to interval-gate"))
       ps => cfg%time_unit
       call g%add(nml_string("time_unit", ps, &
                             "Unit for the long-time fields: s/min/hr/day/year"))
@@ -255,7 +255,7 @@ contains
                           dead_on_ocean_path="registered but never copied onto "// &
                           "ocean_state%vcoord -- the ocean path always runs "// &
                           "STRETCH_UNIFORM regardless of this setting "// &
-                          "(rdb_ocean_vcoord.F90:179). See docs/ocean_python_api_plan.md P4.5."))
+                          "(rdb_ocean_vcoord.F90:179)."))
       pr => cfg%zstar_h_min
       call g%add(nml_real("zstar_h_min", pr, "z*-full: vanishing-layer floor", units="m"))
       pi => cfg%zstar_n_surf
@@ -263,8 +263,7 @@ contains
                          "z*-full: number of fine near-surface layers (0 = auto)", min=0, &
                          dead_on_ocean_path="registered but never copied onto "// &
                          "ocean_state%vcoord -- the ocean path always runs n_surf=0 "// &
-                         "regardless of this setting (rdb_ocean_vcoord.F90:182). "// &
-                         "See docs/ocean_python_api_plan.md P4.5."))
+                         "regardless of this setting (rdb_ocean_vcoord.F90:182)."))
       pr => cfg%rho_ref_pressure
       call g%add(nml_real("rho_ref_pressure", pr, &
                           "rho-coord: reference pressure for potential density", units="Pa"))
@@ -385,7 +384,7 @@ contains
                              dead_on_ocean_path="accepted and validated but read nowhere in "// &
                              "src/ -- NetCDF output is gated by RDB_ENABLE_NETCDF at build "// &
                              "time and by the diag/restart registries at run time, not by this "// &
-                             "flag (found by the P4 dead-knob sweep, 2026-09-10)."))
+                             "flag"))
       ps => cfg%output_dir
       call g%add(nml_string("output_dir", ps, "Directory for output files"))
       pr => cfg%restart_interval
@@ -454,12 +453,12 @@ contains
       call g%add(nml_real("inflow_salinity", pr, "Inflow salinity (<0 = zero-gradient)", units="PSU", &
                           dead_on_ocean_path="stored onto tracer_t%tr_inflow via "// &
                           "register_default_tracers but tr_inflow is read nowhere on the "// &
-                          "ocean path (found by the P4 dead-knob sweep, 2026-09-10)."))
+                          "ocean path"))
       pr => cfg%inflow_temperature
       call g%add(nml_real("inflow_temperature", pr, "Inflow temperature (<0 = zero-gradient)", units="degC", &
                           dead_on_ocean_path="stored onto tracer_t%tr_inflow via "// &
                           "register_default_tracers but tr_inflow is read nowhere on the "// &
-                          "ocean path (found by the P4 dead-knob sweep, 2026-09-10)."))
+                          "ocean path"))
       pi => cfg%sponge_width
       call g%add(nml_int("sponge_width", pi, "Sponge layer width in cells", min=0))
       pr => cfg%sponge_strength
@@ -498,18 +497,18 @@ contains
       call g%add(nml_real("S_min", pr, "Lower physical bound for salinity", units="PSU", &
                           dead_on_ocean_path="stored onto tracer_t%tr_min via "// &
                           "register_default_tracers but tr_min is read nowhere on the ocean "// &
-                          "path (found by the P4 dead-knob sweep, 2026-09-10)."))
+                          "path"))
       pr => cfg%S_max
       call g%add(nml_real("S_max", pr, "Upper physical bound for salinity", units="PSU", &
                           dead_on_ocean_path="stored onto tracer_t%tr_max via "// &
                           "register_default_tracers but tr_max is read nowhere on the ocean "// &
-                          "path (found by the P4 dead-knob sweep, 2026-09-10)."))
+                          "path"))
       pr => cfg%kappa_S_bg
       call g%add(nml_real("kappa_S_bg", pr, "Background vertical salinity diffusivity", units="m^2/s", &
                           dead_on_ocean_path="stored onto tracer_t%kappa_bg via "// &
                           "register_default_tracers but kappa_bg is read nowhere on the "// &
                           "ocean path -- the ocean path's background salt diffusivity is "// &
-                          "[ocean.vmix] ks_bg (found by the P4 dead-knob sweep, 2026-09-10)."))
+                          "[ocean.vmix] ks_bg"))
       pr => cfg%S_init_surface
       call g%add(nml_real("S_init_surface", pr, &
                           "Initial surface salinity at k=nz (linear-in-layer stratified IC; "// &
@@ -539,18 +538,18 @@ contains
       call g%add(nml_real("T_min", pr, "Lower physical bound for temperature", units="degC", &
                           dead_on_ocean_path="stored onto tracer_t%tr_min via "// &
                           "register_default_tracers but tr_min is read nowhere on the ocean "// &
-                          "path (found by the P4 dead-knob sweep, 2026-09-10)."))
+                          "path"))
       pr => cfg%T_max
       call g%add(nml_real("T_max", pr, "Upper physical bound for temperature", units="degC", &
                           dead_on_ocean_path="stored onto tracer_t%tr_max via "// &
                           "register_default_tracers but tr_max is read nowhere on the ocean "// &
-                          "path (found by the P4 dead-knob sweep, 2026-09-10)."))
+                          "path"))
       pr => cfg%kappa_T_bg
       call g%add(nml_real("kappa_T_bg", pr, "Background vertical temperature diffusivity", units="m^2/s", &
                           dead_on_ocean_path="stored onto tracer_t%kappa_bg via "// &
                           "register_default_tracers but kappa_bg is read nowhere on the "// &
                           "ocean path -- the ocean path's background heat diffusivity is "// &
-                          "[ocean.vmix] kt_bg (found by the P4 dead-knob sweep, 2026-09-10)."))
+                          "[ocean.vmix] kt_bg"))
       pr => cfg%T_init_surface
       call g%add(nml_real("T_init_surface", pr, "Initial surface temperature (stratified IC)", units="degC"))
       pr => cfg%T_init_bottom

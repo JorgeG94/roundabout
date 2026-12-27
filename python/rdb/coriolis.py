@@ -1,8 +1,7 @@
-"""P5 D2.4 -- rotation (the PARAMETER) and momentum/PV discretisation (the
-SCHEME): two objects on purpose, because the config splits one concept
-across `[physics]` / `[ocean.topo]` / `[ocean.grid]` (the
-parameter) and `[ocean.coriolis]` (the scheme) in a way that reads
-backwards. See 06_python_surface_design.md D2.4.
+"""The rotation (`FPlane`, `BetaPlane`, `SphericalCoriolis`) and how the
+model discretises it (`Sadourny`, `WENO`). They are separate objects because
+the config keeps the parameter in `[physics]`, `[ocean.topo]` and
+`[ocean.grid]`, and the scheme in `[ocean.coriolis]`.
 """
 
 from __future__ import annotations

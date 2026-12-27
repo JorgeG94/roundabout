@@ -1,11 +1,11 @@
 """The Model: lifecycle, single-handle guard, field table.
 
-Config is a raw TOML string OR a :class:`rdb._config.Config` (P4,
+Config is a raw TOML string OR a :class:`rdb._config.Config` (
 the generated typed layer -- ``model.config.ocean_epbl.mstar = 1.2``).
 Both go through the SAME path: a ``Config`` is serialised by
 ``to_toml()`` into exactly the config text a hand-written string
 would have been, then handed to ``rdb_ocean_create_from_string`` --
-there is no second, mirrored entry point. Two-phase create (P2.5) is
+there is no second, mirrored entry point. Two-phase create is
 exposed directly: ``Model(config_text_or_config)`` is the one-shot path
 (``rdb_ocean_create_from_string``); ``Model.pending(config_text_or_config)``
 returns a handle in the PENDING window so ``stage_bathymetry`` /
@@ -15,6 +15,7 @@ returns a handle in the PENDING window so ``stage_bathymetry`` /
 
 from __future__ import annotations
 
+import array
 import ctypes
 import weakref
 from pathlib import Path
@@ -22,7 +23,8 @@ from pathlib import Path
 from . import _compose, _ffi
 from ._config import Config
 from ._errors import (AlreadyExistsError, NotInitialisedError,
-                       RdbUnsupportedError, check)
+                      RdbReadOnlyError, RdbUnsupportedError,
+                      TracerNotFoundError, check)
 from ._field import DiagnosticField, Field, Loc
 from ._toml_load import (config_from_toml_text, merge_explicit,
                           resolve_relative_file_paths)
@@ -31,7 +33,7 @@ C, F = Loc.CENTER, Loc.FACE
 
 
 def _resolve_config_text(config_text_or_config):
-    """Accept a raw TOML string OR a `Config` (P4); return the exact
+    """Accept a raw TOML string OR a `Config`; return the exact
     text that crosses the ABI, and the `Config` object to remember as
     `model.config` (a fresh, empty one when a raw string was given -- see
     `Model.config`'s docstring for why)."""
@@ -55,8 +57,7 @@ def _check_no_live_model():
         if existing is not None:
             raise AlreadyExistsError(
                 "a Roundabout ocean Model is already open in this process "
-                "(multi-instance is not supported -- see CLAUDE.md / "
-                "docs/ocean_python_api_plan.md S2.1); close() or destroy "
+                "(several at once are not supported); close() or destroy "
                 "it before creating another"
             )
         _live_model_ref = None  # stale: prior model was GC'd without close()
@@ -74,8 +75,7 @@ def _release_live_model(model):
 
 
 # Field descriptor table: name -> (getter attr, ndim, location, units,
-# long_name, setter attr or None). Shapes and staggering follow D3's
-# table in 06_python_surface_design.md / sketch/03_field_semantics.py.
+# long_name, setter attr or None).
 _FIELDS_3D = {
     "h": ("rdb_ocean_get_h_layer_ptr", (C, C, C), "m",
           "layer thickness", "rdb_ocean_set_h"),
@@ -117,7 +117,45 @@ _FIELDS_2D = {
 }
 
 
-#: Curated top-level keywords that mean "compose from P5 objects" --
+# Read by name through `rdb_ocean_get_field2d_ptr`:
+# name -> (Fortran name, location, units, long_name).
+_GEOGRAPHIC = {
+    "lon": ("geolon", (C, C), "degrees_east", "longitude of cell centres"),
+    "lat": ("geolat", (C, C), "degrees_north", "latitude of cell centres"),
+    "lon_corner": ("geolon_corner", (F, F), "degrees_east",
+                   "longitude of cell corners"),
+    "lat_corner": ("geolat_corner", (F, F), "degrees_north",
+                   "latitude of cell corners"),
+}
+
+_NAMED_2D = {
+    **_GEOGRAPHIC,
+    "dx": ("dx", (C, C), "m", "cell width in x"),
+    "dy": ("dy", (C, C), "m", "cell width in y"),
+    "area": ("area", (C, C), "m^2", "cell area"),
+    "dy_u": ("dy_u", (F, C), "m",
+             "open width of the u faces, for transports; 0 on land"),
+    "dx_v": ("dx_v", (C, F), "m",
+             "open width of the v faces, for transports; 0 on land"),
+    "ice_concentration": ("ice_concentration", (C, C), "1",
+                          "sea-ice area fraction"),
+    "ice_volume": ("ice_volume", (C, C), "m",
+                   "sea-ice volume per cell area (cell-mean thickness)"),
+    "snow_volume": ("snow_volume", (C, C), "m",
+                    "snow volume per cell area, on the sea ice"),
+    "ice_u": ("ice_u", (F, C), "m/s", "sea-ice x-velocity"),
+    "ice_v": ("ice_v", (C, F), "m/s", "sea-ice y-velocity"),
+    "ice_shelf_draft": ("ice_shelf_draft", (C, C), "m",
+                        "depth of the ice-shelf base, 0 in open water"),
+}
+
+
+#: Every name that reads as a solver array on a :class:`Model`.
+_FIELD_NAMES = frozenset(_FIELDS_3D) | frozenset(_FIELDS_2D) | frozenset(
+    _NAMED_2D) | {
+    "temperature", "salinity", "ssh"}
+
+#: Curated top-level keywords that mean "compose from objects" --
 #: naming them explicitly (rather than a generic **kwargs) keeps
 #: Model.__init__'s signature self-documenting and lets a typo raise
 #: TypeError immediately instead of silently doing nothing.
@@ -125,12 +163,13 @@ _CURATED_KWARGS = (
     "grid", "bathymetry", "timestep", "coriolis", "momentum_advection",
     "buoyancy", "pressure", "vcoord", "closures", "boundaries", "forcing",
     "tracers", "initial_condition", "barotropic", "continuity",
-    "diagnostics", "restart", "duration",
+    "diagnostics", "restart", "duration", "sea_ice", "ice_shelf",
+    "biogeochemistry",
 )
 
 
 class _DiagnosticsView:
-    """``model.diagnostics`` (P7) — introspection over what CAN be
+    """``model.diagnostics`` — introspection over what CAN be
     requested vs what IS registered.
 
     ``.available`` is the same static catalog as the module-level
@@ -186,49 +225,27 @@ def _balance_codes(mode, ref_level):
 
 
 class Model:
-    """A live ocean solver handle.
+    """A live ocean solver.
 
-    Two construction paths:
+    Two ways to build one:
 
-    - ``Model(config_text)`` / ``Model(config=a_Config)`` -- the P3/P4
-      one-shot path: creates immediately, matching the original contract.
-      For pre-create geometry injection on THIS path use :meth:`pending`
-      -> :meth:`stage_bathymetry` / :meth:`stage_metrics` /
-      :meth:`stage_topology` -> :meth:`finalize` directly.
-    - ``Model(grid=..., bathymetry=..., closures=[...], ...)`` -- P5/P6:
-      curated physics objects compose onto a fresh `Config` (D2.0 rule 1).
-      Creation is DEFERRED to :meth:`create` / the first ``with model:``
-      so the escape hatch (``model.config.<group>.<knob> = ...``) can
-      still edit the composed config -- see the worked example
-      (`sketch/01_regional_run.py`): it mutates ``model.config`` and
-      prints ``to_toml()`` between ``Model(...)`` and ``with
-      model:``. Pass ``defer=True`` to require an EXPLICIT
-      :meth:`create` call even inside ``with`` (mirrors
-      `Model.from_toml`'s same knob).
+    - ``Model(config_text)`` or ``Model(config=a_Config)`` creates it at
+      once. To give geometry or an initial state as arrays on this path use
+      :meth:`pending`, the ``stage_...`` methods, then :meth:`finalize`.
+    - ``Model(grid=..., bathymetry=..., closures=[...], ...)`` composes a
+      `Config` from objects. The solver is created by :meth:`create` or on
+      entering ``with model:``, so ``model.config.<group>.<knob> = ...`` can
+      still change the configuration before that. ``defer=True`` requires the
+      explicit :meth:`create`, even inside ``with``.
 
-    **P7 update:** a curated ``Diagnostics``/``Restart`` object now
-    exists (``rdb.diagnostics``) -- pass ``diagnostics=Diagnostics(...)``
-    (or ``diagnostics=Diagnostics(enabled=False)`` to turn output off
-    entirely) as a curated keyword. With NO ``diagnostics=`` given at
-    all, ``[ocean.diag]``/``[output]`` stay at the Fortran's OWN
-    defaults, which write a relative-path NetCDF file
-    (``./output/ocean_diag_rank_000000.nc``) -- a missing ``./output/``
-    directory on a first run no longer ABORTS the interpreter (P7 F1:
-    ``nc_create_file`` now threads an ``ierr`` and the directory is
-    created if missing), but a genuinely unwritable/locked path still
-    raises ``RdbIOError``. The escape hatch
-    (``model.config.ocean_diag.enabled = False``) still works and is
-    what ``Diagnostics(enabled=False).apply()`` does under the hood.
+    Without ``diagnostics=`` the model's own defaults hold: file output is on
+    and writes ``./output/``. ``Diagnostics(enabled=False)`` turns it off.
 
-    **P8 update:** pass ``duration=Duration(t_end=..., time_unit=...)``
-    (``rdb.diagnostics``) to reach ``[time] t_end``/``time_unit``
-    -- previously escape-hatch only. ``t_end`` does not bound
-    :meth:`run`'s own loop (``until=``/``steps=`` do that directly),
-    but it DOES gate ``create()``: the Fortran cross-check refuses a
-    ``Diagnostics(every=...)`` cadence that exceeds ``t_end`` once both
-    are scaled through ``time_unit``, and ``t_end`` defaults to 1.0
-    SECOND -- almost any real diagnostic cadence exceeds that, so
-    diagnostics + no ``duration=`` was a first-run trap.
+    ``duration=Duration(...)`` sets ``[time] t_end``. It does not bound
+    :meth:`run`, but creation refuses a diagnostic cadence longer than it,
+    and its default is one second.
+
+    One process holds one live model. Close it, or use ``with``.
     """
 
     def __init__(self, config_text: str | Config | None = None, *,
@@ -237,13 +254,14 @@ class Model:
                  vcoord=None, closures=(), boundaries=None, forcing=(),
                  tracers=(), initial_condition=None, barotropic=None,
                  continuity=None, diagnostics=None, restart=None,
-                 duration=None, config=None, defer=False, z=None):
+                 duration=None, sea_ice=None, ice_shelf=None,
+                 biogeochemistry=None, config=None, defer=False, z=None):
         if z is not None:
             raise RdbUnsupportedError(
                 "z= is not supported: Roundabout has no explicit vertical-"
                 "grid input in any form (no interface list) -- only "
                 "nz_layers + vcoord_type + scalar family parameters. Use "
-                "nz= (on the grid's size=) and vcoord= instead. See D6.4.")
+                "nz= (on the grid's size=) and vcoord= instead.")
         self._bootstrap()
 
         _frame_locals = locals()
@@ -267,7 +285,8 @@ class Model:
                 tracers=tracers, initial_condition=initial_condition,
                 barotropic=barotropic, continuity=continuity,
                 diagnostics=diagnostics, restart=restart,
-                duration=duration)
+                duration=duration, sea_ice=sea_ice, ice_shelf=ice_shelf,
+                biogeochemistry=biogeochemistry)
             self._adopt_composed(composed, defer=defer)
             return
 
@@ -294,7 +313,7 @@ class Model:
 
     def _adopt_composed(self, composed, *, defer):
         """Record a `_compose.Composed` result WITHOUT creating the
-        handle yet (P5/P6: creation defers to :meth:`create` / the first
+        handle yet (creation defers to :meth:`create` / the first
         ``with model:`` so the escape hatch can still edit
         `model.config`)."""
         self._config = composed.config
@@ -330,12 +349,16 @@ class Model:
             self._pending = True
             _claim_live_model(self)
             try:
+                if composed.metrics is not None:
+                    self.stage_metrics(*composed.metrics)
                 if composed.bathymetry_stage is not None:
                     depth, convention = composed.bathymetry_stage
                     self.stage_bathymetry(depth, convention)
                 if composed.periodic_x or composed.periodic_y:
                     self.stage_topology(composed.periodic_x,
                                          composed.periodic_y)
+                for name, conc in composed.tracer_stages:
+                    self.stage_tracer(name, conc)
                 self.finalize()
             except Exception:
                 self.close()
@@ -367,16 +390,10 @@ class Model:
         if overrides:
             composed = _compose.compose(config=Config(), **overrides)
             merge_explicit(file_cfg, composed.config)
-            needs_pending = composed.needs_pending
-            bathymetry_stage = composed.bathymetry_stage
-            periodic_x, periodic_y = composed.periodic_x, composed.periodic_y
+            composed.config = file_cfg
+            final = composed
         else:
-            needs_pending = False
-            bathymetry_stage = None
-            periodic_x = periodic_y = False
-
-        final = _compose.Composed(file_cfg, needs_pending, bathymetry_stage,
-                                   periodic_x, periodic_y)
+            final = _compose.Composed(file_cfg, False, None, False, False)
         self = cls.__new__(cls)
         self._bootstrap()
         self._adopt_composed(final, defer=defer)
@@ -398,7 +415,7 @@ class Model:
 
     @classmethod
     def pending(cls, config_text: str | Config) -> "Model":
-        """Phase 1 of 2 (P2.5): build + validate a config and allocate a
+        """Phase 1 of 2: build + validate a config and allocate a
         handle without running setup or mapping the device. Call
         :meth:`stage_bathymetry` / :meth:`stage_metrics` /
         :meth:`stage_topology` / :meth:`stage_h` / :meth:`stage_u` /
@@ -427,7 +444,7 @@ class Model:
         REQUIRED -- ``_ffi.BATHY_DEPTH_POSITIVE_DOWN`` (Roundabout's own, a
         4000 m-deep cell is +4000) or ``_ffi.BATHY_HEIGHT_POSITIVE_UP``
         (GEBCO/ETOPO/Oceananigans convention, the same cell is -4000).
-        There is no default: D6.2 -- getting this wrong silently makes
+        There is no default: getting this wrong silently makes
         every cell read as land and produces a clean, crash-free,
         entirely wrong quiescent run.
         """
@@ -592,7 +609,7 @@ class Model:
         return False
 
     def __del__(self):
-        # Backstop, not policy (D6.1): __del__ timing is not a resource
+        # Backstop, not policy: __del__ timing is not a resource
         # policy and a GPU context should not be left to the collector,
         # but a leaked handle is worse than a best-effort cleanup here.
         try:
@@ -631,7 +648,7 @@ class Model:
 
     @property
     def config(self) -> Config:
-        """The P4 typed config (`rdb.Config`) this model was built
+        """The typed config (`rdb.Config`) this model was built
         from -- `model.config.ocean_epbl.mstar` etc. Post-create this is a
         RECORD, not a live handle: mutating it further does not reach a
         running solver (there is no reconfigure-in-place entry point).
@@ -711,7 +728,7 @@ class Model:
         NO ``sync()`` CALL ANYWHERE IN THIS LOOP: ``step()`` only
         invalidates the generation counter; every `Field` the callback
         (or the caller, after `run()` returns) touches re-syncs lazily
-        on that access (D3.4). This method steps one outer step at a
+        on that access. This method steps one outer step at a
         time -- simple and obviously correct rather than batched, which
         is the right tradeoff for a callback-driven loop; a
         ``callback=None`` run over a very large ``steps=``/``until=`` may
@@ -721,8 +738,10 @@ class Model:
         if (until is None) == (steps is None):
             raise ValueError("run(...) needs exactly one of until= or "
                               "steps=")
+        if every is not None and not every > 0:
+            raise ValueError(f"run(every=) must be positive, got {every!r}")
         if steps is not None:
-            every_steps = 1 if every is None else int(every)
+            every_steps = 1 if every is None else max(1, int(every))
             for i in range(1, int(steps) + 1):
                 self.step(1)
                 if callback is not None and i % every_steps == 0:
@@ -740,16 +759,10 @@ class Model:
                 next_fire += every
 
     def write_diagnostics(self):
-        """Fire the registered diagnostic set now, out of cadence.
-
-        NOT REACHABLE on the current C ABI: ``rdb_ocean_step`` already
-        drives the diag manager's cadence dispatch internally (device-
-        side fill, H<-D on the cadence fire, per ``[ocean.diag]
-        dt_out``), but ``include/rdb_ocean.h`` exposes no call to
-        force an OUT-of-cadence write. This is a P2/P2.5 Fortran-ABI
-        gap, not something P6 (pure Python, no Fortran changes) can add
-        -- raises rather than silently doing nothing.
-        """
+        """Not available: the model writes diagnostics on their cadence,
+        inside ``step()``, and has no call to write one between. Raises
+        `RdbUnsupportedError`; choose a shorter ``every=``, or read
+        ``model.diagnostic(name)``."""
         self._check_alive()
         raise RdbUnsupportedError(
             "write_diagnostics() has no reachable entry point: the diag "
@@ -761,22 +774,24 @@ class Model:
             "with a force-write entry point.")
 
     def write_restart(self, path=None):
-        """NOT REACHABLE on the current C ABI. ``rdb_ocean_api.F90``
-        says so explicitly in its own comment: 'no restart on the C ABI
-        yet (a future phase's concern, not silently dropped --
-        engine_setup's restart_file is simply [unused by the handle
-        path])'. Restart is config-driven only today (`[output]
-        restart_file` / `restart_interval`) -- set those on
-        `model.config.output` before `create()`.
-        """
+        """Write a restart of the current state to `path`; with no `path`,
+        to ``<output_dir>/restart_rank_000000.nc``, the file
+        ``Restart(every=)`` writes.
+
+        To resume, build the same model with ``restart=Restart(file=path)``
+        (or ``[output] restart_file``): :attr:`time` and :attr:`step_count`
+        continue, and the run matches the uninterrupted one bit for bit. The
+        file holds the model state, not what a script gave it on the way:
+        call :meth:`set_wind` and write ``Q_heat`` / ``Q_salt`` again.
+
+        :meth:`close` writes nothing, so call this at the end of a run you
+        mean to continue. With ``dt_tracer_advect_ratio > 1`` it raises
+        :class:`~rdb.RdbSetupError` unless a whole number of tracer
+        intervals has been stepped."""
         self._check_alive()
-        raise RdbUnsupportedError(
-            "write_restart() has no reachable entry point: the C ABI "
-            "has no restart call yet (rdb_ocean_api.F90's own comment: "
-            "'no restart on the C ABI yet -- a future phase's concern, "
-            "not silently dropped'). Restart is config-driven only "
-            "today -- set model.config.output.restart_file / "
-            "restart_interval before create().")
+        enc = b"" if path is None else str(path).encode("utf-8")
+        check(self._lib.rdb_ocean_write_restart(
+            self._handle, enc, len(enc)), "rdb_ocean_write_restart")
 
     # ---- fields -------------------------------------------------------
     def _surface_flux_components(self):
@@ -843,8 +858,78 @@ class Model:
             getter_name, loc, units, long_name, setter_name = _FIELDS_2D[name]
             return self._get_field(name, getter_name, 2, loc, units,
                                     long_name, setter_name)
+        if name in _NAMED_2D:
+            return self._named_field(name)
         raise AttributeError(
             f"{type(self).__name__!r} object has no attribute {name!r}")
+
+    def _named_field(self, name):
+        self._check_alive()
+        if name in _GEOGRAPHIC and self._is_cartesian():
+            raise RdbUnsupportedError(
+                f"model.{name}: a Cartesian grid has no longitude or "
+                f"latitude; model.h.nodes() gives x and y in metres")
+        fname, loc, units, long_name = _NAMED_2D[name]
+        enc = fname.encode("utf-8")
+        ptr = ctypes.c_void_p()
+        nx, ny, gen = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+        try:
+            check(self._lib.rdb_ocean_get_field2d_ptr(
+                self._handle, enc, len(enc), ctypes.byref(ptr),
+                ctypes.byref(nx), ctypes.byref(ny), ctypes.byref(gen)),
+                "rdb_ocean_get_field2d_ptr")
+        except TracerNotFoundError as exc:
+            needs = ("an ice shelf ([ocean.cavity_dyn] enable)"
+                     if name == "ice_shelf_draft"
+                     else "sea ice ([ocean.ice] enable)")
+            raise RdbUnsupportedError(
+                f"model.{name}: this run has none; it needs {needs}"
+            ) from exc
+        return Field(self, name, ptr.value, (nx.value, ny.value), gen.value,
+                     loc, units=units, long_name=long_name)
+
+    def _is_cartesian(self):
+        geographic = ctypes.c_int()
+        check(self._lib.rdb_ocean_get_has_lonlat(
+            self._handle, ctypes.byref(geographic)),
+            "rdb_ocean_get_has_lonlat")
+        return geographic.value == 0
+
+    def _origin(self):
+        """South-west corner of a Cartesian grid in metres: the ``x=``,
+        ``y=`` start of a `RectilinearGrid`, else (0, 0)."""
+        origin = self._composed.origin if self._composed else None
+        return origin or (0.0, 0.0)
+
+    @property
+    def z(self):
+        """Height of the layer centres (m, positive up, 0 at the resting
+        surface), from the current `h` and `bathymetry`: an (nx, ny, nz)
+        snapshot in nested lists, ``k = 0`` at the bed like every field."""
+        h = self.h
+        flat = h._flat()
+        n = h.shape[0] * h.shape[1]
+        below = [-b for b in self.bathymetry._flat()]
+        out = array.array("d")
+        for k in range(h.shape[2]):
+            layer = flat[k * n:(k + 1) * n]
+            out.extend([z + 0.5 * dz for z, dz in zip(below, layer)])
+            below = [z + dz for z, dz in zip(below, layer)]
+        return _ffi.nest_flat(out, h.shape)
+
+    def __setattr__(self, name, value):
+        # `model.h = x` would only hide the field behind a Python attribute.
+        if name in _FIELD_NAMES:
+            if name in self.writable_fields:
+                hint = f"write into it with model.{name}[...] = value"
+            elif name in ("tau_x", "tau_y"):
+                hint = "it is read-only; use model.set_wind(tau_x, tau_y)"
+            else:
+                hint = "it is read-only"
+            raise RdbReadOnlyError(
+                f"model.{name} is a view of a solver array and cannot be "
+                f"replaced: {hint}")
+        object.__setattr__(self, name, value)
 
     @property
     def ssh(self):
@@ -852,12 +937,17 @@ class Model:
         diag manager uses). eta is the raw bt_work%bt_eta diagnostic;
         prefer this for "is the free surface where I expect".
         """
-        h = self.h.copy()
-        b = self.bathymetry.copy()
-        nx, ny, nz = self.h.shape
-        out = [[sum(h[i][j][k] for k in range(nz)) - b[i][j]
-                for j in range(ny)] for i in range(nx)]
-        return out
+        h = self.h
+        flat, n = h._flat(), h.shape[0] * h.shape[1]
+        total = [0.0] * n
+        for k in range(h.shape[2]):
+            layer = flat[k * n:(k + 1) * n]
+            total = [a + b for a, b in zip(total, layer)]
+        out = [a - b for a, b in zip(total, self.bathymetry._flat())]
+        return _ffi.nest_flat(out, h.shape[:2])
+
+    def __dir__(self):
+        return sorted(set(object.__dir__(self)) | _FIELD_NAMES)
 
     # Post-create writes to h/u/v/temperature/salinity/tracers leave the
     # setup-time snapshots (sponge reference, pseudo-salt, land-face mask)
@@ -879,9 +969,11 @@ class Model:
     })
 
     def set_wind(self, tau_x, tau_y):
-        """Overwrite wind stress. Two arrays together -- the ABI has no
-        single-component wind setter, so `tau_x`/`tau_y` are read-only
-        Fields and this is the writer. The wind holds until the next call.
+        """Overwrite wind stress (N/m^2): an array on the u faces and one on
+        the v faces, or one number each for a uniform wind. Both together: the
+        ABI has no single-component wind setter, so `tau_x`/`tau_y` are
+        read-only Fields and this is the writer. The wind holds until the
+        next call.
 
         Pass the atmosphere's stress only. Under moving sea ice the ocean
         gets ``(1 - a) * wind + ice drag`` (``a``: ice concentration), and
@@ -1019,7 +1111,7 @@ class Model:
                      units=units, long_name=long_name, setter=setter,
                      interior=True)
 
-    # ---- diagnostics (P7) -----------------------------------------------
+    # ---- diagnostics -----------------------------------------------------
     @property
     def diagnostics(self) -> _DiagnosticsView:
         """``.available`` (static catalog) vs ``.selected`` (what THIS

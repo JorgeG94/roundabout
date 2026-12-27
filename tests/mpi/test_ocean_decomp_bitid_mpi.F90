@@ -143,6 +143,8 @@ program test_ocean_decomp_bitid_mpi
                                   EDGE_FOLD_FILE = "bitid_edge_fold.nc"
       !! Ice beyond the open edges of the `cice_ice_obc_file*` and `cice_ice_fold_obc_file` cases.
       !! Icebergs and a landfast map of the `cice_ice_fast*` cases (basin) and `cice_ice_fold_fast*` (tripolar cap).
+   character(len=*), parameter :: TIDE_FOLD = "bitid_tide_fold.nc"
+      !! The tidal speed and roughness variance on the tripolar cap (`tidal_files_fold`).
    character(len=*), parameter :: SSS_FOLD = "bitid_sss_fold.nc"
       !! The two-record SSS restoring target on the tripolar cap (`wl_full_fold` / `wl_ice_fw`).
    character(len=*), parameter :: RUNOFF_BASIN_T = "bitid_runoff_isle_t.nc"
@@ -288,7 +290,7 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(287) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(291) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -374,7 +376,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "cavity_bulk_fold", "cavity_obc_open", "cavity_obc_orlanski", &
                                                  "cavity_obc_clamped", "cavity_obc_chapman", &
                                                  "cavity_obc_sponge", "cavity_obc_zfixed", &
-                                                 "wl_transport", "wl_transport_fold", &
+                                                 "wl_transport", "wl_transport_fold", "passive_fw", "passive_fw_fold", &
                                                  "wl_sources", "wl_sources_fold", "wl_sources_epbl", &
                                                  "wl_sources_instage", &
                                                  "wl_sink", "wl_sink_instage", &
@@ -387,7 +389,8 @@ program test_ocean_decomp_bitid_mpi
                                                  "bulk_flux_ice_cdyn", "bulk_flux_ice_cdyn_fold", "bulk_flux_ice_fold", &
                                                  "icecav_cice", "icecav_cice_seam", &
                                                  "icecav_sis2", "icecav_sis2_seam", "icecav_cice_per", "icecav_sis2_per", &
-                                                 "icecav_cice_fold", "icecav_sis2_fold"]
+                                                 "icecav_cice_fold", "icecav_sis2_fold", &
+                                                 "tidal_files_periodic", "tidal_files_fold"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -441,9 +444,9 @@ program test_ocean_decomp_bitid_mpi
           base == "manizza" .or. &
           base == "wetdry_tidal_flat" .or. &
           base == "wetdry_open_flat" .or. &
-          index(base, "wl_loads") == 1 .or. base == "wl_dust" .or. &
+          index(base, "wl_loads") == 1 .or. base == "wl_dust" .or. index(base, "passive_fw") == 1 .or. &
           index(base, "wl_full") == 1 .or. index(base, "wl_ice") == 1 .or. &
-          base == "tidal_files" .or. &
+          index(base, "tidal_files") == 1 .or. &
           base == "tidal_polzin" .or. &
           index(base, "bulk_flux") == 1 .or. index(base, "cice_ice_bulk") == 1 .or. &
           index(base, "cice_ice_fast") == 1 .or. index(base, "cice_ice_fold_fast") == 1 .or. &
@@ -986,6 +989,16 @@ contains
          return
       end if
 
+      if (label == "passive_fw" .or. label == "passive_fw_fold") then
+         ! Two tracers named in the input, uniform at the start: the non-uniform rain and evaporation of the
+         ! mass P-E cases dilute and concentrate them, and the flow then carries the pattern over the seams.
+         nml = case_nml(merge("bulk_flux_fw_mass_fold", "bulk_flux_fw_mass     ", label == "passive_fw_fold"), &
+                        scheme, px, py)// &
+               "[ocean.tracers]"//NL// &
+               'passive = "sf6:pmol l-1:0.3, dye:1:1.0"'//NL
+         return
+      end if
+
       if (label == "uneven_x") then
          ! `island_basin` on an UNEVEN x split (`[mpi] x_widths`, NX_G = 26 columns): the owner of
          ! every column, the seams and the halo widths all follow the explicit table, and the
@@ -1041,6 +1054,15 @@ contains
                'lrunoff_var = "lrunoff"'//NL// &
                'frunoff_file = "'//str_merge(RUNOFF_BASIN, RUNOFF_FOLD_W, label == "runoff_river")//'"'//NL// &
                'frunoff_var = "frunoff"'//NL
+         return
+      end if
+      if (label == "tidal_files_fold") then
+         ! The tide fields read from a file on the tripolar cap: their ghosts at the periodic wrap and
+         ! beyond the fold are images of owned columns.
+         nml = case_nml("tripolar", scheme, px, py)// &
+               "[ocean.thermo]"//NL// &
+               "enable_thermodynamics = true"//NL// &
+               tidal_files_nml(TIDE_FOLD)
          return
       end if
       if (label == "runoff_mass" .or. label == "runoff_mass_fold") then
@@ -2759,7 +2781,7 @@ contains
                   "check_diffusive_cfl = true"//NL
          end if
       case ("spherical", "closures", "closures_lb", "closures_win", "gm_ebt_struct", "gm_fgnv", "meke_gm_work", "meke_ku_visc", &
-            "hvisc_om3_floors", "vmix_no_interior", "tidal_files", "tidal_polzin", &
+            "hvisc_om3_floors", "vmix_no_interior", "tidal_files", "tidal_files_periodic", "tidal_polzin", &
             "bbl_lotw", "hvisc_kh_points", "diabatic_end", "hvisc_thin_layer", &
             "hvisc_biharm_stress", "eulz_epbl_mle", "body_tide_nodal")
          ! Lon-lat sector, spoon basin, Wright EOS.  "closures" adds the
@@ -2814,6 +2836,12 @@ contains
                      'constituents = "M2,S2,K1,O1"'//NL// &
                      'ref_date = "2020-03-15"'//NL// &
                      "add_nodal = true"//NL
+         else if (label == "tidal_files_periodic") then
+            sph_bc = "[ocean.bc]"//NL// &
+                     'west = "periodic"'//NL// &
+                     'east = "periodic"'//NL// &
+                     'south = "wall"'//NL// &
+                     'north = "wall"'//NL
          else
             sph_bc = "[ocean.bc]"//NL// &
                      'west = "wall"'//NL// &
@@ -2978,21 +3006,13 @@ contains
             nml = nml// &
                   "[ocean.vmix]"//NL// &
                   'interior_closure = "none"'//NL
-         case ("tidal_files", "tidal_polzin")
+         case ("tidal_files", "tidal_files_periodic", "tidal_polzin")
             ! Tidal mixing with `tideamp` and `h2` read from a whole-grid
             ! file (each rank reads its own band); `tidal_polzin` adds the
-            ! Polzin stretched-height vertical profile.
-            nml = nml// &
-                  "[ocean.tidal_mixing]"//NL// &
-                  "enable = true"//NL// &
-                  "e_compute = true"//NL// &
-                  'tideamp_source = "file"'//NL// &
-                  'tideamp_file = "'//TIDE_FILE//'"'//NL// &
-                  'h2_source = "file"'//NL// &
-                  'h2_file = "'//TIDE_FILE//'"'//NL// &
-                  "kd_max = 0.1"//NL// &
-                  'energy_limiter = "reinject"'//NL// &
-                  'bed_share = "lump"'//NL
+            ! Polzin stretched-height vertical profile. `_periodic` is
+            ! re-entrant in x: the ghost `kv` at the wrap must come from the
+            ! columns across it, not from the reader's extended edge.
+            nml = nml//tidal_files_nml(TIDE_FILE)
             if (label == "tidal_polzin") nml = nml//'profile = "polzin"'//NL
          case ("bbl_lotw")
             ! Law-of-the-wall BBL tracer mixing: needs the per-face viscous
@@ -3527,6 +3547,24 @@ contains
                "output_to_file = false"//NL
       end if
    end function case_nml
+
+   pure function tidal_files_nml(path) result(nml)
+      !! `[ocean.tidal_mixing]` with `tideamp` and `h2` read from the file `path`.
+      character(len=*), intent(in) :: path
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+
+      nml = "[ocean.tidal_mixing]"//NL// &
+            "enable = true"//NL// &
+            "e_compute = true"//NL// &
+            'tideamp_source = "file"'//NL// &
+            'tideamp_file = "'//path//'"'//NL// &
+            'h2_source = "file"'//NL// &
+            'h2_file = "'//path//'"'//NL// &
+            "kd_max = 0.1"//NL// &
+            'energy_limiter = "reinject"'//NL// &
+            'bed_share = "lump"'//NL
+   end function tidal_files_nml
 
    function icecav_nml(label, scheme, px, py) result(nml)
       !! Sea ice beside an ice-shelf cavity: a closed 26 x 18 box (400 m, 20 km cells) with a flat 100 m
@@ -6272,6 +6310,7 @@ contains
       !! The surface fresh-water MASS cases (`freshwater = 'mass'`).
       character(len=*), intent(in) :: label
       is_fw_mass_label = label == "bulk_flux_fw_mass" .or. label == "bulk_flux_fw_mass_fold" .or. &
+                         label == "passive_fw" .or. label == "passive_fw_fold" .or. &
                          label == "fw_mass_deferred" .or. label == "fw_mass_deferred_nowin" .or. &
                          label == "fw_mass_thin" .or. label == "runoff_mass" .or. label == "runoff_mass_fold" .or. &
                          label == "runoff_river" .or. label == "runoff_river_fold"
@@ -6484,6 +6523,7 @@ contains
       if (index(label, "cavity_") == 1 .or. index(label, "icecav_") == 1) &
          call check_cavity_counters(ref, label, trim(label)//"/"//scheme)
       if (is_fw_mass_label(label)) call check_fw_mass_nonvacuous(ref, label, trim(label)//"/"//scheme)
+      if (index(label, "passive_fw") == 1) call check_passive_nonvacuous(ref, trim(label)//"/"//scheme)
 
       nbud = 0
       n_layouts_run = 0
@@ -6931,6 +6971,31 @@ contains
       if (label /= "fw_mass_thin" .and. rank == 0) &
          write (*, '(3a,i0)') "case ", tag, ": pass-down columns (informational) = ", ref%fw_pd_total
    end subroutine check_fw_mass_nonvacuous
+
+   subroutine check_passive_nonvacuous(ref, tag)
+      !! The last registry tracer (the dye, 1 at the start) must have left its uniform value on the serial
+      !! reference: a uniform tracer would pass bitwise trivially.
+      type(snap_t), intent(in) :: ref
+      character(len=*), intent(in) :: tag
+      real(wp) :: spread
+      integer :: e, last
+
+      last = 0
+      do e = 1, ref%n
+         if (index(ref%f(e)%tag, "tracer_c_") == 1) last = e
+      end do
+      spread = 0.0_wp
+      if (last > 0) then
+         associate (c => ref%f(last)%a(ref%ng + 1:ref%ng + ref%nxl, ref%ng + 1:ref%ng + ref%nyl, :))
+            spread = maxval(c) - minval(c, mask=c > 0.0_wp)
+         end associate
+      end if
+      if (rank == 0) write (*, '(3a,es12.4)') "case ", tag, ": spread of the dye =", spread
+      if (.not. (spread > 1.0e-9_wp)) then
+         write (*, '(3a)') "FAIL ", tag, ": the dye stayed uniform (vacuous passive-tracer case)"
+         n_fail = n_fail + 1
+      end if
+   end subroutine check_passive_nonvacuous
 
    pure function snap_field_index(ref, tag) result(k)
       !! Index of the snapshot field named `tag` (0 if absent).
@@ -7899,33 +7964,15 @@ contains
       ! varying in both directions.
       call write_sss_target(SSS_FILE, NX_G, NY_G)
 
-      ! Internal-tide fields (x, y): a tidal speed and a roughness variance
-      ! that differ from each other and vary in both directions, so a tile
-      ! that read the wrong window cannot match the serial run.
-      deallocate (tt)
-      allocate (tt(NX_G, NY_G, 2))
-      do j = 1, NY_G
-         do i = 1, NX_G
-            x = real(i, wp)/real(NX_G, wp)
-            y = real(j, wp)/real(NY_G, wp)
-            tt(i, j, 1) = 0.02_wp + 0.04_wp*x*(1.0_wp - y)
-            tt(i, j, 2) = 2000.0_wp + 6000.0_wp*y*(1.0_wp - 0.5_wp*x)
-         end do
-      end do
-      call nc_create_file(TIDE_FILE, ncid)
-      call nc_def_dim(ncid, "x", NX_G, dx_)
-      call nc_def_dim(ncid, "y", NY_G, dy_)
-      call nc_def_var_2d(ncid, "tideamp", [dx_, dy_], v1)
-      call nc_def_var_2d(ncid, "h2", [dx_, dy_], v2)
-      call nc_enddef(ncid)
-      call nc_put_var_2d(ncid, v1, tt(:, :, 1))
-      call nc_put_var_2d(ncid, v2, tt(:, :, 2))
-      call nc_close(ncid)
+      call write_tide_fields(TIDE_FILE, NX_G, NY_G)
+      call write_tide_fields(TIDE_FOLD, 30, 24)
 
       ! Chlorophyll climatology (x, y, time): two records, strongly
       ! non-uniform and non-symmetric in both directions (a low-chl corner
       ! against a bloom), so a wrong window or a stale seam ghost changes the
       ! band opacities.
+      deallocate (tt)
+      allocate (tt(NX_G, NY_G, 2))
       tt(:, :, 2) = 0.0_wp
       do j = 1, NY_G
          do i = 1, NX_G
@@ -7969,6 +8016,36 @@ contains
       call write_atm_file(ATM_CRSE_COLD_B, ATM_CRSE_COLD_B_LIST, 255.0_wp, 6.0e-4_wp, 12, 18, rsds_time=.true., &
                           bucket_s=4800.0_wp)
    end subroutine write_input_files
+
+   subroutine write_tide_fields(path, nx, ny)
+      !! Internal-tide fields (x, y) on an nx x ny model grid: a tidal speed and a roughness variance
+      !! that differ from each other and vary in both directions, so a tile that read the wrong window
+      !! (or a ghost column that is no image of its owner) cannot match the serial run.
+      character(len=*), intent(in) :: path
+      integer, intent(in) :: nx, ny
+      real(wp), allocatable :: tt(:, :, :)
+      real(wp) :: x, y
+      integer :: ncid, dx_, dy_, v1, v2, i, j
+
+      allocate (tt(nx, ny, 2))
+      do j = 1, ny
+         do i = 1, nx
+            x = real(i, wp)/real(nx, wp)
+            y = real(j, wp)/real(ny, wp)
+            tt(i, j, 1) = 0.02_wp + 0.04_wp*x*(1.0_wp - y)
+            tt(i, j, 2) = 2000.0_wp + 6000.0_wp*y*(1.0_wp - 0.5_wp*x)
+         end do
+      end do
+      call nc_create_file(path, ncid)
+      call nc_def_dim(ncid, "x", nx, dx_)
+      call nc_def_dim(ncid, "y", ny, dy_)
+      call nc_def_var_2d(ncid, "tideamp", [dx_, dy_], v1)
+      call nc_def_var_2d(ncid, "h2", [dx_, dy_], v2)
+      call nc_enddef(ncid)
+      call nc_put_var_2d(ncid, v1, tt(:, :, 1))
+      call nc_put_var_2d(ncid, v2, tt(:, :, 2))
+      call nc_close(ncid)
+   end subroutine write_tide_fields
 
    subroutine write_sss_target(path, nx, ny)
       !! A two-record SSS restoring target (x, y, time) on an nx x ny model grid, varying in both directions.

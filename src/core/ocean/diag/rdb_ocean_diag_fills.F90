@@ -358,6 +358,100 @@ contains
       end select
    end subroutine fill_pseudo_salt
 
+   subroutine fill_passive_slot(state_handle, slot, buf)
+      !! Shared body of the fills of `[ocean.tracers] passive`: the concentration of its tracer `slot`.
+      class(*), intent(in) :: state_handle
+      integer, intent(in) :: slot
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_tracer_impl(state%multilayer%h_layer, &
+                               state%multilayer%tracers(state%passive(slot)%idx)%c, buf)
+      end select
+   end subroutine fill_passive_slot
+
+   subroutine fill_passive_1(state_handle, buf)
+      !! Tracer 1 of `[ocean.tracers] passive`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_passive_slot(state_handle, 1, buf)
+   end subroutine fill_passive_1
+
+   subroutine fill_passive_2(state_handle, buf)
+      !! Tracer 2 of `[ocean.tracers] passive`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_passive_slot(state_handle, 2, buf)
+   end subroutine fill_passive_2
+
+   subroutine fill_passive_3(state_handle, buf)
+      !! Tracer 3 of `[ocean.tracers] passive`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_passive_slot(state_handle, 3, buf)
+   end subroutine fill_passive_3
+
+   subroutine fill_passive_4(state_handle, buf)
+      !! Tracer 4 of `[ocean.tracers] passive`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_passive_slot(state_handle, 4, buf)
+   end subroutine fill_passive_4
+
+   subroutine fill_passive_5(state_handle, buf)
+      !! Tracer 5 of `[ocean.tracers] passive`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_passive_slot(state_handle, 5, buf)
+   end subroutine fill_passive_5
+
+   subroutine fill_passive_6(state_handle, buf)
+      !! Tracer 6 of `[ocean.tracers] passive`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_passive_slot(state_handle, 6, buf)
+   end subroutine fill_passive_6
+
+   subroutine fill_passive_7(state_handle, buf)
+      !! Tracer 7 of `[ocean.tracers] passive`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_passive_slot(state_handle, 7, buf)
+   end subroutine fill_passive_7
+
+   subroutine fill_passive_8(state_handle, buf)
+      !! Tracer 8 of `[ocean.tracers] passive`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_passive_slot(state_handle, 8, buf)
+   end subroutine fill_passive_8
+
+   subroutine passive_diag_fill(slot, fill)
+      !! The fill procedure of tracer `slot` of `[ocean.tracers] passive`.
+      integer, intent(in) :: slot
+      procedure(diag_fill_proc), pointer, intent(out) :: fill
+      select case (slot)
+      case (1)
+         fill => fill_passive_1
+      case (2)
+         fill => fill_passive_2
+      case (3)
+         fill => fill_passive_3
+      case (4)
+         fill => fill_passive_4
+      case (5)
+         fill => fill_passive_5
+      case (6)
+         fill => fill_passive_6
+      case (7)
+         fill => fill_passive_7
+      case (8)
+         fill => fill_passive_8
+      case default
+         fill => null()
+      end select
+   end subroutine passive_diag_fill
+
    subroutine fill_wombatlite_slot(state_handle, slot, buf)
       !! Shared body of the 13 WOMBAT-lite tracer fills: the concentration (mol kg-1) of tracer
       !! number `slot` (`WL_NO3` ... `WL_PCHL`), read through `wombatlite%idx(slot)`; zero when
@@ -3312,6 +3406,14 @@ contains
          call register_one_canonical(state, specs, dcoord, dtout, "frazil_rise", "kg m-2 s-1", &
                                      fill_frazil_surfacing, 1, DIAG_OP_MEAN, &
                                      "frazil ice mass surfacing into the sea ice")
+      end if
+      if (allocated(state%passive)) then
+         do n_wl = 1, size(state%passive)
+            call passive_diag_fill(n_wl, fill_wl)
+            call register_one_canonical(state, specs, dcoord, dtout, trim(state%passive(n_wl)%name), &
+                                        trim(state%passive(n_wl)%units), fill_wl, nz, DIAG_OP_MEAN, &
+                                        "passive tracer "//trim(state%passive(n_wl)%name))
+         end do
       end if
       if (state%wombatlite%enable) then
          do n_wl = 1, WL_NTRACER
