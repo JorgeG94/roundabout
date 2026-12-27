@@ -1527,7 +1527,7 @@ contains
    subroutine vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl, kshear, vmix_tidal, bt_work, &
                                   lambda_top_u, lambda_top_v, cover_u, cover_v, &
                                   apply_tracers, metrics, dt_remnant, bc, &
-                                  ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
+                                  ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, remnant_current)
       !! Per-stage vmix closure, KPP overlay, KV_ML_INVZ2, assembly gate and vdiff
       !! dispatch, in one call (`vmix_apply_in_stage`).
       !!
@@ -1637,6 +1637,9 @@ contains
          !! ONLY so the visc_rem halo refresh (`visc_rem_halo_refresh`)
          !! can re-wrap `bt_work%visc_rem_u/v`'s ghosts after production.
          !! Unread when `do_remnant` is false.
+      logical, intent(in), optional :: remnant_current
+         !! `.true.`: `bt_work%visc_rem_u/v` already holds this stage's remnant (`visc_rem_unchanged`),
+         !! so it is not produced again.
 
       logical :: kshear_active, do_remnant
       logical :: do_tracers, vertex_kv, split_remnant, request_remnant
@@ -1656,6 +1659,7 @@ contains
       ! needs them; setup resolves this into `bt_visc_rem_producer`.
       do_remnant = .false.
       if (present(bt_work)) do_remnant = bt_work%bt_visc_rem_producer
+      if (present(remnant_current)) do_remnant = do_remnant .and. .not. remnant_current
       ! The predictor's velocity solve uses pc_be*dt, but the remnant
       ! uses the outer-step dt. Since its matrix depends on timestep and
       ! friction coefficients, not velocity, produce it separately after
@@ -1889,6 +1893,24 @@ contains
       ! when no optional consumer is enabled. The field starts at 1.0.
       call visc_rem_halo_refresh(grid, bt_work, bc)
    end subroutine visc_rem_precompute
+
+   pure function visc_rem_unchanged(dyn, vmix, vd, column_moved) result(yes)
+      !! `.true.` when the remnant `visc_rem_precompute` built before the barotropic solve is, bit for
+      !! bit, the one the stage-end producer would build.  Both use the full outer `dt`, so the
+      !! matrix is the same if its other inputs are:
+      !! - face thickness: `min` of the two cells under `zlevel_faces`.  Otherwise it may depend on
+      !!   the sign of the velocity, which the stage has updated;
+      !! - viscosity: carried between thermo intervals by the interval-end order, rebuilt by any other;
+      !! - layer thickness: the caller's `column_moved`.
+      type(ocean_dyn_t), intent(in) :: dyn
+      type(ocean_vmix_t), intent(in) :: vmix
+      type(ocean_vdiff_t), intent(in) :: vd
+      logical, intent(in) :: column_moved
+         !! Something since the precompute may have changed `h_layer`.
+      logical :: yes
+      yes = vd%zlevel_faces .and. .not. column_moved
+      if (vmix%use_closure) yes = yes .and. dyn%thermo_deferred() .and. dyn%outer_step_count > 0
+   end function visc_rem_unchanged
 
    subroutine visc_rem_halo_refresh(grid, bt_work, bc)
       !! Exchange `bt_work%visc_rem_u/v` face halos right after production (MOM6
@@ -4554,6 +4576,9 @@ contains
          !! full-dt prognostic update.  Both .false. under ssp_rk2 ⇒ every
          !! gate below is untaken ⇒ bit-identical.
       logical :: sponge_maps_on
+      logical :: rem_current, column_moved
+         !! The remnant made before the barotropic solve still holds at the stage end, and whether
+         !! `h_layer` may have changed in between.
       logical :: sponge_seam
          !! .true. when the map-driven sponge (PR-23) supersedes the legacy
          !! band path. A local logical because Fortran does not guarantee
@@ -5431,6 +5456,13 @@ contains
       ! read the previous stage's gamma before the next refresh (one-stage lag, accepted for
       ! v1); at stage 1 of step 1 gamma is at its `source=1.0` init, so the first correction
       ! is h-only (benign).
+      ! The remnant made before the barotropic solve is reused when nothing it reads has changed.  Only
+      ! the applies above can have moved `h_layer`: the column rescale of the barotropic correction
+      ! (eulerian_z), a sponge, and the surface or cavity mass step.
+      column_moved = .not. is_lagrangian .or. sponge_seam .or. flux_active
+      if (present(cav)) column_moved = column_moved .or. (cav%enable .and. therm_active)
+      rem_current = .false.
+      if (is_pc) rem_current = visc_rem_unchanged(dyn, vmix, vd, column_moved)
       ! pred_corr predictor: implicit friction is applied to the provisional velocity
       ! (`vertvisc(up, dt_pred)`, MOM6), so grounded-layer ballistics are absorbed BEFORE the
       ! predictor continuity forms u_av.  Momentum only; dt_vel = BE*dt matches MOM6's dt_pred.
@@ -5447,13 +5479,15 @@ contains
                                      lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
                                      cover_u=td%cover_u, cover_v=td%cover_v, &
                                      dt_remnant=dt, bc=bc, &
-                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
+                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, &
+                                     remnant_current=rem_current)
          else
             call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt_vel, stage, sf, epbl=epbl, &
                                      kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
                                      apply_tracers=.false., metrics=metrics, &
                                      dt_remnant=dt, bc=bc, &
-                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
+                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, &
+                                     remnant_current=rem_current)
          end if
       else
          if (fold_top) then
@@ -5462,12 +5496,14 @@ contains
                                      metrics=metrics, apply_tracers=.not. dyn%thermo_deferred(), &
                                      lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
                                      cover_u=td%cover_u, cover_v=td%cover_v, bc=bc, &
-                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
+                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, &
+                                     remnant_current=rem_current)
          else
             call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl=epbl, &
                                      kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
                                      metrics=metrics, apply_tracers=.not. dyn%thermo_deferred(), bc=bc, &
-                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
+                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, &
+                                     remnant_current=rem_current)
          end if
       end if
       ! WOMBAT-lite: the coupled sinking solve of the particles `vdiff_apply_tracers` skipped, in the
