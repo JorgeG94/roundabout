@@ -38,6 +38,7 @@ module rdb_io_server
                             io_tile_holds, IO_AXIS_FIXED, IO_AXIS_X, IO_TILE_INTS
    implicit none
    private
+   public :: trace
 
    public :: io_configure
    public :: io_client_active
@@ -102,6 +103,19 @@ module rdb_io_server
    end interface io_client_put
 
 contains
+
+   subroutine trace(what, a, b, c)
+      use, intrinsic :: iso_fortran_env, only: error_unit
+      character(len=*), intent(in) :: what
+      integer, intent(in), optional :: a, b, c
+      integer :: v(3)
+      v = -9
+      if (present(a)) v(1) = a
+      if (present(b)) v(2) = b
+      if (present(c)) v(3) = c
+      write (error_unit, "(A,I0,1X,A,3(1X,I0))") "TRACE r", comm_env_rank(), what, v
+      flush (error_unit)
+   end subroutine trace
 
    ! ================================ compute ranks ================================
 
@@ -200,6 +214,7 @@ contains
          end if
 
          step = slab_levels(n_file, v%xtype)
+         call trace('cli put ivar step n3', ivar, step, n_file(3))
          do k0 = 1, n_file(3), step
             nk = min(step, n_file(3) - k0 + 1)
             allocate (p)
@@ -264,12 +279,14 @@ contains
 
       if (.not. io_client_active()) return
       servers = comm_env_io_server_ranks()
+      call trace('cli finish')
       do i = 1, size(servers)
          call send_command(servers(i), [OP_STOP, 0, 0, 0, 0])
       end do
       do while (associated(queue_head))
          call retire_oldest()
       end do
+      call trace('cli finished')
    end subroutine io_client_finish
 
    pure function tile_of(decomp) result(tile)
@@ -431,6 +448,7 @@ contains
          if (.not. pending) call sync_files(files)
 
          call comm_recv_integer_array_n(comm, command, COMMAND_INTS, ranks(1), TAG_COMMAND)
+         call trace('srv cmd', int(command(1)), int(command(3)), int(command(4)))
          if (command(1) == OP_STOP) exit
          call timer%start()
          if (command(1) == OP_OPEN) then
@@ -483,7 +501,9 @@ contains
       end if
       associate (f => files(k))
          call recv(comm, msg, ranks(1), TAG_SCHEMA, status)
+         call trace('srv schema', size(msg))
          call io_schema_unpack(msg, f%schema)
+         call trace('srv unpacked', f%schema%n_axes, f%schema%n_vars, f%schema%n_atts)
          if (allocated(f%tiles)) deallocate (f%tiles)
          allocate (f%tiles(size(ranks)))
          do r = 1, size(ranks)
@@ -491,6 +511,7 @@ contains
             call f%tiles(r)%from_ints(tile_ints)
          end do
          call nc_create_from_schema(f%schema, f%ncid, dimids, f%varids, ierr)
+         call trace('srv created', ierr)
          if (ierr /= 0) call server_fail("cannot create "//trim(f%schema%filename))
          f%id = id
          f%dirty = .false.
@@ -518,6 +539,7 @@ contains
       call field_window(f%schema, ivar, f%tiles(1), start, count, n_file)
       step = slab_levels(n_file, f%schema%vars(ivar)%xtype)
       nd = field_rank(f%schema, ivar)
+      call trace('srv put step n3 nd', step, n_file(3), nd)
       at = 1
       n_at = 1
       do k0 = 1, n_file(3), step

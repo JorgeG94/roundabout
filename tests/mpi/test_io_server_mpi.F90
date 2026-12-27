@@ -24,7 +24,7 @@ program test_io_server_mpi
    use rdb_io_netcdf, only: ensure_directory_exists, nc_close, nc_open_read, output_filename, output_rank_filename
    use rdb_io_schema, only: io_schema_t, io_stream_t, IO_AXIS_X, IO_AXIS_Y, IO_HOLD_EAST
    use rdb_io_server, only: io_client_close, io_client_finish, io_client_open, io_client_put, &
-                            io_client_put_values, io_configure, io_server_run, IO_LANE_DIAG
+                            io_client_put_values, io_configure, io_server_run, IO_LANE_DIAG, trace
    implicit none
 
    integer, parameter :: NX = 22, NY = 18, NG = 3
@@ -39,6 +39,7 @@ program test_io_server_mpi
 
    call comm_env_init()
    call comm_env_setup_roles(.true.)
+      call trace('T after call comm_env_setup_roles  true')
    world = comm_env_global_comm()
    if (comm_env_size() /= PXY*PXY + 1) error stop "test_io_server_mpi: run with 5 ranks on one node"
    call configure_log_level("warning")
@@ -52,10 +53,14 @@ program test_io_server_mpi
 
    if (comm_env_is_io_server()) then
       call io_server_run()
+      call trace('T after call io_server_run')
    else
       call write_closed_form()
+      call trace('T after call write_closed_form')
       call run_model("full", N_STEPS, PXY)
+      call trace('T after call run_model  full   N_STEPS  PXY')
       call run_model("half", N_STEPS/2, PXY)
+      call trace('T after call run_model  half   N_STEPS    PXY')
       call io_client_finish()
    end if
    ! The server returns once its files are closed.
@@ -64,14 +69,19 @@ program test_io_server_mpi
    if (.not. comm_env_is_io_server()) then
       compute_comm = comm_env_compute_comm()
       if (comm_env_compute_rank() == 0) call check_closed_form()
+      call trace('T after if  comm_env_compute_rank         call c')
 
       call comm_env_push_compute_comm(compute_comm)
       call run_model("ranks", N_STEPS, PXY)
+      call trace('T after call run_model  ranks   N_STEPS  PXY')
       call comm_env_pop_compute_comm()
       call compare_diag()
+      call trace('T after call compare_diag')
       call compare_restart(run_dir("ranks"), comm_env_rank(), PXY)
+      call trace('T after call compare_restart run_dir  ranks    c')
 
       self_comm = compute_comm%split_by(comm_env_compute_rank())
+      call trace('T after self_comm   compute_comm split_by comm_e')
       call comm_env_push_compute_comm(self_comm)
       if (comm_env_rank() == 0) then
          ! A resume refuses to overwrite the output of an earlier one (a previous run of this test).
@@ -81,9 +91,11 @@ program test_io_server_mpi
       end if
       call comm_env_pop_compute_comm()
       call self_comm%finalize()
+      call trace('T after call self_comm finalize')
    end if
 
    call allreduce(world, nfail)
+      call trace('T after call allreduce world  nfail')
    if (comm_env_rank() == 0) write (*, "(A,I0,A)") "io_server_mpi: ", nfail, " failures"
    call comm_env_finalize()
    if (nfail > 0) error stop 1
@@ -253,6 +265,7 @@ contains
       cfg%restart_interval = 1.0e9_wp
       cfg%output_dir = run_dir(name)
       if (present(restart_from)) cfg%restart_file = restart_from
+      call trace('T run_model '//name)
       call driver_run(cfg)
    end subroutine run_model
 
