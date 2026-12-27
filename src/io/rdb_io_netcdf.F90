@@ -154,10 +154,12 @@ contains
    subroutine define_var(schema, k, ncid, dimids, varid, ierr)
       !! Define variable `k`, its chunks and its compression.
       type(io_schema_t), intent(in) :: schema
-      integer, intent(in) :: k, ncid, dimids(:)
+      integer, intent(in) :: k, ncid
+      integer, intent(in) :: dimids(:)
       integer, intent(out) :: varid
       integer, intent(out) :: ierr
-      integer :: d, nd, chunks(IO_MAX_VAR_DIMS)
+      integer :: d, nd
+      integer :: chunks(IO_MAX_VAR_DIMS)
 
       associate (v => schema%vars(k))
          nd = v%ndims
@@ -208,7 +210,8 @@ contains
    subroutine define_att(schema, att, ncid, varids, ierr)
       type(io_schema_t), intent(in) :: schema
       type(io_att_t), intent(in) :: att
-      integer, intent(in) :: ncid, varids(:)
+      integer, intent(in) :: ncid
+      integer, intent(in) :: varids(:)
       integer, intent(out) :: ierr
       integer :: varid, status
 

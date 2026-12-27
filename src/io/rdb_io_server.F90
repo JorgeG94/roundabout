@@ -392,7 +392,8 @@ contains
 
    function slab_levels(n_file, xtype) result(n)
       !! Levels gathered at once.
-      integer, intent(in) :: n_file(MAX_FIELD_DIMS), xtype
+      integer, intent(in) :: n_file(MAX_FIELD_DIMS)
+      integer, intent(in) :: xtype
       integer :: n
       integer(int64) :: level_bytes
 

@@ -234,7 +234,8 @@ contains
       type(io_schema_t), intent(out) :: schema
       type(restart_vars_t), intent(out) :: vars
       character(len=32) :: num
-      integer :: e, axes(3)
+      integer :: e
+      integer :: axes(3)
 
       schema%filename = filename
       allocate (vars%entry(reg%n))
@@ -299,7 +300,8 @@ contains
       type(restart_entry_t), intent(in) :: en
       type(decomp_t), intent(in) :: decomp
       integer, intent(out) :: axes(3)
-      integer :: split(2), n_run(2), n_local(2), pad(2), d
+      integer :: split(2), n_run(2), n_local(2), pad(2)
+      integer :: d
 
       call entry_split(en%layout, split)
       call entry_run_shape(en, decomp, n_run)
@@ -356,7 +358,8 @@ contains
       type(restart_entry_t), intent(in) :: en
       type(decomp_t), intent(in) :: decomp
       integer, intent(out) :: n_run(2)
-      integer :: split(2), d
+      integer :: split(2)
+      integer :: d
 
       call entry_split(en%layout, split)
       n_run = [en%nx_phys, en%ny_phys]
@@ -550,7 +553,8 @@ contains
       integer, intent(out) :: outer_step_count
       integer, intent(out), optional :: ierr
 
-      integer :: ncid, e, varid, status, check_err, start(3)
+      integer :: ncid, e, varid, status, check_err
+      integer :: start(3)
       logical :: whole_run
       character(len=:), allocatable :: msg
 
@@ -646,7 +650,8 @@ contains
       type(restart_entry_t), intent(in) :: en
       type(decomp_t), intent(in) :: decomp
       integer, intent(inout) :: start(3)
-      integer :: split(2), n_run(2), n_file, dimids(3), d
+      integer :: split(2), n_run(2), dimids(3)
+      integer :: n_file, d
 
       if (en%rank == 0) return
       call entry_split(en%layout, split)

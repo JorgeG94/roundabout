@@ -401,7 +401,8 @@ contains
       !! Rebuild the schema `pack` wrote.
       integer(int32), intent(in) :: msg(:)
       type(io_schema_t), intent(out) :: schema
-      integer :: i, p, head(4), bits(2)
+      integer :: i, p
+      integer :: head(4), bits(2)
 
       p = 0
       call get_ints(msg, p, head)
@@ -410,10 +411,13 @@ contains
       schema%n_atts = head(3)
       schema%n_items = head(4)
       allocate (schema%axes(head(1)), schema%vars(head(2)), schema%atts(head(3)), schema%items(2, head(4)))
-      call get_text(msg, p, schema%filename)
-      call get_text(msg, p, schema%final_name)
+      schema%filename = text_at(msg, p, len(schema%filename))
+      p = p + len(schema%filename)
+      schema%final_name = text_at(msg, p, len(schema%final_name))
+      p = p + len(schema%final_name)
       do i = 1, schema%n_axes
-         call get_text(msg, p, schema%axes(i)%name)
+         schema%axes(i)%name = text_at(msg, p, len(schema%axes(i)%name))
+         p = p + len(schema%axes(i)%name)
          call get_ints(msg, p, head)
          schema%axes(i)%n = head(1)
          schema%axes(i)%split = head(2)
@@ -421,7 +425,8 @@ contains
          schema%axes(i)%pad_hi = head(4)
       end do
       do i = 1, schema%n_vars
-         call get_text(msg, p, schema%vars(i)%name)
+         schema%vars(i)%name = text_at(msg, p, len(schema%vars(i)%name))
+         p = p + len(schema%vars(i)%name)
          call get_ints(msg, p, head)
          schema%vars(i)%xtype = head(1)
          schema%vars(i)%ndims = head(2)
@@ -430,8 +435,10 @@ contains
          call get_ints(msg, p, schema%vars(i)%axes)
       end do
       do i = 1, schema%n_atts
-         call get_text(msg, p, schema%atts(i)%name)
-         call get_text(msg, p, schema%atts(i)%text)
+         schema%atts(i)%name = text_at(msg, p, len(schema%atts(i)%name))
+         p = p + len(schema%atts(i)%name)
+         schema%atts(i)%text = text_at(msg, p, len(schema%atts(i)%text))
+         p = p + len(schema%atts(i)%text)
          call get_ints(msg, p, head(1:3))
          schema%atts(i)%ivar = head(1)
          schema%atts(i)%kind = head(2)
@@ -474,16 +481,16 @@ contains
       p = p + size(v)
    end subroutine get_ints
 
-   pure subroutine get_text(msg, p, text)
+   pure function text_at(msg, p, n) result(text)
+      !! The `n` characters that follow entry `p`.
       integer(int32), intent(in) :: msg(:)
-      integer, intent(inout) :: p
-      character(len=*), intent(out) :: text
+      integer, intent(in) :: p, n
+      character(len=n) :: text
       integer :: i
 
-      do i = 1, len(text)
+      do i = 1, n
          text(i:i) = achar(msg(p + i))
       end do
-      p = p + len(text)
-   end subroutine get_text
+   end function text_at
 
 end module rdb_io_schema

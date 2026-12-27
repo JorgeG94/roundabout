@@ -350,7 +350,7 @@ contains
       integer :: xw_min
          !! Narrowest tile column (`decomp_split_min_width`): nx/px, or the smallest `[mpi] x_widths`.
       logical :: no_output
-      character(len=512) :: restart_filename
+      character(len=:), allocatable :: restart_filename
       real(wp) :: t_restart_local
       integer :: step_restart_local
       logical :: did_restart
@@ -408,7 +408,7 @@ contains
          call fail("Process grid px*py = "//to_string(cfg%px*cfg%py)// &
                    " does not match number of compute ranks = "//to_string(csize)// &
                    " (ocean path)"//repeat("; [output] use_io_server sets one rank of each node aside", &
-                                               merge(1, 0, cfg%use_io_server)), ierr, OCEAN_STATUS_ERR_SETUP)
+                                           merge(1, 0, cfg%use_io_server)), ierr, OCEAN_STATUS_ERR_SETUP)
          return
       end if
       ! `[mpi] x_widths` against the FINAL px (validate_config saw the namelist px; an
@@ -2118,7 +2118,7 @@ contains
       !! I/O server. A directory with both is refused: which one is newer is not ours to guess.
       character(len=*), intent(in) :: restart_file
       integer, intent(in) :: mpi_rank
-      character(len=*), intent(out) :: filename
+      character(len=:), allocatable, intent(out) :: filename
       integer, intent(inout), optional :: ierr
       logical :: has_run_file, has_rank_files
 
