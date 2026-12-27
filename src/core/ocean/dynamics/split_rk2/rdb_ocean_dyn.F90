@@ -1065,8 +1065,8 @@ contains
       dyn%outer_step_count = dyn%outer_step_count + 1
    end subroutine ocean_dyn_step
 
-   subroutine run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, stage, edges, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, td, cav, &
-                        ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
+   subroutine run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, stage, edges, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, &
+                        td, cav, ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
       !! One FE stage of the multilayer step, in order:
       !!   1. EOS: rho_layer <- linear(T, S).
       !!   2. Velocity tendencies (Coriolis, PGF, hvisc, drag, surface stress)
