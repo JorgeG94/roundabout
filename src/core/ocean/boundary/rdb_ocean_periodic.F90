@@ -25,6 +25,7 @@ module rdb_ocean_periodic
    public :: ocean_periodic_wrap_face_x_3d
    public :: ocean_periodic_wrap_face_y_2d
    public :: ocean_periodic_wrap_face_y_3d
+   public :: ocean_periodic_wrap_x_face_pair_2d
    public :: ocean_periodic_wrap_state
 
 contains
@@ -148,6 +149,37 @@ contains
          end do
       end if
    end subroutine ocean_periodic_wrap_face_x_2d
+
+   subroutine ocean_periodic_wrap_x_face_pair_2d(u, v, nx_total, ny_total, nx_phys, nghost)
+      !! East-west wrap of an x-face / y-face pair in ONE launch: the same copies as
+      !! `ocean_periodic_wrap_face_x_2d` on `u` and `ocean_periodic_wrap_face_y_2d` on `v` with
+      !! `wrap_x` only.  Queued on async(1) and NOT waited for: the caller syncs with
+      !! `!$acc wait(1)`, so a halo exchange can queue it ahead of its packs.
+      integer, intent(in) :: nx_total, ny_total, nx_phys, nghost
+      real(wp), intent(inout) :: u(nx_total + 1, ny_total)
+         !! x-face field.
+      real(wp), intent(inout) :: v(nx_total, ny_total + 1)
+         !! y-face field.
+
+      integer :: j, g
+      integer :: i_w, i_e
+
+      i_w = nghost + 1            ! west physical-wall face index
+      i_e = nghost + nx_phys + 1  ! east physical-wall face index
+
+      !$acc kernels async(1)
+      do concurrent(j=1:ny_total + 1, g=1:nghost)
+         v(g, j) = v(g + nx_phys, j)
+         v(nx_phys + nghost + g, j) = v(nghost + g, j)
+         if (j <= ny_total) then
+            u(g, j) = u(g + nx_phys, j)
+            u(i_e + g, j) = u(i_w + g, j)
+            ! The seam face is stored twice: keep both copies equal.
+            if (g == 1) u(i_e, j) = u(i_w, j)
+         end if
+      end do
+      !$acc end kernels
+   end subroutine ocean_periodic_wrap_x_face_pair_2d
 
    subroutine ocean_periodic_wrap_face_x_3d(fld, nx_face, ny_total, nz, &
                                             nx_phys, ny_phys, nghost, &

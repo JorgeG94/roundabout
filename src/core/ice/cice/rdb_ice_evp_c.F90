@@ -738,8 +738,8 @@ contains
    subroutine ice_evp_c_substep(w, k, nx, ny, is, ie, js, je, uo, vo, un, vn, &
                                 dxE, dyE, dxN, dyN, dxU, dyU, dxT, dyT, uarea, tarea, earea, narea, earear, narear, &
                                 ratiodxN, ratiodxNr, ratiodyE, ratiodyEr, epm, npm, uvm, hm, &
-                                uocnE, vocnE, uocnN, vocnN)
-      !! K1-K4 of one subcycle (4 launches on async queue 1, one wait, no halo): the piece a multi-rank
+                                uocnE, vocnE, uocnN, vocnN, no_wait)
+      !! K1-K4 of one subcycle (4 launches on async queue 1, at most one wait, no halo): the piece a multi-rank
       !! caller runs between two face exchanges.  Ping-pong: reads `(uo, vo)`,
       !! writes the owned ice faces of `(un, vn)`; at every other face `(un, vn)`
       !! must already equal `(uo, vo)` (copy the pair once per step with
@@ -758,6 +758,8 @@ contains
       real(wp), intent(in) :: ratiodxN(nx, ny), ratiodxNr(nx, ny), ratiodyE(nx, ny), ratiodyEr(nx, ny)
       real(wp), intent(in) :: epm(nx, ny), npm(nx, ny), uvm(nx, ny), hm(nx, ny)
       real(wp), intent(in) :: uocnE(nx, ny), vocnE(nx, ny), uocnN(nx, ny), vocnN(nx, ny)
+      logical, intent(in), optional :: no_wait
+         !! `.true.` leaves K1-K4 queued, for a caller whose next kernels are on the same queue.
 
       call evp_strain_u_impl(nx, ny, is, ie, js, je, k%e_factor, k%avg_strength, uo, vo, earea, narea, &
                              dxE, dyN, dxU, dyU, ratiodxN, ratiodxNr, ratiodyE, ratiodyEr, &
@@ -776,6 +778,9 @@ contains
       ! K1-K4 are queued on async(1) (each kernel waits for the previous on the in-order
       ! queue); ONE wait here instead of a stream sync per launch -- the subcycle is
       ! launch-latency bound (~25 us of kernels in a ~400 us subcycle at 0.25 deg).
+      if (present(no_wait)) then
+         if (no_wait) return
+      end if
       !$acc wait(1)
    end subroutine ice_evp_c_substep
 
