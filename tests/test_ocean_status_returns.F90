@@ -193,6 +193,7 @@ contains
       !! `[ocean.bt]` with none of `n_inner`, `auto_n_inner`, `dtbt` is refused by
       !! `engine_setup`, naming the line to add; each of them, and an explicit
       !! `n_inner = 0`, is accepted.
+      !! Diagnostics are off because a build without NetCDF refuses them.
       type(error_type), allocatable, intent(out) :: error
       character(len=*), parameter :: NL = new_line("a")
       character(len=*), parameter :: KEYS(5) = [character(len=20) :: "", "auto_n_inner = true", &
@@ -208,6 +209,7 @@ contains
                                            "dy = 1000.0"//NL//"[time]"//NL//"dt_fixed = 100.0"//NL// &
                                            "t_end = 800.0"//NL//"[nonhydrostatic]"//NL//"nz_layers = 4"//NL// &
                                            "[ocean.topo]"//NL//"max_depth = 100.0"//NL// &
+                                           "[ocean.diag]"//NL//"enabled = false"//NL// &
                                            "[ocean.bt]"//NL//trim(KEYS(i))//NL, cfg, ierr=ierr)
          call check(error, ierr == OCEAN_STATUS_OK, "input did not parse: "//trim(KEYS(i)))
          if (allocated(error)) return
