@@ -703,7 +703,7 @@ contains
             ! stack parent whose stale entries overlap the next var's map
             ! ("explicit extension not allowed").
             if (allocated(this%vars(i)%accumulator)) then
-               !$acc enter data copyin(this%vars(i)%accumulator)
+               !$acc enter data create(this%vars(i)%accumulator)
             end if
             if (allocated(this%vars(i)%mask)) then
                !$acc enter data copyin(this%vars(i)%mask)
@@ -863,7 +863,7 @@ contains
       if (this%nvars == this%nvars_max) then
          allocate (tmp(2*this%nvars_max))
          do i = 1, this%nvars
-            tmp(i) = this%vars(i)
+            call move_var(this%vars(i), tmp(i))
          end do
          call move_alloc(tmp, this%vars)
          this%nvars_max = size(this%vars)
@@ -890,7 +890,9 @@ contains
          if (ovgrid == DIAG_VGRID_LAYER) then
             allocate (v%output_buffer(n1, n2, n3), source=0.0_wp)
          else
-            allocate (v%layer_buffer(n1, n2, n3), source=0.0_wp)
+            ! Neither this nor the accumulator is set here: on a GPU only their device copies are
+            ! used, and an untouched host array takes no memory.
+            allocate (v%layer_buffer(n1, n2, n3))
             select case (ovgrid)
             case (DIAG_VGRID_DENSITY)
                nzout = this%n_rho_out
@@ -913,7 +915,6 @@ contains
             allocate (v%accumulator(size(v%output_buffer, 1), &
                                     size(v%output_buffer, 2), &
                                     size(v%output_buffer, 3)))
-            call reset_accumulator(v)
          end if
          v%n_accum = 0
          v%dt_accum = 0.0_wp
@@ -924,6 +925,22 @@ contains
          end if
       end associate
    end subroutine ocean_diag_register
+
+   subroutine move_var(from, to)
+      !! Move one registry entry, buffers included. A plain assignment would copy every buffer: twice
+      !! the memory while the registry grows, and it would fill the arrays only the device uses.
+      type(diag_var_t), intent(inout) :: from
+      type(diag_var_t), intent(inout) :: to
+      real(wp), allocatable :: output(:, :, :), layer(:, :, :), accum(:, :, :)
+
+      if (allocated(from%output_buffer)) call move_alloc(from%output_buffer, output)
+      if (allocated(from%layer_buffer)) call move_alloc(from%layer_buffer, layer)
+      if (allocated(from%accumulator)) call move_alloc(from%accumulator, accum)
+      to = from
+      if (allocated(output)) call move_alloc(output, to%output_buffer)
+      if (allocated(layer)) call move_alloc(layer, to%layer_buffer)
+      if (allocated(accum)) call move_alloc(accum, to%accumulator)
+   end subroutine move_var
 
    subroutine ocean_diag_disable(this, name)
       !! Turn OFF the registered diagnostic with output name `name` (its
@@ -971,7 +988,7 @@ contains
 
    pure subroutine reset_accumulator(v)
       !! Zero (MEAN), -huge (MAX), or +huge (MIN) the accumulator —
-      !! so the first accumulate step seeds correctly.  Runs on device
+      !! before the first sample of a window.  Runs on device
       !! via the flat-impl shim because `v%accumulator` is reached
       !! through the `vars(:)` array-of-derived-types indirection that
       !! NVHPC can't follow inside a `do concurrent`.
@@ -1181,10 +1198,7 @@ contains
                call this%emit_post_fire(this, i, t_emit)
             end if
             v%dt_accum = 0.0_wp
-            if (v%time_op /= DIAG_OP_INSTANT) then
-               call reset_accumulator(v)
-               v%n_accum = 0
-            end if
+            v%n_accum = 0
          end associate
       end do
       this%dt_last_eval = t
@@ -1329,6 +1343,7 @@ contains
       real(wp), pointer, contiguous, intent(in) :: out(:, :, :)
       real(wp), intent(in) :: dt
       if (.not. allocated(v%accumulator)) return
+      if (v%n_accum == 0) call reset_accumulator(v)
       if (allocated(v%mask)) then
          call fold_sample_masked_impl(v%accumulator, out, &
                                       v%mask%weight, v%mask%nx, v%mask%ny, &
