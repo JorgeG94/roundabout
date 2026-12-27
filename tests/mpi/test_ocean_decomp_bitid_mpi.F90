@@ -743,8 +743,11 @@ contains
          ! The unsplit stepper (`n_inner = 0`) on the named case: walls and
          ! an island, a periodic edge, the tripolar fold, and the closures.
          nml = case_nml(trim(label(9:)), scheme, px, py)
-         nml = splice_first(nml, "auto_n_inner = true"//NL, "n_inner = 0"//NL//"bt_halo = 0"//NL)
-         nml = splice_first(nml, "n_inner = 20"//NL, "n_inner = 0"//NL//"bt_halo = 0"//NL)
+         ! A forced width (RDB_BITID_BT_HALO) has already written `bt_halo`.
+         bt_extra = "n_inner = 0"//NL
+         if (index(nml, "bt_halo = ") == 0) bt_extra = bt_extra//"bt_halo = 0"//NL
+         nml = splice_first(nml, "auto_n_inner = true"//NL, bt_extra)
+         nml = splice_first(nml, "n_inner = 20"//NL, bt_extra)
          return
       end if
 
@@ -6757,6 +6760,11 @@ contains
       logical :: fits
 
       if (nprocs == 1) return
+      if (index(label, "unsplit_") == 1) then
+         ! No barotropic march, so no width to resolve and no march exchange to count.
+         if (dec%bt_halo /= 0) nbad = nbad + 1
+         return
+      end if
       if (forced_width() >= 0) then
          ! Forced width (RDB_BITID_BT_HALO or a `+w<W>` case): not AUTO.  Assert the march that ran is
          ! the forced one, so the leg cannot pass vacuously: at width 0 the per-substep
