@@ -57,27 +57,34 @@
 name: MPI (multi-rank)
 
 on:
-  # Heavy CI runs on demand (maintainer decision, 2026-12-22; the hosted
-  # runners were saturated). A pull request runs this workflow only while it
-  # carries the `full-ci` label: adding the label starts it, and later pushes
-  # re-run it. Every push to beta (each merge) runs it, and so does
-  # workflow_dispatch. Without the label a PR gets pre-commit, the OpenMP
-  # lint and the compile check (build-check.yml) only; the jobs below show as
-  # skipped.
+  # On request only (maintainer decision, 2026-12-27). Three ways to ask:
+  #   * by hand: Actions -> "MPI (multi-rank)" -> Run workflow, on any branch;
+  #   * `[run-mpi]` anywhere in the message of the LAST commit of a push, on
+  #     any branch, beta included. The run tests that commit itself, not its
+  #     merge into the base, and its checks show on the branch's pull request;
+  #   * the `full-ci` label on a pull request: adding it starts a run, and
+  #     later pushes re-run it.
+  # A plain push, to beta or anywhere else, shows this workflow as skipped.
+  # The push trigger covers every branch because a `pull_request` event does
+  # not carry the commit message.
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   push:
-    branches: [beta]
+    branches: ['**']
   workflow_dispatch:
 
+# One run per branch whichever way it was asked for: a labelled pull request
+# whose last commit also says `[run-mpi]` runs once, and the other run shows as
+# cancelled. A run that is going to skip gets a group of its own, so it cancels
+# nothing.
 concurrency:
-  group: mpi-${{ github.ref }}-${{ (github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))) && 'run' || github.run_id }}
+  group: mpi-${{ github.head_ref || github.ref_name }}-${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-mpi]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))) && 'run' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   mpi:
     if: >-
-      github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
+      github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-mpi]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
     name: ${{ matrix.compiler }} + ${{ matrix.mpi }}
     runs-on: ubuntu-latest
     defaults:

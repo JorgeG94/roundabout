@@ -84,17 +84,20 @@ configuration is accepted and 3 when it is refused, logging each reason.
   See `tests/regression/README.md`.
 - A PR gets pre-commit, the OpenMP lint and a gfortran + OpenMPI compile
   (`build-check.yml`: builds the solver, the ctest unit tests and the MPI
-  tests, runs none) and the Python interface's tests (`python.yml`). The
-  portability, MPI, stability and compatibility-matrix
-  workflows run on a PR while it carries the `full-ci` label, on every push
-  to `beta`, and by hand (`workflow_dispatch`). The maintainer adds the label
-  before merging; until then your local runs are the only evidence of test
-  results, so report them. A rebase resets that evidence. On the new head
-  (merged into its base) only the compile check and the Python interface's
-  tests run by themselves; the solver tests do not. The compile
-  check does not re-run when `beta` moves, so a green check on a PR whose
-  base has since gained commits is stale; re-run it (or rebase) before
-  merging.
+  tests, runs none), the Python interface's tests (`python.yml`) and the serial
+  build and unit tests on every supported compiler (`portability.yml`).
+- The MPI workflow (`mpi.yml`) runs only on request: by hand
+  (`workflow_dispatch`), with `[run-mpi]` in the message of the last commit
+  you push, or with the `full-ci` label on the PR. It does not run on a plain
+  push to `beta`. Ask for it on any MPI, halo or decomposition change.
+- The stability and compatibility-matrix workflows run on a PR while it
+  carries the `full-ci` label, on every push to `beta`, on their schedules, and
+  by hand. The maintainer adds the label before merging; until then your local
+  runs are the only evidence for those and for MPI, so report them.
+- A rebase resets that evidence: only the checks that run on every PR cover the
+  new head (merged into its base). They do not re-run when `beta` moves, so a
+  green check on a PR whose base has since gained commits is stale; re-run it
+  (or rebase) before merging.
 
 Before committing:
 
