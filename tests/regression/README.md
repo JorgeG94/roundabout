@@ -114,6 +114,11 @@ keeps the experimental scheme from rotting and is where its one open defect
 (resting-state internal-gravity-wave growth) is recorded as a scoped XFAIL.
 See `stability_manifest.py`, "The OUTER SPLIT-SCHEME axis".
 
+`stability.py --split-scheme rk3` forces `rk3` on every case that does not pin a
+scheme. Twelve density-coordinate cases over steep beds are expected failures in
+that run only (`FORCED_SCHEME_KNOWN_FAILURE`). Seven inputs that pin
+`bt_halo > 0` are reported as FAIL there, because `rk3` refuses them.
+
 | case | what it exercises |
 |------|-------------------|
 | `seamount_pred_corr` | quiescent stratified-free seamount (zstar_sigma, NK=15), `pred_corr` PINNED — rest-preservation guard: the pc loop holds the rest state to machine precision on a non-Lagrangian ALE coord |

@@ -48,7 +48,9 @@ contains
                   new_unittest("overdraw_trap", test_overdraw_trap), &
                   new_unittest("theta_one_bitident", test_theta_one_bitident), &
                   new_unittest("below_floor_freeze", test_below_floor_freeze), &
-                  new_unittest("ucor_rematch", test_ucor_rematch) &
+                  new_unittest("ucor_rematch", test_ucor_rematch), &
+                  new_unittest("two_state_overdraw", test_two_state_overdraw), &
+                  new_unittest("two_state_tracer_bounds", test_two_state_tracer_bounds) &
                   ]
    end subroutine collect_ocean_continuity_positive_tests
 
@@ -421,5 +423,148 @@ contains
       call ms%destroy()
       call destroy_cartesian_metrics(metrics)
    end subroutine test_ucor_rematch
+
+   ! ------------------------------------------------------------------
+   ! Fluxes from one thickness, update from another (`rk3`)
+   ! ------------------------------------------------------------------
+   subroutine test_two_state_overdraw(error)
+      !! `from_start = .true.` with one cell almost empty at the start of the
+      !! step but 1 m thick in the stage state the fluxes come from.  Flow out
+      !! of all four of its faces then asks for far more than it holds.  The
+      !! limiter must run with `positive_definite` off: no negative thickness
+      !! at all, not even by rounding, and no mass made or lost.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_metrics_t) :: metrics
+      type(multilayer_state_t) :: ms
+      type(continuity_t) :: ct
+      integer, parameter :: NX_PHYS = 8, NY_PHYS = 8
+      real(wp), parameter :: H0 = 1.0_wp, H_THIN = 1.0e-3_wp
+      real(wp) :: mass0, mass1, speed
+      integer :: nx, ny, ic, jc
+
+      checks: block
+         call make_grid(grid, NX_PHYS, NY_PHYS)
+         call make_cartesian_metrics(metrics, grid)
+         nx = grid%nx_total
+         ny = grid%ny_total
+         ic = NGHOST + 4
+         jc = NGHOST + 4
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call ct%init(grid, nz_ml=NZ)
+         speed = 0.1_wp*DX/DT
+         ms%h_layer = H0
+         ms%h_layer0 = H0
+         ms%h_layer0(ic, jc, :) = H_THIN
+         ms%u_face_x_layer = 0.0_wp
+         ms%v_face_y_layer = 0.0_wp
+         ms%u_face_x_layer(ic, jc, :) = -speed
+         ms%u_face_x_layer(ic + 1, jc, :) = speed
+         ms%v_face_y_layer(ic, jc, :) = -speed
+         ms%v_face_y_layer(ic, jc + 1, :) = speed
+         mass0 = sum(ms%h_layer0(NGHOST + 1:nx - NGHOST, NGHOST + 1:ny - NGHOST, :))
+
+         !$acc enter data copyin(ms, ct)
+         call ms%enter_data()
+         call ct%enter_data()
+         call continuity_tracer_step_split(grid, metrics, ct, ms, DT, from_start=.true.)
+         !$acc update self(ms%h_layer)
+         call ct%exit_data()
+         call ms%exit_data()
+         !$acc exit data delete(ms, ct)
+
+         mass1 = sum(ms%h_layer(NGHOST + 1:nx - NGHOST, NGHOST + 1:ny - NGHOST, :))
+         call check(error, minval(ms%h_layer) >= 0.0_wp, "two-state: negative thickness")
+         if (allocated(error)) exit checks
+         call check(error, maxval(ms%h_layer(ic, jc, :)) < 0.01_wp*H_THIN, &
+                    "two-state: the thin cell was not drained, so the limiter was not needed")
+         if (allocated(error)) exit checks
+         call check(error, ct%n_limited_step > 0, "two-state: the limiter did not run")
+         if (allocated(error)) exit checks
+         call check(error, abs(mass1 - mass0) <= 1.0e-12_wp*mass0, "two-state: mass is not conserved")
+      end block checks
+      call destroy_cartesian_metrics(metrics)
+      call ms%destroy()
+   end subroutine test_two_state_overdraw
+
+   subroutine test_two_state_tracer_bounds(error)
+      !! As `two_state_overdraw`, but the thin cell empties through one face
+      !! only, in a sheared salinity.  The flux carries the PPM edge value, so
+      !! what stays behind in an almost empty cell would take any
+      !! concentration at all.  Every cell must stay inside the initial range,
+      !! for flow along x and along y, and the salt content must not change.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_metrics_t) :: metrics
+      type(multilayer_state_t) :: ms
+      type(continuity_t) :: ct
+      integer, parameter :: NX_PHYS = 8, NY_PHYS = 8
+      real(wp), parameter :: H0 = 1.0_wp, H_THIN = 1.0e-3_wp
+      real(wp), parameter :: S_BASE = 30.0_wp, S_STEP = 1.0_wp, TOL = 1.0e-8_wp
+      real(wp) :: speed, s_min, s_max, salt0, salt1
+      integer :: nx, ny, ic, jc, i, j, k, is, dir
+
+      do dir = 1, 2
+         call make_grid(grid, NX_PHYS, NY_PHYS)
+         call make_cartesian_metrics(metrics, grid)
+         nx = grid%nx_total
+         ny = grid%ny_total
+         ic = NGHOST + 4
+         jc = NGHOST + 4
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call ct%init(grid, nz_ml=NZ)
+         is = ms%idx_salinity
+         speed = 0.1_wp*DX/DT
+         ms%h_layer = H0
+         ms%h_layer0 = H0
+         ms%h_layer0(ic, jc, :) = H_THIN
+         ms%u_face_x_layer = 0.0_wp
+         ms%v_face_y_layer = 0.0_wp
+         if (dir == 1) ms%u_face_x_layer(ic + 1, jc, :) = speed
+         if (dir == 2) ms%v_face_y_layer(ic, jc + 1, :) = speed
+         do k = 1, NZ
+            do j = 1, ny
+               do i = 1, nx
+                  ms%tracers(is)%c(i, j, k) = S_BASE + S_STEP*real(merge(i, j, dir == 1), wp)
+               end do
+            end do
+         end do
+         s_min = minval(ms%tracers(is)%c)
+         s_max = maxval(ms%tracers(is)%c)
+         salt0 = sum(ms%h_layer0*ms%tracers(is)%c)
+
+         !$acc enter data copyin(ms, ct)
+         call ms%enter_data()
+         call ct%enter_data()
+         call continuity_tracer_step_split(grid, metrics, ct, ms, DT, from_start=.true.)
+         !$acc update self(ms%h_layer)
+         !$acc update self(ms%tracers(is)%c)
+         call ct%exit_data()
+         call ms%exit_data()
+         !$acc exit data delete(ms, ct)
+
+         salt1 = sum(ms%h_layer*ms%tracers(is)%c)
+         call check(error, maxval(ms%h_layer(ic, jc, :)) < 0.01_wp*H_THIN, &
+                    "two-state tracer: the thin cell was not drained")
+         if (.not. allocated(error)) then
+            call check(error, minval(ms%tracers(is)%c) >= s_min - TOL .and. &
+                       maxval(ms%tracers(is)%c) <= s_max + TOL, &
+                       "two-state tracer: salinity left its initial range")
+         end if
+         if (.not. allocated(error)) then
+            call check(error, abs(ms%tracers(is)%c(ic, jc, 1) - (S_BASE + S_STEP*real(merge(ic, jc, dir == 1), wp))) &
+                       <= S_STEP, "two-state tracer: salinity of the drained cell left its neighbours' range")
+         end if
+         if (.not. allocated(error)) then
+            call check(error, abs(salt1 - salt0) <= 1.0e-12_wp*salt0, "two-state tracer: salt is not conserved")
+         end if
+         call destroy_cartesian_metrics(metrics)
+         call ct%destroy()
+         call ms%destroy()
+         if (allocated(error)) return
+      end do
+   end subroutine test_two_state_tracer_bounds
 
 end module test_ocean_continuity_positive

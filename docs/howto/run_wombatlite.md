@@ -20,7 +20,7 @@ The source step rides the thermo cadence and reads the boundary-layer depth and
 the net shortwave, so before any BGC knob the input needs:
 
 - `[ocean.bt] split_scheme = "pred_corr"` on the split solver (`n_inner >= 1`
-  or derived). `ssp_rk2` and the unsplit solver are refused.
+  or derived). `ssp_rk2`, `rk3`, `ab3` and the unsplit solver are refused.
 - `[ocean.thermo] enable_thermodynamics = true` and
   `sw_source = "q_sw"`, with `[ocean.forcing] enable_components = true`.
 - A boundary-layer depth: `[ocean.epbl] enable = true`, or

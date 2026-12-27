@@ -108,6 +108,24 @@ contains
          if (allocated(state%hvisc%dv_visc%data)) then
             call register_full_3d_opt(reg, "hvisc_dv_visc", state%hvisc%dv_visc%data)
          end if
+         ! --- ab3: the two older time levels it extrapolates from, and how many
+         !     of them are filled.  `optional=.true.`: from a checkpoint of another
+         !     scheme the count stays 0 and `ab3` starts with an Euler step. ---
+         if (allocated(state%dyn%ab_cor_u1)) then
+            call register_full_3d_opt(reg, "ab_cor_u1", state%dyn%ab_cor_u1)
+            call register_full_3d_opt(reg, "ab_cor_u2", state%dyn%ab_cor_u2)
+            call register_full_3d_opt(reg, "ab_cor_v1", state%dyn%ab_cor_v1)
+            call register_full_3d_opt(reg, "ab_cor_v2", state%dyn%ab_cor_v2)
+            call reg%register_2d("ab_ref_u1", state%dyn%ab_ref_u1, 0, &
+                                 size(state%dyn%ab_ref_u1, 1), size(state%dyn%ab_ref_u1, 2), optional=.true.)
+            call reg%register_2d("ab_ref_u2", state%dyn%ab_ref_u2, 0, &
+                                 size(state%dyn%ab_ref_u2, 1), size(state%dyn%ab_ref_u2, 2), optional=.true.)
+            call reg%register_2d("ab_ref_v1", state%dyn%ab_ref_v1, 0, &
+                                 size(state%dyn%ab_ref_v1, 1), size(state%dyn%ab_ref_v1, 2), optional=.true.)
+            call reg%register_2d("ab_ref_v2", state%dyn%ab_ref_v2, 0, &
+                                 size(state%dyn%ab_ref_v2, 1), size(state%dyn%ab_ref_v2, 2), optional=.true.)
+            call reg%register_scalar("ab_n_old", state%dyn%ab_n_old, optional=.true.)
+         end if
       end if
 
       ! --- rho_layer: diagnosed each stage, but NOT recomputed on dt_therm-skipped slow steps, so

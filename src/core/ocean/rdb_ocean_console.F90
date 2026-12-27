@@ -19,12 +19,13 @@ module rdb_ocean_console
    use rdb_ice_cice_hooks, only: ice_cice_ledger_report
    use rdb_mem_report, only: mem_log_device_growth, mem_log_computed_budget, &
                              mem_log_computed_line
-   use rdb_ocean_budgets, only: RK2_STAGE_WEIGHT, ocean_budget_stage_weight
+   use rdb_ocean_budgets, only: RK2_STAGE_WEIGHT
    use rdb_ocean_console_stats, only: ocean_console_stats_report
-   use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
    use rdb_ocean_engine, only: ocean_engine_t
    use rdb_ocean_vmix, only: vmix_resolve_kd_min
    use rdb_sim_clock, only: sim_clock_t
+   use rdb_split_stage_table, only: split_step_table_t, split_step_table, SPLIT_SCHEME_SSP_RK2, &
+                                    SPLIT_SCHEME_RK3, SPLIT_SCHEME_AB3
    implicit none
    private
 
@@ -73,12 +74,13 @@ contains
       type(ocean_engine_t), intent(in) :: engine
       integer, intent(in) :: compute_rank
          !! This rank's index in the compute communicator (0 prints).
+      type(split_step_table_t) :: table
 
       this%compute_rank = compute_rank
       this%is_root = (compute_rank == 0)
       this%reproducing_sums = cfg%ocean%diag%reproducing_sums
-      this%stage_weight = ocean_budget_stage_weight( &
-                          engine%state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR)
+      table = split_step_table(engine%state%dyn%split_scheme, engine%state%dyn%pc_be)
+      this%stage_weight = table%budget_weight
       this%cfl_vtol = engine%cfl_vtol
       this%status_interval = cfg%status_interval
       this%next_status_time = 0.0_wp
@@ -255,11 +257,16 @@ contains
       else
          call logger%info("  n_inner: unsplit")
       end if
-      if (engine%state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR) then
-         call logger%info("  Split: pred_corr")
-      else
+      select case (engine%state%dyn%split_scheme)
+      case (SPLIT_SCHEME_SSP_RK2)
          call logger%info("  Split: ssp_rk2 (experimental; can grow internal gravity waves)")
-      end if
+      case (SPLIT_SCHEME_RK3)
+         call logger%info("  Split: rk3 (experimental; not yet verified on several ranks)")
+      case (SPLIT_SCHEME_AB3)
+         call logger%info("  Split: ab3 (experimental; can grow internal waves on a current)")
+      case default
+         call logger%info("  Split: "//trim(cfg%ocean%bt%split_scheme))
+      end select
       call logger%info("  BEBT: bebt="//trim(format_startup_real(cfg%ocean%bt%bebt)))
       call logger%info("  Halo: "//to_string(cfg%ocean%bt%bt_halo))
 

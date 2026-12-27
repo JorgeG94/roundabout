@@ -54,6 +54,7 @@ set(CORE_SOURCES
     # shells; declared here (not under solver/kernel sources) because rdb_state
     # composes ocean_state_t.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/dynamics/split_rk2/rdb_ocean_bt_wide.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/dynamics/split_rk2/rdb_split_stage_table.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/dynamics/split_rk2/rdb_ocean_dyn.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/kernels/barotropic/rdb_bt_cont_type.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/kernels/barotropic/rdb_barotropic_dtbt.F90
