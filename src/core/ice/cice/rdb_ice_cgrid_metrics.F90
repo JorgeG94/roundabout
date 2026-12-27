@@ -35,7 +35,8 @@ module rdb_ice_cgrid_metrics
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d, &
                                  ocean_periodic_wrap_face_x_2d, &
-                                 ocean_periodic_wrap_face_y_2d
+                                 ocean_periodic_wrap_face_y_2d, &
+                                 ocean_periodic_wrap_x_face_pair_2d
    use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
    private
@@ -385,7 +386,7 @@ contains
       this%mapped = .false.
    end subroutine ice_cgrid_metrics_exit_data_impl
 
-   subroutine ice_halo_faces(grid, bc, u, v, device_resident, negate)
+   subroutine ice_halo_faces(grid, bc, u, v, device_resident, negate, no_wait)
       !! One seam refresh of the ice face pair `(u, v)` = `(u_ice, v_ice)`: duplicate -> exchange -> wrap
       !! -> fold, the ocean's sequence with one forced difference. The solver computes the east (north)
       !! faces `is+1 .. ie+1` (`js+1 .. je+1`); `u(is,:)` (`v(:,js)`) is the duplicate seam face. The
@@ -404,6 +405,9 @@ contains
          !! `.false.` for host-side calls (default: device-resident).
       logical, intent(in), optional :: negate
          !! `.true.` (default) = vector pair; `.false.` = scalar pair (fold copies).
+      logical, intent(in), optional :: no_wait
+         !! `.true.` returns with the last ghost fills still queued on async(1), so the EVP
+         !! subcycle queues its next kernels behind them; the caller must `!$acc wait(1)`.
 
       logical :: halo_x, halo_y, wrap_x, wrap_y
       integer :: nx, ny, i, j, is, ie, js, je
@@ -421,14 +425,23 @@ contains
       ! The duplicate copy is for a LOCALLY wrapped axis only: on a split axis the
       ! exchange below delivers the owner's face to the duplicate.
       if (wrap_x .and. .not. halo_x) then
+         !$acc kernels async(1)
          do concurrent(j=1:ny)
             u(is, j) = u(ie + 1, j)
          end do
+         !$acc end kernels
       end if
       if (wrap_y .and. .not. halo_y) then
+         !$acc kernels async(1)
          do concurrent(i=1:nx)
             v(i, js) = v(i, je + 1)
          end do
+         !$acc end kernels
+      end if
+      if (present(device_resident)) then
+         if (.not. device_resident) then
+            !$acc wait(1)  ! the host-side exchange below is not on the queue
+         end if
       end if
       ! Distributed fold (px > 1): post the owner-routed fold round NOW and complete it after the
       ! exchange, so its latency overlaps the X/Y passes instead of following them.  Bitwise the
@@ -440,17 +453,25 @@ contains
          ! Exchange (each does its own X pass then Y pass, the local periodic wrap on
          ! an axis that is not split included), then the fold.
          call profiler_start("ice_halo_exchange")
-         call ocean_halo_face_pair_2d(u, v, device_resident)
+         call ocean_halo_face_pair_2d(u, v, device_resident, no_wait=.true.)
          call profiler_stop("ice_halo_exchange")
       else
-         call ocean_periodic_wrap_face_x_2d(u, nx + 1, ny, grid%nx_phys, grid%ny_phys, &
-                                            grid%nghost, wrap_x, wrap_y)
-         call ocean_periodic_wrap_face_y_2d(v, nx, ny + 1, grid%nx_phys, grid%ny_phys, &
-                                            grid%nghost, wrap_x, wrap_y)
+         if (wrap_x) call ocean_periodic_wrap_x_face_pair_2d(u, v, nx, ny, grid%nx_phys, grid%nghost)
+         if (wrap_y) then
+            !$acc wait(1)  ! these two wraps are not on the queue
+            call ocean_periodic_wrap_face_x_2d(u, nx + 1, ny, grid%nx_phys, grid%ny_phys, &
+                                               grid%nghost, .false., .true.)
+            call ocean_periodic_wrap_face_y_2d(v, nx, ny + 1, grid%nx_phys, grid%ny_phys, &
+                                               grid%nghost, .false., .true.)
+         end if
       end if
       call profiler_start("ice_halo_fold")
-      call ocean_fold_face_pair_finish(grid, bc, u, v, device_resident, negate)
+      call ocean_fold_face_pair_finish(grid, bc, u, v, device_resident, negate, no_wait=.true.)
       call profiler_stop("ice_halo_fold")
+      if (present(no_wait)) then
+         if (no_wait) return
+      end if
+      !$acc wait(1)
    end subroutine ice_halo_faces
 
 end module rdb_ice_cgrid_metrics

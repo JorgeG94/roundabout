@@ -34,6 +34,7 @@ module rdb_ocean_fold
    public :: fold_north_centre
    public :: fold_north_u_face
    public :: fold_north_v_face
+   public :: fold_north_face_pair_2d
    public :: fold_north_corner
 
    interface fold_north_centre
@@ -238,6 +239,48 @@ contains
          end if
       end do
    end subroutine fold_north_v_face_2d
+
+   subroutine fold_north_face_pair_2d(u, v, nx_total, ny_total, nx_phys, ny_phys, nghost, negate)
+      !! `fold_north_u_face_2d` on `u` and `fold_north_v_face_2d` on `v` in ONE launch instead of
+      !! three.  Safe to fuse: every source is a row strictly south of the fold line, or the east
+      !! half of the fold line itself, and the loop writes neither.  Queued on async(1) and NOT
+      !! waited for: the caller syncs with `!$acc wait(1)`.
+      integer, intent(in) :: nx_total, ny_total, nx_phys, ny_phys, nghost
+      real(wp), intent(inout) :: u(nx_total + 1, ny_total)
+         !! x-face field.
+      real(wp), intent(inout) :: v(nx_total, ny_total + 1)
+         !! y-face field.
+      logical, intent(in) :: negate
+         !! `.true.` = true-vector pair (sign flip); `.false.` = scalar pair.
+
+      integer :: i, g, p, pm, j_top, j_fold
+      real(wp) :: sgn
+
+      sgn = merge(-1.0_wp, 1.0_wp, negate)
+      j_top = nghost + ny_phys     ! last physical T-row
+      j_fold = j_top + 1           ! its north face: the fold line
+
+      !$acc kernels async(1)
+      do concurrent(g=1:nghost, i=1:nx_total + 1) local(p, pm)
+         ! u ghost rows, reflected about the fold line
+         u(i, j_top + g) = sgn*u(2*nghost + nx_phys + 2 - i, j_top + 1 - g)
+         if (i <= nx_total) then
+            ! v ghost rows
+            v(i, j_fold + g) = sgn*v(2*nghost + nx_phys + 1 - i, j_fold - g)
+            ! v on the fold line: the west half takes its east mirror
+            if (g == 1) then
+               p = modulo(i - nghost - 1, nx_phys) + 1
+               pm = nx_phys + 1 - p
+               if (p < pm) then
+                  v(i, j_fold) = sgn*v(nghost + pm, j_fold)
+               else if (p == pm .and. negate) then
+                  v(i, j_fold) = 0.0_wp
+               end if
+            end if
+         end if
+      end do
+      !$acc end kernels
+   end subroutine fold_north_face_pair_2d
 
    pure subroutine fold_north_v_face_3d(v, nx_total, ny_face, nz, &
                                         nx_phys, ny_phys, nghost, negate)

@@ -55,7 +55,8 @@ module rdb_ocean_halo
                                  ocean_periodic_wrap_face_x_2d, &
                                  ocean_periodic_wrap_face_x_3d, &
                                  ocean_periodic_wrap_face_y_2d, &
-                                 ocean_periodic_wrap_face_y_3d
+                                 ocean_periodic_wrap_face_y_3d, &
+                                 ocean_periodic_wrap_x_face_pair_2d
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
    use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
@@ -1411,7 +1412,7 @@ contains
       call oh_count_suppress_off()
    end subroutine ocean_halo_bt_group_2d
 
-   subroutine ocean_halo_face_pair_2d(u, v, device_resident)
+   subroutine ocean_halo_face_pair_2d(u, v, device_resident, no_wait)
       !! Two-pass X-then-Y halo exchange of an x-face / y-face pair `(u, v)` with ONE message
       !! per direction and ONE `waitall` per pass. Bitwise equal to the two single exchanges:
       !! each field's passes read only its own ghosts, so bundling reorders nothing a field
@@ -1423,6 +1424,9 @@ contains
          !! y-face field (nx_total x ny_total+1).
       logical, intent(in), optional :: device_resident
          !! If .false., operate on host memory.  Default (.true.) is device-resident.
+      logical, intent(in), optional :: no_wait
+         !! `.true.` returns with the ghost fills still queued on async(1); the caller must
+         !! `!$acc wait(1)` before any kernel or host read outside that queue.
 
       integer :: nxl, nyl, nxt, nxt1, nyt, nyt1, ng
       integer :: rk_e, rk_w, rk_n, rk_s
@@ -1452,8 +1456,10 @@ contains
       ! ---- X pass ----
       if (oh_decomp%px == 1) then
          if (oh_periodic_x) then
-            call ocean_periodic_wrap_face_x_2d(u, nxt1, nyt, nxl, nyl, ng, .true., .false.)
-            call ocean_periodic_wrap_face_y_2d(v, nxt, nyt1, nxl, nyl, ng, .true., .false.)
+            call ocean_periodic_wrap_x_face_pair_2d(u, v, nxt, nyt, nxl, ng)
+            if (.not. on_device) then
+               !$acc wait(1)  ! the host packs below are not on the queue
+            end if
          end if
       else
          if (need_e) rk_e = ew_rank_east()
@@ -1514,6 +1520,7 @@ contains
       ! ---- Y pass (spans the full i extent, x ghosts included) ----
       if (oh_decomp%py == 1) then
          if (oh_periodic_y) then
+            !$acc wait(1)  ! these two wraps are not on the queue
             call ocean_periodic_wrap_face_x_2d(u, nxt1, nyt, nxl, nyl, ng, .false., .true.)
             call ocean_periodic_wrap_face_y_2d(v, nxt, nyt1, nxl, nyl, ng, .false., .true.)
          end if
@@ -1571,6 +1578,9 @@ contains
                              need_s, 1, 1, nxt1, ng, 1, 1, nxt, ng + 1, oh_buf_recv_south, &
                              need_n, 1, ng + nyl + 1, nxt1, ng, 1, ng + nyl + 2, nxt, ng, oh_buf_recv_north)
          call profiler_stop("facepair_xchg_unpack")
+      end if
+      if (present(no_wait)) then
+         if (no_wait) return
       end if
       !$acc wait(1)  ! the unpacks run on async(1): the halos are filled on return
    end subroutine ocean_halo_face_pair_2d
@@ -2148,8 +2158,6 @@ contains
       type(request_t) :: reqs(MAX_REQS)
       type(MPI_Status) :: stats(MAX_REQS)
       logical :: need_e, need_w, need_n, need_s
-      logical :: only3
-         !! No optional array: the exchange is the (eta, ubt, vbt) triple, packed in one kernel.
 
       ! The call is counted first, as the grouped path counted `bt_group` before its
       ! (then no-op) exchanges: the counter tallies calls, not exchanges done.
@@ -2165,7 +2173,6 @@ contains
       nyt = nyl + 2*ng
       if (oh_decomp%px > 1 .or. oh_decomp%py > 1) comm = comm_env_compute_comm()
       call needs_flags(need_w, need_e, need_s, need_n)
-      only3 = .not. (present(eb) .or. present(xa) .or. present(xb) .or. present(ya) .or. present(yb))
       ! Message lengths from the array counts alone (a rank without an east
       ! neighbour still receives from its west one the size it would send).
       n_c = 1
@@ -2184,52 +2191,43 @@ contains
       ! ---- X pass ----
       if (oh_decomp%px == 1) then
          if (oh_periodic_x) then
-            call pk_wrap(eta, 1, nxt, nyt, nxl, nyl, ng, .true., .false.)
+            call pk_x_wrap3(eta, ubt, vbt, nxl, nxt, nyt, ng)
             if (present(eb)) then
-               call pk_wrap(eb, 1, nxt, nyt, nxl, nyl, ng, .true., .false.)
+               call pk_x_wrap(eb, 1, nxt, nyt, nxl, ng)
             end if
-            call pk_wrap(ubt, 2, nxt + 1, nyt, nxl, nyl, ng, .true., .false.)
             if (present(xa)) then
-               call pk_wrap(xa, 2, nxt + 1, nyt, nxl, nyl, ng, .true., .false.)
+               call pk_x_wrap(xa, 2, nxt + 1, nyt, nxl, ng)
             end if
             if (present(xb)) then
-               call pk_wrap(xb, 2, nxt + 1, nyt, nxl, nyl, ng, .true., .false.)
+               call pk_x_wrap(xb, 2, nxt + 1, nyt, nxl, ng)
             end if
-            call pk_wrap(vbt, 3, nxt, nyt + 1, nxl, nyl, ng, .true., .false.)
             if (present(ya)) then
-               call pk_wrap(ya, 3, nxt, nyt + 1, nxl, nyl, ng, .true., .false.)
+               call pk_x_wrap(ya, 3, nxt, nyt + 1, nxl, ng)
             end if
             if (present(yb)) then
-               call pk_wrap(yb, 3, nxt, nyt + 1, nxl, nyl, ng, .true., .false.)
+               call pk_x_wrap(yb, 3, nxt, nyt + 1, nxl, ng)
             end if
          end if
       else
          if (need_e) rk_e = ew_rank_east()
          if (need_w) rk_w = ew_rank_west()
-         so_e = 0
-         so_w = 0
-         if (only3) then
-            call pk_x_pack3(eta, ubt, vbt, ng, nxl, nxt, nyt, need_e, need_w)
-         else
-            call pk_x_pack(eta, nxt, nyt, 1, ng, nxl, need_e, need_w, so_e, so_w)
-            if (present(eb)) then
-               call pk_x_pack(eb, nxt, nyt, 1, ng, nxl, need_e, need_w, so_e, so_w)
-            end if
-            call pk_x_pack(ubt, nxt + 1, nyt, 2, ng, nxl, need_e, need_w, so_e, so_w)
-            if (present(xa)) then
-               call pk_x_pack(xa, nxt + 1, nyt, 2, ng, nxl, need_e, need_w, so_e, so_w)
-            end if
-            if (present(xb)) then
-               call pk_x_pack(xb, nxt + 1, nyt, 2, ng, nxl, need_e, need_w, so_e, so_w)
-            end if
-            call pk_x_pack(vbt, nxt, nyt + 1, 3, ng, nxl, need_e, need_w, so_e, so_w)
-            if (present(ya)) then
-               call pk_x_pack(ya, nxt, nyt + 1, 3, ng, nxl, need_e, need_w, so_e, so_w)
-            end if
-            if (present(yb)) then
-               call pk_x_pack(yb, nxt, nyt + 1, 3, ng, nxl, need_e, need_w, so_e, so_w)
-            end if
+         call pk_x_pack3(eta, ubt, vbt, ng, nxl, nxt, nyt, need_e, need_w, so_e, so_w)
+         if (present(eb)) then
+            call pk_x_pack(eb, nxt, nyt, 1, ng, nxl, need_e, need_w, so_e, so_w)
          end if
+         if (present(xa)) then
+            call pk_x_pack(xa, nxt + 1, nyt, 2, ng, nxl, need_e, need_w, so_e, so_w)
+         end if
+         if (present(xb)) then
+            call pk_x_pack(xb, nxt + 1, nyt, 2, ng, nxl, need_e, need_w, so_e, so_w)
+         end if
+         if (present(ya)) then
+            call pk_x_pack(ya, nxt, nyt + 1, 3, ng, nxl, need_e, need_w, so_e, so_w)
+         end if
+         if (present(yb)) then
+            call pk_x_pack(yb, nxt, nyt + 1, 3, ng, nxl, need_e, need_w, so_e, so_w)
+         end if
+         !$acc wait(1)  ! packed before MPI reads the send buffers
          nreq = 0
          if (need_e) then
             !$acc host_data use_device(oh_pk_send_east, oh_pk_recv_east)
@@ -2251,35 +2249,28 @@ contains
             call oh_count_msgs(nreq/2)
             call waitall(reqs(1:nreq), stats(1:nreq))
          end if
-         ro_w = 0
-         ro_e = 0
-         if (only3) then
-            call pk_x_unpack3(eta, ubt, vbt, ng, nxl, nxt, nyt, need_e, need_w)
-         else
-            call pk_x_unpack(eta, nxt, nyt, 1, ng, nxl, need_e, need_w, ro_w, ro_e)
-            if (present(eb)) then
-               call pk_x_unpack(eb, nxt, nyt, 1, ng, nxl, need_e, need_w, ro_w, ro_e)
-            end if
-            call pk_x_unpack(ubt, nxt + 1, nyt, 2, ng, nxl, need_e, need_w, ro_w, ro_e)
-            if (present(xa)) then
-               call pk_x_unpack(xa, nxt + 1, nyt, 2, ng, nxl, need_e, need_w, ro_w, ro_e)
-            end if
-            if (present(xb)) then
-               call pk_x_unpack(xb, nxt + 1, nyt, 2, ng, nxl, need_e, need_w, ro_w, ro_e)
-            end if
-            call pk_x_unpack(vbt, nxt, nyt + 1, 3, ng, nxl, need_e, need_w, ro_w, ro_e)
-            if (present(ya)) then
-               call pk_x_unpack(ya, nxt, nyt + 1, 3, ng, nxl, need_e, need_w, ro_w, ro_e)
-            end if
-            if (present(yb)) then
-               call pk_x_unpack(yb, nxt, nyt + 1, 3, ng, nxl, need_e, need_w, ro_w, ro_e)
-            end if
+         call pk_x_unpack3(eta, ubt, vbt, ng, nxl, nxt, nyt, need_e, need_w, ro_w, ro_e)
+         if (present(eb)) then
+            call pk_x_unpack(eb, nxt, nyt, 1, ng, nxl, need_e, need_w, ro_w, ro_e)
+         end if
+         if (present(xa)) then
+            call pk_x_unpack(xa, nxt + 1, nyt, 2, ng, nxl, need_e, need_w, ro_w, ro_e)
+         end if
+         if (present(xb)) then
+            call pk_x_unpack(xb, nxt + 1, nyt, 2, ng, nxl, need_e, need_w, ro_w, ro_e)
+         end if
+         if (present(ya)) then
+            call pk_x_unpack(ya, nxt, nyt + 1, 3, ng, nxl, need_e, need_w, ro_w, ro_e)
+         end if
+         if (present(yb)) then
+            call pk_x_unpack(yb, nxt, nyt + 1, 3, ng, nxl, need_e, need_w, ro_w, ro_e)
          end if
       end if
 
       ! ---- Y pass (spans the full x extent including the x ghosts) ----
       if (oh_decomp%py == 1) then
          if (oh_periodic_y) then
+            !$acc wait(1)  ! these wraps are not on the queue
             call pk_wrap(eta, 1, nxt, nyt, nxl, nyl, ng, .false., .true.)
             if (present(eb)) then
                call pk_wrap(eb, 1, nxt, nyt, nxl, nyl, ng, .false., .true.)
@@ -2302,30 +2293,23 @@ contains
       else
          if (need_n) rk_n = ns_rank_north()
          if (need_s) rk_s = ns_rank_south()
-         so_n = 0
-         so_s = 0
-         if (only3) then
-            call pk_y_pack3(eta, ubt, vbt, ng, nyl, nxt, nyt, need_n, need_s)
-         else
-            call pk_y_pack(eta, nxt, nyt, 1, ng, nyl, need_n, need_s, so_n, so_s)
-            if (present(eb)) then
-               call pk_y_pack(eb, nxt, nyt, 1, ng, nyl, need_n, need_s, so_n, so_s)
-            end if
-            call pk_y_pack(ubt, nxt + 1, nyt, 2, ng, nyl, need_n, need_s, so_n, so_s)
-            if (present(xa)) then
-               call pk_y_pack(xa, nxt + 1, nyt, 2, ng, nyl, need_n, need_s, so_n, so_s)
-            end if
-            if (present(xb)) then
-               call pk_y_pack(xb, nxt + 1, nyt, 2, ng, nyl, need_n, need_s, so_n, so_s)
-            end if
-            call pk_y_pack(vbt, nxt, nyt + 1, 3, ng, nyl, need_n, need_s, so_n, so_s)
-            if (present(ya)) then
-               call pk_y_pack(ya, nxt, nyt + 1, 3, ng, nyl, need_n, need_s, so_n, so_s)
-            end if
-            if (present(yb)) then
-               call pk_y_pack(yb, nxt, nyt + 1, 3, ng, nyl, need_n, need_s, so_n, so_s)
-            end if
+         call pk_y_pack3(eta, ubt, vbt, ng, nyl, nxt, nyt, need_n, need_s, so_n, so_s)
+         if (present(eb)) then
+            call pk_y_pack(eb, nxt, nyt, 1, ng, nyl, need_n, need_s, so_n, so_s)
          end if
+         if (present(xa)) then
+            call pk_y_pack(xa, nxt + 1, nyt, 2, ng, nyl, need_n, need_s, so_n, so_s)
+         end if
+         if (present(xb)) then
+            call pk_y_pack(xb, nxt + 1, nyt, 2, ng, nyl, need_n, need_s, so_n, so_s)
+         end if
+         if (present(ya)) then
+            call pk_y_pack(ya, nxt, nyt + 1, 3, ng, nyl, need_n, need_s, so_n, so_s)
+         end if
+         if (present(yb)) then
+            call pk_y_pack(yb, nxt, nyt + 1, 3, ng, nyl, need_n, need_s, so_n, so_s)
+         end if
+         !$acc wait(1)  ! packed before MPI reads the send buffers
          nreq = 0
          if (need_n) then
             !$acc host_data use_device(oh_pk_send_north, oh_pk_recv_north)
@@ -2347,31 +2331,24 @@ contains
             call oh_count_msgs(nreq/2)
             call waitall(reqs(1:nreq), stats(1:nreq))
          end if
-         ro_s = 0
-         ro_n = 0
-         if (only3) then
-            call pk_y_unpack3(eta, ubt, vbt, ng, nyl, nxt, nyt, need_n, need_s)
-         else
-            call pk_y_unpack(eta, nxt, nyt, 1, ng, nyl, need_n, need_s, ro_s, ro_n)
-            if (present(eb)) then
-               call pk_y_unpack(eb, nxt, nyt, 1, ng, nyl, need_n, need_s, ro_s, ro_n)
-            end if
-            call pk_y_unpack(ubt, nxt + 1, nyt, 2, ng, nyl, need_n, need_s, ro_s, ro_n)
-            if (present(xa)) then
-               call pk_y_unpack(xa, nxt + 1, nyt, 2, ng, nyl, need_n, need_s, ro_s, ro_n)
-            end if
-            if (present(xb)) then
-               call pk_y_unpack(xb, nxt + 1, nyt, 2, ng, nyl, need_n, need_s, ro_s, ro_n)
-            end if
-            call pk_y_unpack(vbt, nxt, nyt + 1, 3, ng, nyl, need_n, need_s, ro_s, ro_n)
-            if (present(ya)) then
-               call pk_y_unpack(ya, nxt, nyt + 1, 3, ng, nyl, need_n, need_s, ro_s, ro_n)
-            end if
-            if (present(yb)) then
-               call pk_y_unpack(yb, nxt, nyt + 1, 3, ng, nyl, need_n, need_s, ro_s, ro_n)
-            end if
+         call pk_y_unpack3(eta, ubt, vbt, ng, nyl, nxt, nyt, need_n, need_s, ro_s, ro_n)
+         if (present(eb)) then
+            call pk_y_unpack(eb, nxt, nyt, 1, ng, nyl, need_n, need_s, ro_s, ro_n)
+         end if
+         if (present(xa)) then
+            call pk_y_unpack(xa, nxt + 1, nyt, 2, ng, nyl, need_n, need_s, ro_s, ro_n)
+         end if
+         if (present(xb)) then
+            call pk_y_unpack(xb, nxt + 1, nyt, 2, ng, nyl, need_n, need_s, ro_s, ro_n)
+         end if
+         if (present(ya)) then
+            call pk_y_unpack(ya, nxt, nyt + 1, 3, ng, nyl, need_n, need_s, ro_s, ro_n)
+         end if
+         if (present(yb)) then
+            call pk_y_unpack(yb, nxt, nyt + 1, 3, ng, nyl, need_n, need_s, ro_s, ro_n)
          end if
       end if
+      !$acc wait(1)  ! the unpacks run on async(1): the halos are filled on return
    end subroutine ocean_halo_packed_wide
 
    function ocean_halo_pk_grow_count() result(n)
@@ -2435,213 +2412,264 @@ contains
    end subroutine pk_wrap
 
    subroutine pk_x_pack(fld, ni, nj, kind, ng, nxl, need_e, need_w, so_e, so_w)
-      !! X pass: append the east / west send strips of one array.
+      !! X pass: append the east and west send strips of one array, queued on async(1).
       integer, intent(in) :: ni, nj, kind, ng, nxl
       real(wp), intent(in) :: fld(ni, nj)
       logical, intent(in) :: need_e, need_w
       integer, intent(inout) :: so_e, so_w
+      integer :: o_e, o_w  ! the queued kernel's own copy of the offsets
       integer :: j, k, ce, sx
       sx = merge(1, 0, kind == 2)
       ce = ng + sx
-      if (need_e) then
-         do concurrent(j=1:nj, k=1:ce)
-            oh_pk_send_east(so_e + (j - 1)*ce + k) = fld(nxl + k, j)
-         end do
-         so_e = so_e + ce*nj
-      end if
-      if (need_w) then
-         do concurrent(j=1:nj, k=1:ng)
-            oh_pk_send_west(so_w + (j - 1)*ng + k) = fld(ng + sx + k, j)
-         end do
-         so_w = so_w + ng*nj
-      end if
+      o_e = so_e
+      o_w = so_w
+      !$acc kernels async(1)
+      do concurrent(j=1:nj, k=1:ce)
+         if (need_e) oh_pk_send_east(o_e + (j - 1)*ce + k) = fld(nxl + k, j)
+         if (need_w .and. k <= ng) oh_pk_send_west(o_w + (j - 1)*ng + k) = fld(ng + sx + k, j)
+      end do
+      !$acc end kernels
+      so_e = so_e + ce*nj
+      so_w = so_w + ng*nj
    end subroutine pk_x_pack
 
    subroutine pk_x_unpack(fld, ni, nj, kind, ng, nxl, need_e, need_w, ro_w, ro_e)
-      !! X pass: fill the west / east ghost bands of one array.
+      !! X pass: fill the west and east ghost bands of one array, queued on async(1).
       integer, intent(in) :: ni, nj, kind, ng, nxl
       real(wp), intent(inout) :: fld(ni, nj)
       logical, intent(in) :: need_e, need_w
       integer, intent(inout) :: ro_w, ro_e
+      integer :: o_w, o_e  ! the queued kernel's own copy of the offsets
       integer :: j, k, ce, sx
       sx = merge(1, 0, kind == 2)
       ce = ng + sx
-      if (need_w) then
-         do concurrent(j=1:nj, k=1:ce)
-            fld(k, j) = oh_pk_recv_west(ro_w + (j - 1)*ce + k)
-         end do
-         ro_w = ro_w + ce*nj
-      end if
-      if (need_e) then
-         do concurrent(j=1:nj, k=1:ng)
-            fld(ng + nxl + sx + k, j) = oh_pk_recv_east(ro_e + (j - 1)*ng + k)
-         end do
-         ro_e = ro_e + ng*nj
-      end if
+      o_w = ro_w
+      o_e = ro_e
+      !$acc kernels async(1)
+      do concurrent(j=1:nj, k=1:ce)
+         if (need_w) fld(k, j) = oh_pk_recv_west(o_w + (j - 1)*ce + k)
+         if (need_e .and. k <= ng) fld(ng + nxl + sx + k, j) = oh_pk_recv_east(o_e + (j - 1)*ng + k)
+      end do
+      !$acc end kernels
+      ro_w = ro_w + ce*nj
+      ro_e = ro_e + ng*nj
    end subroutine pk_x_unpack
 
    subroutine pk_y_pack(fld, ni, nj, kind, ng, nyl, need_n, need_s, so_n, so_s)
-      !! Y pass: append the north / south send strips of one array.
+      !! Y pass: append the north and south send strips of one array, queued on async(1).
       integer, intent(in) :: ni, nj, kind, ng, nyl
       real(wp), intent(in) :: fld(ni, nj)
       logical, intent(in) :: need_n, need_s
       integer, intent(inout) :: so_n, so_s
+      integer :: o_n, o_s  ! the queued kernel's own copy of the offsets
       integer :: i, k, cn, sy
       sy = merge(1, 0, kind == 3)
       cn = ng + sy
-      if (need_n) then
-         do concurrent(k=1:cn, i=1:ni)
-            oh_pk_send_north(so_n + (k - 1)*ni + i) = fld(i, nyl + k)
-         end do
-         so_n = so_n + cn*ni
-      end if
-      if (need_s) then
-         do concurrent(k=1:ng, i=1:ni)
-            oh_pk_send_south(so_s + (k - 1)*ni + i) = fld(i, ng + sy + k)
-         end do
-         so_s = so_s + ng*ni
-      end if
+      o_n = so_n
+      o_s = so_s
+      !$acc kernels async(1)
+      do concurrent(k=1:cn, i=1:ni)
+         if (need_n) oh_pk_send_north(o_n + (k - 1)*ni + i) = fld(i, nyl + k)
+         if (need_s .and. k <= ng) oh_pk_send_south(o_s + (k - 1)*ni + i) = fld(i, ng + sy + k)
+      end do
+      !$acc end kernels
+      so_n = so_n + cn*ni
+      so_s = so_s + ng*ni
    end subroutine pk_y_pack
 
    subroutine pk_y_unpack(fld, ni, nj, kind, ng, nyl, need_n, need_s, ro_s, ro_n)
-      !! Y pass: fill the south / north ghost bands of one array.
+      !! Y pass: fill the south and north ghost bands of one array, queued on async(1).
       integer, intent(in) :: ni, nj, kind, ng, nyl
       real(wp), intent(inout) :: fld(ni, nj)
       logical, intent(in) :: need_n, need_s
       integer, intent(inout) :: ro_s, ro_n
+      integer :: o_s, o_n  ! the queued kernel's own copy of the offsets
       integer :: i, k, cn, sy
       sy = merge(1, 0, kind == 3)
       cn = ng + sy
-      if (need_s) then
-         do concurrent(k=1:cn, i=1:ni)
-            fld(i, k) = oh_pk_recv_south(ro_s + (k - 1)*ni + i)
-         end do
-         ro_s = ro_s + cn*ni
-      end if
-      if (need_n) then
-         do concurrent(k=1:ng, i=1:ni)
-            fld(i, ng + nyl + sy + k) = oh_pk_recv_north(ro_n + (k - 1)*ni + i)
-         end do
-         ro_n = ro_n + ng*ni
-      end if
+      o_s = ro_s
+      o_n = ro_n
+      !$acc kernels async(1)
+      do concurrent(k=1:cn, i=1:ni)
+         if (need_s) fld(i, k) = oh_pk_recv_south(o_s + (k - 1)*ni + i)
+         if (need_n .and. k <= ng) fld(i, ng + nyl + sy + k) = oh_pk_recv_north(o_n + (k - 1)*ni + i)
+      end do
+      !$acc end kernels
+      ro_s = ro_s + cn*ni
+      ro_n = ro_n + ng*ni
    end subroutine pk_y_unpack
 
-   ! The four `*3` kernels below do ONE pass over the (eta, ubt, vbt) triple that the fast loop
-   ! exchanges every substep, instead of one launch per array and direction.  They write the same
-   ! buffer layout as three consecutive pk_*_pack / pk_*_unpack calls (eta strip, then ubt, then
-   ! vbt, each j-major / k-major exactly as above), so the messages are unchanged.
+   subroutine pk_x_wrap(fld, kind, ni, nj, nxl, ng)
+      !! Unsplit periodic x axis: the wrap of one array, queued on async(1).
+      integer, intent(in) :: kind, ni, nj, nxl, ng
+      real(wp), intent(inout) :: fld(ni, nj)
+      integer :: j, k, sx
+      sx = merge(1, 0, kind == 2)
+      !$acc kernels async(1)
+      do concurrent(j=1:nj, k=1:ng)
+         fld(k, j) = fld(k + nxl, j)
+         fld(ng + nxl + sx + k, j) = fld(ng + sx + k, j)
+         ! An x-face field stores its seam face twice: keep both copies equal.
+         if (sx == 1 .and. k == 1) fld(ng + nxl + 1, j) = fld(ng + 1, j)
+      end do
+      !$acc end kernels
+   end subroutine pk_x_wrap
 
-   subroutine pk_x_pack3(eta, ubt, vbt, ng, nxl, nxt, nyt, need_e, need_w)
-      !! X pass: append the east / west send strips of (eta, ubt, vbt) in one kernel per side.
+   ! The `*3` kernels below do ONE pass over the (eta, ubt, vbt) triple of every packed exchange,
+   ! both directions in one launch on async(1).  Message layout: eta strip, ubt, vbt (each
+   ! j-major / k-major as in the single-array kernels), then the optional arrays in turn.
+
+   subroutine pk_x_pack3(eta, ubt, vbt, ng, nxl, nxt, nyt, need_e, need_w, so_e, so_w)
+      !! X pass: append the east and west send strips of (eta, ubt, vbt) in one kernel.
       integer, intent(in) :: ng, nxl, nxt, nyt
       real(wp), intent(in) :: eta(nxt, nyt)
       real(wp), intent(in) :: ubt(nxt + 1, nyt)
       real(wp), intent(in) :: vbt(nxt, nyt + 1)
       logical, intent(in) :: need_e, need_w
+      integer, intent(out) :: so_e, so_w
+         !! Message lengths so far, where the optional arrays continue.
       integer :: j, k, e2, e3, w2, w3
       e2 = ng*nyt
       e3 = e2 + (ng + 1)*nyt
       w2 = ng*nyt
       w3 = w2 + ng*nyt
-      if (need_e) then
-         do concurrent(j=1:nyt + 1, k=1:ng + 1)
+      so_e = e3 + ng*(nyt + 1)
+      so_w = w3 + ng*(nyt + 1)
+      !$acc kernels async(1)
+      do concurrent(j=1:nyt + 1, k=1:ng + 1)
+         if (need_e) then
             if (j <= nyt .and. k <= ng) oh_pk_send_east((j - 1)*ng + k) = eta(nxl + k, j)
             if (j <= nyt) oh_pk_send_east(e2 + (j - 1)*(ng + 1) + k) = ubt(nxl + k, j)
             if (k <= ng) oh_pk_send_east(e3 + (j - 1)*ng + k) = vbt(nxl + k, j)
-         end do
-      end if
-      if (need_w) then
-         do concurrent(j=1:nyt + 1, k=1:ng)
+         end if
+         if (need_w .and. k <= ng) then
             if (j <= nyt) oh_pk_send_west((j - 1)*ng + k) = eta(ng + k, j)
             if (j <= nyt) oh_pk_send_west(w2 + (j - 1)*ng + k) = ubt(ng + 1 + k, j)
             oh_pk_send_west(w3 + (j - 1)*ng + k) = vbt(ng + k, j)
-         end do
-      end if
+         end if
+      end do
+      !$acc end kernels
    end subroutine pk_x_pack3
 
-   subroutine pk_x_unpack3(eta, ubt, vbt, ng, nxl, nxt, nyt, need_e, need_w)
-      !! X pass: fill the west / east ghost bands of (eta, ubt, vbt) in one kernel per side.
+   subroutine pk_x_unpack3(eta, ubt, vbt, ng, nxl, nxt, nyt, need_e, need_w, ro_w, ro_e)
+      !! X pass: fill the west and east ghost bands of (eta, ubt, vbt) in one kernel.
       integer, intent(in) :: ng, nxl, nxt, nyt
       real(wp), intent(inout) :: eta(nxt, nyt)
       real(wp), intent(inout) :: ubt(nxt + 1, nyt)
       real(wp), intent(inout) :: vbt(nxt, nyt + 1)
       logical, intent(in) :: need_e, need_w
+      integer, intent(out) :: ro_w, ro_e
+         !! Message lengths so far, where the optional arrays continue.
       integer :: j, k, w2, w3, e2, e3
       w2 = ng*nyt
       w3 = w2 + (ng + 1)*nyt
       e2 = ng*nyt
       e3 = e2 + ng*nyt
-      if (need_w) then
-         do concurrent(j=1:nyt + 1, k=1:ng + 1)
+      ro_w = w3 + ng*(nyt + 1)
+      ro_e = e3 + ng*(nyt + 1)
+      !$acc kernels async(1)
+      do concurrent(j=1:nyt + 1, k=1:ng + 1)
+         if (need_w) then
             if (j <= nyt .and. k <= ng) eta(k, j) = oh_pk_recv_west((j - 1)*ng + k)
             if (j <= nyt) ubt(k, j) = oh_pk_recv_west(w2 + (j - 1)*(ng + 1) + k)
             if (k <= ng) vbt(k, j) = oh_pk_recv_west(w3 + (j - 1)*ng + k)
-         end do
-      end if
-      if (need_e) then
-         do concurrent(j=1:nyt + 1, k=1:ng)
+         end if
+         if (need_e .and. k <= ng) then
             if (j <= nyt) eta(ng + nxl + k, j) = oh_pk_recv_east((j - 1)*ng + k)
             if (j <= nyt) ubt(ng + nxl + 1 + k, j) = oh_pk_recv_east(e2 + (j - 1)*ng + k)
             vbt(ng + nxl + k, j) = oh_pk_recv_east(e3 + (j - 1)*ng + k)
-         end do
-      end if
+         end if
+      end do
+      !$acc end kernels
    end subroutine pk_x_unpack3
 
-   subroutine pk_y_pack3(eta, ubt, vbt, ng, nyl, nxt, nyt, need_n, need_s)
-      !! Y pass: append the north / south send strips of (eta, ubt, vbt) in one kernel per side.
+   subroutine pk_y_pack3(eta, ubt, vbt, ng, nyl, nxt, nyt, need_n, need_s, so_n, so_s)
+      !! Y pass: append the north and south send strips of (eta, ubt, vbt) in one kernel.
       integer, intent(in) :: ng, nyl, nxt, nyt
       real(wp), intent(in) :: eta(nxt, nyt)
       real(wp), intent(in) :: ubt(nxt + 1, nyt)
       real(wp), intent(in) :: vbt(nxt, nyt + 1)
       logical, intent(in) :: need_n, need_s
+      integer, intent(out) :: so_n, so_s
+         !! Message lengths so far, where the optional arrays continue.
       integer :: i, k, n2, n3, s2, s3
       n2 = ng*nxt
       n3 = n2 + ng*(nxt + 1)
       s2 = ng*nxt
       s3 = s2 + ng*(nxt + 1)
-      if (need_n) then
-         do concurrent(k=1:ng + 1, i=1:nxt + 1)
+      so_n = n3 + (ng + 1)*nxt
+      so_s = s3 + ng*nxt
+      !$acc kernels async(1)
+      do concurrent(k=1:ng + 1, i=1:nxt + 1)
+         if (need_n) then
             if (k <= ng .and. i <= nxt) oh_pk_send_north((k - 1)*nxt + i) = eta(i, nyl + k)
             if (k <= ng) oh_pk_send_north(n2 + (k - 1)*(nxt + 1) + i) = ubt(i, nyl + k)
             if (i <= nxt) oh_pk_send_north(n3 + (k - 1)*nxt + i) = vbt(i, nyl + k)
-         end do
-      end if
-      if (need_s) then
-         do concurrent(k=1:ng, i=1:nxt + 1)
+         end if
+         if (need_s .and. k <= ng) then
             if (i <= nxt) oh_pk_send_south((k - 1)*nxt + i) = eta(i, ng + k)
             oh_pk_send_south(s2 + (k - 1)*(nxt + 1) + i) = ubt(i, ng + k)
             if (i <= nxt) oh_pk_send_south(s3 + (k - 1)*nxt + i) = vbt(i, ng + 1 + k)
-         end do
-      end if
+         end if
+      end do
+      !$acc end kernels
    end subroutine pk_y_pack3
 
-   subroutine pk_y_unpack3(eta, ubt, vbt, ng, nyl, nxt, nyt, need_n, need_s)
-      !! Y pass: fill the south / north ghost bands of (eta, ubt, vbt) in one kernel per side.
+   subroutine pk_y_unpack3(eta, ubt, vbt, ng, nyl, nxt, nyt, need_n, need_s, ro_s, ro_n)
+      !! Y pass: fill the south and north ghost bands of (eta, ubt, vbt) in one kernel.
       integer, intent(in) :: ng, nyl, nxt, nyt
       real(wp), intent(inout) :: eta(nxt, nyt)
       real(wp), intent(inout) :: ubt(nxt + 1, nyt)
       real(wp), intent(inout) :: vbt(nxt, nyt + 1)
       logical, intent(in) :: need_n, need_s
+      integer, intent(out) :: ro_s, ro_n
+         !! Message lengths so far, where the optional arrays continue.
       integer :: i, k, s2, s3, n2, n3
       s2 = ng*nxt
       s3 = s2 + ng*(nxt + 1)
       n2 = ng*nxt
       n3 = n2 + ng*(nxt + 1)
-      if (need_s) then
-         do concurrent(k=1:ng + 1, i=1:nxt + 1)
+      ro_s = s3 + (ng + 1)*nxt
+      ro_n = n3 + ng*nxt
+      !$acc kernels async(1)
+      do concurrent(k=1:ng + 1, i=1:nxt + 1)
+         if (need_s) then
             if (k <= ng .and. i <= nxt) eta(i, k) = oh_pk_recv_south((k - 1)*nxt + i)
             if (k <= ng) ubt(i, k) = oh_pk_recv_south(s2 + (k - 1)*(nxt + 1) + i)
             if (i <= nxt) vbt(i, k) = oh_pk_recv_south(s3 + (k - 1)*nxt + i)
-         end do
-      end if
-      if (need_n) then
-         do concurrent(k=1:ng, i=1:nxt + 1)
+         end if
+         if (need_n .and. k <= ng) then
             if (i <= nxt) eta(i, ng + nyl + k) = oh_pk_recv_north((k - 1)*nxt + i)
             ubt(i, ng + nyl + k) = oh_pk_recv_north(n2 + (k - 1)*(nxt + 1) + i)
             if (i <= nxt) vbt(i, ng + nyl + 1 + k) = oh_pk_recv_north(n3 + (k - 1)*nxt + i)
-         end do
-      end if
+         end if
+      end do
+      !$acc end kernels
    end subroutine pk_y_unpack3
+
+   subroutine pk_x_wrap3(eta, ubt, vbt, nxl, nxt, nyt, ng)
+      !! Unsplit periodic x axis: the wraps of `eta`, `ubt` and `vbt` in one kernel, queued on
+      !! async(1) ahead of the Y-pass packs (the same copies as three `pk_wrap` calls).
+      integer, intent(in) :: nxl, nxt, nyt, ng
+      real(wp), intent(inout) :: eta(nxt, nyt)
+      real(wp), intent(inout) :: ubt(nxt + 1, nyt)
+      real(wp), intent(inout) :: vbt(nxt, nyt + 1)
+      integer :: j, k
+      !$acc kernels async(1)
+      do concurrent(j=1:nyt + 1, k=1:ng)
+         vbt(k, j) = vbt(k + nxl, j)
+         vbt(nxl + ng + k, j) = vbt(ng + k, j)
+         if (j <= nyt) then
+            eta(k, j) = eta(k + nxl, j)
+            eta(nxl + ng + k, j) = eta(ng + k, j)
+            ubt(k, j) = ubt(k + nxl, j)
+            ubt(ng + nxl + 1 + k, j) = ubt(ng + 1 + k, j)
+            ! The seam face is stored twice: keep both copies equal.
+            if (k == 1) ubt(ng + nxl + 1, j) = ubt(ng + 1, j)
+         end if
+      end do
+      !$acc end kernels
+   end subroutine pk_x_wrap3
 
    ! ==================================================================
    ! Private helpers
