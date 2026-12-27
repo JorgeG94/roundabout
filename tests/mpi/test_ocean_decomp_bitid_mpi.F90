@@ -290,7 +290,7 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(291) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(295) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -390,7 +390,9 @@ program test_ocean_decomp_bitid_mpi
                                                  "icecav_cice", "icecav_cice_seam", &
                                                  "icecav_sis2", "icecav_sis2_seam", "icecav_cice_per", "icecav_sis2_per", &
                                                  "icecav_cice_fold", "icecav_sis2_fold", &
-                                                 "tidal_files_periodic", "tidal_files_fold"]
+                                                 "tidal_files_periodic", "tidal_files_fold", &
+                                                 "unsplit_island_basin", "unsplit_perxy_fplane", &
+                                                 "unsplit_tripolar", "unsplit_closures"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -460,6 +462,8 @@ program test_ocean_decomp_bitid_mpi
       ! eulerian_z refuses pred_corr (validate_config): ssp_rk2 only.
       if (base(1:4) /= "eulz") &
          call run_case(base, trim(SCHEMES(1)))
+      ! The unsplit stepper does not read `split_scheme`: one run.
+      if (index(base, "unsplit_") == 1) cycle
       ! diabatic_first = .false. is refused under ssp_rk2 (validate_config).
       ! (drain_ratio_h3 pins it too.)
       if (base == "diabatic_end" .or. base == "drain_ratio_h3" .or. &
@@ -734,6 +738,15 @@ contains
       character(len=40) :: sal_s
       character(len=40) :: f_runoff, f_sss, f_dust
       logical :: no_chain
+
+      if (index(label, "unsplit_") == 1) then
+         ! The unsplit stepper (`n_inner = 0`, the default when no barotropic key is set) on the
+         ! named case: walls and an island, a periodic edge, the tripolar fold, and the closures.
+         nml = case_nml(trim(label(9:)), scheme, px, py)
+         nml = splice_first(nml, "auto_n_inner = true"//NL, "n_inner = 0"//NL//"bt_halo = 0"//NL)
+         nml = splice_first(nml, "n_inner = 20"//NL, "n_inner = 0"//NL//"bt_halo = 0"//NL)
+         return
+      end if
 
       if (label == "wl_full" .or. label == "wl_full_fold" .or. label == "wl_ice" .or. label == "wl_ice_fw") then
          ! WOMBAT-lite combined, on the deferred OM3 interval order (pred_corr, `diabatic_first = false`): the
