@@ -40,8 +40,8 @@ module rdb_ocean_engine
    use rdb_ocean_diag_derived, only: apply_diag_selection
    use rdb_ocean_diag_fills, only: set_diag_remap_method, parse_diag_remap_scheme, &
                                    set_diag_mask_vanished, diag_remap_workspace_cleanup, &
-                                   diag_col_workspace_reserve, diag_density_share_begin, &
-                                   diag_density_share_end
+                                   diag_col_workspace_reserve, diag_remap_share_begin, &
+                                   diag_remap_share_end
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR, ocean_dyn_step, ocean_dyn_step_split, ocean_porous_refresh, &
                             ocean_dyn_enable_bt_wide, isopycnal_vanish_tol
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_eta_2d, ocean_fold_wrap_centre_flat
@@ -2960,14 +2960,14 @@ contains
          call surface_flux_diag_components(engine%state%surface_flux, engine%state%multilayer, &
                                            assembling, engine%state%metrics%cover_frac)
          call surface_flux_diag_water_hold(engine%state%surface_flux, assembling)
-         ! The state is final for this step, so the density outputs share one set of class depths.
+         ! The state is final for this step, so the outputs on one grid share its interface depths.
          call profiler_start("ocean_diag_step")
          engine%state%surface_flux%diag_dt_therm = dt*real(engine%state%surface_flux%diag_therm_ratio, wp)
-         call diag_density_share_begin()
+         call diag_remap_share_begin()
          ! The step counter has already advanced: `is_thermo_step` is about the next step.
          call engine%state%diag%step(engine%state, dt, t + dt, &
                                      slow_changes_next=engine%state%dyn%is_thermo_step())
-         call diag_density_share_end()
+         call diag_remap_share_end()
          call profiler_stop("ocean_diag_step")
       end if
    end subroutine engine_step_finalize

@@ -32,7 +32,7 @@ module test_ocean_diag_remap
                                    DIAG_FACE_NONE, DIAG_FACE_U, DIAG_FACE_V, &
                                    set_diag_remap_method, set_diag_mask_vanished, &
                                    set_diag_remap_flat, coord_remap_proc, set_diag_col_nwork, &
-                                   diag_density_share_begin, diag_density_share_end
+                                   diag_remap_share_begin, diag_remap_share_end
    use rdb_driver, only: diag_vgrid_from_name
    use rdb_ocean_metrics, only: metrics_fill_cartesian, metrics_finalize
    use testdrive, only: error_type, check, new_unittest, unittest_type
@@ -65,6 +65,7 @@ contains
                   new_unittest("diag_remap_flat_matches_column", test_flat_matches_column), &
                   new_unittest("diag_remap_density_flat_matches_column", test_density_flat_matches_column), &
                   new_unittest("diag_remap_density_share", test_density_share), &
+                  new_unittest("diag_remap_depth_share", test_depth_share), &
                   new_unittest("diag_remap_density_face_split", test_density_face_split), &
                   new_unittest("diag_remap_density_face_conserves", test_density_face_conserves), &
                   new_unittest("diag_remap_deep_column_nwork_invariance", test_deep_nwork), &
@@ -599,7 +600,7 @@ contains
          end do
          call remap_layer_to_density(state, rho_tgt, f1, ref1, .true.)
          call remap_layer_to_density(state, rho_tgt, f2, ref2, .false.)
-         call diag_density_share_begin()
+         call diag_remap_share_begin()
          call remap_layer_to_density(state, rho_tgt, f1, a, .true.)
          call check(error, all(a == ref1), "first field of a window must equal its own remap")
          if (allocated(error)) exit checks
@@ -608,13 +609,69 @@ contains
          call remap_layer_to_density(state, rho_tgt, f2, a, .false.)
          call check(error, all(a == ref2), "second field of a window must reuse the depths")
          if (allocated(error)) exit checks
-         call diag_density_share_end()
+         call diag_remap_share_end()
          call remap_layer_to_density(state, rho_tgt, f2, a, .false.)
          call check(error, any(a /= ref2), "after the window the new state must be seen")
       end block checks
-      call diag_density_share_end()
+      call diag_remap_share_end()
       call state%destroy()
    end subroutine test_density_share
+
+   subroutine test_depth_share(error)
+      !! Fields on one depth grid share its interfaces inside a window; another grid in between, and
+      !! the end of the window, make them be found again.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      real(wp), allocatable :: f1(:, :, :), f2(:, :, :), ref1(:, :, :), ref2(:, :, :)
+      real(wp), allocatable :: ref_star(:, :, :), a(:, :, :)
+      real(wp), parameter :: LEV(3) = [5.0_wp, 14.0_wp, 30.0_wp], STAR(3) = [8.0_wp, 20.0_wp, 40.0_wp]
+      integer :: k
+      checks: block
+         call setup_state(grid, state)
+         state%multilayer%h_layer = 10.0_wp   ! H = 30
+         allocate (f1, mold=state%multilayer%h_layer)
+         allocate (f2, mold=f1)
+         do k = 1, size(f1, 3)
+            f1(:, :, k) = real(k*k, wp)
+            f2(:, :, k) = 7.0_wp - real(k, wp)
+         end do
+         allocate (a(size(f1, 1), size(f1, 2), 3))
+         allocate (ref1, ref2, ref_star, mold=a)
+         call remap_layer_to_z(state, LEV, f1, ref1, .false.)
+         call remap_layer_to_z(state, LEV, f2, ref2, .false.)
+         call remap_layer_to_zstar(state, STAR, f1, ref_star, .false.)
+         call check(error, any(ref1 /= ref2) .and. any(ref1 /= ref_star), &
+                    "the reference outputs must differ")
+         if (allocated(error)) exit checks
+
+         call diag_remap_share_begin()
+         call remap_layer_to_z(state, LEV, f1, a, .false.)
+         call check(error, all(a == ref1), "first field of a window must equal its own remap")
+         if (allocated(error)) exit checks
+         call remap_layer_to_zstar(state, STAR, f1, a, .false.)
+         call check(error, all(a == ref_star), "another grid must not see the held depths")
+         if (allocated(error)) exit checks
+         call remap_layer_to_z(state, LEV, f1, a, .false.)
+         call check(error, all(a == ref1), "the first grid must find its depths again")
+         if (allocated(error)) exit checks
+         call remap_layer_to_z(state, LEV, f2, a, .false.)
+         call check(error, all(a == ref2), "second field on a grid must equal its own remap")
+         if (allocated(error)) exit checks
+         ! A 3 m column no longer reaches the second cell, so only held depths can fill it.
+         state%multilayer%h_layer = 0.1_wp*state%multilayer%h_layer
+         f1 = 1.0_wp
+         call remap_layer_to_z(state, LEV, f1, a, .false.)
+         call check(error, all(abs(a(:, :, 2) - 1.0_wp) < TOL), "a window must reuse the depths")
+         if (allocated(error)) exit checks
+         call diag_remap_share_end()
+         call remap_layer_to_z(state, LEV, f1, a, .false.)
+         call check(error, .not. any(abs(a(:, :, 2) - 1.0_wp) < TOL), &
+                    "after the window the new thickness must be seen")
+      end block checks
+      call diag_remap_share_end()
+      call state%destroy()
+   end subroutine test_depth_share
 
    subroutine test_density_face_split(error)
       !! A transport through a face is sorted by the water on BOTH sides (MOM6

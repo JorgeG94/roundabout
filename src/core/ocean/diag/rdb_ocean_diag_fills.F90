@@ -103,7 +103,7 @@ module rdb_ocean_diag_fills
    public :: set_diag_remap_method, parse_diag_remap_scheme
    public :: set_diag_mask_vanished, diag_mask_vanished_is_on
    public :: set_diag_remap_flat, diag_remap_workspace_cleanup
-   public :: diag_density_share_begin, diag_density_share_end
+   public :: diag_remap_share_begin, diag_remap_share_end
 
    integer, save :: diag_remap_method = REMAP_PPM
        !! Reconstruction for the conservative diagnostic vertical remap (`remap_column`). Set from
@@ -119,7 +119,7 @@ module rdb_ocean_diag_fills
 
    logical, save :: diag_remap_flat = .true.
        !! Route the PCM / PLM / PPM diagnostic remap through the flat, thread-per-target-cell
-       !! kernel (`remap_layer_to_vcoord_flat_impl`). `.false.` forces the per-column
+       !! kernel (`remap_overlap_flat_impl`). `.false.` forces the per-column
        !! `remap_column` kernel for every scheme, the reference the flat kernel is gated against
        !! (`set_diag_remap_flat`; test hook, no input knob).
 
@@ -130,9 +130,12 @@ module rdb_ocean_diag_fills
    integer, parameter, public :: DIAG_FACE_V = 2
       !! A transport through the south face of the cell.
 
-   logical, save :: diag_density_share = .false.
-       !! Inside `diag_density_share_begin` / `_end` the state does not change, so the density
-       !! classes' interface depths are found once and reused by every density diagnostic.
+   logical, save :: diag_remap_share = .false.
+       !! Inside `diag_remap_share_begin` / `_end` the state does not change, so the
+       !! interface depths of an output grid are found once and reused by the diagnostics on it.
+   integer, save :: diag_remap_held = 0
+       !! Depth-type output grid (`DIAG_VGRID_*`) whose interfaces `diag_remap_zo` / `zn` / `dzn`
+       !! hold in this sharing window; 0: none.
    logical, save :: diag_density_ready = .false.
        !! The interface depths of this sharing window are in `diag_density_zo` / `zn` / `dzn`.
 
@@ -2433,22 +2436,26 @@ contains
       deallocate (diag_density_zo, diag_density_zn, diag_density_dzn)
    end subroutine diag_density_workspace_cleanup
 
-   subroutine diag_density_share_begin()
-      !! Open a sharing window: until `diag_density_share_end` the caller keeps h, T, S and the
-      !! density levels unchanged, so the classes' interface depths are found at most once.
-      diag_density_share = .true.
+   subroutine diag_remap_share_begin()
+      !! Open a sharing window: until `diag_remap_share_end` the caller keeps h, T, S and the
+      !! levels of every output grid unchanged, so the density classes' interface depths are found
+      !! at most once, and those of a depth-type grid once per run of outputs on it.
+      diag_remap_share = .true.
+      diag_remap_held = 0
       diag_density_ready = .false.
-   end subroutine diag_density_share_begin
+   end subroutine diag_remap_share_begin
 
-   subroutine diag_density_share_end()
-      !! Close the sharing window: every later density remap finds its depths anew.
-      diag_density_share = .false.
+   subroutine diag_remap_share_end()
+      !! Close the sharing window: every later remap finds its depths anew.
+      diag_remap_share = .false.
+      diag_remap_held = 0
       diag_density_ready = .false.
-   end subroutine diag_density_share_end
+   end subroutine diag_remap_share_end
 
    subroutine diag_remap_workspace_cleanup()
       !! Release the flat remap's scratch (engine teardown; idempotent).
       call diag_density_workspace_cleanup()
+      diag_remap_held = 0
       if (.not. allocated(diag_remap_zo)) return
       !$acc exit data delete(diag_remap_zo, diag_remap_zn, diag_remap_dzn)
       deallocate (diag_remap_zo, diag_remap_zn, diag_remap_dzn)
@@ -2506,7 +2513,7 @@ contains
                                     is_extensive)
       !! Host-side dispatch of the conservative layer→output-coordinate
       !! remap.  PCM / PLM / PPM go through the flat thread-per-target-cell
-      !! kernel (`remap_layer_to_vcoord_flat_impl`); PPM_H4, a column of
+      !! kernel (`remap_overlap_flat_impl`); PPM_H4, a column of
       !! fewer than three work layers, mismatched buffer shapes and
       !! `set_diag_remap_flat(.false.)` take the per-column
       !! `remap_layer_to_vcoord_impl`.
@@ -2532,11 +2539,15 @@ contains
              size(output_buf, 2) == ny .and. size(output_buf, 3) == nz_out
       if (flat) then
          call diag_remap_workspace_ensure(nx, ny, n, nz_out)
-         call remap_layer_to_vcoord_flat_impl(coord_type, nx, ny, nz, nz_out, n, h_layer, &
-                                              levels, layer_buf, output_buf, is_extensive, &
-                                              diag_remap_method, diag_mask_vanished, &
-                                              DIAG_MISSING_VALUE, diag_remap_zo, &
-                                              diag_remap_zn, diag_remap_dzn)
+         if (diag_remap_held /= coord_type) then
+            call vcoord_interfaces_flat_impl(coord_type, nx, ny, nz, nz_out, n, h_layer, levels, &
+                                             diag_remap_zo, diag_remap_zn, diag_remap_dzn)
+            diag_remap_held = merge(coord_type, 0, diag_remap_share)
+         end if
+         call remap_overlap_flat_impl(nx, ny, nz, nz_out, n, h_layer, layer_buf, output_buf, &
+                                      is_extensive, diag_remap_method, diag_mask_vanished, &
+                                      DIAG_MISSING_VALUE, diag_remap_zo, diag_remap_zn, &
+                                      diag_remap_dzn)
       else
          call diag_col_workspace_ensure(nx*ny, n, nwork, nlev, nblk)
          call remap_layer_to_vcoord_impl(coord_type, nx, ny, nz, nz_out, size(h_layer, 1), &
@@ -2581,40 +2592,30 @@ contains
       end if
    end function diag_remap_src_q
 
-   pure subroutine remap_layer_to_vcoord_flat_impl(coord_type, nx, ny, nz, nz_out, n, h_layer, &
-                                                   levels, layer_buf, output_buf, &
-                                                   is_extensive, method, mask_vanished, &
-                                                   missing, zo, zn, dzn)
-       !! Per-target-cell remap for PCM / PLM / PPM: same contract as `remap_layer_to_vcoord_impl`
-       !! (source masking, target clipping, padding to `n = max(nz, nz_out)`, missing-value rules;
-       !! read that docstring). Restructured for the device as one thread per target cell over flat
-       !! scratch, so a target reconstructs only the source cells it overlaps.
-       !! Kernel 1 (per column) accumulates source interfaces `zo` and clipped target interfaces
-       !! `zn`/`dzn`; kernel 2 is `remap_overlap_flat_impl`. **Equivalence:**
-       !! identical, except a target cell clipped at the column bottom may differ by an ulp (gate:
-       !! `test_ocean_diag_remap`, flat vs column).
+   pure subroutine vcoord_interfaces_flat_impl(coord_type, nx, ny, nz, nz_out, n, h_layer, levels, &
+                                               zo, zn, dzn)
+      !! Interface depths of a depth-type output grid, for `remap_overlap_flat_impl`: together they
+      !! have the contract of `remap_layer_to_vcoord_impl` (source masking, target clipping, padding
+      !! to `n = max(nz, nz_out)`, missing-value rules; read that docstring), as one thread per
+      !! column here and one per target cell there. The depths depend on the thickness and the levels
+      !! only, so fields on one grid can share them. **Equivalence:** identical, except a target
+      !! cell clipped at the column bottom may differ by an ulp (gate: `test_ocean_diag_remap`, flat
+      !! vs column).
       integer, intent(in)    :: coord_type
       integer, intent(in)    :: nx, ny, nz, nz_out, n
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
       real(wp), intent(in)    :: levels(nz_out)
-      real(wp), intent(in)    :: layer_buf(nx, ny, nz)
-      real(wp), intent(inout) :: output_buf(nx, ny, nz_out)
-      logical, intent(in)    :: is_extensive
-      integer, intent(in)    :: method
-      logical, intent(in)    :: mask_vanished
-      real(wp), intent(in)    :: missing
       real(wp), intent(inout) :: zo(nx, ny, n)
-         !! Scratch: source interface below work layer `k` (top-down).
+         !! Source interface below work layer `k` (top-down).
       real(wp), intent(inout) :: zn(nx, ny, nz_out)
-         !! Scratch: target interface below output cell `m`.
+         !! Target interface below output cell `m`.
       real(wp), intent(inout) :: dzn(nx, ny, nz_out)
-         !! Scratch: clipped target thickness.
+         !! Clipped target thickness.
       integer :: i, j, k, m
       real(wp) :: href, acc, h, col_h, lvl_scale, zf_prev, zf, dz, zacc
 
       href = levels(nz_out)   ! ZSTAR reference total depth (deepest interface)
 
-      ! ---- kernel 1: source + target interfaces, one thread per column ----
       do concurrent(j=1:ny, i=1:nx) &
          local(k, m, acc, h, col_h, lvl_scale, zf_prev, zf, dz, zacc)
          acc = 0.0_wp
@@ -2650,10 +2651,7 @@ contains
             zf_prev = zf
          end do
       end do
-
-      call remap_overlap_flat_impl(nx, ny, nz, nz_out, n, h_layer, layer_buf, output_buf, &
-                                   is_extensive, method, mask_vanished, missing, zo, zn, dzn)
-   end subroutine remap_layer_to_vcoord_flat_impl
+   end subroutine vcoord_interfaces_flat_impl
 
    pure subroutine remap_overlap_flat_impl(nx, ny, nz, nz_out, n, h_layer, layer_buf, output_buf, &
                                            is_extensive, method, mask_vanished, missing, zo, zn, dzn)
@@ -3026,7 +3024,7 @@ contains
                                         fld_pool(2*nc + 1), diag_density_zo, &
                                         diag_density_zn, diag_density_dzn)
       call field_pool_release("diag_density")
-      diag_density_ready = diag_density_share
+      diag_density_ready = diag_remap_share
    end subroutine density_classes_find
 
    subroutine remap_layer_to_density_u(state_handle, z_out, layer_buf, output_buf, is_extensive)
