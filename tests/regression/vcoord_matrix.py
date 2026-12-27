@@ -516,7 +516,10 @@ XFAIL_REASONS = {
     "z_fixed_staircase":
         "z_fixed's STAIRCASE PGF RESIDUAL: a forced, bounded truncation that "
         "saturates (static in level, dt-invariant; audit forensics Q2e), "
-        "not an instability -- but it sits over the rest bar.",
+        "not an instability -- but it sits over the rest bar. Saturation was "
+        "measured before the velocity remap stopped thinning columns beside "
+        "closed faces (2026-12-26) and has not been re-measured since for "
+        "the inviscid cells that carry this key.",
     "z_fixed_lid_staircase":
         "z_fixed's STAIRCASE PGF RESIDUAL under a SLOPING LID: the draft "
         "crosses nominal levels, so the filler count changes column to "
@@ -529,7 +532,25 @@ XFAIL_REASONS = {
         "95% of peak) cannot pass at 30 days. MEASURED, viscous leg, "
         "gfortran, extended run: En 5.24e-06 (d30) -> 5.86e-06 (d60) -> "
         "6.19e-06 (d90), increments shrinking, MaxCFL <= 0.0092 -- "
-        "bounded, not a runaway. Not an instability, but over the rest bar.",
+        "bounded, not a runaway. Not an instability, but over the rest bar. "
+        "HISTORY: that viscous series no longer reproduces. On 2026-12-26 "
+        "(nvfortran GPU) the viscous cell peaks at 3.1e-07 on d2 and decays "
+        "to 3.4e-09 by d120, with the old and the new velocity remap alike; "
+        "what it still fails is the tracer overshoot.",
+    "closed_face_inviscid_growth":
+        "CLOSED FACES WITHOUT DISSIPATION KEEP GAINING ENERGY (inviscid leg). "
+        "The velocity remap used to thin the column beside a closed face, "
+        "which damped the flow on every call. It now damps it several times "
+        "less, and the spurious flow, most likely forced by the staircase "
+        "PGF residual, had not levelled off when the extended runs ended. "
+        "MEASURED, nvfortran GPU, old remap -> new: seamount_steep/zstar "
+        "peaks at 1.7e-04 on d43 and falls to 1.0e-04 by d60 -> 1.5e-03 at "
+        "d60, rising unevenly (z_fixed, new only: 1.6e-03 at d60); "
+        "lid_slope/z_fixed holds 1.8e-06 from d80 to d120 -> 6.0e-06 at d120, "
+        "rising ever more slowly. With nu_h = 160 m2/s and linear drag "
+        "(viscous seamount_steep/zstar to d60, lid_slope/z_fixed to d120) the "
+        "flow DECAYS, within 2% of the old remap. Do not read this cell as "
+        "bounded.",
     "density_coord":
         "A DENSITY-SPACE COORDINATE ON A GEOMETRIC REST STATE (inviscid). "
         "`rho`/`hycom` hand the remap a column whose layers track "
@@ -619,6 +640,9 @@ TERRAIN_FOLLOWING = ("sigma", "zstar_sigma", "zstar_full")
 # The z-level staircase families: their failing cells carry the z_fixed
 # staircase reasons (MOM6 z* lays exactly z_fixed's staircase at eta = 0).
 Z_STAIRCASE = ("z_fixed", "zstar")
+# Inviscid staircase cells MEASURED still growing well past the tier-1 horizon.
+CLOSED_FACE_GROWTH = ("seamount_steep/z_fixed", "seamount_steep/zstar",
+                      "lid_slope/z_fixed")
 
 
 def reason_for(leg, key, rec):
@@ -637,6 +661,8 @@ def reason_for(leg, key, rec):
     if fam in Z_STAIRCASE:
         if a & {"conserve:Salt", "conserve:Heat"}:
             out.append("z_fixed_leak")
+        elif leg == "inviscid" and key in CLOSED_FACE_GROWTH:
+            out.append("closed_face_inviscid_growth")
         elif "lid_slope" in parts:
             out.append("z_fixed_lid_staircase")
         else:
