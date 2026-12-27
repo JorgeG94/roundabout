@@ -240,7 +240,9 @@ viscosities only postpone it.
   reaches `2.0E-14` at day 30 (next section).
 - On `z_fixed` no on/off comparison was made under this lid. The matrix cell
   `vcm_lid_slope_z_fixed` has the knob on and still fails `energy:rest` (peak En
-  `1.113e-06`, gfortran and nvfortran) and `tracer:no-new-extrema`.
+  `2.262e-06` at day 30, nvfortran on a GPU; `1.113e-06` before the velocity
+  remap change of 2026-12-26), its growth-rate and settling checks, and
+  `tracer:no-new-extrema`.
 - The knob switches the tracer remap from the streaming kernel to the
   per-column reference kernel (`remap_use_stream` in
   `src/ALE/rdb_ocean_remap.F90`). The effect on speed was not measured.

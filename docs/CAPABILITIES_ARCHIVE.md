@@ -892,7 +892,7 @@ Two further consequences worth naming. The ALE remap is the LAST velocity writer
 
 **What it buys, measured** (gfortran 15.1 Release, `pred_corr`, single rank). `cavity_flat_lid_rest_zfixed.toml` stays **`En = 0.000E+00` at every daily sample to 30 days** with the knob ON — the bit-zero gate is preserved exactly. `cavity_sloping_lid_rest_zfixed.toml`, which NaNs during day 18 without it, **completes 30 days**: `En` → **2.375E-06 (d 30)**, `MaxCFL ≤ 0.0037`, zero `nan-catch`, budgets `−6.1E-13 / −5.9E-13 / −6.2E-13`. The ISOMIP+ ice-free control (`isomip_plus/ocean0_ice_free_zfixed.toml`, promoted to the stability suite) **saturates** at `En = 1.006E-08` by day 2 (1.000E-08 at day 1.75) against 5.629E-04 with the knob off and still climbing — **56 000×** — with `MaxCFL` 0.0008 vs 0.086. The ISOMIP+ **cavity** under `z_fixed`, which goes non-finite during day 3 without the knob, reaches day 2 at `En = 8.842E-09`, `MaxCFL 0.00055` (max|u| ≈ 3.7 mm/s, against the throwaway spike's 0.26 m/s at the calving front), budgets `−3.8E-14 / 3.3E-14 / 4.9E-13`, and runs on to day 4 at `1.217E-08`. The barotropic slice is most of that: with the face mask but the OLD full-column barotropic weighting the same three cases sat at 2.102E-06 (30 d), 2.700E-06 (2 d, still climbing) and 8.011E-06 (2 d, NaN on day 3).
 
-**Closing faces removes the catastrophic, geometric part of the defect; it does not give a resting state.** What survives is the classical partial-step PGF error at an OPEN face between a PARTIAL and a FULL cell, which is Yung et al. (2026) §3.2 and is a separate slice. Do not read the sloping-lid number as "z_fixed is now at rest": the σ twin sits at `3.04E-08` at day 30, ~70× below it (both with the default remap; no on/off comparison of `remap_boundary_extrap` was made on this `z_fixed` case, and the matrix cell `vcm_lid_slope_z_fixed`, with the knob on, still fails `energy:rest` at a peak En of `1.113E-06`).
+**Closing faces removes the catastrophic, geometric part of the defect; it does not give a resting state.** What survives is the classical partial-step PGF error at an OPEN face between a PARTIAL and a FULL cell, which is Yung et al. (2026) §3.2 and is a separate slice. Do not read the sloping-lid number as "z_fixed is now at rest": the σ twin sits at `3.04E-08` at day 30, ~70× below it (both with the default remap; no on/off comparison of `remap_boundary_extrap` was made on this `z_fixed` case, and the matrix cell `vcm_lid_slope_z_fixed`, with the knob on, still fails `energy:rest` at a peak En of `2.262E-06`).
 
 <a id="a15"></a>
 
@@ -2106,7 +2106,7 @@ shipped, and after day 8 in a run with the exact along-face integral and no
 added noise, whose starting error is far smaller (En `2E-15`). Measured on sigma
 and one ice shape only. On `z_fixed` no on/off comparison was made under this
 lid; the matrix cell `vcm_lid_slope_z_fixed`, with the knob on, still fails
-`energy:rest` (peak En `1.113E-06`).
+`energy:rest` (peak En `2.262E-06`).
 
 **Flow-aware closures do NOT qualify.** Smagorinsky, Leith,
 Leith-biharmonic and Smagorinsky-AH all set their coefficient from the
