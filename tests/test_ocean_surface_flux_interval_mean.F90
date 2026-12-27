@@ -72,6 +72,7 @@ contains
                   new_unittest("ifm_energy_closure", test_energy_closure), &
                   new_unittest("ifm_accumulators_empty_and_ratio1_inert", test_empty_and_inert), &
                   new_unittest("ifm_engine_wiring", test_engine_wiring), &
+                  new_unittest("ifm_water_diagnostics", test_water_diagnostics), &
                   new_unittest("ifm_restart_registered", test_restart_registered), &
                   new_unittest("ifm_midinterval_restart", test_midinterval_restart) &
                   ]
@@ -868,6 +869,121 @@ contains
       end do
       m = acc/real(s_hi - s_lo + 1, wp)
    end function mean_range
+
+   subroutine water_diag_case(error, ratio, label)
+      !! The water diagnostics report what the ocean spends: with the rain ramping in time, `lprec`,
+      !! `total_lprec`, `total_precip`, `total_wfo` and `total_net_massin` averaged over each interval
+      !! equal `net_fw` (a copy of `fw_net`), and the `total_wfo` of an assembly is the mass the ocean
+      !! gains over the interval that spends it. A fill that reads the bare component mixes in the
+      !! single-step samples and fails.
+      type(error_type), allocatable, intent(out) :: error
+      integer, intent(in) :: ratio
+      character(len=*), intent(in) :: label
+      type(ocean_engine_t) :: engine
+      type(config_t) :: cfg
+      character(len=:), allocatable :: nml
+      character(len=16) :: dt_s
+      character(len=*), parameter :: OUT_DIR = "test_ifm_water_diag"
+      logical :: ok
+      integer :: n, ierr, k_out, i, j, at
+      real(wp) :: t, area, net, want, mass, mass_prev, wfo_prev, gained
+
+      call write_ramp_file(HEAT_FILE, 100.0_wp, 1100.0_wp)
+      ! Steep: the rain grows by a quarter of its first value each step.
+      call write_ramp_file(LPREC_FILE, 1.0e-3_wp, 8.34333333333333e-1_wp)
+      write (dt_s, '(F0.1)') 300.0_wp*real(ratio, wp)
+      nml = engine_nml(ratio, .false., filler=.true.)
+      at = index(nml, "enabled = false")
+      nml = nml(1:at - 1)//"enabled = true"//NL//'filename = "ifm_water"'//NL// &
+            "dt_out = "//trim(adjustl(dt_s))//NL// &
+            'diags = "net_fw:mean lprec:mean total_lprec:mean total_precip:mean total_wfo:mean '// &
+            'total_net_massin:mean total_wfo:instant:as=wfo_now masso:instant"'//nml(at + len("enabled = false"):)
+      at = index(nml, "output_to_file = false")
+      nml = nml(1:at - 1)//'output_dir = "'//OUT_DIR//'"'//NL//nml(at:)
+      call execute_command_line("mkdir -p "//OUT_DIR)
+      call start_engine(nml, engine, cfg, ok)
+      call check(error, ok, label//": the engine starts")
+      if (allocated(error)) return
+      gate: block
+         i = engine%grid%nghost + 5
+         j = engine%grid%nghost + 4
+         area = 4000.0_wp*4000.0_wp*real(engine%grid%nx_phys*engine%grid%ny_phys, wp)
+         t = 0.0_wp
+         k_out = 0
+         mass_prev = 0.0_wp
+         wfo_prev = 0.0_wp
+         do n = 0, 4*ratio - 1
+            call engine_step(engine, 300.0_wp, t, ierr=ierr)
+            call engine_step_ice(engine, cfg, 300.0_wp, t, ierr=ierr)
+            call engine_step_finalize(engine, 300.0_wp, t, ierr=ierr)
+            call check(error, ierr == OCEAN_STATUS_OK, label//": the step succeeds")
+            if (allocated(error)) exit gate
+            t = t + 300.0_wp
+            if (mod(n + 1, ratio) /= 0) cycle
+            k_out = k_out + 1
+            net = output_at(engine, "net_fw", i, j)
+            mass = output_at(engine, "masso", 1, 1)
+            gained = mass - mass_prev
+            if (k_out > 1) then
+               ! A difference of two large masses: round-off of the total, not of the gain.
+               call check(error, abs(gained - wfo_prev*300.0_wp*real(ratio, wp)) <= 1.0e-14_wp*mass, &
+                          label//": total_wfo is the mass the ocean gains")
+               if (allocated(error)) print *, label, k_out, gained, wfo_prev*300.0_wp*real(ratio, wp)
+               if (allocated(error)) exit gate
+            end if
+            mass_prev = mass
+            wfo_prev = output_at(engine, "wfo_now", 1, 1)
+            ! Up to the first assembly there is no flux to report but the bare component.
+            if (k_out == 1) cycle
+            call check(error, net > 0.0_wp .and. net < 1.0_wp, label//": net_fw is a flux")
+            if (allocated(error)) exit gate
+            want = net*area
+            call same(error, output_at(engine, "lprec", i, j), net, label//": lprec")
+            call same(error, output_at(engine, "total_lprec", 1, 1), want, label//": total_lprec")
+            call same(error, output_at(engine, "total_precip", 1, 1), want, label//": total_precip")
+            call same(error, output_at(engine, "total_wfo", 1, 1), want, label//": total_wfo")
+            call same(error, output_at(engine, "total_net_massin", 1, 1), want, label//": total_net_massin")
+            if (allocated(error)) exit gate
+         end do
+      end block gate
+      call engine_exit_data(engine)
+      call engine_teardown(engine)
+   end subroutine water_diag_case
+
+   subroutine same(error, got, want, what)
+      !! `got == want` to round-off, relative.
+      type(error_type), allocatable, intent(inout) :: error
+      real(wp), intent(in) :: got, want
+      character(len=*), intent(in) :: what
+
+      if (allocated(error)) return
+      call check(error, abs(got - want) <= 1.0e-12_wp*abs(want), what//" is not the flux the ocean spends")
+      if (allocated(error)) print *, what, " got", got, " want", want
+   end subroutine same
+
+   function output_at(engine, name, i, j) result(val)
+      !! The last value written of a registered output; a huge number if the name is not there.
+      type(ocean_engine_t), intent(in) :: engine
+      character(len=*), intent(in) :: name
+      integer, intent(in) :: i, j
+      real(wp) :: val
+      integer :: m
+
+      val = huge(1.0_wp)
+      do m = 1, engine%state%diag%nvars
+         if (engine%state%diag%vars(m)%name == name) val = engine%state%diag%vars(m)%output_buffer(i, j, 1)
+      end do
+   end function output_at
+
+   subroutine test_water_diagnostics(error)
+      type(error_type), allocatable, intent(out) :: error
+
+      call water_diag_case(error, 2, "ratio 2")
+      if (allocated(error)) return
+      call water_diag_case(error, 4, "ratio 4")
+      if (allocated(error)) return
+      call water_diag_case(error, 1, "ratio 1")
+   end subroutine test_water_diagnostics
 
    subroutine test_engine_wiring(error)
       type(error_type), allocatable, intent(out) :: error

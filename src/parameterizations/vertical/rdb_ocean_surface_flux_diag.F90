@@ -18,6 +18,12 @@ module rdb_ocean_surface_flux_diag
    !! into `Q_heat` / `Q_salt` (cover masked, interval means at `N > 1`), held until the next
    !! assembly. The assembler runs at the end of a step and the NEXT thermo step spends the
    !! result, so these lead the applied slots by one thermo interval.
+   !!
+   !! **Water components (`sf%diag_water`, `SFW_*`).** At `N > 1` the per-step fillers overwrite
+   !! `lprec`, `evap` and the others with single samples between assemblies, and the ocean never
+   !! spends those. A diagnostic of the water flux therefore reads the copy taken at the assembly,
+   !! through `surface_flux_diag_water_plane` or `diag_water` itself, never the bare component. At
+   !! `N = 1` every step assembles, there is no copy, and the component is the value spent.
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
    use rdb_multilayer_state, only: multilayer_state_t
@@ -29,6 +35,9 @@ module rdb_ocean_surface_flux_diag
    public :: surface_flux_diag_applied
    public :: surface_flux_diag_components
    public :: surface_flux_diag_restore_probe
+   public :: surface_flux_diag_water_request
+   public :: surface_flux_diag_water_hold
+   public :: surface_flux_diag_water_plane
 
    integer, parameter, public :: SFD_HEAT = 1
       !! Net heat flux into the column, frazil included.
@@ -62,6 +71,14 @@ module rdb_ocean_surface_flux_diag
       !! Sea-ice salt.
    integer, parameter, public :: SFD_NSLOT = 14
       !! Planes in `surface_flux%diag_flux`.
+
+   integer, parameter, public :: SFW_LPREC = 1, SFW_FPREC = 2, SFW_EVAP = 3, SFW_LRUNOFF = 4
+   integer, parameter, public :: SFW_FRUNOFF = 5, SFW_VPREC = 6, SFW_ICE_MELT = 7
+   integer, parameter, public :: SFW_HEAT_LPREC = 8, SFW_HEAT_FPREC = 9
+      !! Planes of `surface_flux%diag_water`: the component of the same name (`SFW_ICE_MELT` is
+      !! `seaice_melt`, `SFW_HEAT_*` is `heat_content_*`).
+   integer, parameter, public :: SFW_NSLOT = 9
+      !! Planes in `surface_flux%diag_water`.
 
    real(wp), parameter :: KG_PER_G = 1.0e-3_wp
 
@@ -162,6 +179,103 @@ contains
       end if
       call mask_land_impl(nx, ny, SFD_NAPPLIED + 1, SFD_NSLOT, ms%wet_mask, qnan, sf%diag_flux)
    end subroutine surface_flux_diag_components
+
+   subroutine surface_flux_diag_water_request(sf)
+      !! Allocate the held water components when the interval mean is on. Host only, after
+      !! `set_interval_mean` and before `enter_data`; idempotent.
+      type(ocean_surface_flux_t), intent(inout) :: sf
+
+      if (.not. sf%accum_on) return
+      if (allocated(sf%diag_water)) return
+      allocate (sf%diag_water(size(sf%lprec, 1), size(sf%lprec, 2), SFW_NSLOT), source=0.0_wp)
+      sf%diag_water_set = .false.
+   end subroutine surface_flux_diag_water_request
+
+   subroutine surface_flux_diag_water_hold(sf, assembled)
+      !! Copy the water components the assembler just used. Call once per outer step, after
+      !! `ocean_surface_flux_assemble` and before the diagnostics; between assemblies the last copy
+      !! stands. No-op unless requested.
+      type(ocean_surface_flux_t), intent(inout) :: sf
+      logical, intent(in) :: assembled
+         !! The assembler ran in this call of the finalize.
+
+      if (.not. allocated(sf%diag_water)) return
+      ! Before the first assembly of a run there is nothing to hold: take the components as they stand.
+      if (sf%diag_water_set .and. .not. assembled) return
+      sf%diag_water_set = .true.
+      call water_hold_impl(size(sf%diag_water, 1), size(sf%diag_water, 2), sf%lprec, sf%fprec, sf%evap, &
+                           sf%lrunoff, sf%frunoff, sf%vprec, sf%seaice_melt, sf%heat_content_lprec, &
+                           sf%heat_content_fprec, sf%diag_water)
+   end subroutine surface_flux_diag_water_hold
+
+   subroutine surface_flux_diag_water_plane(sf, slot, buf)
+      !! `buf(:, :, 1)` = one water component as the ocean spends it: the held copy when there is
+      !! one, else the component.
+      type(ocean_surface_flux_t), intent(in) :: sf
+      integer, intent(in) :: slot
+         !! `SFW_LPREC` to `SFW_ICE_MELT`.
+      real(wp), intent(inout) :: buf(:, :, :)
+      ! assumed-shape-ok: forwarded to an explicit-shape `_impl` before any device loop.
+      integer :: nx, ny
+
+      nx = size(buf, 1)
+      ny = size(buf, 2)
+      if (allocated(sf%diag_water)) then
+         call water_plane_impl(nx, ny, SFW_NSLOT, slot, sf%diag_water, buf)
+         return
+      end if
+      select case (slot)
+      case (SFW_LPREC)
+         call water_plane_impl(nx, ny, 1, 1, sf%lprec, buf)
+      case (SFW_FPREC)
+         call water_plane_impl(nx, ny, 1, 1, sf%fprec, buf)
+      case (SFW_EVAP)
+         call water_plane_impl(nx, ny, 1, 1, sf%evap, buf)
+      case (SFW_LRUNOFF)
+         call water_plane_impl(nx, ny, 1, 1, sf%lrunoff, buf)
+      case (SFW_FRUNOFF)
+         call water_plane_impl(nx, ny, 1, 1, sf%frunoff, buf)
+      case (SFW_VPREC)
+         call water_plane_impl(nx, ny, 1, 1, sf%vprec, buf)
+      case (SFW_ICE_MELT)
+         call water_plane_impl(nx, ny, 1, 1, sf%seaice_melt, buf)
+      case default
+         error stop "surface_flux_diag_water_plane: not a water component slot"
+      end select
+   end subroutine surface_flux_diag_water_plane
+
+   pure subroutine water_plane_impl(nx, ny, ns, slot, src, buf)
+      integer, intent(in) :: nx, ny, ns, slot
+      real(wp), intent(in) :: src(nx, ny, ns)
+      real(wp), intent(inout) :: buf(nx, ny, 1)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         buf(i, j, 1) = src(i, j, slot)
+      end do
+   end subroutine water_plane_impl
+
+   pure subroutine water_hold_impl(nx, ny, lprec, fprec, evap, lrunoff, frunoff, vprec, melt, hc_lprec, &
+                                   hc_fprec, held)
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: lprec(nx, ny), fprec(nx, ny), evap(nx, ny), lrunoff(nx, ny)
+      real(wp), intent(in) :: frunoff(nx, ny), vprec(nx, ny), melt(nx, ny)
+      real(wp), intent(in) :: hc_lprec(nx, ny), hc_fprec(nx, ny)
+      real(wp), intent(inout) :: held(nx, ny, SFW_NSLOT)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         held(i, j, SFW_LPREC) = lprec(i, j)
+         held(i, j, SFW_FPREC) = fprec(i, j)
+         held(i, j, SFW_EVAP) = evap(i, j)
+         held(i, j, SFW_LRUNOFF) = lrunoff(i, j)
+         held(i, j, SFW_FRUNOFF) = frunoff(i, j)
+         held(i, j, SFW_VPREC) = vprec(i, j)
+         held(i, j, SFW_ICE_MELT) = melt(i, j)
+         held(i, j, SFW_HEAT_LPREC) = hc_lprec(i, j)
+         held(i, j, SFW_HEAT_FPREC) = hc_fprec(i, j)
+      end do
+   end subroutine water_hold_impl
 
    pure subroutine surface_flux_diag_restore_probe(nx, ny, nz, budget, sgn, restore)
       !! `restore += sgn * sum_k budget`. Called with -1 before the restoring kernels and +1 after

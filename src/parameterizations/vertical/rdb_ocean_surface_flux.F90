@@ -576,6 +576,11 @@ module rdb_ocean_surface_flux
       real(wp), allocatable :: diag_prev(:, :, :)
          !! `(nx, ny, SFD_NAPPLIED)` accumulator column sums at the end of the previous step.
          !! Not restart state: the accumulators start every run from zero, as this does.
+      logical :: diag_water_set = .false.
+         !! `diag_water` holds a sample.
+      real(wp), allocatable :: diag_water(:, :, :)
+         !! `(nx, ny, SFW_NSLOT)` water components of the last assembly, for the diagnostics. Allocated
+         !! only under the interval mean with diagnostics on; otherwise they read the components.
    contains
       procedure, non_overridable :: set_ice_load => ocean_surfflux_set_ice_load
       procedure, non_overridable :: set_atm_load => ocean_surfflux_set_atm_load
@@ -632,6 +637,8 @@ contains
       if (allocated(this%diag_flux)) deallocate (this%diag_flux)
       if (allocated(this%diag_prev)) deallocate (this%diag_prev)
       this%diag_components_set = .false.
+      if (allocated(this%diag_water)) deallocate (this%diag_water)
+      this%diag_water_set = .false.
       call ocean_surfflux_dealloc_components(this)
    end subroutine ocean_surfflux_destroy
 
@@ -743,6 +750,9 @@ contains
       if (allocated(this%diag_flux)) then
          !$acc enter data copyin(this%diag_flux, this%diag_prev)
       end if
+      if (allocated(this%diag_water)) then
+         !$acc enter data copyin(this%diag_water)
+      end if
    end subroutine ocean_surfflux_enter_data_impl
 
    subroutine ocean_surfflux_exit_data(this)
@@ -784,6 +794,9 @@ contains
       end if
       if (allocated(this%diag_flux)) then
          !$acc exit data delete(this%diag_flux, this%diag_prev)
+      end if
+      if (allocated(this%diag_water)) then
+         !$acc exit data delete(this%diag_water)
       end if
       if (allocated(this%sss_target)) then
          !$acc exit data delete(this%sss_target)
@@ -2374,7 +2387,7 @@ contains
                + arr_bytes(this%runoff) &
                + arr_bytes(this%p_surf_atm) + arr_bytes(this%p_surf) &
                + arr_bytes(this%p_ice_load) + arr_bytes(this%p_ice_cap) + arr_bytes(this%ice_mass_pre) + arr_bytes(this%accum) &
-               + arr_bytes(this%diag_flux) + arr_bytes(this%diag_prev)
+               + arr_bytes(this%diag_flux) + arr_bytes(this%diag_prev) + arr_bytes(this%diag_water)
    end function ocean_surface_flux_bytes
 
    pure subroutine ocean_surface_flux_apply_cover_const(sf, cover_frac)
