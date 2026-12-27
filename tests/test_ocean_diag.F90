@@ -557,6 +557,8 @@ contains
       !! Entries that would share an output name, or contradict each other, are refused with a reason that
       !! names the entry and the fix, and nothing is registered.
       type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: N64 = repeat("a", 64)
+         !! Named because ifx 2025.0 -O3 crashes on `repeat` in the argument itself (misaligned store).
 
       call check_diags_refused("KE:1d KE:6h", "'KE:6h' is refused: 'KE:1d' already names this field, and a repeat "// &
                                "needs its own output name; add one, e.g. 'KE:6h:as=KE_2'", error)
@@ -572,7 +574,7 @@ contains
       call check_diags_refused("vmo:as=", "'as=' has no name", error)
       call check_diags_refused("vmo:as=9a", "must be a letter followed by", error)
       call check_diags_refused("vmo:as=time_vmo", "reserved for the dimensions", error)
-      call check_diags_refused("vmo:as="//repeat("a", 64), "longer than 63", error)
+      call check_diags_refused("vmo:as="//N64, "longer than 63", error)
    end subroutine test_repeat_refusals
 
    subroutine check_diags_refused(spec, reason, error)

@@ -592,6 +592,10 @@ set(NETCDF_REQUIRED_TESTS
     test_ocean_periodic_seam_file
     test_ocean_surface_flux_seam
     test_ocean_surface_flux_interval_mean
+    # these two switch [ocean.diag] on in an engine run, which is refused
+    # without NetCDF
+    test_ocean_surface_flux_diags
+    test_ocean_gm_transport_diags
     test_ocean_diag_netcdf
     test_ocean_diag_precision
     test_ocean_diag_calendar
