@@ -2207,10 +2207,8 @@ contains
       end do
       do concurrent(j=1:ny, i=1:nx) &
          local(out_rate, out_vol, avail_v)
-         out_rate = max(wd_flux_x(i + 1, j), 0.0_wp) + &
-                    max(-wd_flux_x(i, j), 0.0_wp) + &
-                    max(wd_flux_y(i, j + 1), 0.0_wp) + &
-                    max(-wd_flux_y(i, j), 0.0_wp)
+         out_rate = (max(wd_flux_x(i + 1, j), 0.0_wp) + max(-wd_flux_x(i, j), 0.0_wp)) + &
+                    (max(wd_flux_y(i, j + 1), 0.0_wp) + max(-wd_flux_y(i, j), 0.0_wp))
          out_vol = dt_inner*out_rate*iarea_t(i, j)
          avail_v = max(bt_H_ref(i, j) + bt_eta(i, j), 0.0_wp)
          ! theta = 1 unless this substep would drain more depth than
@@ -2254,10 +2252,10 @@ contains
          ! KE + interior zeta: identical to the centred path (Pass 2b/2c
          ! consume both regardless of the Pass-1 branch).
          bt_ke_centre(i, j) = 0.25_wp*iarea_t(i, j)*( &
-                              area_cu(i, j)*bt_ubt(i, j)**2 + &
-                              area_cu(i + 1, j)*bt_ubt(i + 1, j)**2 + &
-                              area_cv(i, j)*bt_vbt(i, j)**2 + &
-                              area_cv(i, j + 1)*bt_vbt(i, j + 1)**2)
+                              (area_cu(i, j)*bt_ubt(i, j)**2 + &
+                               area_cu(i + 1, j)*bt_ubt(i + 1, j)**2) + &
+                              (area_cv(i, j)*bt_vbt(i, j)**2 + &
+                               area_cv(i, j + 1)*bt_vbt(i, j + 1)**2))
          if (i >= 2 .and. j >= 2) then
             bt_zeta_corner(i, j) = &
                ((bt_vbt(i, j)*dy_cv(i, j) - bt_vbt(i - 1, j)*dy_cv(i - 1, j)) - &
@@ -2377,10 +2375,10 @@ contains
          ! along Pass 1's sweep — bit-identical, one fewer launch each.
          ! Wall-ζ closure stays below (it overwrites the corners).
          bt_ke_centre(i, j) = 0.25_wp*iarea_t(i, j)*( &
-                              area_cu(i, j)*bt_ubt(i, j)**2 + &
-                              area_cu(i + 1, j)*bt_ubt(i + 1, j)**2 + &
-                              area_cv(i, j)*bt_vbt(i, j)**2 + &
-                              area_cv(i, j + 1)*bt_vbt(i, j + 1)**2)
+                              (area_cu(i, j)*bt_ubt(i, j)**2 + &
+                               area_cu(i + 1, j)*bt_ubt(i + 1, j)**2) + &
+                              (area_cv(i, j)*bt_vbt(i, j)**2 + &
+                               area_cv(i, j + 1)*bt_vbt(i, j + 1)**2))
          if (i >= ilo_c + 1 .and. j >= jlo_c + 1) then
             bt_zeta_corner(i, j) = &
                ((bt_vbt(i, j)*dy_cv(i, j) - bt_vbt(i - 1, j)*dy_cv(i - 1, j)) - &
@@ -2506,10 +2504,10 @@ contains
          ! along Pass 1's sweep — bit-identical, one fewer launch each.
          ! Wall-ζ closure stays below (it overwrites the corners).
          bt_ke_centre(i, j) = 0.25_wp*iarea_t(i, j)*( &
-                              area_cu(i, j)*bt_ubt(i, j)**2 + &
-                              area_cu(i + 1, j)*bt_ubt(i + 1, j)**2 + &
-                              area_cv(i, j)*bt_vbt(i, j)**2 + &
-                              area_cv(i, j + 1)*bt_vbt(i, j + 1)**2)
+                              (area_cu(i, j)*bt_ubt(i, j)**2 + &
+                               area_cu(i + 1, j)*bt_ubt(i + 1, j)**2) + &
+                              (area_cv(i, j)*bt_vbt(i, j)**2 + &
+                               area_cv(i, j + 1)*bt_vbt(i, j + 1)**2))
          if (i >= ilo_c + 1 .and. j >= jlo_c + 1) then
             bt_zeta_corner(i, j) = &
                ((bt_vbt(i, j)*dy_cv(i, j) - bt_vbt(i - 1, j)*dy_cv(i - 1, j)) - &
@@ -2653,8 +2651,8 @@ contains
          ! One-sided rows anchored at the EFFECTIVE array edge (jlo_c/jhi_c
          ! reduce to 1/ny at bt_halo = 0 — bit-identical).
          if (j > jlo_c .and. j < jhi_c) then
-            v_at_u = 0.25_wp*(bt_vbt(i - 1, j) + bt_vbt(i - 1, j + 1) + &
-                              bt_vbt(i, j) + bt_vbt(i, j + 1))
+            v_at_u = 0.25_wp*((bt_vbt(i - 1, j) + bt_vbt(i - 1, j + 1)) + &
+                              (bt_vbt(i, j) + bt_vbt(i, j + 1)))
          else if (j == jlo_c) then
             v_at_u = 0.5_wp*(bt_vbt(i - 1, j + 1) + bt_vbt(i, j + 1))
          else
@@ -2742,8 +2740,8 @@ contains
          ! One-sided columns anchored at the EFFECTIVE array edge
          ! (ilo_c/ihi_c reduce to 1/nx at bt_halo = 0 — bit-identical).
          if (i > ilo_c .and. i < ihi_c) then
-            u_at_v = 0.25_wp*(bt_ubt(i, j - 1) + bt_ubt(i + 1, j - 1) + &
-                              bt_ubt(i, j) + bt_ubt(i + 1, j))
+            u_at_v = 0.25_wp*((bt_ubt(i, j - 1) + bt_ubt(i + 1, j - 1)) + &
+                              (bt_ubt(i, j) + bt_ubt(i + 1, j)))
          else if (i == ilo_c) then
             u_at_v = 0.5_wp*(bt_ubt(i + 1, j - 1) + bt_ubt(i + 1, j))
          else

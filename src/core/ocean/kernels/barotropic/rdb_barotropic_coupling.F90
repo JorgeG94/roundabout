@@ -675,10 +675,10 @@ contains
       ! ---- KE at centres (substep Pass-1 formula). ----
       do concurrent(j=1:ny, i=1:nx)
          bt_ke_centre(i, j) = 0.25_wp*iareaT(i, j)*( &
-                              areaCu(i, j)*cor_ref_u(i, j)**2 + &
-                              areaCu(i + 1, j)*cor_ref_u(i + 1, j)**2 + &
-                              areaCv(i, j)*cor_ref_v(i, j)**2 + &
-                              areaCv(i, j + 1)*cor_ref_v(i, j + 1)**2)
+                              (areaCu(i, j)*cor_ref_u(i, j)**2 + &
+                               areaCu(i + 1, j)*cor_ref_u(i + 1, j)**2) + &
+                              (areaCv(i, j)*cor_ref_v(i, j)**2 + &
+                               areaCv(i, j + 1)*cor_ref_v(i, j + 1)**2))
       end do
 
       ! ---- Subtract the u-face reference (substep Pass-2b operand). ----
@@ -686,8 +686,8 @@ contains
          zeta_at_u = w_nl*0.5_wp*(bt_zeta_corner(i, j) + bt_zeta_corner(i, j + 1))
          f_at_u = 0.5_wp*(f_corner(i, j) + f_corner(i, j + 1))
          if (j > 1 .and. j < ny) then
-            v_at_u = 0.25_wp*(cor_ref_v(i - 1, j) + cor_ref_v(i - 1, j + 1) + &
-                              cor_ref_v(i, j) + cor_ref_v(i, j + 1))
+            v_at_u = 0.25_wp*((cor_ref_v(i - 1, j) + cor_ref_v(i - 1, j + 1)) + &
+                              (cor_ref_v(i, j) + cor_ref_v(i, j + 1)))
          else if (j == 1) then
             v_at_u = 0.5_wp*(cor_ref_v(i - 1, j + 1) + cor_ref_v(i, j + 1))
          else
@@ -703,8 +703,8 @@ contains
          zeta_at_v = w_nl*0.5_wp*(bt_zeta_corner(i, j) + bt_zeta_corner(i + 1, j))
          f_at_v = 0.5_wp*(f_corner(i, j) + f_corner(i + 1, j))
          if (i > 1 .and. i < nx) then
-            u_at_v = 0.25_wp*(cor_ref_u(i, j - 1) + cor_ref_u(i + 1, j - 1) + &
-                              cor_ref_u(i, j) + cor_ref_u(i + 1, j))
+            u_at_v = 0.25_wp*((cor_ref_u(i, j - 1) + cor_ref_u(i + 1, j - 1)) + &
+                              (cor_ref_u(i, j) + cor_ref_u(i + 1, j)))
          else if (i == 1) then
             u_at_v = 0.5_wp*(cor_ref_u(i + 1, j - 1) + cor_ref_u(i + 1, j))
          else

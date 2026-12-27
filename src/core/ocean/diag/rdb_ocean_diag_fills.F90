@@ -2246,10 +2246,10 @@ contains
       nz = min(size(buf, 3), size(u_face, 3), size(v_face, 3))
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
          buf(i, j, k) = 0.25_wp*( &
-                        u_face(i, j, k)*u_face(i, j, k) + &
-                        u_face(i + 1, j, k)*u_face(i + 1, j, k) + &
-                        v_face(i, j, k)*v_face(i, j, k) + &
-                        v_face(i, j + 1, k)*v_face(i, j + 1, k))
+                        (u_face(i, j, k)*u_face(i, j, k) + &
+                         u_face(i + 1, j, k)*u_face(i + 1, j, k)) + &
+                        (v_face(i, j, k)*v_face(i, j, k) + &
+                         v_face(i, j + 1, k)*v_face(i, j + 1, k)))
       end do
    end subroutine fill_ke_impl
 

@@ -5390,8 +5390,8 @@ contains
       real(wp) :: vol, eps_h
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(vol, eps_h)
          vol = areaT(i, j)*h_end(i, j, k) &
-               + (uhtr(i + 1, j, k) - uhtr(i, j, k)) &
-               + (vhtr(i, j + 1, k) - vhtr(i, j, k))
+               + ((uhtr(i + 1, j, k) - uhtr(i, j, k)) &
+                  + (vhtr(i, j + 1, k) - vhtr(i, j, k)))
          hprev(i, j, k) = max(0.0_wp, vol)*iareaT(i, j)
          eps_h = max(0.0_wp, 1.0e-13_wp*hprev(i, j, k) - h_end(i, j, k))
          hprev(i, j, k) = hprev(i, j, k) + eps_h
@@ -5424,17 +5424,15 @@ contains
          local(vol, vmin, inflow, deficit)
          vmin = areaT(i, j)*h_min
          vol = areaT(i, j)*h_end(i, j, k) &
-               + (uhtr(i + 1, j, k) - uhtr(i, j, k)) &
-               + (vhtr(i, j + 1, k) - vhtr(i, j, k))
+               + ((uhtr(i + 1, j, k) - uhtr(i, j, k)) &
+                  + (vhtr(i, j + 1, k) - vhtr(i, j, k)))
          ! Inflow into this cell across its four faces (volume, ≥ 0):
          !   west  face uhtr(i)   inflow if > 0
          !   east  face uhtr(i+1) inflow if < 0
          !   south face vhtr(j)   inflow if > 0
          !   north face vhtr(j+1) inflow if < 0
-         inflow = max(0.0_wp, uhtr(i, j, k)) &
-                  + max(0.0_wp, -uhtr(i + 1, j, k)) &
-                  + max(0.0_wp, vhtr(i, j, k)) &
-                  + max(0.0_wp, -vhtr(i, j + 1, k))
+         inflow = (max(0.0_wp, uhtr(i, j, k)) + max(0.0_wp, -uhtr(i + 1, j, k))) &
+                  + (max(0.0_wp, vhtr(i, j, k)) + max(0.0_wp, -vhtr(i, j + 1, k)))
          if (vol < vmin .and. inflow > 0.0_wp) then
             deficit = vmin - vol
             scratch(i, j, k) = max(0.0_wp, (inflow - deficit)/inflow)

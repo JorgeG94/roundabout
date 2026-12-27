@@ -149,12 +149,13 @@ contains
       real(wp), intent(out) :: dpa_face
          !! Along-face mean of `g * int rho' dz` over the layer (Pa).
 
-      real(wp) :: wr, wl, dpa_m, intz_m, acc
+      real(wp) :: wr, wl, dpa_m, intz_m, ends, inner, centre
       integer  :: m
-      real(wp), parameter :: BOOLE_W(N_BOOLE) = &
-                             [7.0_wp, 32.0_wp, 12.0_wp, 32.0_wp, 7.0_wp]
 
-      acc = BOOLE_W(1)*dpa_l + BOOLE_W(N_BOOLE)*dpa_r
+      ! Left and right enter alike: the inner pair is summed before the centre is added.
+      ends = 7.0_wp*dpa_l + 7.0_wp*dpa_r
+      inner = 0.0_wp
+      centre = 0.0_wp
       do m = 2, N_BOOLE - 1
          wr = 0.25_wp*real(m - 1, wp)   ! 0 at the left column .. 1 at the right
          wl = 1.0_wp - wr
@@ -168,9 +169,13 @@ contains
                                    wl*s_b_l + wr*s_b_r, &
                                    wl*s_m_l + wr*s_m_r, &
                                    parabolic, dpa_m, intz_m)
-         acc = acc + BOOLE_W(m)*dpa_m
+         if (m == 3) then
+            centre = dpa_m
+         else
+            inner = inner + dpa_m
+         end if
       end do
-      dpa_face = acc/90.0_wp
+      dpa_face = ((ends + 32.0_wp*inner) + 12.0_wp*centre)/90.0_wp
    end subroutine boole_dpa_face
 
    pure subroutine boole_dpa_face_pcm(eos, rho0, rho_ref, &
@@ -207,12 +212,13 @@ contains
       real(wp), intent(out) :: dpa_face
          !! Along-face mean of `g * int rho' dz` over the layer (Pa).
 
-      real(wp) :: wr, wl, wtt_l, wtt_r, tm, sm, dpa_m, intz_m, acc
+      real(wp) :: wr, wl, wtt_l, wtt_r, tm, sm, dpa_m, intz_m, ends, inner, centre
       integer  :: m
-      real(wp), parameter :: BOOLE_W(N_BOOLE) = &
-                             [7.0_wp, 32.0_wp, 12.0_wp, 32.0_wp, 7.0_wp]
 
-      acc = BOOLE_W(1)*dpa_l + BOOLE_W(N_BOOLE)*dpa_r
+      ! Left and right enter alike: the inner pair is summed before the centre is added.
+      ends = 7.0_wp*dpa_l + 7.0_wp*dpa_r
+      inner = 0.0_wp
+      centre = 0.0_wp
       do m = 2, N_BOOLE - 1
          wr = 0.25_wp*real(m - 1, wp)   ! 0 at the left column .. 1 at the right
          wl = 1.0_wp - wr
@@ -225,9 +231,13 @@ contains
                                    wl*dz_l + wr*dz_r, &
                                    tm, tm, tm, sm, sm, sm, &
                                    .false., dpa_m, intz_m)
-         acc = acc + BOOLE_W(m)*dpa_m
+         if (m == 3) then
+            centre = dpa_m
+         else
+            inner = inner + dpa_m
+         end if
       end do
-      dpa_face = acc/90.0_wp
+      dpa_face = ((ends + 32.0_wp*inner) + 12.0_wp*centre)/90.0_wp
    end subroutine boole_dpa_face_pcm
 
 end module rdb_ocean_pgf_reconstruct

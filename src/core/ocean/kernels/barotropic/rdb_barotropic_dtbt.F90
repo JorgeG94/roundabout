@@ -51,8 +51,8 @@ contains
          !! `[ocean.bt] bebt`.
       real(wp) :: inv2
       inv2 = 0.5_wp*(1.0_wp + 2.0_wp*bebt)* &
-             (iarea*g*(((cE + cW) + cN) + cS) + &
-              (((f_ne*f_ne + f_nw*f_nw) + f_se*f_se) + f_sw*f_sw))
+             (iarea*g*((cE + cW) + (cN + cS)) + &
+              ((f_ne*f_ne + f_sw*f_sw) + (f_nw*f_nw + f_se*f_se)))
    end function bt_dtbt_inv2_terms
 
    pure function bt_dtbt_cell_inv2(i, j, nx, ny, nz, h, wet, dy_cu, dx_cv, idx_cu, idy_cv, &
@@ -155,8 +155,8 @@ contains
                cN = merge(0.5_wp*(dc + dn)*dx_cv(i, j + 1)*idy_cv(i, j + 1), 0.0_wp, wet(i, j + 1) > 0.5_wp)
                cS = merge(0.5_wp*(ds + dc)*dx_cv(i, j)*idy_cv(i, j), 0.0_wp, wet(i, j - 1) > 0.5_wp)
                v = 0.5_wp*(1.0_wp + 2.0_wp*bebt)* &
-                   (iarea_t(i, j)*g*(((max(cE, 0.0_wp) + max(cW, 0.0_wp)) + max(cN, 0.0_wp)) + max(cS, 0.0_wp)) + &
-                    (((f_corner(i + 1, j + 1)**2 + f_corner(i, j + 1)**2) + f_corner(i + 1, j)**2) + f_corner(i, j)**2))
+                   (iarea_t(i, j)*g*((max(cE, 0.0_wp) + max(cW, 0.0_wp)) + (max(cN, 0.0_wp) + max(cS, 0.0_wp))) + &
+                    ((f_corner(i + 1, j + 1)**2 + f_corner(i, j)**2) + (f_corner(i, j + 1)**2 + f_corner(i + 1, j)**2)))
             end if
             inv2_max = max(inv2_max, v)
          end do

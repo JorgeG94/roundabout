@@ -338,8 +338,8 @@ contains
                end do
                u_bot = u_face_x_layer(i, j, kb_live)
                v_at_u = 0.25_wp*( &
-                        v_face_y_layer(i - 1, j, kb_live) + v_face_y_layer(i, j, kb_live) + &
-                        v_face_y_layer(i - 1, j + 1, kb_live) + v_face_y_layer(i, j + 1, kb_live))
+                        (v_face_y_layer(i - 1, j, kb_live) + v_face_y_layer(i, j + 1, kb_live)) + &
+                        (v_face_y_layer(i, j, kb_live) + v_face_y_layer(i - 1, j + 1, kb_live)))
                h_face = max(0.5_wp*(h_layer(i - 1, j, kb_live) + h_layer(i, j, kb_live)), h_floor)
                speed_at_u = sqrt(u_bot*u_bot + v_at_u*v_at_u)
                lambda_bot_u(i, j) = min(wet_mask(i - 1, j), wet_mask(i, j))* &
@@ -356,8 +356,8 @@ contains
                end do
                v_bot = v_face_y_layer(i, j, kb_live)
                u_at_v = 0.25_wp*( &
-                        u_face_x_layer(i, j - 1, kb_live) + u_face_x_layer(i + 1, j - 1, kb_live) + &
-                        u_face_x_layer(i, j, kb_live) + u_face_x_layer(i + 1, j, kb_live))
+                        (u_face_x_layer(i, j - 1, kb_live) + u_face_x_layer(i + 1, j, kb_live)) + &
+                        (u_face_x_layer(i + 1, j - 1, kb_live) + u_face_x_layer(i, j, kb_live)))
                h_face = max(0.5_wp*(h_layer(i, j - 1, kb_live) + h_layer(i, j, kb_live)), h_floor)
                speed_at_v = sqrt(v_bot*v_bot + u_at_v*u_at_v)
                lambda_bot_v(i, j) = min(wet_mask(i, j - 1), wet_mask(i, j))* &
@@ -440,8 +440,8 @@ contains
             end do
             u_bot = u_face_x_layer(i, j, kb_live)
             v_at_u = 0.25_wp*( &
-                     v_face_y_layer(i - 1, j, kb_live) + v_face_y_layer(i, j, kb_live) + &
-                     v_face_y_layer(i - 1, j + 1, kb_live) + v_face_y_layer(i, j + 1, kb_live))
+                     (v_face_y_layer(i - 1, j, kb_live) + v_face_y_layer(i, j + 1, kb_live)) + &
+                     (v_face_y_layer(i, j, kb_live) + v_face_y_layer(i - 1, j + 1, kb_live)))
             h_face = 0.5_wp*(h_layer(i - 1, j, kb_live) + h_layer(i, j, kb_live))
             h_face = max(h_face, h_floor)
             speed_at_u = sqrt(u_bot*u_bot + v_at_u*v_at_u)
@@ -462,8 +462,8 @@ contains
             end do
             v_bot = v_face_y_layer(i, j, kb_live)
             u_at_v = 0.25_wp*( &
-                     u_face_x_layer(i, j - 1, kb_live) + u_face_x_layer(i + 1, j - 1, kb_live) + &
-                     u_face_x_layer(i, j, kb_live) + u_face_x_layer(i + 1, j, kb_live))
+                     (u_face_x_layer(i, j - 1, kb_live) + u_face_x_layer(i + 1, j, kb_live)) + &
+                     (u_face_x_layer(i + 1, j - 1, kb_live) + u_face_x_layer(i, j, kb_live)))
             h_face = 0.5_wp*(h_layer(i, j - 1, kb_live) + h_layer(i, j, kb_live))
             h_face = max(h_face, h_floor)
             speed_at_v = sqrt(v_bot*v_bot + u_at_v*u_at_v)
@@ -603,8 +603,8 @@ contains
                h_in_bbl = max(0.0_wp, min(h_face_k, hbbl - cumul_h))
                u_bbl_int = u_bbl_int + u_face(i, j, k)*h_in_bbl
                v_at_u = 0.25_wp*( &
-                        v_face(i - 1, j, k) + v_face(i, j, k) + &
-                        v_face(i - 1, j + 1, k) + v_face(i, j + 1, k))
+                        (v_face(i - 1, j, k) + v_face(i, j + 1, k)) + &
+                        (v_face(i, j, k) + v_face(i - 1, j + 1, k)))
                v_bbl_int = v_bbl_int + v_at_u*h_in_bbl
                h_in_bbl_total = h_in_bbl_total + h_in_bbl
                cumul_h = cumul_h + h_face_k
@@ -657,8 +657,8 @@ contains
                h_in_bbl = max(0.0_wp, min(h_face_k, hbbl - cumul_h))
                v_bbl_int = v_bbl_int + v_face(i, j, k)*h_in_bbl
                u_at_v = 0.25_wp*( &
-                        u_face(i, j - 1, k) + u_face(i + 1, j - 1, k) + &
-                        u_face(i, j, k) + u_face(i + 1, j, k))
+                        (u_face(i, j - 1, k) + u_face(i + 1, j, k)) + &
+                        (u_face(i + 1, j - 1, k) + u_face(i, j, k)))
                u_bbl_int = u_bbl_int + u_at_v*h_in_bbl
                h_in_bbl_total = h_in_bbl_total + h_in_bbl
                cumul_h = cumul_h + h_face_k
@@ -828,8 +828,8 @@ contains
          end if
          f_blocked = 0.5_wp*f_s + 0.5_wp*f_n
          v_at_u = 0.25_wp*( &
-                  v_face(i - 1, j, k) + v_face(i, j, k) + &
-                  v_face(i - 1, j + 1, k) + v_face(i, j + 1, k))
+                  (v_face(i - 1, j, k) + v_face(i, j + 1, k)) + &
+                  (v_face(i, j, k) + v_face(i - 1, j + 1, k)))
          speed = sqrt(u_face(i, j, k)*u_face(i, j, k) + v_at_u*v_at_u)
          width = max(dyCu(i, j), WIDTH_EPS)
          lambda_u(i, j, k) = cdrag_side*speed*f_blocked/width
@@ -856,8 +856,8 @@ contains
          end if
          f_blocked = 0.5_wp*f_s + 0.5_wp*f_n
          u_at_v = 0.25_wp*( &
-                  u_face(i, j - 1, k) + u_face(i + 1, j - 1, k) + &
-                  u_face(i, j, k) + u_face(i + 1, j, k))
+                  (u_face(i, j - 1, k) + u_face(i + 1, j, k)) + &
+                  (u_face(i + 1, j - 1, k) + u_face(i, j, k)))
          speed = sqrt(v_face(i, j, k)*v_face(i, j, k) + u_at_v*u_at_v)
          width = max(dxCv(i, j), WIDTH_EPS)
          lambda_v(i, j, k) = cdrag_side*speed*f_blocked/width

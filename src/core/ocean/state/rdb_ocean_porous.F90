@@ -272,13 +272,13 @@ contains
             s_mid = 0.5_wp*(b(i - 1, j) + b(i, j))
             if (corner_is_wet(wet_t(i - 1, j - 1), wet_t(i, j - 1), &
                               wet_t(i - 1, j), wet_t(i, j))) then
-               s_lo = 0.25_wp*(b(i - 1, j - 1) + b(i, j - 1) + b(i - 1, j) + b(i, j))
+               s_lo = 0.25_wp*((b(i - 1, j - 1) + b(i, j)) + (b(i, j - 1) + b(i - 1, j)))
             else
                s_lo = s_mid
             end if
             if (corner_is_wet(wet_t(i - 1, j + 1), wet_t(i, j + 1), &
                               wet_t(i - 1, j), wet_t(i, j))) then
-               s_hi = 0.25_wp*(b(i - 1, j + 1) + b(i, j + 1) + b(i - 1, j) + b(i, j))
+               s_hi = 0.25_wp*((b(i - 1, j + 1) + b(i, j)) + (b(i, j + 1) + b(i - 1, j)))
             else
                s_hi = s_mid
             end if
@@ -290,7 +290,7 @@ contains
             ! arithmetic: three near-equal samples can round the convex sum an ulp outside the
             ! range, and `m = (d_avg-d_min)/(d_max-d_min)` must stay in [0,1].
             davg_u(i, j) = min(dmax_u(i, j), max(dmin_u(i, j), &
-                                                 (s_lo + 4.0_wp*s_mid + s_hi)/6.0_wp))
+                                                 ((s_lo + s_hi) + 4.0_wp*s_mid)/6.0_wp))
          end do
       end do
       ! Outermost rows have no cross-face neighbour for the corner samples: fall back to the
@@ -317,13 +317,13 @@ contains
             s_mid = 0.5_wp*(b(i, j - 1) + b(i, j))
             if (corner_is_wet(wet_t(i - 1, j - 1), wet_t(i - 1, j), &
                               wet_t(i, j - 1), wet_t(i, j))) then
-               s_lo = 0.25_wp*(b(i - 1, j - 1) + b(i - 1, j) + b(i, j - 1) + b(i, j))
+               s_lo = 0.25_wp*((b(i - 1, j - 1) + b(i, j)) + (b(i - 1, j) + b(i, j - 1)))
             else
                s_lo = s_mid
             end if
             if (corner_is_wet(wet_t(i + 1, j - 1), wet_t(i + 1, j), &
                               wet_t(i, j - 1), wet_t(i, j))) then
-               s_hi = 0.25_wp*(b(i + 1, j - 1) + b(i + 1, j) + b(i, j - 1) + b(i, j))
+               s_hi = 0.25_wp*((b(i + 1, j - 1) + b(i, j)) + (b(i + 1, j) + b(i, j - 1)))
             else
                s_hi = s_mid
             end if
@@ -331,7 +331,7 @@ contains
             dmax_v(i, j) = max(s_lo, s_mid, s_hi)
             ! Bracketed — see the zonal twin.
             davg_v(i, j) = min(dmax_v(i, j), max(dmin_v(i, j), &
-                                                 (s_lo + 4.0_wp*s_mid + s_hi)/6.0_wp))
+                                                 ((s_lo + s_hi) + 4.0_wp*s_mid)/6.0_wp))
          end do
       end do
       do j = 2, ny

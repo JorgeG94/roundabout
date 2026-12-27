@@ -380,8 +380,8 @@ contains
             end if
             u_int = u_int + u_face(i, j, k)*h_in
             v_at_u = 0.25_wp*( &
-                     v_face(i - 1, j, k) + v_face(i, j, k) + &
-                     v_face(i - 1, j + 1, k) + v_face(i, j + 1, k))
+                     (v_face(i - 1, j, k) + v_face(i, j + 1, k)) + &
+                     (v_face(i, j, k) + v_face(i - 1, j + 1, k)))
             v_int = v_int + v_at_u*h_in
             h_in_total = h_in_total + h_in
             cumul_h = cumul_h + h_face_k
@@ -438,8 +438,8 @@ contains
             end if
             v_int = v_int + v_face(i, j, k)*h_in
             u_at_v = 0.25_wp*( &
-                     u_face(i, j - 1, k) + u_face(i + 1, j - 1, k) + &
-                     u_face(i, j, k) + u_face(i + 1, j, k))
+                     (u_face(i, j - 1, k) + u_face(i + 1, j, k)) + &
+                     (u_face(i + 1, j - 1, k) + u_face(i, j, k)))
             u_int = u_int + u_at_v*h_in
             h_in_total = h_in_total + h_in
             cumul_h = cumul_h + h_face_k

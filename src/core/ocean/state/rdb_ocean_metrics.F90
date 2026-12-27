@@ -1328,8 +1328,8 @@ contains
             this%geolonT(ng + i, ng + j) = sg_x(si, sj)
             this%dxT(ng + i, ng + j) = sg_dx(si1, sj) + sg_dx(si, sj)
             this%dyT(ng + i, ng + j) = sg_dy(si, sj1) + sg_dy(si, sj)
-            this%areaT(ng + i, ng + j) = sg_area(si1, sj1) + sg_area(si, sj1) + &
-                                         sg_area(si1, sj) + sg_area(si, sj)
+            this%areaT(ng + i, ng + j) = (sg_area(si1, sj1) + sg_area(si, sj)) + &
+                                         (sg_area(si, sj1) + sg_area(si1, sj))
          end do
       end do
 
@@ -1410,21 +1410,21 @@ contains
       end do
       do j = 1, nj + 1
          this%dxBu(ng + 1, ng + j) = this%dxBu(ng + 2, ng + j)
-         this%areaBu(ng + 1, ng + j) = this%areaBu(ng + 2, ng + j)
          this%dxBu(ng + ni + 1, ng + j) = this%dxBu(ng + ni, ng + j)
-         this%areaBu(ng + ni + 1, ng + j) = this%areaBu(ng + ni, ng + j)
       end do
       do i = 1, ni + 1
          this%dyBu(ng + i, ng + 1) = this%dyBu(ng + i, ng + 2)
-         if (i > 1) then
-            this%areaBu(ng + i, ng + 1) = this%dxBu(ng + i, ng + 1)* &
-                                          this%dyBu(ng + i, ng + 1)
-         end if
          this%dyBu(ng + i, ng + nj + 1) = this%dyBu(ng + i, ng + nj)
-         this%areaBu(ng + i, ng + nj + 1) = this%dxBu(ng + i, ng + nj + 1)* &
-                                            this%dyBu(ng + i, ng + nj + 1)
       end do
-      this%areaBu(ng + 1, ng + 1) = this%areaBu(ng + 2, ng + 2)
+      ! Edge corners: the area is the product of the extrapolated spans on every side.
+      do j = 1, nj + 1
+         this%areaBu(ng + 1, ng + j) = this%dxBu(ng + 1, ng + j)*this%dyBu(ng + 1, ng + j)
+         this%areaBu(ng + ni + 1, ng + j) = this%dxBu(ng + ni + 1, ng + j)*this%dyBu(ng + ni + 1, ng + j)
+      end do
+      do i = 1, ni + 1
+         this%areaBu(ng + i, ng + 1) = this%dxBu(ng + i, ng + 1)*this%dyBu(ng + i, ng + 1)
+         this%areaBu(ng + i, ng + nj + 1) = this%dxBu(ng + i, ng + nj + 1)*this%dyBu(ng + i, ng + nj + 1)
+      end do
 
       ! ---- Periodic east-west seam: the faces at i=1 and i=ni+1 are ONE face, between column ni
       ! and column 1. Its along-i span is the two half-cell segments either side, `sg_dx(2ni, .)`

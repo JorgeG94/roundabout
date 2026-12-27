@@ -2370,10 +2370,13 @@ contains
       real(wp), intent(out) :: dpa_face
          !! Along-face mean of `g * int rho' dz` over the layer (Pa).
 
-      real(wp) :: wr, wl, wtt_l, wtt_r, dpa_m, intz_m, acc
+      real(wp) :: wr, wl, wtt_l, wtt_r, dpa_m, intz_m, ends, inner, centre
       integer  :: m
 
-      acc = 7.0_wp*(dpa_l + dpa_r)
+      ! Left and right enter alike: the inner pair is summed before the centre is added.
+      ends = 7.0_wp*(dpa_l + dpa_r)
+      inner = 0.0_wp
+      centre = 0.0_wp
       ! (`GCC$ unroll`: gfortran unrolls the three sub-columns completely
       ! before vectorising, so the face loops over this vectorise on the CPU;
       ! nvfortran keeps the loop, which costs fewer registers on the device.)
@@ -2387,12 +2390,12 @@ contains
                                   wl*e_top_l + wr*e_top_r, wl*dz_l + wr*dz_r, &
                                   rho0, rho_ref, dpa_m, intz_m)
          if (m == 3) then
-            acc = acc + 12.0_wp*dpa_m
+            centre = dpa_m
          else
-            acc = acc + 32.0_wp*dpa_m
+            inner = inner + dpa_m
          end if
       end do
-      dpa_face = acc/90.0_wp
+      dpa_face = ((ends + 32.0_wp*inner) + 12.0_wp*centre)/90.0_wp
    end subroutine wright_pcm_dpa_face
 
    pure subroutine roquet_pcm_dpa_intz(t, s, e_top, dz, rho0, rho_ref, dpa, intz_dpa, cons)
@@ -2475,10 +2478,13 @@ contains
       real(wp), intent(out) :: dpa_face
          !! Along-face mean of `g * int rho' dz` over the layer (Pa).
 
-      real(wp) :: wr, wl, wtt_l, wtt_r, dpa_m, intz_m, acc
+      real(wp) :: wr, wl, wtt_l, wtt_r, dpa_m, intz_m, ends, inner, centre
       integer  :: m
 
-      acc = 7.0_wp*dpa_l + 7.0_wp*dpa_r
+      ! Left and right enter alike: the inner pair is summed before the centre is added.
+      ends = 7.0_wp*dpa_l + 7.0_wp*dpa_r
+      inner = 0.0_wp
+      centre = 0.0_wp
       ! (`GCC$ unroll`: gfortran unrolls the three sub-columns completely
       ! before vectorising, so the face loops over this vectorise on the CPU;
       ! nvfortran keeps the loop, which costs fewer registers on the device.)
@@ -2492,12 +2498,12 @@ contains
                                   wl*e_top_l + wr*e_top_r, wl*dz_l + wr*dz_r, &
                                   rho0, rho_ref, dpa_m, intz_m, cons)
          if (m == 3) then
-            acc = acc + 12.0_wp*dpa_m
+            centre = dpa_m
          else
-            acc = acc + 32.0_wp*dpa_m
+            inner = inner + dpa_m
          end if
       end do
-      dpa_face = acc/90.0_wp
+      dpa_face = ((ends + 32.0_wp*inner) + 12.0_wp*centre)/90.0_wp
    end subroutine roquet_pcm_dpa_face
 
    pure subroutine roquet_rho_pcm_dpa_intz(t, s, e_top, dz, rho0, rho_ref, dpa, intz_dpa, cons)
@@ -2578,10 +2584,13 @@ contains
       real(wp), intent(out) :: dpa_face
          !! Along-face mean of `g * int rho' dz` over the layer (Pa).
 
-      real(wp) :: wr, wl, wtt_l, wtt_r, dpa_m, intz_m, acc
+      real(wp) :: wr, wl, wtt_l, wtt_r, dpa_m, intz_m, ends, inner, centre
       integer  :: m
 
-      acc = 7.0_wp*dpa_l + 7.0_wp*dpa_r
+      ! Left and right enter alike: the inner pair is summed before the centre is added.
+      ends = 7.0_wp*dpa_l + 7.0_wp*dpa_r
+      inner = 0.0_wp
+      centre = 0.0_wp
       ! (`GCC$ unroll`: gfortran unrolls the three sub-columns completely
       ! before vectorising, so the face loops over this vectorise on the CPU;
       ! nvfortran keeps the loop, which costs fewer registers on the device.)
@@ -2595,12 +2604,12 @@ contains
                                       wl*e_top_l + wr*e_top_r, wl*dz_l + wr*dz_r, &
                                       rho0, rho_ref, dpa_m, intz_m, cons)
          if (m == 3) then
-            acc = acc + 12.0_wp*dpa_m
+            centre = dpa_m
          else
-            acc = acc + 32.0_wp*dpa_m
+            inner = inner + dpa_m
          end if
       end do
-      dpa_face = acc/90.0_wp
+      dpa_face = ((ends + 32.0_wp*inner) + 12.0_wp*centre)/90.0_wp
    end subroutine roquet_rho_pcm_dpa_face
 
    ! ---- Reconstruct-for-pressure PLM / PPM edge values, per layer.  They
@@ -3023,12 +3032,13 @@ contains
       real(wp), intent(out) :: dpa_face
          !! Along-face mean of `g * int rho' dz` over the layer (Pa).
 
-      real(wp) :: wr, wl, dpa_m, intz_m, acc
+      real(wp) :: wr, wl, dpa_m, intz_m, ends, inner, centre
       integer  :: m
-      real(wp), parameter :: BOOLE_W(N_BOOLE) = &
-                             [7.0_wp, 32.0_wp, 12.0_wp, 32.0_wp, 7.0_wp]
 
-      acc = BOOLE_W(1)*dpa_l + BOOLE_W(N_BOOLE)*dpa_r
+      ! Left and right enter alike: the inner pair is summed before the centre is added.
+      ends = 7.0_wp*dpa_l + 7.0_wp*dpa_r
+      inner = 0.0_wp
+      centre = 0.0_wp
       !GCC$ unroll 3
       do m = 2, N_BOOLE - 1
          wr = 0.25_wp*real(m - 1, wp)   ! 0 at the left column .. 1 at the right
@@ -3043,9 +3053,13 @@ contains
                                           wl*s_b_l + wr*s_b_r, &
                                           wl*s_m_l + wr*s_m_r, &
                                           parabolic, dpa_m, intz_m)
-         acc = acc + BOOLE_W(m)*dpa_m
+         if (m == 3) then
+            centre = dpa_m
+         else
+            inner = inner + dpa_m
+         end if
       end do
-      dpa_face = acc/90.0_wp
+      dpa_face = ((ends + 32.0_wp*inner) + 12.0_wp*centre)/90.0_wp
    end subroutine boole_dpa_face_wright
 
    pure subroutine roquet_recon_dpa_intz(rho0, rho_ref, e_top, dz, &
@@ -3132,12 +3146,13 @@ contains
       real(wp), intent(out) :: dpa_face
          !! Along-face mean of `g * int rho' dz` over the layer (Pa).
 
-      real(wp) :: wr, wl, dpa_m, intz_m, acc
+      real(wp) :: wr, wl, dpa_m, intz_m, ends, inner, centre
       integer  :: m
-      real(wp), parameter :: BOOLE_W(N_BOOLE) = &
-                             [7.0_wp, 32.0_wp, 12.0_wp, 32.0_wp, 7.0_wp]
 
-      acc = BOOLE_W(1)*dpa_l + BOOLE_W(N_BOOLE)*dpa_r
+      ! Left and right enter alike: the inner pair is summed before the centre is added.
+      ends = 7.0_wp*dpa_l + 7.0_wp*dpa_r
+      inner = 0.0_wp
+      centre = 0.0_wp
       !GCC$ unroll 3
       do m = 2, N_BOOLE - 1
          wr = 0.25_wp*real(m - 1, wp)   ! 0 at the left column .. 1 at the right
@@ -3152,9 +3167,13 @@ contains
                                     wl*s_b_l + wr*s_b_r, &
                                     wl*s_m_l + wr*s_m_r, &
                                     parabolic, dpa_m, intz_m, cons)
-         acc = acc + BOOLE_W(m)*dpa_m
+         if (m == 3) then
+            centre = dpa_m
+         else
+            inner = inner + dpa_m
+         end if
       end do
-      dpa_face = acc/90.0_wp
+      dpa_face = ((ends + 32.0_wp*inner) + 12.0_wp*centre)/90.0_wp
    end subroutine roquet_recon_dpa_face
 
    pure subroutine roquet_rho_recon_dpa_intz(rho0, rho_ref, e_top, dz, &
@@ -3242,12 +3261,13 @@ contains
       real(wp), intent(out) :: dpa_face
          !! Along-face mean of `g * int rho' dz` over the layer (Pa).
 
-      real(wp) :: wr, wl, dpa_m, intz_m, acc
+      real(wp) :: wr, wl, dpa_m, intz_m, ends, inner, centre
       integer  :: m
-      real(wp), parameter :: BOOLE_W(N_BOOLE) = &
-                             [7.0_wp, 32.0_wp, 12.0_wp, 32.0_wp, 7.0_wp]
 
-      acc = BOOLE_W(1)*dpa_l + BOOLE_W(N_BOOLE)*dpa_r
+      ! Left and right enter alike: the inner pair is summed before the centre is added.
+      ends = 7.0_wp*dpa_l + 7.0_wp*dpa_r
+      inner = 0.0_wp
+      centre = 0.0_wp
       !GCC$ unroll 3
       do m = 2, N_BOOLE - 1
          wr = 0.25_wp*real(m - 1, wp)   ! 0 at the left column .. 1 at the right
@@ -3262,9 +3282,13 @@ contains
                                         wl*s_b_l + wr*s_b_r, &
                                         wl*s_m_l + wr*s_m_r, &
                                         parabolic, dpa_m, intz_m, cons)
-         acc = acc + BOOLE_W(m)*dpa_m
+         if (m == 3) then
+            centre = dpa_m
+         else
+            inner = inner + dpa_m
+         end if
       end do
-      dpa_face = acc/90.0_wp
+      dpa_face = ((ends + 32.0_wp*inner) + 12.0_wp*centre)/90.0_wp
    end subroutine roquet_rho_recon_dpa_face
 
    pure function linear_dpa_face(h_l, h_r, ra_l, ra_r, rf_l, rf_r, weighted) result(dpa_face)
