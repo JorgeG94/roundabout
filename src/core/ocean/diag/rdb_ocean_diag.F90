@@ -231,6 +231,11 @@ module rdb_ocean_diag
          !! Number of contributions in the current accumulator window.
       real(wp) :: dt_accum = 0.0_wp
          !! Wall time accumulated into this var's window (s).
+      logical :: thermo_paced = .false.
+         !! The field only changes on thermodynamic steps (`diag_is_thermo_paced`), on the model's
+         !! own layers. With `sample_slow_once` it is sampled once per thermo interval.
+      real(wp) :: dt_pending = 0.0_wp
+         !! Time (s) since the last sample, folded with the next one.
 
       ! ---- Region restriction ----
       type(diag_mask_t), allocatable :: mask
@@ -338,6 +343,9 @@ module rdb_ocean_diag
          !! Wall time at last evaluation pass (s).
 
       ! ---- Calendar ----
+      logical :: sample_slow_once = .false.
+         !! Sample `thermo_paced` fields once per thermo interval (`[ocean.diag] sample_slow_once`,
+         !! latched by the engine only when the stepping makes them constant in between).
       logical :: has_start_date = .false.
          !! `start_date` is set. Required by `DIAG_DT_MONTHLY`.
       type(date_t) :: start_date
@@ -762,7 +770,7 @@ contains
 
    subroutine ocean_diag_register(this, name, units, fill, n1, n2, n3, &
                                   long_name, standard_name, time_op, dt_out, &
-                                  output_vgrid, remap, mask, is_extensive, has_missing)
+                                  output_vgrid, remap, mask, is_extensive, has_missing, thermo_paced)
       !! Register a new diagnostic variable, growing the registry by capacity doubling on overflow.
       !! Buffer allocation depends on `output_vgrid`:
       !!   * `LAYER` (default): one `output_buffer(n1, n2, n3)`, which `fill` writes directly.
@@ -786,6 +794,9 @@ contains
       type(diag_mask_t), intent(in), optional :: mask
       logical, intent(in), optional :: is_extensive
       logical, intent(in), optional :: has_missing
+      logical, intent(in), optional :: thermo_paced
+         !! The field only changes on thermodynamic steps. Ignored off the model's layers: a remap
+         !! follows the layer thickness, which changes every step.
       type(diag_var_t), allocatable :: tmp(:)
       integer :: i, ovgrid, nzout
 
@@ -816,6 +827,7 @@ contains
          if (present(dt_out)) v%dt_out = dt_out
          if (present(has_missing)) v%has_missing = has_missing
          if (present(is_extensive)) v%is_extensive = is_extensive
+         if (present(thermo_paced)) v%thermo_paced = thermo_paced .and. ovgrid == DIAG_VGRID_LAYER
 
          if (ovgrid == DIAG_VGRID_LAYER) then
             allocate (v%output_buffer(n1, n2, n3), source=0.0_wp)
@@ -847,6 +859,7 @@ contains
          end if
          v%n_accum = 0
          v%dt_accum = 0.0_wp
+         v%dt_pending = 0.0_wp
 
          if (present(mask)) then
             allocate (v%mask, source=mask)
@@ -995,29 +1008,32 @@ contains
       allocate (this%zstar_out(this%n_zstar_out), source=zstar)
    end subroutine ocean_diag_set_output_zstar_levels
 
-   subroutine ocean_diag_step(this, state_handle, dt, t)
-      !! Advance every registered variable. By `time_op`:
-      !!   * `INSTANT`: skip until `dt_accum >= dt_out`, then fill once (snapshot) and emit.
-      !!   * `MEAN` / `INTEGRAL` / `MAX` / `MIN`: fill every step and fold the sample into the
-      !!     accumulator; when `dt_accum >= dt_out`, finalise into `output_buffer`, emit, reset.
-      !! Z_FIXED fills go to `layer_buffer` and are remapped; the post-remap value is what
-      !! accumulates (so the mean of T at fixed z is taken in z-space).
+   subroutine ocean_diag_step(this, state_handle, dt, t, slow_changes_next)
+      !! Advance every registered variable. INSTANT fills once when `dt_accum >= dt_out` and emits;
+      !! MEAN / INTEGRAL / MAX / MIN fold a sample every step (after the remap, if there is one) and
+      !! emit and reset when the window closes. Stamps (CF-1.8): MEAN and INTEGRAL at the window
+      !! centre, the others at its end. The console line counts finite cells only.
       !!
-      !! Time stamps (CF-1.8): INSTANT, MAX, MIN at `t` (end of window); MEAN, INTEGRAL at the
-      !! window centre `t - dt_accum / 2`. Console min/max/mean use FINITE cells only
-      !! (`diag_field_stats`) and add `missing=<excluded>/<total>` when any cell is excluded.
+      !! With `sample_slow_once`, a `thermo_paced` field is constant between thermo steps, so it is
+      !! sampled once, on the last step before it changes or when the window closes, and folded with
+      !! the time that sample stands for. The mean is the same to round-off, MAX and MIN exactly.
       class(ocean_diag_t), intent(inout) :: this
       class(*), intent(in) :: state_handle
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: t
+      logical, intent(in), optional :: slow_changes_next
+         !! The next step is a thermodynamic step. Absent: every field is sampled every step.
       integer :: i, n_valid, n_total
       real(wp) :: vmin, vmax, vmean, t_emit
-      logical :: fire, month_end
+      logical :: fire, month_end, hold_slow
       character(len=256) :: line
       character(len=64) :: missing_tag
 
       if (.not. this%is_init) return
       if (.not. this%enabled) return
+
+      hold_slow = .false.
+      if (present(slow_changes_next)) hold_slow = this%sample_slow_once .and. .not. slow_changes_next
 
       ! Calendar-month variables fire on the first step that reaches a month boundary, found from `t`
       ! and `start_date`, never from `dt_accum`: no drift, and a resumed run stays on the calendar.
@@ -1049,9 +1065,12 @@ contains
                call fill_and_remap(v, state_handle, this%z_out, this%rho_out, &
                                    this%sigma_out, this%zstar_out)
             case (DIAG_OP_MEAN, DIAG_OP_INTEGRAL, DIAG_OP_MAX, DIAG_OP_MIN)
+               v%dt_pending = v%dt_pending + dt
+               if (v%thermo_paced .and. hold_slow .and. .not. fire) cycle
                call fill_and_remap(v, state_handle, this%z_out, this%rho_out, &
                                    this%sigma_out, this%zstar_out)
-               call fold_sample(v, dt)
+               call fold_sample(v, v%dt_pending)
+               v%dt_pending = 0.0_wp
                if (.not. fire) cycle
                call finalise_accumulator(v)
             case default

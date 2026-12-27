@@ -16,7 +16,7 @@ module rdb_ocean_diag_derived
                              DIAG_VGRID_DENSITY, diag_spec_t, parse_diag_spec, diag_spec_output_name, &
                              DIAG_MISSING_VALUE, cadence_is_monthly
    use rdb_ocean_diag_fills, only: register_default_diags, is_canonical_diag_name, &
-                                   coord_remap_proc, diag_mask_vanished_is_on, &
+                                   coord_remap_proc, diag_mask_vanished_is_on, diag_is_thermo_paced, &
                                    DIAG_FACE_NONE, DIAG_FACE_U, DIAG_FACE_V, &
                                    canonical_diag_gate_hint, canonical_diag_catalog_size, &
                                    canonical_diag_catalog_name
@@ -1300,7 +1300,8 @@ contains
                                   standard_name=trim(entry%standard_name), &
                                   time_op=time_op, dt_out=dt_out, &
                                   has_missing=(entry%requires /= DERIVED_REQ_NONE .or. &
-                                               entry%masks_land))
+                                               entry%masks_land), &
+                                  thermo_paced=diag_is_thermo_paced(entry%name))
       end if
    end subroutine register_derived
 

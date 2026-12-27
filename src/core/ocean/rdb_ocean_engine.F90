@@ -1925,6 +1925,11 @@ contains
 
          call set_diag_remap_method(parse_diag_remap_scheme(cfg%ocean%diag%diag_remap_scheme))
          call set_diag_mask_vanished(cfg%ocean%diag%mask_vanished_layers)
+         state%diag%sample_slow_once = cfg%ocean%diag%sample_slow_once .and. slow_fields_hold(cfg)
+         if (cfg%ocean%diag%sample_slow_once .and. .not. state%diag%sample_slow_once .and. mpi_rank == 0) then
+            call logger%info("[ocean.diag] sample_slow_once has no effect: it needs diabatic_first = false, "// &
+                             "dt_tracer_advect_ratio = dt_therm_ratio > 1, no sponge and no open boundary")
+         end if
 
          ! Date of model time 0. `validate_config` refuses these too; library callers can skip it.
          if (len_trim(cfg%start_date) > 0) then
@@ -2090,6 +2095,28 @@ contains
          vgrid = DIAG_VGRID_LAYER
       end select
    end function diag_vgrid_from_name
+
+   pure function slow_fields_hold(cfg) result(yes)
+      !! `.true.` when tracer transport, mixing, biology and the remap all close the thermo interval on
+      !! the same step, so the fields they set are constant between two such steps. A sponge or an
+      !! open boundary changes tracers on every step.
+      type(config_t), intent(in) :: cfg
+      logical :: yes
+
+      yes = cfg%ocean%vmix%dt_therm_ratio > 1 .and. .not. cfg%ocean%vmix%diabatic_first .and. &
+            cfg%ocean%vmix%dt_tracer_advect_ratio == cfg%ocean%vmix%dt_therm_ratio .and. &
+            .not. cfg%ocean%sponge%enable .and. &
+            closed_edge(cfg%ocean%bc%west) .and. closed_edge(cfg%ocean%bc%east) .and. &
+            closed_edge(cfg%ocean%bc%south) .and. closed_edge(cfg%ocean%bc%north)
+   end function slow_fields_hold
+
+   pure function closed_edge(bc_type) result(yes)
+      !! `.true.` for an edge no water or tracer enters through: a wall, a periodic wrap or the fold.
+      character(len=*), intent(in) :: bc_type
+      logical :: yes
+
+      yes = trim(bc_type) == "wall" .or. trim(bc_type) == "periodic" .or. trim(bc_type) == "tripolar_fold"
+   end function closed_edge
 
    pure function uniform_diag_levels(nz) result(levels)
       !! Return `nz` uniform cumulative fractions for an automatic
@@ -2937,7 +2964,9 @@ contains
          call profiler_start("ocean_diag_step")
          engine%state%surface_flux%diag_dt_therm = dt*real(engine%state%surface_flux%diag_therm_ratio, wp)
          call diag_density_share_begin()
-         call engine%state%diag%step(engine%state, dt, t + dt)
+         ! The step counter has already advanced: `is_thermo_step` is about the next step.
+         call engine%state%diag%step(engine%state, dt, t + dt, &
+                                     slow_changes_next=engine%state%dyn%is_thermo_step())
          call diag_density_share_end()
          call profiler_stop("ocean_diag_step")
       end if

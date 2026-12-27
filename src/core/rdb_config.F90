@@ -3828,6 +3828,12 @@ module rdb_config
          !! column) with a missing sentinel and tag the NetCDF variable with
          !! `_FillValue` / `missing_value`.  Default `.false.` => those cells
          !! read 0 (bit-identical to the legacy writer).
+      logical :: sample_slow_once = .false.
+         !! When `.true.`, time means of the layer fields that only change on thermodynamic steps
+         !! (tracers, mixing, biology) take one sample per thermo interval, weighted by the interval:
+         !! the same mean to round-off for fewer kernel launches. Acts only with
+         !! `[ocean.vmix] diabatic_first = false`, `dt_tracer_advect_ratio = dt_therm_ratio > 1` and
+         !! no sponge or open boundary; else every field is sampled every step, as by default.
       logical :: reproducing_sums = .true.
          !! When `.true.` (default), the console-conservation totals (Mass/KE/Salt/Heat, sea-ice
          !! area) and the salt/heat budget terms use order-invariant extended-fixed-point (EFP)

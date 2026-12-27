@@ -9093,6 +9093,14 @@ class OceanDiag(Group):
         default=False,
     )
 
+    sample_slow_once = Bool(
+        'sample_slow_once',
+        doc='Time means sample tracer, mixing and biology fields once per thermo interval: same mean to round-off, less work (needs diabatic_first = false and dt_tracer_advect_ratio = dt_therm_ratio > 1; no effect otherwise)',
+        units='',
+        required=False,
+        default=False,
+    )
+
     reproducing_sums = Bool(
         'reproducing_sums',
         doc='Order-invariant EFP console totals + budget terms: identical console on every rank count, exact drift residual (false = the pre-v0.1.0 FP sums)',
@@ -9673,4 +9681,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 73
-N_KNOBS = 1060
+N_KNOBS = 1061

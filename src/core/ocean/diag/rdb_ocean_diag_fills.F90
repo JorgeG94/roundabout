@@ -97,6 +97,7 @@ module rdb_ocean_diag_fills
    public :: coord_remap_proc
    public :: register_default_diags
    public :: is_canonical_diag_name
+   public :: diag_is_thermo_paced
    public :: canonical_diag_gate_hint
    public :: canonical_diag_catalog_size, canonical_diag_catalog_name
    public :: set_diag_remap_method, parse_diag_remap_scheme
@@ -4142,7 +4143,7 @@ contains
       else
          call state%diag%register(trim(out_name), units=units, fill=fill, n1=nx, n2=ny, n3=n3, &
                                   long_name=long_name, standard_name=standard_name, &
-                                  time_op=op, dt_out=dto)
+                                  time_op=op, dt_out=dto, thermo_paced=diag_is_thermo_paced(spec%name))
       end if
    end subroutine register_canonical_entry
 
@@ -4161,6 +4162,34 @@ contains
          if (trim(specs(i)%name) == trim(name) .and. .not. specs(i)%off) yes = .true.
       end do
    end function spec_requested
+
+   pure function diag_is_thermo_paced(name) result(yes)
+      !! `.true.` for a layer field whose inputs only change on thermodynamic steps when tracer
+      !! transport, mixing, biology and the remap all close the thermo interval together
+      !! (`diabatic_first = .false.`, `dt_tracer_advect_ratio = dt_therm_ratio`): `[ocean.diag]
+      !! sample_slow_once` samples it once per interval.
+      !!
+      !! Add a name only after checking that no cell changes between thermo steps. Temperature and
+      !! the densities are left out on purpose: frazil warms the water on every step.
+      character(len=*), intent(in) :: name
+      logical :: yes
+
+      select case (trim(name))
+      case ("salinity", "salinity_sp", "age")
+         yes = .true.
+      case ("no3", "phy", "phyfe", "o2", "zoo", "zoofe", "det", "detfe", "caco3", "dic", "alk", "fe", "pchl")
+         yes = .true.
+      case ("npp3d", "zsp3d", "phy_mu", "pchl_mu", "phygrow", "phymorl", "phymorq", "phy_lpar", "phy_lnit", &
+            "phy_lfer", "phy_dfeupt", "zooeps", "zoograzphy", "zoograzdet", "detremi", "pic2poc", "fesources", &
+            "fesinks", "htotal", "omega_cal", "omega_ara", "radbio", "det_vmove", "caco3_vmove")
+         yes = .true.
+      case ("Kd_EPBL", "Kd_KSHEAR", "Kd_TIDAL", "Kd_BBL", "Kd_interface", "Kd_bkgnd", "Kd_Itidal_Work", "difvso", &
+            "rsdoabsorb", "T_varprod_adv", "S_varprod_adv", "T_varprod_remap", "S_varprod_remap")
+         yes = .true.
+      case default
+         yes = .false.
+      end select
+   end function diag_is_thermo_paced
 
    pure function is_canonical_diag_name(name) result(yes)
       !! `.true.` if `name` is one of the canonical default diagnostics

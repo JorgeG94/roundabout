@@ -24,7 +24,8 @@ module test_ocean_diag
    use rdb_ocean_diag_fills, only: register_default_diags, fill_ssh, fill_ke, &
                                    fill_temperature, fill_sst, fill_sss, remap_layer_to_z, &
                                    set_diag_remap_method, is_canonical_diag_name, &
-                                   set_diag_mask_vanished, canonical_diag_gate_hint
+                                   set_diag_mask_vanished, canonical_diag_gate_hint, &
+                                   diag_is_thermo_paced
    use rdb_ocean_diag_derived, only: register_derived, apply_diag_selection, &
                                      derived_catalog_size, derived_catalog_name, &
                                      fill_vorticity_z_impl
@@ -53,6 +54,11 @@ module test_ocean_diag
    ! Reset to zero at the top of each test that uses it; the fill
    ! increments and stamps the buffer with the new call count.
    integer :: counting_fill_count = 0
+
+   integer :: slow_fill_count = 0
+      !! Calls of `slow_fill`.
+   real(wp) :: slow_value = 0.0_wp
+      !! Value `slow_fill` writes.
 
 contains
 
@@ -139,7 +145,9 @@ contains
                   new_unittest("diag_gate_open_registers_and_does_not_warn", test_gate_open_registers), &
                   new_unittest("diag_off_on_gated_canonical_stays_silent", test_off_on_gated_stays_silent), &
                   new_unittest("diag_typo_still_routes_to_derived_not_warn", test_typo_routes_to_derived), &
-                  new_unittest("diag_gate_hint_covers_every_gate", test_gate_hint_coverage) &
+                  new_unittest("diag_gate_hint_covers_every_gate", test_gate_hint_coverage), &
+                  new_unittest("slow_fields_sampled_once_per_interval", test_slow_fields_once), &
+                  new_unittest("slow_field_list", test_slow_field_list) &
                   ]
    end subroutine collect_ocean_diag_tests
 
@@ -1392,6 +1400,77 @@ contains
       end block checks
       call state%destroy()
    end subroutine test_mean_basic
+
+   subroutine slow_fill(state_handle, buf)
+      !! A field that changes only on thermo steps: `slow_value`. Counts its calls.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state_handle)
+      class default
+         slow_fill_count = slow_fill_count + 1
+         buf = slow_value
+      end select
+   end subroutine slow_fill
+
+   subroutine test_slow_fields_once(error)
+      !! A field that changes every 4th step, averaged over windows of 6 steps (which close inside an
+      !! interval), has the same mean and maximum whether it is sampled every step or once per interval,
+      !! with fewer fills. A field not marked as slow is sampled every step.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: RATIO = 4, WINDOW = 6, NSTEP = 24
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      real(wp) :: means(NSTEP/WINDOW, 2), maxima(NSTEP/WINDOW, 2), dt
+      integer :: step, pass, fills(2)
+
+      checks: block
+         dt = 0.5_wp
+         do pass = 1, 2
+            slow_fill_count = 0
+            counting_fill_count = 0
+            slow_value = 1.3_wp
+            call setup_state(grid, state)
+            state%diag%sample_slow_once = pass == 2
+            call state%diag%register("slow", units="-", fill=slow_fill, n1=NX, n2=NY, n3=1, &
+                                     time_op=DIAG_OP_MEAN, dt_out=WINDOW*dt, thermo_paced=.true.)
+            call state%diag%register("slow_max", units="-", fill=slow_fill, n1=NX, n2=NY, n3=1, &
+                                     time_op=DIAG_OP_MAX, dt_out=WINDOW*dt, thermo_paced=.true.)
+            call state%diag%register("fast", units="-", fill=counting_fill, n1=NX, n2=NY, n3=1, &
+                                     time_op=DIAG_OP_MEAN, dt_out=WINDOW*dt)
+            do step = 1, NSTEP
+               if (mod(step, RATIO) == 0) slow_value = 1.3_wp*slow_value - 0.1_wp*step
+               call state%diag%step(state, dt=dt, t=step*dt, slow_changes_next=mod(step + 1, RATIO) == 0)
+               if (mod(step, WINDOW) == 0) then
+                  means(step/WINDOW, pass) = state%diag%vars(1)%output_buffer(2, 2, 1)
+                  maxima(step/WINDOW, pass) = state%diag%vars(2)%output_buffer(2, 2, 1)
+               end if
+            end do
+            fills(pass) = slow_fill_count
+            call check(error, counting_fill_count == NSTEP, "an unmarked field must be sampled every step")
+            call state%destroy()
+            if (allocated(error)) exit checks
+         end do
+         call check(error, all(abs(means(:, 1) - means(:, 2)) < 1.0e-13_wp), "mean must not depend on the sampling")
+         if (allocated(error)) exit checks
+         call check(error, all(abs(maxima(:, 1) - maxima(:, 2)) <= 0.0_wp), "maximum must not depend on the sampling")
+         if (allocated(error)) exit checks
+         call check(error, maxval(means(:, 1)) - minval(means(:, 1)) > 0.1_wp, "the windows must differ")
+         if (allocated(error)) exit checks
+         call check(error, fills(1) == 2*NSTEP .and. fills(2) == 2*10, "expected one sample per interval or window end")
+      end block checks
+   end subroutine test_slow_fields_once
+
+   subroutine test_slow_field_list(error)
+      !! Fields that frazil or the dynamics change every step are not marked as slow.
+      type(error_type), allocatable, intent(out) :: error
+
+      call check(error, diag_is_thermo_paced("no3") .and. diag_is_thermo_paced("salinity_sp") .and. &
+                 diag_is_thermo_paced("Kd_interface"), "tracers and diffusivities are slow")
+      if (allocated(error)) return
+      call check(error, .not. (diag_is_thermo_paced("temperature") .or. diag_is_thermo_paced("temperature_pt") .or. &
+                               diag_is_thermo_paced("rhopot2") .or. diag_is_thermo_paced("umo") .or. &
+                               diag_is_thermo_paced("Kv_u")), "temperature, density and transports are not")
+   end subroutine test_slow_field_list
 
    subroutine test_mean_reset(error)
       !! Run two consecutive windows; the second window's mean is

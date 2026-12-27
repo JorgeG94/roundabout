@@ -1125,6 +1125,11 @@ contains
       pl => cfg%ocean%diag%mask_vanished_layers
       call g%add(nml_logical("mask_vanished_layers", pl, &
                              "Mask below-bottom/pinched remap cells to missing_value (default off)"))
+      pl => cfg%ocean%diag%sample_slow_once
+      call g%add(nml_logical("sample_slow_once", pl, &
+                             "Time means sample tracer, mixing and biology fields once per thermo "// &
+                             "interval: same mean to round-off, less work (needs diabatic_first = false "// &
+                             "and dt_tracer_advect_ratio = dt_therm_ratio > 1; no effect otherwise)"))
       pl => cfg%ocean%diag%reproducing_sums
       call g%add(nml_logical("reproducing_sums", pl, &
                              "Order-invariant EFP console totals + budget terms: identical "// &
