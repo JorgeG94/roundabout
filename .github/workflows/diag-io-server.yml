@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        opt: ['-DFIX_NONE', '-DFIX_SCALAR', '-DFIX_FILES', '-DFIX_SCALAR -DFIX_FILES']
+        opt: ['-DFIX_TILE', '-DFIX_SLAB', '-DFIX_SCALAR -DFIX_TILE -DFIX_SLAB', '-DFIX_SCALAR -DFIX_TILE -DFIX_SLAB -DDEBUGB']
     defaults:
       run:
         shell: bash -el {0}
@@ -80,7 +80,7 @@ jobs:
       - name: Configure
         run: |
           cmake -B build -S . \
-                -DCMAKE_BUILD_TYPE=Release \
+                ${{ contains(matrix.opt, 'DEBUGB') && '-DCMAKE_BUILD_TYPE=Debug' || '-DCMAKE_BUILD_TYPE=Release' }} \
                 -DCMAKE_Fortran_COMPILER=nvfortran \
                 -DCMAKE_PREFIX_PATH="$RDB_NETCDFF;$CONDA_PREFIX" \
                 -DRDB_EXTRA_FORTRAN_FLAGS="-tp=haswell ${{ matrix.opt }}" \
@@ -101,8 +101,7 @@ jobs:
           set +e
           x=$(find . -name test_io_server_mpi -type f -perm -u+x | head -1)
           go() { echo "=== $1"; shift; rm -rf tmp_local_artifacts; env "$@" timeout -k 5 120 mpirun -np 5 $x > log 2>&1; echo "rc=$?"; for r in 0 1 2 3 4; do grep "TRACE r$r " log | tail -4; done; grep -v TRACE log | tail -25; }
-          go plain A=1
-          echo "--- server, first run"; grep "TRACE r4" log | grep -vE "srv put|cmd [23] " | cut -c1-80 | head -80
+          for n in 1 2 3; do go "plain $n" A=1; done
           go malloc_check LD_PRELOAD=libc_malloc_debug.so.0 MALLOC_CHECK_=3
-          echo "--- server, checked heap"; grep "TRACE r4" log | cut -c1-80 | tail -30
+          grep -E "failures|FAIL|Null|free|malloc" log
           true

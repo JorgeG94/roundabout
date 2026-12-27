@@ -549,22 +549,45 @@ contains
       call trace('srv put step n3 nd', step, n_file(3), nd)
       at = 1
       n_at = 1
+#ifdef FIX_TILE
+      n = 0
+      do r = 1, size(ranks)
+         call field_window(f%schema, ivar, f%tiles(r), start, count, n_file)
+         n = max(n, count(1)*count(2)*step)
+      end do
+      if (single) then
+         allocate (tile4(n))
+      else
+         allocate (tile8(n))
+      end if
+#endif
+#ifdef FIX_SLAB
+      if (single) then
+         allocate (slab4(n_file(1), n_file(2), step))
+      else
+         allocate (slab8(n_file(1), n_file(2), step))
+      end if
+#endif
       do k0 = 1, n_file(3), step
          nk = min(step, n_file(3) - k0 + 1)
+#ifndef FIX_SLAB
          if (single) then
             allocate (slab4(n_file(1), n_file(2), nk))
          else
             allocate (slab8(n_file(1), n_file(2), nk))
          end if
+#endif
          do r = 1, size(ranks)
             if (.not. io_tile_holds(f%tiles(r), f%schema%vars(ivar)%holder)) cycle
             call field_window(f%schema, ivar, f%tiles(r), start, count, n_file)
             n = count(1)*count(2)*nk
             if (single) then
+#ifndef FIX_TILE
                if (allocated(tile4)) then
                   if (size(tile4) < n) deallocate (tile4)
                end if
                if (.not. allocated(tile4)) allocate (tile4(n))
+#endif
                call comm_recv_real_sp_array_n(comm, tile4, n, ranks(r), TAG_DATA)
                m = 0
                do k = 1, nk
@@ -576,10 +599,12 @@ contains
                   end do
                end do
             else
+#ifndef FIX_TILE
                if (allocated(tile8)) then
                   if (size(tile8) < n) deallocate (tile8)
                end if
                if (.not. allocated(tile8)) allocate (tile8(n))
+#endif
                call comm_recv_real_dp_array_n(comm, tile8, n, ranks(r), TAG_DATA)
                m = 0
                do k = 1, nk
@@ -599,11 +624,15 @@ contains
          if (single) then
             status = nf90_put_var(f%ncid, f%varids(ivar), slab4, start=at, count=n_at)
             bytes = bytes + 4_int64*size(slab4, kind=int64)
+#ifndef FIX_SLAB
             deallocate (slab4)
+#endif
          else
             status = nf90_put_var(f%ncid, f%varids(ivar), slab8, start=at, count=n_at)
             bytes = bytes + 8_int64*size(slab8, kind=int64)
+#ifndef FIX_SLAB
             deallocate (slab8)
+#endif
          end if
          call nc_check(status, "writing "//trim(f%schema%vars(ivar)%name), ierr)
          if (ierr /= 0) call server_fail("cannot write to "//trim(f%schema%filename))
