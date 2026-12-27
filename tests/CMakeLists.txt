@@ -1076,7 +1076,7 @@ if(RDB_ENABLE_MPI AND RDB_ENABLE_MPI_TESTS)
                                                   "OMP_NUM_THREADS=1")
     endif()
     if(${test} STREQUAL test_io_server_mpi)
-      # Seconds long; a server that dies leaves the other ranks waiting for ever.
+      # Takes seconds; if the server dies, the other ranks wait for ever.
       set_tests_properties(rdb_${test} PROPERTIES TIMEOUT 300)
     endif()
     if(${test} STREQUAL test_ocean_decomp_bitid_mpi)
