@@ -224,7 +224,7 @@ contains
       if (allocated(error)) return
 #if !defined(RDB_GPU_OFFLOAD) && !defined(RDB_UNORDERED_REDUCE)
       ! Builds with ordered reductions only. A GPU kernel, or a build whose reductions run
-      ! unordered (RDB_UNORDERED_REDUCE: the OpenMP backend's translated reduction loops),
+      ! unordered (RDB_UNORDERED_REDUCE: builds that thread `do concurrent ... reduce`),
       ! combines partial sums in an order that differs from this host loop, so only the
       ! tolerance checks above hold there.
       call check(error, ec == sc .and. eh == sh .and. ew == sw, &
