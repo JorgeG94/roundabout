@@ -75,6 +75,7 @@ contains
       cfg%dy = DX
       cfg%nz_layers = NZ
       cfg%ocean%topo%max_depth = H_TOTAL
+      cfg%ocean%bt%auto_n_inner = .true.
       cfg%initial_temperature = 15.0_wp
       cfg%initial_salinity = 35.0_wp
       cfg%ocean%diag%enabled = .true.

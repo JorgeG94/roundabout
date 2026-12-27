@@ -14,6 +14,8 @@
 !! OMP_NUM_THREADS=1, same as every other NetCDF-touching test.
 module test_ocean_status_returns
    use, intrinsic :: iso_c_binding, only: c_associated, c_char, c_int, c_null_ptr, c_ptr
+   use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
+   use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_teardown
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -77,6 +79,8 @@ contains
                                test_missing_supergrid_file_returns_io), &
                   new_unittest("status_good_config_returns_ok", &
                                test_good_config_returns_ok), &
+                  new_unittest("status_no_barotropic_step_is_refused", &
+                               test_no_barotropic_step_is_refused), &
                   new_unittest("status_ring_carries_specific_message", &
                                test_ring_carries_specific_message), &
                   new_unittest("status_ring_survives_threading_wrapper", &
@@ -184,6 +188,42 @@ contains
       call validate_config(cfg, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "well-formed config validates to OCEAN_STATUS_OK")
    end subroutine test_good_config_returns_ok
+
+   subroutine test_no_barotropic_step_is_refused(error)
+      !! `[ocean.bt]` with none of `n_inner`, `auto_n_inner`, `dtbt` is refused by
+      !! `engine_setup`, naming the line to add; each of them, and an explicit
+      !! `n_inner = 0`, is accepted.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=*), parameter :: KEYS(5) = [character(len=20) :: "", "auto_n_inner = true", &
+                                                "n_inner = 20", "dtbt = -0.9", "n_inner = 0"]
+      type(config_t) :: cfg
+      type(ocean_engine_t) :: engine
+      integer :: ierr, i
+
+      call comm_env_init()
+      call comm_env_setup_roles(.false.)
+      do i = 1, size(KEYS)
+         call read_config_from_toml_string("[grid]"//NL//"nx = 6"//NL//"ny = 4"//NL//"dx = 1000.0"//NL// &
+                                           "dy = 1000.0"//NL//"[time]"//NL//"dt_fixed = 100.0"//NL// &
+                                           "t_end = 800.0"//NL//"[nonhydrostatic]"//NL//"nz_layers = 4"//NL// &
+                                           "[ocean.topo]"//NL//"max_depth = 100.0"//NL// &
+                                           "[ocean.bt]"//NL//trim(KEYS(i))//NL, cfg, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "input did not parse: "//trim(KEYS(i)))
+         if (allocated(error)) return
+         call error_ring_clear()
+         call engine_setup(engine, cfg, ierr, validate_only=.true.)
+         call check(error, ierr == merge(OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_OK, i == 1), &
+                    "engine_setup verdict for '"//trim(KEYS(i))//"'")
+         if (allocated(error)) return
+         if (i == 1) then
+            call check(error, index(error_ring_get(0), "auto_n_inner = true") > 0, &
+                       "the refusal names the line to add")
+            if (allocated(error)) return
+         end if
+         call engine_teardown(engine)
+      end do
+   end subroutine test_no_barotropic_step_is_refused
 
    subroutine test_ring_carries_specific_message(error)
       !! The error ring: `fail()` (called internally by `eos_validate` on an

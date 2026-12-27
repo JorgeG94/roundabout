@@ -740,8 +740,8 @@ contains
       logical :: no_chain
 
       if (index(label, "unsplit_") == 1) then
-         ! The unsplit stepper (`n_inner = 0`, the default when no barotropic key is set) on the
-         ! named case: walls and an island, a periodic edge, the tripolar fold, and the closures.
+         ! The unsplit stepper (`n_inner = 0`) on the named case: walls and
+         ! an island, a periodic edge, the tripolar fold, and the closures.
          nml = case_nml(trim(label(9:)), scheme, px, py)
          nml = splice_first(nml, "auto_n_inner = true"//NL, "n_inner = 0"//NL//"bt_halo = 0"//NL)
          nml = splice_first(nml, "n_inner = 20"//NL, "n_inner = 0"//NL//"bt_halo = 0"//NL)

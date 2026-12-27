@@ -285,6 +285,7 @@ contains
       character(len=*), parameter :: NML = "[grid]"//NL//"nx = 6"//NL//"ny = 4"//NL//"dx = 1000.0"//NL// &
                                      "dy = 1000.0"//NL//"nghost = 2"//NL//"[time]"//NL//"dt_fixed = 100.0"//NL// &
                                      "t_end = 800.0"//NL//"[nonhydrostatic]"//NL//"nz_layers = 4"//NL// &
+                                     "[ocean.bt]"//NL//"auto_n_inner = true"//NL// &
                                      "[ocean.topo]"//NL//"max_depth = 100.0"//NL//"[ocean.diag]"//NL// &
                                      'filename = "test_diag_resume"'//NL//"dt_out = 200.0"//NL// &
                                      'diags = "SSH:instant"'//NL//"[output]"//NL//'output_dir = "."'//NL

@@ -285,6 +285,7 @@ contains
                                         "dy = 1000.0"//NL//"nghost = 2"//NL//"[time]"//NL// &
                                         "dt_fixed = 100.0"//NL//"t_end = 8000.0"//NL//date_line// &
                                         "[nonhydrostatic]"//NL//"nz_layers = 4"//NL// &
+                                        "[ocean.bt]"//NL//"auto_n_inner = true"//NL// &
                                         "[ocean.topo]"//NL//"max_depth = 100.0"//NL// &
                                         "[ocean.diag]"//NL//diag_lines//NL, cfg, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "input did not parse: "//diag_lines)

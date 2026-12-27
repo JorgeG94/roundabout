@@ -35,7 +35,7 @@ class WaveDrag:
 
 
 class BarotropicSolver:
-    """``BarotropicSolver(n_inner=0, auto=False, cfl_safety=0.65,
+    """``BarotropicSolver(n_inner=-1, auto=False, cfl_safety=0.65,
     scheme="pred_corr", pc_be=0.6, bebt=0.1, halo=None, wave_drag=None,
     substep_drag=False)``
 
@@ -53,7 +53,7 @@ class BarotropicSolver:
     the `eulerian_z` vertical coordinate.
     """
 
-    def __init__(self, n_inner=0, auto=False, cfl_safety=0.65,
+    def __init__(self, n_inner=-1, auto=False, cfl_safety=0.65,
                  scheme="pred_corr", pc_be=0.6, bebt=0.1, halo=None,
                  wave_drag=None, substep_drag=False):
         self.n_inner, self.auto, self.cfl_safety = n_inner, auto, cfl_safety

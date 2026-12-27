@@ -1034,7 +1034,7 @@ Split-explicit barotropic substep controls.
 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
-| `n_inner` | `0` |  | Barotropic substeps per outer step (0 = unsplit) |
+| `n_inner` | `-1` |  | Barotropic substeps per outer step (-1 = unset, refused without auto_n_inner or dtbt; 0 = unsplit reference stepper, not for science runs) |
 | `auto_n_inner` | `false` |  | Derive n_inner from the gravity-wave CFL at setup |
 | `cfl_bt_safety` | `0.65` |  | Safety fraction on the BT CFL when auto_n_inner |
 | `dtbt` | `-1.0e+30` |  | OM3-style BT step (MOM6 DTBT): <0 = fraction of max stable, 0 = -0.98, >0 = seconds; replaces auto_n_inner |

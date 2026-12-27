@@ -150,8 +150,7 @@ contains
 
    function ocean_nml() result(txt)
       !! Same in-memory config as test_rdb_ocean_api's — auto_n_inner is
-      !! mandatory (the default n_inner=0 leaves the barotropic substep
-      !! count unresolved and create() rejects it).
+      !! mandatory (create() refuses a config that sets no barotropic step).
       character(len=:), allocatable :: txt
       txt = "[sim]"//new_line("a")// &
             'sim_type = "ocean"'//new_line("a")// &
