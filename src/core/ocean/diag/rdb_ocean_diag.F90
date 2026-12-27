@@ -234,6 +234,9 @@ module rdb_ocean_diag
       logical :: thermo_paced = .false.
          !! The field only changes on thermodynamic steps (`diag_is_thermo_paced`), on the model's
          !! own layers. With `sample_slow_once` it is sampled once per thermo interval.
+      integer :: work_out = 0, work_layer = 0
+         !! Entries of `ocean_diag_t%work` that stand in for `output_buffer` and `layer_buffer` on the
+         !! device; 0 = the variable's own buffer.
       real(wp) :: dt_pending = 0.0_wp
          !! Time (s) since the last sample, folded with the next one.
 
@@ -295,6 +298,15 @@ module rdb_ocean_diag
       procedure, non_overridable :: bytes => diag_var_bytes
    end type diag_var_t
 
+   type :: diag_work_t
+      !! One shared device work array.
+      real(wp), allocatable :: a(:, :, :)
+      logical :: is_layer = .false.
+         !! Stands in for a `layer_buffer`, never for the `output_buffer` it is remapped to.
+   contains
+      procedure, non_overridable :: bytes => diag_work_bytes
+   end type diag_work_t
+
    type :: ocean_diag_t
       logical :: is_init = .false.
          !! True between `init` and `destroy`.  Prefer this to
@@ -343,6 +355,10 @@ module rdb_ocean_diag
          !! Wall time at last evaluation pass (s).
 
       ! ---- Calendar ----
+      type(diag_work_t), allocatable :: work(:)
+         !! Device work arrays shared by all variables, one per buffer shape and role. A sample only
+         !! lives from its fill to its fold or emit, so device memory grows by one accumulator per
+         !! mean, not by two or three full arrays. Built in `enter_data`.
       logical :: sample_slow_once = .false.
          !! Sample `thermo_paced` fields once per thermo interval (`[ocean.diag] sample_slow_once`,
          !! latched by the engine only when the stepping makes them constant in between).
@@ -642,6 +658,7 @@ contains
          end do
          deallocate (this%vars)
       end if
+      if (allocated(this%work)) deallocate (this%work)
       this%nvars = 0
       this%nvars_max = 0
       if (allocated(this%z_out)) deallocate (this%z_out)
@@ -660,8 +677,8 @@ contains
        !! `ocean_state_enter_data` after `register_default_diags` has populated `vars(:)`
        !! (buffers are sized at register time). Per-var bookkeeping (dt_accum, n_accum, time_op,
        !! ...) stays on host; the step loop is host code dispatching device kernels via the outer
-       !! shim + flat impl. Only the bulk buffers (output_buffer, accumulator, layer_buffer, mask
-       !! weight) need device residency.
+       !! shim + flat impl. Only the accumulators, the shared work arrays and the mask weights need
+       !! device residency; `output_buffer` stays on the host and is refreshed when a variable fires.
        !! Type-bound wrapper delegating to the non-polymorphic impl so the map base is the heap
        !! object, not a polymorphic stack box (AMD libomptarget cross-slot-overlap fix).
       class(ocean_diag_t), intent(inout) :: this
@@ -676,19 +693,17 @@ contains
       integer :: i
       if (.not. this%is_init) return
       if (allocated(this%vars)) then
+         call assign_work(this)
+         do i = 1, size(this%work)
+            !$acc enter data copyin(this%work(i)%a)
+         end do
          do i = 1, this%nvars
             ! Full component paths, no `associate`: ifx can materialise an
             ! associate name as a stack copy, so a map through it gets a
             ! stack parent whose stale entries overlap the next var's map
             ! ("explicit extension not allowed").
-            if (allocated(this%vars(i)%output_buffer)) then
-               !$acc enter data copyin(this%vars(i)%output_buffer)
-            end if
             if (allocated(this%vars(i)%accumulator)) then
                !$acc enter data copyin(this%vars(i)%accumulator)
-            end if
-            if (allocated(this%vars(i)%layer_buffer)) then
-               !$acc enter data copyin(this%vars(i)%layer_buffer)
             end if
             if (allocated(this%vars(i)%mask)) then
                !$acc enter data copyin(this%vars(i)%mask)
@@ -715,6 +730,47 @@ contains
       end if
       this%on_device = .true.
    end subroutine ocean_diag_enter_data_impl
+
+   subroutine assign_work(this)
+      !! Give every variable its shared work arrays: one per distinct shape and role.
+      type(ocean_diag_t), intent(inout) :: this
+      type(diag_work_t), allocatable :: pool(:)
+      integer :: i, n
+
+      if (allocated(this%work)) deallocate (this%work)
+      allocate (pool(2*this%nvars))
+      n = 0
+      do i = 1, this%nvars
+         if (allocated(this%vars(i)%output_buffer)) then
+            call find_work(pool, n, shape(this%vars(i)%output_buffer), .false., this%vars(i)%work_out)
+         end if
+         if (allocated(this%vars(i)%layer_buffer)) then
+            call find_work(pool, n, shape(this%vars(i)%layer_buffer), .true., this%vars(i)%work_layer)
+         end if
+      end do
+      allocate (this%work(n))
+      do i = 1, n
+         this%work(i)%is_layer = pool(i)%is_layer
+         call move_alloc(pool(i)%a, this%work(i)%a)
+      end do
+   end subroutine assign_work
+
+   subroutine find_work(pool, n, dims, is_layer, slot)
+      !! Entry of `pool(1:n)` with this shape and role, added when missing.
+      type(diag_work_t), intent(inout) :: pool(:)
+      integer, intent(inout) :: n
+      integer, intent(in) :: dims(3)
+      logical, intent(in) :: is_layer
+      integer, intent(out) :: slot
+
+      do slot = 1, n
+         if ((pool(slot)%is_layer .eqv. is_layer) .and. all(shape(pool(slot)%a) == dims)) return
+      end do
+      n = n + 1
+      slot = n
+      pool(slot)%is_layer = is_layer
+      allocate (pool(slot)%a(dims(1), dims(2), dims(3)), source=0.0_wp)
+   end subroutine find_work
 
    subroutine ocean_diag_exit_data(this)
       !! Detach in reverse order of enter_data.  Idempotency-safe via
@@ -754,16 +810,18 @@ contains
                end if
                !$acc exit data delete(this%vars(i)%mask)
             end if
-            if (allocated(this%vars(i)%layer_buffer)) then
-               !$acc exit data delete(this%vars(i)%layer_buffer)
-            end if
             if (allocated(this%vars(i)%accumulator)) then
                !$acc exit data delete(this%vars(i)%accumulator)
             end if
-            if (allocated(this%vars(i)%output_buffer)) then
-               !$acc exit data delete(this%vars(i)%output_buffer)
-            end if
+            this%vars(i)%work_out = 0
+            this%vars(i)%work_layer = 0
          end do
+      end if
+      if (allocated(this%work)) then
+         do i = size(this%work), 1, -1
+            !$acc exit data delete(this%work(i)%a)
+         end do
+         deallocate (this%work)
       end if
       this%on_device = .false.
    end subroutine ocean_diag_exit_data_impl
@@ -1017,7 +1075,7 @@ contains
       !! With `sample_slow_once`, a `thermo_paced` field is constant between thermo steps, so it is
       !! sampled once, on the last step before it changes or when the window closes, and folded with
       !! the time that sample stands for. The mean is the same to round-off, MAX and MIN exactly.
-      class(ocean_diag_t), intent(inout) :: this
+      class(ocean_diag_t), intent(inout), target :: this
       class(*), intent(in) :: state_handle
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: t
@@ -1028,6 +1086,8 @@ contains
       logical :: fire, month_end, hold_slow
       character(len=256) :: line
       character(len=64) :: missing_tag
+      real(wp), pointer, contiguous :: out(:, :, :), layer(:, :, :)
+         !! The current variable's sample: shared work arrays, or its own buffers before `enter_data`.
 
       if (.not. this%is_init) return
       if (.not. this%enabled) return
@@ -1059,20 +1119,29 @@ contains
             if (.not. associated(v%fill)) cycle
             if (.not. v%enabled) cycle
 
+            layer => null()
+            if (v%work_out > 0) then
+               out => this%work(v%work_out)%a
+               if (v%work_layer > 0) layer => this%work(v%work_layer)%a
+            else
+               out => this%vars(i)%output_buffer
+               if (allocated(v%layer_buffer)) layer => this%vars(i)%layer_buffer
+            end if
+
             select case (v%time_op)
             case (DIAG_OP_INSTANT)
                if (.not. fire) cycle
-               call fill_and_remap(v, state_handle, this%z_out, this%rho_out, &
+               call fill_and_remap(v, out, layer, state_handle, this%z_out, this%rho_out, &
                                    this%sigma_out, this%zstar_out)
             case (DIAG_OP_MEAN, DIAG_OP_INTEGRAL, DIAG_OP_MAX, DIAG_OP_MIN)
                v%dt_pending = v%dt_pending + dt
                if (v%thermo_paced .and. hold_slow .and. .not. fire) cycle
-               call fill_and_remap(v, state_handle, this%z_out, this%rho_out, &
+               call fill_and_remap(v, out, layer, state_handle, this%z_out, this%rho_out, &
                                    this%sigma_out, this%zstar_out)
-               call fold_sample(v, v%dt_pending)
+               call fold_sample(v, out, v%dt_pending)
                v%dt_pending = 0.0_wp
                if (.not. fire) cycle
-               call finalise_accumulator(v)
+               call finalise_accumulator(v, out)
             case default
                error stop "ocean_diag%step: unknown v%time_op"
             end select
@@ -1090,12 +1159,13 @@ contains
             ! the host path is the only correct one (a device read of an unmapped buffer under
             ! `-gpu=mem:separate` returns garbage). Both skip the NaN missing-data sentinel; see
             ! `diag_field_stats`.
-            call diag_field_stats(v%output_buffer, this%on_device, &
+            call diag_field_stats(out, this%on_device, &
                                   vmin, vmax, vmean, n_valid, n_total)
 
             ! The NetCDF write below needs the array on the host; `if_present` keeps unit tests
             ! that skip `enter_data` working.
-            !$acc update self(v%output_buffer) if_present
+            !$acc update self(out) if_present
+            if (v%work_out > 0) v%output_buffer = out
             v%fire_count = v%fire_count + 1
             write (line, "(A,F12.2,A,A,A,A,A,ES13.5,A,ES13.5,A,ES13.5)") &
                "[diag] t=", t_emit, " ", trim(v%name), " [", trim(v%units), &
@@ -1197,10 +1267,10 @@ contains
       if (present(n_valid)) n_valid = nv
    end subroutine diag_reduce_stats
 
-   subroutine fill_and_remap(v, state_handle, z_out, rho_out, sigma_out, zstar_out)
+   subroutine fill_and_remap(v, out, layer, state_handle, z_out, rho_out, sigma_out, zstar_out)
       !! Invoke the var's `fill` (and `remap` if non-LAYER) so
-      !! `output_buffer` holds the current sample.  The accumulation
-      !! / log emission step consumes `output_buffer` after this.
+      !! `out` holds the current sample.  The accumulation
+      !! / log emission step consumes `out` after this.
       !!
       !! The single target-levels array the `remap` proc receives is
       !! selected by the var's `output_vgrid`: Z_FIXED gets the z-level
@@ -1208,6 +1278,7 @@ contains
       !! the sigma fractions (`sigma_out`), ZSTAR the reference depths
       !! (`zstar_out`); other non-LAYER vgrids fall back to `z_out`.
       type(diag_var_t), intent(inout) :: v
+      real(wp), pointer, contiguous, intent(in) :: out(:, :, :), layer(:, :, :)
       class(*), intent(in) :: state_handle
       ! Allocatable so an unconfigured (unallocated) target array is a legal actual argument: the
       ! select case below dereferences only the array matching the var's output_vgrid.
@@ -1217,34 +1288,34 @@ contains
       real(wp), intent(in), allocatable :: sigma_out(:)
       real(wp), intent(in), allocatable :: zstar_out(:)
       if (v%output_vgrid == DIAG_VGRID_LAYER) then
-         call v%fill(state_handle, v%output_buffer)
+         call v%fill(state_handle, out)
       else
-         call v%fill(state_handle, v%layer_buffer)
+         call v%fill(state_handle, layer)
          if (associated(v%remap)) then
             select case (v%output_vgrid)
             case (DIAG_VGRID_DENSITY)
-               call v%remap(state_handle, rho_out, v%layer_buffer, v%output_buffer, &
+               call v%remap(state_handle, rho_out, layer, out, &
                             v%is_extensive)
             case (DIAG_VGRID_SIGMA)
-               call v%remap(state_handle, sigma_out, v%layer_buffer, v%output_buffer, &
+               call v%remap(state_handle, sigma_out, layer, out, &
                             v%is_extensive)
             case (DIAG_VGRID_ZSTAR)
-               call v%remap(state_handle, zstar_out, v%layer_buffer, v%output_buffer, &
+               call v%remap(state_handle, zstar_out, layer, out, &
                             v%is_extensive)
             case default
-               call v%remap(state_handle, z_out, v%layer_buffer, v%output_buffer, &
+               call v%remap(state_handle, z_out, layer, out, &
                             v%is_extensive)
             end select
          else
             ! Identity passthrough when a non-LAYER output vgrid has no remap proc: device-side
             ! copy, both buffers being device-resident.
-            call finalise_copy_impl(v%output_buffer, v%layer_buffer)
+            call finalise_copy_impl(out, layer)
          end if
       end if
    end subroutine fill_and_remap
 
-   subroutine fold_sample(v, dt)
-      !! Combine the current `output_buffer` sample into `accumulator` per `time_op`.
+   subroutine fold_sample(v, out, dt)
+      !! Combine the current `out` sample into `accumulator` per `time_op`.
       !! MEAN and INTEGRAL fold dt-weighted (`accumulator += sample · dt`): `(1/T) ∫ f dt` and
       !! `∫ f dt`; fixed `dt` matches a count-weighted sum. MAX / MIN are dt-independent.
       !!
@@ -1255,14 +1326,15 @@ contains
       !! One `DIAG_MISSING_VALUE` sample makes the cell missing for the whole window: the sentinel
       !! is not data, and added to a sum it gave means of order 1e18 beside the bed.
       type(diag_var_t), intent(inout) :: v
+      real(wp), pointer, contiguous, intent(in) :: out(:, :, :)
       real(wp), intent(in) :: dt
       if (.not. allocated(v%accumulator)) return
       if (allocated(v%mask)) then
-         call fold_sample_masked_impl(v%accumulator, v%output_buffer, &
+         call fold_sample_masked_impl(v%accumulator, out, &
                                       v%mask%weight, v%mask%nx, v%mask%ny, &
                                       dt, v%time_op)
       else
-         call fold_sample_unmasked_impl(v%accumulator, v%output_buffer, &
+         call fold_sample_unmasked_impl(v%accumulator, out, &
                                         dt, v%time_op)
       end if
       v%n_accum = v%n_accum + 1
@@ -1378,28 +1450,29 @@ contains
       yes = (x == DIAG_MISSING_VALUE)
    end function is_missing
 
-   subroutine finalise_accumulator(v)
-      !! Copy the accumulator into `output_buffer`.  Called at
+   subroutine finalise_accumulator(v, out)
+      !! Copy the accumulator into `out`.  Called at
       !! cadence-fire BEFORE log / NetCDF emission consumes
-      !! `output_buffer`.
+      !! `out`.
       !!
       !! MEAN     -> `accumulator / dt_accum`  (dt-weighted time mean)
       !! INTEGRAL -> `accumulator`             (raw cumulative integral)
       !! MAX/MIN  -> `accumulator`             (running extremum; NaN where no sample was finite)
       type(diag_var_t), intent(inout) :: v
+      real(wp), pointer, contiguous, intent(in) :: out(:, :, :)
       real(wp), parameter :: TINY_DT = 1.0e-12_wp
       if (.not. allocated(v%accumulator)) return
       if (v%n_accum == 0) return
       select case (v%time_op)
       case (DIAG_OP_MEAN)
          if (v%dt_accum < TINY_DT) return
-         call finalise_scale_impl(v%output_buffer, v%accumulator, &
+         call finalise_scale_impl(out, v%accumulator, &
                                   1.0_wp/v%dt_accum)
       case (DIAG_OP_INTEGRAL)
-         call finalise_copy_impl(v%output_buffer, v%accumulator)
+         call finalise_copy_impl(out, v%accumulator)
       case (DIAG_OP_MAX, DIAG_OP_MIN)
          call finalise_extremum_impl(size(v%accumulator, 1), size(v%accumulator, 2), size(v%accumulator, 3), &
-                                     v%output_buffer, v%accumulator, ieee_value(0.0_wp, ieee_quiet_nan))
+                                     out, v%accumulator, ieee_value(0.0_wp, ieee_quiet_nan))
       case default
          return
       end select
@@ -1460,7 +1533,7 @@ contains
 
    pure function diag_var_bytes(this) result(nbytes)
        !! Counted allocatable footprint of ONE registered diagnostic (0 for every unallocated
-       !! buffer). All four terms are device-mapped by `ocean_diag_enter_data_impl`. Conditionality
+       !! buffer): the two host buffers, and the accumulator and mask, which are device-mapped. Conditionality
        !! rides `arr_bytes`: `layer_buffer` is allocated only when `output_vgrid /= LAYER`,
        !! `accumulator` only when `time_op /= INSTANT`, `mask` only when a region was supplied at
        !! register time.
@@ -1471,6 +1544,13 @@ contains
                + arr_bytes(this%accumulator)
       if (allocated(this%mask)) nbytes = nbytes + this%mask%bytes()
    end function diag_var_bytes
+
+   pure function diag_work_bytes(this) result(nbytes)
+      !! Counted allocatable footprint of one shared device work array.
+      class(diag_work_t), intent(in) :: this
+      integer(int64) :: nbytes
+      nbytes = arr_bytes(this%a)
+   end function diag_work_bytes
 
    pure function ocean_diag_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the diagnostics slot: the flat
@@ -1496,6 +1576,11 @@ contains
       if (allocated(this%vars)) then
          do i = 1, min(this%nvars, size(this%vars))
             nbytes = nbytes + this%vars(i)%bytes()
+         end do
+      end if
+      if (allocated(this%work)) then
+         do i = 1, size(this%work)
+            nbytes = nbytes + this%work(i)%bytes()
          end do
       end if
    end function ocean_diag_bytes
