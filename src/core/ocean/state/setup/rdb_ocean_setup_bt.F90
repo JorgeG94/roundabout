@@ -412,6 +412,10 @@ contains
       ! the MOM6 predictor-corrector, `pred_corr`.
       ocean_state%dyn%split_scheme = parse_split_scheme(cfg%ocean%bt%split_scheme)
       ocean_state%dyn%pc_be = cfg%ocean%bt%pc_be
+      ! Which of x and y goes first in the split steps.
+      ocean_state%dyn%bt_work%y_first = trim(cfg%ocean%bt%first_direction) == "y"
+      ocean_state%dyn%bt_work%alternate_direction = cfg%ocean%bt%alternate_direction
+      ocean_state%continuity%y_first = ocean_state%dyn%bt_work%y_first
       ! Before ocean_state_enter_data, which maps what is allocated here.
       call ocean_dyn_alloc_scheme_arrays(ocean_state%dyn, grid, ocean_state%multilayer%nz_ml, map_now=.false.)
       ! gamma-weighted continuity transport-matching inversion.

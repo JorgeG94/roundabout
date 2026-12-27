@@ -497,6 +497,15 @@ contains
                           "'pred_corr' and is the DEFAULT, so this key can also simply "// &
                           'be deleted; write split_scheme = "pred_corr" to keep it '// &
                           "pinned"))
+      ps => cfg%ocean%bt%first_direction
+      call g%add(nml_enum("first_direction", ps, &
+                          "Direction that goes first in every x/y split step: barotropic velocity "// &
+                          "update, continuity and tracer sweeps, Gent-McWilliams (MOM6 FIRST_DIRECTION)", &
+                          allowed=[character(len=1) :: "x", "y"]))
+      pl => cfg%ocean%bt%alternate_direction
+      call g%add(nml_logical("alternate_direction", pl, &
+                             "Swap the order of the barotropic u and v updates every second substep, "// &
+                             "starting from first_direction (as MOM6 does)"))
       pr => cfg%ocean%bt%pc_be
       call g%add(nml_real("pc_be", pr, &
                           "pred_corr predictor fraction BE (MOM6 BE, 0.6 reference)", &

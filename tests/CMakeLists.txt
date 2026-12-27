@@ -1191,6 +1191,27 @@ if(RDB_ENABLE_MPI AND RDB_ENABLE_MPI_TESTS)
         TIMEOUT
         14400)
   endforeach()
+  # y before x in every split step, and the barotropic order swapped each
+  # substep (`[ocean.bt] first_direction`, `alternate_direction`): the halo
+  # refreshes between the two sweeps must follow the order.
+  foreach(np 2 4)
+    set(_yfirst_dir "${CMAKE_CURRENT_BINARY_DIR}/bitid_yfirst_${np}rank")
+    file(MAKE_DIRECTORY "${_yfirst_dir}")
+    add_test(
+      NAME rdb_test_ocean_decomp_bitid_mpi_${np}rank_yfirst
+      COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np}
+              $<TARGET_FILE:test_ocean_decomp_bitid_mpi>
+      WORKING_DIRECTORY "${_yfirst_dir}")
+    set_tests_properties(
+      rdb_test_ocean_decomp_bitid_mpi_${np}rank_yfirst
+      PROPERTIES
+        LABELS
+        "ocean;mpi"
+        ENVIRONMENT
+        "OMP_NUM_THREADS=1;RDB_BITID_YFIRST=2;RDB_BITID_CASES=island_basin,periodic_channel_zstar,open_obc,drain_ratio_h3,gm_fgnv,wetdry_shoal,bthx_island_w4"
+        TIMEOUT
+        14400)
+  endforeach()
   # The per-substep decomposed path (`bt_halo = 0` on several ranks).  Since
   # every case that leaves `bt_halo` unset runs AUTO (wide where proven), the
   # plain legs no longer cover width 0 except on excluded cases: this leg pins

@@ -17,12 +17,12 @@
 !! W=0 reference; eligible cases assert repeated halo exchanges and skip
 !! undersized tiles. Tripolar variants cover local and distributed folds.
 !!
-!! Developer filters: `RDB_BITID_CASES` selects case-label substrings (comma
-!! separated); `RDB_BITID_STEPS` and `RDB_BITID_BTH_STEPS` set step counts;
-!! `RDB_BITID_BTH_NOCHAIN=1` disables the visc_rem chain. For experimental
-!! in-halo march-in, `RDB_BITID_INHALO=1/2/3` enables it on decomposed/both/
-!! serial legs respectively; `RDB_BITID_INHALO_STRIDE`, `RDB_BITID_NINNER`,
-!! `RDB_BITID_COUNTS` and `RDB_BT_INHALO_POISON` control diagnostics.
+!! Developer filters: `RDB_BITID_CASES` selects label substrings (comma separated);
+!! `RDB_BITID_STEPS`, `RDB_BITID_BTH_STEPS` set step counts; `RDB_BITID_BTH_NOCHAIN=1`
+!! disables the visc_rem chain. `RDB_BITID_INHALO=1/2/3` enables the experimental in-halo
+!! march on decomposed/both/serial legs; `RDB_BITID_INHALO_STRIDE`, `RDB_BITID_NINNER`,
+!! `RDB_BITID_COUNTS`, `RDB_BT_INHALO_POISON` control diagnostics. `RDB_BITID_YFIRST=1` sets
+!! `[ocean.bt] first_direction = "y"` on every leg, `=2` also `alternate_direction`.
 #ifdef RDB_ENABLE_MPI
 program test_ocean_decomp_bitid_mpi
    use, intrinsic :: iso_fortran_env, only: int32, int64
@@ -251,7 +251,7 @@ program test_ocean_decomp_bitid_mpi
       !! after `engine_enter_data` (the `balance_*` cases).
       !! Steps `run_one` takes; 0 for the `*_t0` labels (compare the seeded IC itself).
    character(len=256) :: case_filter = ""
-   integer :: inhalo_mode = 0, inhalo_stride_env = 0, ninner_env = 0
+   integer :: inhalo_mode = 0, inhalo_stride_env = 0, ninner_env = 0, yfirst_env = 0
    logical :: bth_ref_leg = .false.
       !! .true. while `case_nml` builds the 1-rank `bt_halo = 0` REFERENCE of a
       !! `bth*` case: every other run of the case (decomposed, and the 1x1 run
@@ -405,6 +405,7 @@ program test_ocean_decomp_bitid_mpi
    call env_int("RDB_BITID_INHALO", inhalo_mode)
    call env_int("RDB_BITID_INHALO_STRIDE", inhalo_stride_env)
    call env_int("RDB_BITID_NINNER", ninner_env)
+   call env_int("RDB_BITID_YFIRST", yfirst_env)
    call env_int("RDB_BITID_BTH_NOCHAIN", bth_nochain_env)
    call env_int("RDB_BITID_BTH_STEPS", bth_steps_env)
    call env_int("RDB_BITID_BT_HALO", bt_halo_force)
@@ -4559,6 +4560,7 @@ contains
          cfg%ocean%bt%auto_n_inner = .false.
          cfg%ocean%bt%n_inner = ninner_env
       end if
+      call apply_sweep_order(cfg)
       call validate_config(cfg, ierr)
       if (ierr /= OCEAN_STATUS_OK) return
       call engine_setup(engine, cfg, ierr, compute_rank=crank, compute_size=csize)
@@ -5914,6 +5916,13 @@ contains
    end subroutine take_snapshot
 
 #ifndef RDB_NO_NETCDF
+   subroutine apply_sweep_order(cfg)
+      !! `RDB_BITID_YFIRST` (0 leaves the input alone).
+      type(config_t), intent(inout) :: cfg
+      if (yfirst_env > 0) cfg%ocean%bt%first_direction = "y"
+      if (yfirst_env > 1) cfg%ocean%bt%alternate_direction = .true.
+   end subroutine apply_sweep_order
+
    subroutine check_resume_leg(nml, straight, tag, ref, bth1, bth2)
       !! Write/resume leg: the decomposed run is checkpointed at N_CKPT to per-rank files,
       !! torn down, and resumed via `engine_setup(restart_file=...)` for the remaining
@@ -5942,6 +5951,7 @@ contains
 
       ! ---- leg 1: N_CKPT steps, checkpoint ----
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      call apply_sweep_order(cfg)
       if (present(bth1)) cfg%ocean%bt%bt_halo = bth1
       if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
       if (ierr == OCEAN_STATUS_OK) &
@@ -5962,6 +5972,7 @@ contains
       ! ---- leg 2: warm restart from the per-rank files, finish ----
       if (ierr == OCEAN_STATUS_OK) then
          call read_config_from_toml_string(nml, cfg, ierr=ierr)
+         call apply_sweep_order(cfg)
          if (present(bth2)) cfg%ocean%bt%bt_halo = bth2
          if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
          if (ierr == OCEAN_STATUS_OK) &

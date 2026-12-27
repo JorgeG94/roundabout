@@ -734,8 +734,10 @@ contains
          !! exchange is replaced by one wide exchange every `bt_halo/2` substeps.
          !! Absent or 0 => per-substep exchange path (bit-identical).
 
-      integer :: i, j, n, nx, ny, gw
+      integer :: i, j, n, nx, ny, gw, isweep
       logical :: tide_on
+      logical :: v_lead
+         !! This substep updates v before u.
       real(wp) :: inv_n
       real(wp) :: G   !! η-gradient PGF coefficient, sourced from
                       !! `bt_work%g_bt`.  See the linear substep above
@@ -1421,488 +1423,508 @@ contains
          ! `wd_*` exist only with `wd_on`, `eta_forcing` only with `tide_on`; otherwise
          ! same-shape arrays the impl never reads (or writes) under the false flag stand in.
          !$acc end kernels
-         if (wd_on .and. tide_on) then
-            call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
-                                 tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
-                                 bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
-                                 idx_cu, bt_eta, eta_forcing, bt_rem_u, force_u, bt_H_ref, &
-                                 bt_work%wd_wet_dyn, bt_work%wd_open_u, &
-                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
-         else if (wd_on) then
-            call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
-                                 tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
-                                 bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
-                                 idx_cu, bt_eta, bt_H_ref, bt_rem_u, force_u, bt_H_ref, &
-                                 bt_work%wd_wet_dyn, bt_work%wd_open_u, &
-                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
-         else if (tide_on) then
-            call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
-                                 tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
-                                 bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
-                                 idx_cu, bt_eta, eta_forcing, bt_rem_u, force_u, bt_H_ref, &
-                                 bt_H_ref, uhbt_sum, &
-                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
-         else
-            call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
-                                 tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
-                                 bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
-                                 idx_cu, bt_eta, bt_H_ref, bt_rem_u, force_u, bt_H_ref, &
-                                 bt_H_ref, uhbt_sum, &
-                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
-         end if
-         !$acc kernels async(1) &
-         !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
-         !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
-         !$acc           bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
-         !$acc           bt_vbt, bt_vbt_prev, bt_rem_v, vbt_sum, vhbt_sum, &
-         !$acc           bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
-         !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
-         !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
-         ! BC dispatch for west and east u-faces. has_w/has_e wrap the whole select-case: at an MPI
-         ! seam (has_*=.false.) no physical-BC treatment fires, since OPEN/TIDAL/CLAMPED/CHAPMAN
-         ! would impose global-domain values on an interior seam face (the halo exchange corrects
-         ! it). Guards stay inside the do concurrent to keep the async(1) region. Array outer-ring
-         ! zeros (i=1, i=nx+1) stay UNGATED.
-         if (.not. fuse_u) then
-            do concurrent(j=1:ny) &
-               local(D_int_w, Cg_w, cfl_w, u_inlet_w, ssh_in_w, &
-                     D_int_e, Cg_e, cfl_e, u_inlet_e, ssh_in_e)
-               ! Effective array-edge face zeros (ilo_c = 1, ihi_c + 1 = nx + 1
-               ! at bt_halo = 0 — bit-identical).  Under march-in these land on
-               ! the NORMAL array-edge faces at physical edges, exactly where v1
-               ! zeroes them.
-               bt_ubt(ilo_c, j) = 0.0_wp
-               bt_ubt(ihi_c + 1, j) = 0.0_wp
-               ! Physical-wall closure, dispatched on the bc tag. OBC_WALL (default) hard-zeroes;
-               ! OBC_OPEN applies Flather radiation with eta_ext = 0 (Flather 1976,
-               ! half-characteristic):
-               !   u_b = 0.5·[(u_inlet + u_ext) + (Cg/D_int)·(ssh_in - eta_target)], cfl =
-               !     dt_inner·Cg/dx, Cg = sqrt(G·D_int).
-               ! Outward normal: west = -x (legacy `u = -sqrt(G/D)·(eta-eta_tgt)`), east = +x. The
-               ! legacy form doubles the response and stays the default because changing it alters
-               ! results. OBC_PERIODIC keeps the Pass-2b values and wraps ghost faces below.
-               if (has_w) then
-                  if (bc_w == OBC_OPEN) then
-                     if (use_ff) then
-                        D_int_w = max(bt_H_ref(i_w_int, j) + bt_eta(i_w_int, j), 1.0e-6_wp)
-                        Cg_w = sqrt(G*D_int_w)
-                        cfl_w = min(dt_inner*Cg_w*idx_cu(i_w_face, j), 1.0_wp)
-                        u_inlet_w = cfl_w*bt_ubt(i_w_int + 1, j) + &
-                                    (1.0_wp - cfl_w)*bt_ubt(i_w_face, j)
-                        ssh_in_w = bt_eta(i_w_int, j) + &
-                                   (0.5_wp - cfl_w)*(bt_eta(i_w_int, j) - &
-                                                     bt_eta(i_w_int + 1, j))
-                        bt_ubt(i_w_face, j) = 0.5_wp*( &
-                                              (u_inlet_w + ext_u_w) - (Cg_w/D_int_w)*ssh_in_w)
-                     else
-                        bt_ubt(i_w_face, j) = &
-                           -sqrt(G/max(bt_H_ref(i_w_int, j) + bt_eta(i_w_int, j), 1.0e-6_wp))* &
-                           bt_eta(i_w_int, j)
-                     end if
-                  else if (bc_w == OBC_TIDAL .or. bc_w == OBC_CHAPMAN) then
-                     if (use_ff) then
-                        D_int_w = max(bt_H_ref(i_w_int, j) + bt_eta(i_w_int, j), 1.0e-6_wp)
-                        Cg_w = sqrt(G*D_int_w)
-                        cfl_w = min(dt_inner*Cg_w*idx_cu(i_w_face, j), 1.0_wp)
-                        u_inlet_w = cfl_w*bt_ubt(i_w_int + 1, j) + &
-                                    (1.0_wp - cfl_w)*bt_ubt(i_w_face, j)
-                        ssh_in_w = bt_eta(i_w_int, j) + &
-                                   (0.5_wp - cfl_w)*(bt_eta(i_w_int, j) - &
-                                                     bt_eta(i_w_int + 1, j))
-                        bt_ubt(i_w_face, j) = 0.5_wp*( &
-                                              (u_inlet_w + ext_u_w) - (Cg_w/D_int_w)*(ssh_in_w - eta_target_w))
-                     else
-                        bt_ubt(i_w_face, j) = &
-                           -sqrt(G/max(bt_H_ref(i_w_int, j) + bt_eta(i_w_int, j), 1.0e-6_wp))* &
-                           (bt_eta(i_w_int, j) - eta_target_w)
-                     end if
-                  else if (bc_w == OBC_CLAMPED) then
-                     bt_ubt(i_w_face, j) = clamped_u_w
-                  else if (bc_w == OBC_PERIODIC) then
-                     ! Leave the computed value — it will be overwritten by the
-                     ! ghost wrap below; kept here to not write zero over it.
-                  else
-                     bt_ubt(i_w_face, j) = 0.0_wp
-                  end if
+         ! The second velocity component reads the first one just updated, so the order is a
+         ! choice (`first_direction`, `alternate_direction`; MOM6 `v_first`).
+         v_lead = bt_work%y_first .neqv. (bt_work%alternate_direction .and. mod(n, 2) == 0)
+         do isweep = 1, 2
+            if ((isweep == 1) .neqv. v_lead) then
+               if (wd_on .and. tide_on) then
+                  call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
+                                       tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
+                                       bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                       idx_cu, bt_eta, eta_forcing, bt_rem_u, force_u, bt_H_ref, &
+                                       bt_work%wd_wet_dyn, bt_work%wd_open_u, &
+                                       rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
+               else if (wd_on) then
+                  call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
+                                       tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
+                                       bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                       idx_cu, bt_eta, bt_H_ref, bt_rem_u, force_u, bt_H_ref, &
+                                       bt_work%wd_wet_dyn, bt_work%wd_open_u, &
+                                       rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
+               else if (tide_on) then
+                  call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
+                                       tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
+                                       bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                       idx_cu, bt_eta, eta_forcing, bt_rem_u, force_u, bt_H_ref, &
+                                       bt_H_ref, uhbt_sum, &
+                                       rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
+               else
+                  call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
+                                       tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
+                                       bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                       idx_cu, bt_eta, bt_H_ref, bt_rem_u, force_u, bt_H_ref, &
+                                       bt_H_ref, uhbt_sum, &
+                                       rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
                end if
-               if (has_e) then
-                  if (bc_e == OBC_OPEN) then
-                     if (use_ff) then
-                        D_int_e = max(bt_H_ref(i_e_int, j) + bt_eta(i_e_int, j), 1.0e-6_wp)
-                        Cg_e = sqrt(G*D_int_e)
-                        cfl_e = min(dt_inner*Cg_e*idx_cu(i_e_face, j), 1.0_wp)
-                        u_inlet_e = cfl_e*bt_ubt(i_e_int, j) + &
-                                    (1.0_wp - cfl_e)*bt_ubt(i_e_face, j)
-                        ssh_in_e = bt_eta(i_e_int, j) + &
-                                   (0.5_wp - cfl_e)*(bt_eta(i_e_int, j) - &
-                                                     bt_eta(i_e_int - 1, j))
-                        bt_ubt(i_e_face, j) = 0.5_wp*( &
-                                              (u_inlet_e + ext_u_e) + (Cg_e/D_int_e)*ssh_in_e)
-                     else
-                        bt_ubt(i_e_face, j) = &
-                           +sqrt(G/max(bt_H_ref(i_e_int, j) + bt_eta(i_e_int, j), 1.0e-6_wp))* &
-                           bt_eta(i_e_int, j)
+               !$acc kernels async(1) &
+               !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
+               !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
+               !$acc           bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
+               !$acc           bt_vbt, bt_vbt_prev, bt_rem_v, vbt_sum, vhbt_sum, &
+               !$acc           bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
+               !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
+               !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
+               ! BC dispatch for west and east u-faces. has_w/has_e wrap the whole select-case: at an MPI
+               ! seam (has_*=.false.) no physical-BC treatment fires, since OPEN/TIDAL/CLAMPED/CHAPMAN
+               ! would impose global-domain values on an interior seam face (the halo exchange corrects
+               ! it). Guards stay inside the do concurrent to keep the async(1) region. Array outer-ring
+               ! zeros (i=1, i=nx+1) stay UNGATED.
+               if (.not. fuse_u) then
+                  do concurrent(j=1:ny) &
+                     local(D_int_w, Cg_w, cfl_w, u_inlet_w, ssh_in_w, &
+                           D_int_e, Cg_e, cfl_e, u_inlet_e, ssh_in_e)
+                     ! Effective array-edge face zeros (ilo_c = 1, ihi_c + 1 = nx + 1
+                     ! at bt_halo = 0 — bit-identical).  Under march-in these land on
+                     ! the NORMAL array-edge faces at physical edges, exactly where v1
+                     ! zeroes them.
+                     bt_ubt(ilo_c, j) = 0.0_wp
+                     bt_ubt(ihi_c + 1, j) = 0.0_wp
+                     ! Physical-wall closure, dispatched on the bc tag. OBC_WALL (default) hard-zeroes;
+                     ! OBC_OPEN applies Flather radiation with eta_ext = 0 (Flather 1976,
+                     ! half-characteristic):
+                     !   u_b = 0.5·[(u_inlet + u_ext) + (Cg/D_int)·(ssh_in - eta_target)], cfl =
+                     !     dt_inner·Cg/dx, Cg = sqrt(G·D_int).
+                     ! Outward normal: west = -x (legacy `u = -sqrt(G/D)·(eta-eta_tgt)`), east = +x. The
+                     ! legacy form doubles the response and stays the default because changing it alters
+                     ! results. OBC_PERIODIC keeps the Pass-2b values and wraps ghost faces below.
+                     if (has_w) then
+                        if (bc_w == OBC_OPEN) then
+                           if (use_ff) then
+                              D_int_w = max(bt_H_ref(i_w_int, j) + bt_eta(i_w_int, j), 1.0e-6_wp)
+                              Cg_w = sqrt(G*D_int_w)
+                              cfl_w = min(dt_inner*Cg_w*idx_cu(i_w_face, j), 1.0_wp)
+                              u_inlet_w = cfl_w*bt_ubt(i_w_int + 1, j) + &
+                                          (1.0_wp - cfl_w)*bt_ubt(i_w_face, j)
+                              ssh_in_w = bt_eta(i_w_int, j) + &
+                                         (0.5_wp - cfl_w)*(bt_eta(i_w_int, j) - &
+                                                           bt_eta(i_w_int + 1, j))
+                              bt_ubt(i_w_face, j) = 0.5_wp*( &
+                                                    (u_inlet_w + ext_u_w) - (Cg_w/D_int_w)*ssh_in_w)
+                           else
+                              bt_ubt(i_w_face, j) = &
+                                 -sqrt(G/max(bt_H_ref(i_w_int, j) + bt_eta(i_w_int, j), 1.0e-6_wp))* &
+                                 bt_eta(i_w_int, j)
+                           end if
+                        else if (bc_w == OBC_TIDAL .or. bc_w == OBC_CHAPMAN) then
+                           if (use_ff) then
+                              D_int_w = max(bt_H_ref(i_w_int, j) + bt_eta(i_w_int, j), 1.0e-6_wp)
+                              Cg_w = sqrt(G*D_int_w)
+                              cfl_w = min(dt_inner*Cg_w*idx_cu(i_w_face, j), 1.0_wp)
+                              u_inlet_w = cfl_w*bt_ubt(i_w_int + 1, j) + &
+                                          (1.0_wp - cfl_w)*bt_ubt(i_w_face, j)
+                              ssh_in_w = bt_eta(i_w_int, j) + &
+                                         (0.5_wp - cfl_w)*(bt_eta(i_w_int, j) - &
+                                                           bt_eta(i_w_int + 1, j))
+                              bt_ubt(i_w_face, j) = 0.5_wp*( &
+                                                    (u_inlet_w + ext_u_w) - (Cg_w/D_int_w)*(ssh_in_w - eta_target_w))
+                           else
+                              bt_ubt(i_w_face, j) = &
+                                 -sqrt(G/max(bt_H_ref(i_w_int, j) + bt_eta(i_w_int, j), 1.0e-6_wp))* &
+                                 (bt_eta(i_w_int, j) - eta_target_w)
+                           end if
+                        else if (bc_w == OBC_CLAMPED) then
+                           bt_ubt(i_w_face, j) = clamped_u_w
+                        else if (bc_w == OBC_PERIODIC) then
+                           ! Leave the computed value — it will be overwritten by the
+                           ! ghost wrap below; kept here to not write zero over it.
+                        else
+                           bt_ubt(i_w_face, j) = 0.0_wp
+                        end if
                      end if
-                  else if (bc_e == OBC_TIDAL .or. bc_e == OBC_CHAPMAN) then
-                     if (use_ff) then
-                        D_int_e = max(bt_H_ref(i_e_int, j) + bt_eta(i_e_int, j), 1.0e-6_wp)
-                        Cg_e = sqrt(G*D_int_e)
-                        cfl_e = min(dt_inner*Cg_e*idx_cu(i_e_face, j), 1.0_wp)
-                        u_inlet_e = cfl_e*bt_ubt(i_e_int, j) + &
-                                    (1.0_wp - cfl_e)*bt_ubt(i_e_face, j)
-                        ssh_in_e = bt_eta(i_e_int, j) + &
-                                   (0.5_wp - cfl_e)*(bt_eta(i_e_int, j) - &
-                                                     bt_eta(i_e_int - 1, j))
-                        bt_ubt(i_e_face, j) = 0.5_wp*( &
-                                              (u_inlet_e + ext_u_e) + (Cg_e/D_int_e)*(ssh_in_e - eta_target_e))
-                     else
-                        bt_ubt(i_e_face, j) = &
-                           +sqrt(G/max(bt_H_ref(i_e_int, j) + bt_eta(i_e_int, j), 1.0e-6_wp))* &
-                           (bt_eta(i_e_int, j) - eta_target_e)
+                     if (has_e) then
+                        if (bc_e == OBC_OPEN) then
+                           if (use_ff) then
+                              D_int_e = max(bt_H_ref(i_e_int, j) + bt_eta(i_e_int, j), 1.0e-6_wp)
+                              Cg_e = sqrt(G*D_int_e)
+                              cfl_e = min(dt_inner*Cg_e*idx_cu(i_e_face, j), 1.0_wp)
+                              u_inlet_e = cfl_e*bt_ubt(i_e_int, j) + &
+                                          (1.0_wp - cfl_e)*bt_ubt(i_e_face, j)
+                              ssh_in_e = bt_eta(i_e_int, j) + &
+                                         (0.5_wp - cfl_e)*(bt_eta(i_e_int, j) - &
+                                                           bt_eta(i_e_int - 1, j))
+                              bt_ubt(i_e_face, j) = 0.5_wp*( &
+                                                    (u_inlet_e + ext_u_e) + (Cg_e/D_int_e)*ssh_in_e)
+                           else
+                              bt_ubt(i_e_face, j) = &
+                                 +sqrt(G/max(bt_H_ref(i_e_int, j) + bt_eta(i_e_int, j), 1.0e-6_wp))* &
+                                 bt_eta(i_e_int, j)
+                           end if
+                        else if (bc_e == OBC_TIDAL .or. bc_e == OBC_CHAPMAN) then
+                           if (use_ff) then
+                              D_int_e = max(bt_H_ref(i_e_int, j) + bt_eta(i_e_int, j), 1.0e-6_wp)
+                              Cg_e = sqrt(G*D_int_e)
+                              cfl_e = min(dt_inner*Cg_e*idx_cu(i_e_face, j), 1.0_wp)
+                              u_inlet_e = cfl_e*bt_ubt(i_e_int, j) + &
+                                          (1.0_wp - cfl_e)*bt_ubt(i_e_face, j)
+                              ssh_in_e = bt_eta(i_e_int, j) + &
+                                         (0.5_wp - cfl_e)*(bt_eta(i_e_int, j) - &
+                                                           bt_eta(i_e_int - 1, j))
+                              bt_ubt(i_e_face, j) = 0.5_wp*( &
+                                                    (u_inlet_e + ext_u_e) + (Cg_e/D_int_e)*(ssh_in_e - eta_target_e))
+                           else
+                              bt_ubt(i_e_face, j) = &
+                                 +sqrt(G/max(bt_H_ref(i_e_int, j) + bt_eta(i_e_int, j), 1.0e-6_wp))* &
+                                 (bt_eta(i_e_int, j) - eta_target_e)
+                           end if
+                        else if (bc_e == OBC_CLAMPED) then
+                           bt_ubt(i_e_face, j) = clamped_u_e
+                        else if (bc_e == OBC_PERIODIC) then
+                           ! Leave the computed value.
+                        else
+                           bt_ubt(i_e_face, j) = 0.0_wp
+                        end if
                      end if
-                  else if (bc_e == OBC_CLAMPED) then
-                     bt_ubt(i_e_face, j) = clamped_u_e
-                  else if (bc_e == OBC_PERIODIC) then
-                     ! Leave the computed value.
-                  else
-                     bt_ubt(i_e_face, j) = 0.0_wp
-                  end if
+                  end do
                end if
-            end do
-         end if
-         ! Periodic u ghost-wrap + belt-and-braces seam copy (design §1.5 step 4).
-         ! Inline DC inside async(1) — wraps ghost faces and ensures
-         ! u(i_w_face) == u(i_e_face) bit-for-bit.  Generic in nghost: the
-         ! g-loop covers all nghost ghost faces on each side (nghost is a
-         ! loop-invariant scalar, legal inside the async region).
-         if (per_x) then
-            do concurrent(j=1:ny, gw=1:ng_k)
-               ! West ghost faces i=1..nghost ← interior face i+nx_phys
-               bt_ubt(gw, j) = bt_ubt(gw + nxp_k, j)
-               ! East ghost faces i=nx_phys+nghost+2..nx+1 ← interior face i-nx_phys.
-               ! i_e_face = nghost+nx_phys+1, so the ghost faces beyond it are
-               ! i_e_face+1 .. i_e_face+nghost == nx+1.
-               bt_ubt(i_e_face + gw, j) = &
-                  bt_ubt(i_e_face + gw - nxp_k, j)
-            end do
-            ! Belt-and-braces: enforce i_w == i_e seam identity.
-            do concurrent(j=1:ny)
-               bt_ubt(i_e_face, j) = bt_ubt(i_w_face, j)
-            end do
-         end if
-         ! Periodic-y wrap of the u GHOST ROWS.  ubt is centre-type in y
-         ! (rows 1..nghost and ny_phys+nghost+1..ny are ghosts).  Without
-         ! this, next substep's Pass-1 ζ at the y-seam corners reads ubt
-         ! ghost rows that evolved under the zeroed array-edge ζ ring —
-         ! the corruption creeps inward one row per substep and reaches
-         ! the seam vorticity from substep nghost+2 onward.  Runs after
-         ! the x-wrap so doubly-periodic corner faces read the already
-         ! x-wrapped columns.
-         if (per_y) then
-            do concurrent(gw=1:ng_k, i=1:nx + 1)
-               bt_ubt(i, gw) = bt_ubt(i, gw + nyp_k)
-               bt_ubt(i, nyp_k + ng_k + gw) = &
-                  bt_ubt(i, ng_k + gw)
-            end do
-         end if
-         ! Tripolar north-fold of ubt (u-face Cu, NEGATE — true vector).
-         ! u i-map is the symmetric f' = ni+2-f; reads the already periodic-x
-         ! wrapped faces.  Halo rows only (u points lie strictly below the seam).
-         if (do_fold .and. .not. dist_fold) then
-            do concurrent(j=nf_jlo_c:ny, i=1:nx + 1)
-               bt_ubt(i, j) = -bt_ubt(nf_isum + 1 - i, nf_jsum_c - j)
-            end do
-         end if
+               ! Periodic u ghost-wrap + belt-and-braces seam copy (design §1.5 step 4).
+               ! Inline DC inside async(1) — wraps ghost faces and ensures
+               ! u(i_w_face) == u(i_e_face) bit-for-bit.  Generic in nghost: the
+               ! g-loop covers all nghost ghost faces on each side (nghost is a
+               ! loop-invariant scalar, legal inside the async region).
+               if (per_x) then
+                  do concurrent(j=1:ny, gw=1:ng_k)
+                     ! West ghost faces i=1..nghost ← interior face i+nx_phys
+                     bt_ubt(gw, j) = bt_ubt(gw + nxp_k, j)
+                     ! East ghost faces i=nx_phys+nghost+2..nx+1 ← interior face i-nx_phys.
+                     ! i_e_face = nghost+nx_phys+1, so the ghost faces beyond it are
+                     ! i_e_face+1 .. i_e_face+nghost == nx+1.
+                     bt_ubt(i_e_face + gw, j) = &
+                        bt_ubt(i_e_face + gw - nxp_k, j)
+                  end do
+                  ! Belt-and-braces: enforce i_w == i_e seam identity.
+                  do concurrent(j=1:ny)
+                     bt_ubt(i_e_face, j) = bt_ubt(i_w_face, j)
+                  end do
+               end if
+               ! Periodic-y wrap of the u GHOST ROWS.  ubt is centre-type in y
+               ! (rows 1..nghost and ny_phys+nghost+1..ny are ghosts).  Without
+               ! this, next substep's Pass-1 ζ at the y-seam corners reads ubt
+               ! ghost rows that evolved under the zeroed array-edge ζ ring —
+               ! the corruption creeps inward one row per substep and reaches
+               ! the seam vorticity from substep nghost+2 onward.  Runs after
+               ! the x-wrap so doubly-periodic corner faces read the already
+               ! x-wrapped columns.
+               if (per_y) then
+                  do concurrent(gw=1:ng_k, i=1:nx + 1)
+                     bt_ubt(i, gw) = bt_ubt(i, gw + nyp_k)
+                     bt_ubt(i, nyp_k + ng_k + gw) = &
+                        bt_ubt(i, ng_k + gw)
+                  end do
+               end if
+               ! Tripolar north-fold of ubt (u-face Cu, NEGATE — true vector).
+               ! u i-map is the symmetric f' = ni+2-f; reads the already periodic-x
+               ! wrapped faces.  Halo rows only (u points lie strictly below the seam).
+               if (do_fold .and. .not. dist_fold) then
+                  do concurrent(j=nf_jlo_c:ny, i=1:nx + 1)
+                     bt_ubt(i, j) = -bt_ubt(nf_isum + 1 - i, nf_jsum_c - j)
+                  end do
+               end if
 
-         ! Mid-substep u seam exchange (D4 mirror of the periodic u ghost-wrap above). The substep
-         ! is alternating forward-backward: Pass 2c's Coriolis u_at_v reads the u that Pass 2b just
-         ! wrote, so the seam-adjacent u must carry the OWNER's post-2b values before 2c. Skipping
-         ! it makes a uniform-T seamount on px=2 go unstable (NaN); flat-bottom or f=0 tests cannot
-         ! catch it. Gated on a real decomposition; single-rank keeps the async(1) queue un-drained
-         ! (bit-identical).
-         !$acc end kernels
-         if (ib_on) then
-            if (has_w .and. (bc_w == OBC_OPEN .or. bc_w == OBC_TIDAL)) then
-               call bsn_obc_ib_u_impl(nx, ny, i_w_face, i_w_int, i_w_int + 1, -1.0_wp, G, dt_inner, use_ff, &
-                                      idx_cu, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_ubt)
-            end if
-            if (has_e .and. (bc_e == OBC_OPEN .or. bc_e == OBC_TIDAL)) then
-               call bsn_obc_ib_u_impl(nx, ny, i_e_face, i_e_int, i_e_int - 1, 1.0_wp, G, dt_inner, use_ff, &
-                                      idx_cu, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_ubt)
-            end if
-         end if
-         ! The larger model beyond an open edge (`[ocean.obc_data]`).
-         if (present(bc)) then
-            if (has_w .and. allocated(bc%data_eta_west)) then
-               call bsn_obc_file_u_impl(nx, ny, i_w_face, i_w_int, -1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
-                                        bc%data_ub_west, bc%data_eta_west, bt_ubt)
-            end if
-            if (has_e .and. allocated(bc%data_eta_east)) then
-               call bsn_obc_file_u_impl(nx, ny, i_e_face, i_e_int, 1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
-                                        bc%data_ub_east, bc%data_eta_east, bt_ubt)
-            end if
-         end if
-         ! Mid-substep u seam exchange (D4 mirror of the periodic u ghost-wrap
-         ! above).  Absorbed at bt_halo>0: the 2-cell/substep stencil budget
-         ! already covers Pass 2c's u_at_v consumption inside the wide band.
-         if (.not. marchin .and. inhalo_k == 0 .and. ocean_halo_is_decomposed()) then
-            call profiler_start("ocean_comms_bt")
-            !$acc wait(1)
-            call oh_count_bt_u_mid()
-            call oh_count_suppress_on()
-            call ocean_halo_face_x(bt_ubt)
-            call oh_count_suppress_off()
-            call profiler_stop("ocean_comms_bt")
-         end if
-         ! `bt_mid` (px > 1): the η fold (B1) and the ubt fold (B2) as one
-         ! owner-routed group, after the mid-substep u exchange and before
-         ! Pass 2c, whose fold-line v update reads both the η and the ubt
-         ! north ghost rows.  The pack reads `bt_eta`/`bt_ubt` on the host
-         ! side of the queue, so drain async(1) here unconditionally: the
-         ! u exchange above drains it too, but it is skipped under the
-         ! march-in (`bt_halo > 0`), and a wait on an empty queue is free.
-         if (dist_fold) then
-            call profiler_start("ocean_comms_bt")
-            !$acc wait(1)
-            call ocean_fold_begin(2*grid%nghost, fold_ctx)
-            call ocean_fold_pack(bt_eta, nx, ny, FOLD_STAG_T, ctx=fold_ctx)
-            call ocean_fold_pack(bt_ubt, nx + 1, ny, FOLD_STAG_U, ctx=fold_ctx)
-            call ocean_fold_exchange(ctx=fold_ctx)
-            call ocean_fold_unpack(bt_eta, nx, ny, FOLD_STAG_T, .false., ctx=fold_ctx)
-            call ocean_fold_unpack(bt_ubt, nx + 1, ny, FOLD_STAG_U, .true., ctx=fold_ctx)
-            call ocean_fold_end(fold_ctx)
-            call profiler_stop("ocean_comms_bt")
-         end if
-         ! Placeholder actuals as for Pass 2b.
-         if (wd_on .and. tide_on) then
-            call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
-                                 tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
-                                 bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
-                                 idy_cv, bt_eta, eta_forcing, bt_rem_v, force_v, bt_H_ref, &
-                                 bt_work%wd_wet_dyn, bt_work%wd_open_v, &
-                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
-         else if (wd_on) then
-            call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
-                                 tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
-                                 bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
-                                 idy_cv, bt_eta, bt_H_ref, bt_rem_v, force_v, bt_H_ref, &
-                                 bt_work%wd_wet_dyn, bt_work%wd_open_v, &
-                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
-         else if (tide_on) then
-            call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
-                                 tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
-                                 bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
-                                 idy_cv, bt_eta, eta_forcing, bt_rem_v, force_v, bt_H_ref, &
-                                 bt_H_ref, vhbt_sum, &
-                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
-         else
-            call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
-                                 tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
-                                 bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
-                                 idy_cv, bt_eta, bt_H_ref, bt_rem_v, force_v, bt_H_ref, &
-                                 bt_H_ref, vhbt_sum, &
-                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
-         end if
-         !$acc kernels async(1) &
-         !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
-         !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
-         !$acc           bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
-         !$acc           bt_vbt, bt_vbt_prev, bt_rem_v, vbt_sum, vhbt_sum, &
-         !$acc           bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
-         !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
-         !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
-         ! BC dispatch for south and north v-faces.  has_s/has_n wrap the
-         ! ENTIRE select-case (same rationale as the west/east comment
-         ! above): a seam face receives NO physical-BC treatment of any kind;
-         ! the halo corrects it after the substep.  Guards remain INSIDE the
-         ! do concurrent to stay on the async(1) ACC kernels region; has_*
-         ! are loop-invariant scalars cached above.  Array outer-ring zeros
-         ! (j=1, j=ny+1) are decomposition-invariant and stay UNGATED.
-         if (.not. fuse_v) then
-            do concurrent(i=1:nx) &
-               local(D_int_s, Cg_s, cfl_s, v_inlet_s, ssh_in_s, &
-                     D_int_n, Cg_n, cfl_n, v_inlet_n, ssh_in_n)
-               ! Effective array-edge face zeros (jlo_c = 1, jhi_c + 1 = ny + 1
-               ! at bt_halo = 0 — bit-identical; see the u-side comment).
-               bt_vbt(i, jlo_c) = 0.0_wp
-               bt_vbt(i, jhi_c + 1) = 0.0_wp
-               if (has_s) then
-                  if (bc_s == OBC_OPEN) then
-                     if (use_ff) then
-                        D_int_s = max(bt_H_ref(i, j_s_int) + bt_eta(i, j_s_int), 1.0e-6_wp)
-                        Cg_s = sqrt(G*D_int_s)
-                        cfl_s = min(dt_inner*Cg_s*idy_cv(i, j_s_face), 1.0_wp)
-                        v_inlet_s = cfl_s*bt_vbt(i, j_s_int + 1) + &
-                                    (1.0_wp - cfl_s)*bt_vbt(i, j_s_face)
-                        ssh_in_s = bt_eta(i, j_s_int) + &
-                                   (0.5_wp - cfl_s)*(bt_eta(i, j_s_int) - &
-                                                     bt_eta(i, j_s_int + 1))
-                        bt_vbt(i, j_s_face) = 0.5_wp*( &
-                                              (v_inlet_s + ext_v_s) - (Cg_s/D_int_s)*ssh_in_s)
-                     else
-                        bt_vbt(i, j_s_face) = &
-                           -sqrt(G/max(bt_H_ref(i, j_s_int) + bt_eta(i, j_s_int), 1.0e-6_wp))* &
-                           bt_eta(i, j_s_int)
-                     end if
-                  else if (bc_s == OBC_TIDAL .or. bc_s == OBC_CHAPMAN) then
-                     if (use_ff) then
-                        D_int_s = max(bt_H_ref(i, j_s_int) + bt_eta(i, j_s_int), 1.0e-6_wp)
-                        Cg_s = sqrt(G*D_int_s)
-                        cfl_s = min(dt_inner*Cg_s*idy_cv(i, j_s_face), 1.0_wp)
-                        v_inlet_s = cfl_s*bt_vbt(i, j_s_int + 1) + &
-                                    (1.0_wp - cfl_s)*bt_vbt(i, j_s_face)
-                        ssh_in_s = bt_eta(i, j_s_int) + &
-                                   (0.5_wp - cfl_s)*(bt_eta(i, j_s_int) - &
-                                                     bt_eta(i, j_s_int + 1))
-                        bt_vbt(i, j_s_face) = 0.5_wp*( &
-                                              (v_inlet_s + ext_v_s) - (Cg_s/D_int_s)*(ssh_in_s - eta_target_s))
-                     else
-                        bt_vbt(i, j_s_face) = &
-                           -sqrt(G/max(bt_H_ref(i, j_s_int) + bt_eta(i, j_s_int), 1.0e-6_wp))* &
-                           (bt_eta(i, j_s_int) - eta_target_s)
-                     end if
-                  else if (bc_s == OBC_CLAMPED) then
-                     bt_vbt(i, j_s_face) = clamped_v_s
-                  else if (bc_s == OBC_PERIODIC) then
-                  else
-                     bt_vbt(i, j_s_face) = 0.0_wp
+               ! Mid-substep u seam exchange (D4 mirror of the periodic u ghost-wrap above). The substep
+               ! is alternating forward-backward: Pass 2c's Coriolis u_at_v reads the u that Pass 2b just
+               ! wrote, so the seam-adjacent u must carry the OWNER's post-2b values before 2c. Skipping
+               ! it makes a uniform-T seamount on px=2 go unstable (NaN); flat-bottom or f=0 tests cannot
+               ! catch it. Gated on a real decomposition; single-rank keeps the async(1) queue un-drained
+               ! (bit-identical).
+               !$acc end kernels
+               if (ib_on) then
+                  if (has_w .and. (bc_w == OBC_OPEN .or. bc_w == OBC_TIDAL)) then
+                     call bsn_obc_ib_u_impl(nx, ny, i_w_face, i_w_int, i_w_int + 1, -1.0_wp, G, dt_inner, use_ff, &
+                                            idx_cu, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_ubt)
+                  end if
+                  if (has_e .and. (bc_e == OBC_OPEN .or. bc_e == OBC_TIDAL)) then
+                     call bsn_obc_ib_u_impl(nx, ny, i_e_face, i_e_int, i_e_int - 1, 1.0_wp, G, dt_inner, use_ff, &
+                                            idx_cu, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_ubt)
                   end if
                end if
-               if (has_n) then
-                  if (bc_n == OBC_OPEN) then
-                     if (use_ff) then
-                        D_int_n = max(bt_H_ref(i, j_n_int) + bt_eta(i, j_n_int), 1.0e-6_wp)
-                        Cg_n = sqrt(G*D_int_n)
-                        cfl_n = min(dt_inner*Cg_n*idy_cv(i, j_n_face), 1.0_wp)
-                        v_inlet_n = cfl_n*bt_vbt(i, j_n_int) + &
-                                    (1.0_wp - cfl_n)*bt_vbt(i, j_n_face)
-                        ssh_in_n = bt_eta(i, j_n_int) + &
-                                   (0.5_wp - cfl_n)*(bt_eta(i, j_n_int) - &
-                                                     bt_eta(i, j_n_int - 1))
-                        bt_vbt(i, j_n_face) = 0.5_wp*( &
-                                              (v_inlet_n + ext_v_n) + (Cg_n/D_int_n)*ssh_in_n)
-                     else
-                        bt_vbt(i, j_n_face) = &
-                           +sqrt(G/max(bt_H_ref(i, j_n_int) + bt_eta(i, j_n_int), 1.0e-6_wp))* &
-                           bt_eta(i, j_n_int)
-                     end if
-                  else if (bc_n == OBC_TIDAL .or. bc_n == OBC_CHAPMAN) then
-                     if (use_ff) then
-                        D_int_n = max(bt_H_ref(i, j_n_int) + bt_eta(i, j_n_int), 1.0e-6_wp)
-                        Cg_n = sqrt(G*D_int_n)
-                        cfl_n = min(dt_inner*Cg_n*idy_cv(i, j_n_face), 1.0_wp)
-                        v_inlet_n = cfl_n*bt_vbt(i, j_n_int) + &
-                                    (1.0_wp - cfl_n)*bt_vbt(i, j_n_face)
-                        ssh_in_n = bt_eta(i, j_n_int) + &
-                                   (0.5_wp - cfl_n)*(bt_eta(i, j_n_int) - &
-                                                     bt_eta(i, j_n_int - 1))
-                        bt_vbt(i, j_n_face) = 0.5_wp*( &
-                                              (v_inlet_n + ext_v_n) + (Cg_n/D_int_n)*(ssh_in_n - eta_target_n))
-                     else
-                        bt_vbt(i, j_n_face) = &
-                           +sqrt(G/max(bt_H_ref(i, j_n_int) + bt_eta(i, j_n_int), 1.0e-6_wp))* &
-                           (bt_eta(i, j_n_int) - eta_target_n)
-                     end if
-                  else if (bc_n == OBC_CLAMPED) then
-                     bt_vbt(i, j_n_face) = clamped_v_n
-                  else if (bc_n == OBC_PERIODIC .or. bc_n == OBC_TRIPOLAR_FOLD) then
-                     ! Seam, not a wall: the fold-line face is an interior
-                     ! face (projected antisymmetric by the fold below).
-                  else
-                     bt_vbt(i, j_n_face) = 0.0_wp
+               ! The larger model beyond an open edge (`[ocean.obc_data]`).
+               if (present(bc)) then
+                  if (has_w .and. allocated(bc%data_eta_west)) then
+                     call bsn_obc_file_u_impl(nx, ny, i_w_face, i_w_int, -1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
+                                              bc%data_ub_west, bc%data_eta_west, bt_ubt)
+                  end if
+                  if (has_e .and. allocated(bc%data_eta_east)) then
+                     call bsn_obc_file_u_impl(nx, ny, i_e_face, i_e_int, 1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
+                                              bc%data_ub_east, bc%data_eta_east, bt_ubt)
                   end if
                end if
-            end do
-         end if
-         ! Periodic-x wrap of the v GHOST COLUMNS.  vbt is centre-type in
-         ! x (columns 1..nghost and nx_phys+nghost+1..nx are ghosts).
-         ! Mirror of the ubt ghost-row wrap above: without it, next
-         ! substep's ζ at the x-seam corners reads vbt ghost columns that
-         ! diverged from their interior partners (zeroed array-edge ζ
-         ! ring), and the corruption creeps into the seam momentum from
-         ! substep nghost+2 onward — confirmed by the shifted-domain
-         ! bit-identity test at N_INNER > nghost+1.  Runs before the
-         ! y-wrap so doubly-periodic corner faces wrap correctly.
-         if (per_x) then
-            do concurrent(j=1:ny + 1, gw=1:ng_k)
-               bt_vbt(gw, j) = bt_vbt(gw + nxp_k, j)
-               bt_vbt(nxp_k + ng_k + gw, j) = &
-                  bt_vbt(ng_k + gw, j)
-            end do
-         end if
-         ! Periodic v ghost-wrap + belt-and-braces seam copy (design §1.5 step 5).
-         ! Generic in nghost (g-loop covers all ghost faces on each side).
-         if (per_y) then
-            do concurrent(i=1:nx, gw=1:ng_k)
-               ! South ghost faces j=1..nghost ← interior face j+ny_phys
-               bt_vbt(i, gw) = bt_vbt(i, gw + nyp_k)
-               ! North ghost faces j=ny_phys+nghost+2..ny+1 ← interior face j-ny_phys
-               bt_vbt(i, j_n_face + gw) = &
-                  bt_vbt(i, j_n_face + gw - nyp_k)
-            end do
-            ! Belt-and-braces: enforce j_s == j_n seam identity.
-            do concurrent(i=1:nx)
-               bt_vbt(i, j_n_face) = bt_vbt(i, j_s_face)
-            end do
-         end if
-         ! Tripolar north-fold of vbt (v-face Cv, NEGATE + on-row projection).
-         ! Two ops (Appendix A): (1) halo rows above the fold line filled from
-         ! the reflected+negated interior; (2) the self-conjugate fold row
-         ! j=nf_jfold antisymmetrised — west half overwritten from the negated
-         ! east mirror, self-fixed column (odd ni) → 0.  Runs after periodic-x.
-         ! The fold-line row is j_n_face (north face of the last T-row,
-         ! SOUTH-face storage); the substep updated it as an interior face
-         ! (the north BC dispatch above skips OBC_TRIPOLAR_FOLD).  Same
-         ! periodic-aware projection as `fold_north_v_face` (rdb_ocean_fold).
-         if (do_fold .and. .not. dist_fold) then
-            do concurrent(j=nf_jfold + 1:ny + 1, i=1:nx)
-               bt_vbt(i, j) = -bt_vbt(nf_isum - i, nf_jsum_v - j)
-            end do
-            do concurrent(i=1:nx) local(nf_p, nf_pm)
-               nf_p = modulo(i - ng_k - 1, nxp_k) + 1
-               nf_pm = nxp_k + 1 - nf_p
-               if (nf_p < nf_pm) then
-                  bt_vbt(i, nf_jfold) = -bt_vbt(ng_k + nf_pm, nf_jfold)
-               else if (nf_p == nf_pm) then
-                  bt_vbt(i, nf_jfold) = 0.0_wp
+               ! Mid-substep u seam exchange (D4 mirror of the periodic u ghost-wrap
+               ! above).  Absorbed at bt_halo>0: the 2-cell/substep stencil budget
+               ! already covers Pass 2c's u_at_v consumption inside the wide band.
+               ! Not needed when v went first: nothing reads u before the group exchange.
+               if (isweep == 1 .and. .not. marchin .and. inhalo_k == 0 .and. ocean_halo_is_decomposed()) then
+                  call profiler_start("ocean_comms_bt")
+                  !$acc wait(1)
+                  call oh_count_bt_u_mid()
+                  call oh_count_suppress_on()
+                  call ocean_halo_face_x(bt_ubt)
+                  call oh_count_suppress_off()
+                  call profiler_stop("ocean_comms_bt")
                end if
-            end do
-         end if
+               ! `bt_mid` (px > 1): the η fold (B1) and the ubt fold (B2) as one
+               ! owner-routed group, after the mid-substep u exchange and before
+               ! Pass 2c, whose fold-line v update reads both the η and the ubt
+               ! north ghost rows.  The pack reads `bt_eta`/`bt_ubt` on the host
+               ! side of the queue, so drain async(1) here unconditionally: the
+               ! u exchange above drains it too, but it is skipped under the
+               ! march-in (`bt_halo > 0`), and a wait on an empty queue is free.
+               if (dist_fold) then
+                  call profiler_start("ocean_comms_bt")
+                  !$acc wait(1)
+                  call ocean_fold_begin(2*grid%nghost, fold_ctx)
+                  call ocean_fold_pack(bt_eta, nx, ny, FOLD_STAG_T, ctx=fold_ctx)
+                  call ocean_fold_pack(bt_ubt, nx + 1, ny, FOLD_STAG_U, ctx=fold_ctx)
+                  call ocean_fold_exchange(ctx=fold_ctx)
+                  call ocean_fold_unpack(bt_eta, nx, ny, FOLD_STAG_T, .false., ctx=fold_ctx)
+                  call ocean_fold_unpack(bt_ubt, nx + 1, ny, FOLD_STAG_U, .true., ctx=fold_ctx)
+                  call ocean_fold_end(fold_ctx)
+                  call profiler_stop("ocean_comms_bt")
+               end if
+            else
+               ! Placeholder actuals as for Pass 2b.
+               if (wd_on .and. tide_on) then
+                  call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
+                                       tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
+                                       bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                       idy_cv, bt_eta, eta_forcing, bt_rem_v, force_v, bt_H_ref, &
+                                       bt_work%wd_wet_dyn, bt_work%wd_open_v, &
+                                       rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
+               else if (wd_on) then
+                  call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
+                                       tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
+                                       bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                       idy_cv, bt_eta, bt_H_ref, bt_rem_v, force_v, bt_H_ref, &
+                                       bt_work%wd_wet_dyn, bt_work%wd_open_v, &
+                                       rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
+               else if (tide_on) then
+                  call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
+                                       tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
+                                       bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                       idy_cv, bt_eta, eta_forcing, bt_rem_v, force_v, bt_H_ref, &
+                                       bt_H_ref, vhbt_sum, &
+                                       rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
+               else
+                  call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
+                                       tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
+                                       bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                       idy_cv, bt_eta, bt_H_ref, bt_rem_v, force_v, bt_H_ref, &
+                                       bt_H_ref, vhbt_sum, &
+                                       rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
+               end if
+               !$acc kernels async(1) &
+               !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
+               !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
+               !$acc           bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
+               !$acc           bt_vbt, bt_vbt_prev, bt_rem_v, vbt_sum, vhbt_sum, &
+               !$acc           bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
+               !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
+               !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
+               ! BC dispatch for south and north v-faces.  has_s/has_n wrap the
+               ! ENTIRE select-case (same rationale as the west/east comment
+               ! above): a seam face receives NO physical-BC treatment of any kind;
+               ! the halo corrects it after the substep.  Guards remain INSIDE the
+               ! do concurrent to stay on the async(1) ACC kernels region; has_*
+               ! are loop-invariant scalars cached above.  Array outer-ring zeros
+               ! (j=1, j=ny+1) are decomposition-invariant and stay UNGATED.
+               if (.not. fuse_v) then
+                  do concurrent(i=1:nx) &
+                     local(D_int_s, Cg_s, cfl_s, v_inlet_s, ssh_in_s, &
+                           D_int_n, Cg_n, cfl_n, v_inlet_n, ssh_in_n)
+                     ! Effective array-edge face zeros (jlo_c = 1, jhi_c + 1 = ny + 1
+                     ! at bt_halo = 0 — bit-identical; see the u-side comment).
+                     bt_vbt(i, jlo_c) = 0.0_wp
+                     bt_vbt(i, jhi_c + 1) = 0.0_wp
+                     if (has_s) then
+                        if (bc_s == OBC_OPEN) then
+                           if (use_ff) then
+                              D_int_s = max(bt_H_ref(i, j_s_int) + bt_eta(i, j_s_int), 1.0e-6_wp)
+                              Cg_s = sqrt(G*D_int_s)
+                              cfl_s = min(dt_inner*Cg_s*idy_cv(i, j_s_face), 1.0_wp)
+                              v_inlet_s = cfl_s*bt_vbt(i, j_s_int + 1) + &
+                                          (1.0_wp - cfl_s)*bt_vbt(i, j_s_face)
+                              ssh_in_s = bt_eta(i, j_s_int) + &
+                                         (0.5_wp - cfl_s)*(bt_eta(i, j_s_int) - &
+                                                           bt_eta(i, j_s_int + 1))
+                              bt_vbt(i, j_s_face) = 0.5_wp*( &
+                                                    (v_inlet_s + ext_v_s) - (Cg_s/D_int_s)*ssh_in_s)
+                           else
+                              bt_vbt(i, j_s_face) = &
+                                 -sqrt(G/max(bt_H_ref(i, j_s_int) + bt_eta(i, j_s_int), 1.0e-6_wp))* &
+                                 bt_eta(i, j_s_int)
+                           end if
+                        else if (bc_s == OBC_TIDAL .or. bc_s == OBC_CHAPMAN) then
+                           if (use_ff) then
+                              D_int_s = max(bt_H_ref(i, j_s_int) + bt_eta(i, j_s_int), 1.0e-6_wp)
+                              Cg_s = sqrt(G*D_int_s)
+                              cfl_s = min(dt_inner*Cg_s*idy_cv(i, j_s_face), 1.0_wp)
+                              v_inlet_s = cfl_s*bt_vbt(i, j_s_int + 1) + &
+                                          (1.0_wp - cfl_s)*bt_vbt(i, j_s_face)
+                              ssh_in_s = bt_eta(i, j_s_int) + &
+                                         (0.5_wp - cfl_s)*(bt_eta(i, j_s_int) - &
+                                                           bt_eta(i, j_s_int + 1))
+                              bt_vbt(i, j_s_face) = 0.5_wp*( &
+                                                    (v_inlet_s + ext_v_s) - (Cg_s/D_int_s)*(ssh_in_s - eta_target_s))
+                           else
+                              bt_vbt(i, j_s_face) = &
+                                 -sqrt(G/max(bt_H_ref(i, j_s_int) + bt_eta(i, j_s_int), 1.0e-6_wp))* &
+                                 (bt_eta(i, j_s_int) - eta_target_s)
+                           end if
+                        else if (bc_s == OBC_CLAMPED) then
+                           bt_vbt(i, j_s_face) = clamped_v_s
+                        else if (bc_s == OBC_PERIODIC) then
+                        else
+                           bt_vbt(i, j_s_face) = 0.0_wp
+                        end if
+                     end if
+                     if (has_n) then
+                        if (bc_n == OBC_OPEN) then
+                           if (use_ff) then
+                              D_int_n = max(bt_H_ref(i, j_n_int) + bt_eta(i, j_n_int), 1.0e-6_wp)
+                              Cg_n = sqrt(G*D_int_n)
+                              cfl_n = min(dt_inner*Cg_n*idy_cv(i, j_n_face), 1.0_wp)
+                              v_inlet_n = cfl_n*bt_vbt(i, j_n_int) + &
+                                          (1.0_wp - cfl_n)*bt_vbt(i, j_n_face)
+                              ssh_in_n = bt_eta(i, j_n_int) + &
+                                         (0.5_wp - cfl_n)*(bt_eta(i, j_n_int) - &
+                                                           bt_eta(i, j_n_int - 1))
+                              bt_vbt(i, j_n_face) = 0.5_wp*( &
+                                                    (v_inlet_n + ext_v_n) + (Cg_n/D_int_n)*ssh_in_n)
+                           else
+                              bt_vbt(i, j_n_face) = &
+                                 +sqrt(G/max(bt_H_ref(i, j_n_int) + bt_eta(i, j_n_int), 1.0e-6_wp))* &
+                                 bt_eta(i, j_n_int)
+                           end if
+                        else if (bc_n == OBC_TIDAL .or. bc_n == OBC_CHAPMAN) then
+                           if (use_ff) then
+                              D_int_n = max(bt_H_ref(i, j_n_int) + bt_eta(i, j_n_int), 1.0e-6_wp)
+                              Cg_n = sqrt(G*D_int_n)
+                              cfl_n = min(dt_inner*Cg_n*idy_cv(i, j_n_face), 1.0_wp)
+                              v_inlet_n = cfl_n*bt_vbt(i, j_n_int) + &
+                                          (1.0_wp - cfl_n)*bt_vbt(i, j_n_face)
+                              ssh_in_n = bt_eta(i, j_n_int) + &
+                                         (0.5_wp - cfl_n)*(bt_eta(i, j_n_int) - &
+                                                           bt_eta(i, j_n_int - 1))
+                              bt_vbt(i, j_n_face) = 0.5_wp*( &
+                                                    (v_inlet_n + ext_v_n) + (Cg_n/D_int_n)*(ssh_in_n - eta_target_n))
+                           else
+                              bt_vbt(i, j_n_face) = &
+                                 +sqrt(G/max(bt_H_ref(i, j_n_int) + bt_eta(i, j_n_int), 1.0e-6_wp))* &
+                                 (bt_eta(i, j_n_int) - eta_target_n)
+                           end if
+                        else if (bc_n == OBC_CLAMPED) then
+                           bt_vbt(i, j_n_face) = clamped_v_n
+                        else if (bc_n == OBC_PERIODIC .or. bc_n == OBC_TRIPOLAR_FOLD) then
+                           ! Seam, not a wall: the fold-line face is an interior
+                           ! face (projected antisymmetric by the fold below).
+                        else
+                           bt_vbt(i, j_n_face) = 0.0_wp
+                        end if
+                     end if
+                  end do
+               end if
+               ! Periodic-x wrap of the v GHOST COLUMNS.  vbt is centre-type in
+               ! x (columns 1..nghost and nx_phys+nghost+1..nx are ghosts).
+               ! Mirror of the ubt ghost-row wrap above: without it, next
+               ! substep's ζ at the x-seam corners reads vbt ghost columns that
+               ! diverged from their interior partners (zeroed array-edge ζ
+               ! ring), and the corruption creeps into the seam momentum from
+               ! substep nghost+2 onward — confirmed by the shifted-domain
+               ! bit-identity test at N_INNER > nghost+1.  Runs before the
+               ! y-wrap so doubly-periodic corner faces wrap correctly.
+               if (per_x) then
+                  do concurrent(j=1:ny + 1, gw=1:ng_k)
+                     bt_vbt(gw, j) = bt_vbt(gw + nxp_k, j)
+                     bt_vbt(nxp_k + ng_k + gw, j) = &
+                        bt_vbt(ng_k + gw, j)
+                  end do
+               end if
+               ! Periodic v ghost-wrap + belt-and-braces seam copy (design §1.5 step 5).
+               ! Generic in nghost (g-loop covers all ghost faces on each side).
+               if (per_y) then
+                  do concurrent(i=1:nx, gw=1:ng_k)
+                     ! South ghost faces j=1..nghost ← interior face j+ny_phys
+                     bt_vbt(i, gw) = bt_vbt(i, gw + nyp_k)
+                     ! North ghost faces j=ny_phys+nghost+2..ny+1 ← interior face j-ny_phys
+                     bt_vbt(i, j_n_face + gw) = &
+                        bt_vbt(i, j_n_face + gw - nyp_k)
+                  end do
+                  ! Belt-and-braces: enforce j_s == j_n seam identity.
+                  do concurrent(i=1:nx)
+                     bt_vbt(i, j_n_face) = bt_vbt(i, j_s_face)
+                  end do
+               end if
+               ! Tripolar north-fold of vbt (v-face Cv, NEGATE + on-row projection).
+               ! Two ops (Appendix A): (1) halo rows above the fold line filled from
+               ! the reflected+negated interior; (2) the self-conjugate fold row
+               ! j=nf_jfold antisymmetrised — west half overwritten from the negated
+               ! east mirror, self-fixed column (odd ni) → 0.  Runs after periodic-x.
+               ! The fold-line row is j_n_face (north face of the last T-row,
+               ! SOUTH-face storage); the substep updated it as an interior face
+               ! (the north BC dispatch above skips OBC_TRIPOLAR_FOLD).  Same
+               ! periodic-aware projection as `fold_north_v_face` (rdb_ocean_fold).
+               if (do_fold .and. .not. dist_fold) then
+                  do concurrent(j=nf_jfold + 1:ny + 1, i=1:nx)
+                     bt_vbt(i, j) = -bt_vbt(nf_isum - i, nf_jsum_v - j)
+                  end do
+                  do concurrent(i=1:nx) local(nf_p, nf_pm)
+                     nf_p = modulo(i - ng_k - 1, nxp_k) + 1
+                     nf_pm = nxp_k + 1 - nf_p
+                     if (nf_p < nf_pm) then
+                        bt_vbt(i, nf_jfold) = -bt_vbt(ng_k + nf_pm, nf_jfold)
+                     else if (nf_p == nf_pm) then
+                        bt_vbt(i, nf_jfold) = 0.0_wp
+                     end if
+                  end do
+               end if
 
-         !$acc end kernels
-         if (ib_on) then
-            if (has_s .and. (bc_s == OBC_OPEN .or. bc_s == OBC_TIDAL)) then
-               call bsn_obc_ib_v_impl(nx, ny, j_s_face, j_s_int, j_s_int + 1, -1.0_wp, G, dt_inner, use_ff, &
-                                      idy_cv, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_vbt)
+               !$acc end kernels
+               if (ib_on) then
+                  if (has_s .and. (bc_s == OBC_OPEN .or. bc_s == OBC_TIDAL)) then
+                     call bsn_obc_ib_v_impl(nx, ny, j_s_face, j_s_int, j_s_int + 1, -1.0_wp, G, dt_inner, use_ff, &
+                                            idy_cv, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_vbt)
+                  end if
+                  if (has_n .and. (bc_n == OBC_OPEN .or. bc_n == OBC_TIDAL)) then
+                     call bsn_obc_ib_v_impl(nx, ny, j_n_face, j_n_int, j_n_int - 1, 1.0_wp, G, dt_inner, use_ff, &
+                                            idy_cv, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_vbt)
+                  end if
+               end if
+               ! The larger model beyond an open edge (`[ocean.obc_data]`).
+               if (present(bc)) then
+                  if (has_s .and. allocated(bc%data_eta_south)) then
+                     call bsn_obc_file_v_impl(nx, ny, j_s_face, j_s_int, -1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
+                                              bc%data_vb_south, bc%data_eta_south, bt_vbt)
+                  end if
+                  if (has_n .and. allocated(bc%data_eta_north)) then
+                     call bsn_obc_file_v_impl(nx, ny, j_n_face, j_n_int, 1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
+                                              bc%data_vb_north, bc%data_eta_north, bt_vbt)
+                  end if
+               end if
+               ! `bt_late` (px > 1): the vbt fold + fold-line projection (B3) as
+               ! an owner-routed exchange, BEFORE the accumulators, so they sum
+               ! the projected fold-line v exactly as the serial run does.  The
+               ! region is split here on every run (async(1) is one in-order
+               ! queue, so the split changes no result).
+               if (dist_fold) then
+                  call profiler_start("ocean_comms_bt")
+                  !$acc wait(1)
+                  call ocean_fold_north_v_face(bt_vbt, nx, ny + 1, grid%nx_phys, grid%ny_phys, &
+                                               ng_k, ctx=fold_ctx)
+                  call profiler_stop("ocean_comms_bt")
+               end if
+               ! v first: its seam faces must carry the owner's values before Pass 2b
+               ! reads them (the y twin of the u exchange above).
+               if (isweep == 1 .and. .not. marchin .and. inhalo_k == 0 .and. ocean_halo_is_decomposed()) then
+                  call profiler_start("ocean_comms_bt")
+                  !$acc wait(1)
+                  call oh_count_bt_u_mid()
+                  call oh_count_suppress_on()
+                  call ocean_halo_face_y(bt_vbt)
+                  call oh_count_suppress_off()
+                  call profiler_stop("ocean_comms_bt")
+               end if
             end if
-            if (has_n .and. (bc_n == OBC_OPEN .or. bc_n == OBC_TIDAL)) then
-               call bsn_obc_ib_v_impl(nx, ny, j_n_face, j_n_int, j_n_int - 1, 1.0_wp, G, dt_inner, use_ff, &
-                                      idy_cv, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_vbt)
-            end if
-         end if
-         ! The larger model beyond an open edge (`[ocean.obc_data]`).
-         if (present(bc)) then
-            if (has_s .and. allocated(bc%data_eta_south)) then
-               call bsn_obc_file_v_impl(nx, ny, j_s_face, j_s_int, -1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
-                                        bc%data_vb_south, bc%data_eta_south, bt_vbt)
-            end if
-            if (has_n .and. allocated(bc%data_eta_north)) then
-               call bsn_obc_file_v_impl(nx, ny, j_n_face, j_n_int, 1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
-                                        bc%data_vb_north, bc%data_eta_north, bt_vbt)
-            end if
-         end if
-         ! `bt_late` (px > 1): the vbt fold + fold-line projection (B3) as
-         ! an owner-routed exchange, BEFORE the accumulators, so they sum
-         ! the projected fold-line v exactly as the serial run does.  The
-         ! region is split here on every run (async(1) is one in-order
-         ! queue, so the split changes no result).
-         if (dist_fold) then
-            call profiler_start("ocean_comms_bt")
-            !$acc wait(1)
-            call ocean_fold_north_v_face(bt_vbt, nx, ny + 1, grid%nx_phys, grid%ny_phys, &
-                                         ng_k, ctx=fold_ctx)
-            call profiler_stop("ocean_comms_bt")
-         end if
+         end do
          !$acc kernels async(1) &
          !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
          !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &

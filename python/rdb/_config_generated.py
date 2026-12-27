@@ -6311,6 +6311,23 @@ class OceanBt(Group):
         allowed=('pred_corr', 'ssp_rk2', 'rk3', 'ab3'),
     )
 
+    first_direction = Enum(
+        'first_direction',
+        doc='Direction that goes first in every x/y split step: barotropic velocity update, continuity and tracer sweeps, Gent-McWilliams (MOM6 FIRST_DIRECTION)',
+        units='',
+        required=False,
+        default='x',
+        allowed=('x', 'y'),
+    )
+
+    alternate_direction = Bool(
+        'alternate_direction',
+        doc='Swap the order of the barotropic u and v updates every second substep, starting from first_direction (as MOM6 does)',
+        units='',
+        required=False,
+        default=False,
+    )
+
     pc_be = Real(
         'pc_be',
         doc='pred_corr predictor fraction BE (MOM6 BE, 0.6 reference)',
@@ -9673,4 +9690,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 73
-N_KNOBS = 1060
+N_KNOBS = 1062

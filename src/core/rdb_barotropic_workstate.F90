@@ -191,6 +191,10 @@ module rdb_barotropic_workstate
          !! `[ocean.psurf] rigid_ice_length` [m].
       real(wp) :: rigid_const = 0.9_wp
          !! `[ocean.psurf] rigid_ice_const`.
+      logical :: y_first = .false.
+         !! `[ocean.bt] first_direction = "y"`: the first substep updates `bt_vbt` before `bt_ubt`.
+      logical :: alternate_direction = .false.
+         !! `[ocean.bt] alternate_direction`: swap that order on every second substep (MOM6).
       logical :: substep_zeta_ke = .true.
          !! Live `(zeta_bt+f)*v - grad KE` in the fast loop (default). `.false.` = MOM6-parity
          !! planetary-only substeps; the `subtract_fast_cor_ref` reference reduces to `f*vbar` to

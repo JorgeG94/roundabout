@@ -1378,6 +1378,13 @@ module rdb_config
          !! an average; accepts `eulerian_z` and wet/dry. It amplifies internal waves by
          !! `sqrt(1 + (ω·dt)^4/4)` per step, so it makes energy from a motionless stratified
          !! state. All support `dt_tracer_advect_ratio > 1`.
+      character(len=16) :: first_direction = "x"
+         !! Direction that goes first wherever the dynamics split x from y: the barotropic velocity
+         !! update, the continuity and tracer sweeps, Gent-McWilliams (MOM6 `FIRST_DIRECTION`).
+         !! `"y"` on a problem turned by 90 degrees reproduces `"x"` on the original.
+      logical :: alternate_direction = .false.
+         !! Swap the order of the barotropic u and v updates on every second substep, starting
+         !! from `first_direction` (MOM6 always does). Off: the same order every substep.
       real(wp) :: pc_be = 0.6_wp
          !! pred_corr predictor fraction (MOM6 `BE`, 0.6 in the control run):
          !! the predictor's provisional velocity advances to `BE·dt`; only
