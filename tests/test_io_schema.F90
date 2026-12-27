@@ -51,11 +51,13 @@ contains
          call a%att_int(iv, "level", i)
       end do
 
+      call a%add_var("scalar", N, index=iv)
+
       call a%pack(msg)
       call io_schema_unpack(msg, b)
 
       ok = b%filename == a%filename .and. b%final_name == a%final_name .and. b%n_axes == N .and. &
-           b%n_vars == N .and. b%n_atts == 2*N + 1 .and. b%n_items == a%n_items
+           b%n_vars == N + 1 .and. b%vars(N + 1)%ndims == 0 .and. b%n_atts == 2*N + 1 .and. b%n_items == a%n_items
       call check(error, ok, "names or counts changed")
       if (allocated(error)) return
       call check(error, all(b%items(:, 1:b%n_items) == a%items(:, 1:a%n_items)), "definition order changed")

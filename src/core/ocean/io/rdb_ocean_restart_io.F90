@@ -259,13 +259,13 @@ contains
       ! Host scalars (rank-0 persistent state) as NetCDF scalar vars.
       do e = 1, reg%n
          if (reg%entries(e)%rank /= 0) cycle
-         call schema%add_var(trim(reg%entries(e)%tag), nf90_double, [integer ::], vars%entry(e))
+         call schema%add_var(trim(reg%entries(e)%tag), nf90_double, index=vars%entry(e))
       end do
 
       ! Scalar metadata (rank-0 globals).
-      call schema%add_var("time", nf90_double, [integer ::], vars%time)
-      call schema%add_var("n_steps", nf90_int, [integer ::], vars%step)
-      call schema%add_var("outer_step_count", nf90_int, [integer ::], vars%outer_step)
+      call schema%add_var("time", nf90_double, index=vars%time)
+      call schema%add_var("n_steps", nf90_int, index=vars%step)
+      call schema%add_var("outer_step_count", nf90_int, index=vars%outer_step)
 
       ! Decomposition + schema metadata (validated on read).
       call schema%att_int(0, "schema_version", RESTART_SCHEMA_VERSION)

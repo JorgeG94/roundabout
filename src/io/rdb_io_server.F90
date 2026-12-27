@@ -520,6 +520,18 @@ contains
       nd = field_rank(f%schema, ivar)
       at = 1
       n_at = 1
+      ! One buffer for the largest tile. Do not resize it inside the loops: with nvfortran 26.11 -O3
+      ! that corrupted the heap (docs/codebase/GOTCHAS.md).
+      n = 0
+      do r = 1, size(ranks)
+         call field_window(f%schema, ivar, f%tiles(r), start, count, n_file)
+         n = max(n, count(1)*count(2)*min(step, n_file(3)))
+      end do
+      if (single) then
+         allocate (tile4(n))
+      else
+         allocate (tile8(n))
+      end if
       do k0 = 1, n_file(3), step
          nk = min(step, n_file(3) - k0 + 1)
          if (single) then
@@ -532,10 +544,6 @@ contains
             call field_window(f%schema, ivar, f%tiles(r), start, count, n_file)
             n = count(1)*count(2)*nk
             if (single) then
-               if (allocated(tile4)) then
-                  if (size(tile4) < n) deallocate (tile4)
-               end if
-               if (.not. allocated(tile4)) allocate (tile4(n))
                call comm_recv_real_sp_array_n(comm, tile4, n, ranks(r), TAG_DATA)
                m = 0
                do k = 1, nk
@@ -547,10 +555,6 @@ contains
                   end do
                end do
             else
-               if (allocated(tile8)) then
-                  if (size(tile8) < n) deallocate (tile8)
-               end if
-               if (.not. allocated(tile8)) allocate (tile8(n))
                call comm_recv_real_dp_array_n(comm, tile8, n, ranks(r), TAG_DATA)
                m = 0
                do k = 1, nk

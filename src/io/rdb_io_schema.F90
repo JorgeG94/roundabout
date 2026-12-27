@@ -247,12 +247,12 @@ contains
    end subroutine schema_add_axis
 
    subroutine schema_add_var(this, name, xtype, axes, index, deflate, holder)
-      !! Add a variable over the dimensions `axes` (none: a scalar).
+      !! Add a variable over the dimensions `axes`.
       class(io_schema_t), intent(inout) :: this
       character(len=*), intent(in) :: name
       integer, intent(in) :: xtype
-      integer, intent(in) :: axes(:)
-         !! Indices from `add_axis`, fastest first, the record dimension last.
+      integer, intent(in), optional :: axes(:)
+         !! Indices from `add_axis`, fastest first, the record dimension last. Absent: a scalar.
       integer, intent(out) :: index
          !! Its index, for the attributes and the writes.
       integer, intent(in), optional :: deflate, holder
@@ -269,8 +269,10 @@ contains
       index = this%n_vars
       this%vars(index)%name = fitted(name, IO_NAME_LEN)
       this%vars(index)%xtype = xtype
-      this%vars(index)%ndims = size(axes)
-      this%vars(index)%axes(1:size(axes)) = axes
+      if (present(axes)) then
+         this%vars(index)%ndims = size(axes)
+         this%vars(index)%axes(1:size(axes)) = axes
+      end if
       if (present(deflate)) this%vars(index)%deflate = deflate
       if (present(holder)) this%vars(index)%holder = holder
       call add_item(this, IO_ITEM_VAR, index)

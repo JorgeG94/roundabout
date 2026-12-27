@@ -1075,6 +1075,10 @@ if(RDB_ENABLE_MPI AND RDB_ENABLE_MPI_TESTS)
       set_tests_properties(rdb_${test} PROPERTIES ENVIRONMENT
                                                   "OMP_NUM_THREADS=1")
     endif()
+    if(${test} STREQUAL test_io_server_mpi)
+      # Seconds long; a server that dies leaves the other ranks waiting for ever.
+      set_tests_properties(rdb_${test} PROPERTIES TIMEOUT 300)
+    endif()
     if(${test} STREQUAL test_ocean_decomp_bitid_mpi)
       # 2-rank leg; same 4 h TIMEOUT and rationale as the 1/4-rank legs below.
       set_tests_properties(rdb_${test} PROPERTIES TIMEOUT 14400)

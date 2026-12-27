@@ -136,7 +136,7 @@ contains
       call schema%add_var("face", nf90_double, [ax_x, ax_y, ax_k], iv_face)
       call schema%add_var("edge", nf90_double, [ax_y, ax_k], iv_edge, holder=IO_HOLD_EAST)
       call schema%add_var("cells", nf90_double, [ax_cx, ax_cy, ax_t], iv_cells)
-      call schema%add_var("step", nf90_double, [integer ::], iv_step)
+      call schema%add_var("step", nf90_double, index=iv_step)
 
       allocate (face(d%nx_local + 2*NG + 1, d%ny_local + 2*NG, NLEV), source=-1.0_wp)
       allocate (edge(d%ny_local + 2*NG, NLEV), source=-1.0_wp)
