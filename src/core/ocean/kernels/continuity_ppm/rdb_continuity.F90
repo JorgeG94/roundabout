@@ -113,8 +113,8 @@ module rdb_continuity
       !! 0.5·mass_flux·dt into uhtr/vhtr, SKIP the per-step tracer advect
       !! (c held frozen until the boundary drain).
    integer, parameter, public :: TR_MODE_PROVISIONAL = 3
-      !! Thickness and the two density tracers advance; no other tracer, no
-      !! heat / salt budget.  For a stage whose result is discarded (`rk3`).
+      !! Thickness and the density tracers (`ms%sets_density`) advance; no other
+      !! tracer, no heat / salt budget.  For a stage whose result is discarded (`rk3`).
    real(wp), parameter :: H_ROUND_KEEP = 1.0e-6_wp
       !! Thickness (m) the outflux limiter leaves behind when the update starts
       !! from another thickness than the fluxes (`from_start`).  Well above the
@@ -2392,7 +2392,7 @@ contains
          !! > 0 makes the update divide by the floored `h⁺` (content kept, c
          !! diluted); absent or 0 ⇒ bit-identical.
       logical, intent(in), optional :: provisional
-         !! `.true.`: T and S only, and no budget (`TR_MODE_PROVISIONAL`).
+         !! `.true.`: the density tracers only, and no budget (`TR_MODE_PROVISIONAL`).
       logical, intent(in), optional :: drains
          !! Forwarded to the per-tracer kernel (`rk3`).
 
@@ -2418,7 +2418,7 @@ contains
 
       do it = 1, size(ms%tracers)
          if (.not. ms%tracers(it)%do_horizontal_advection) cycle
-         if (density_only .and. it /= ms%idx_temperature .and. it /= ms%idx_salinity) cycle
+         if (density_only .and. .not. ms%sets_density(it)) cycle
          if (present(bc)) then
             ! Nested, not one `.and.` chain: Fortran does not short-circuit, so
             ! `size()` of an unallocated `clamped_tracer` may be evaluated.
@@ -2508,7 +2508,7 @@ contains
          !! > 0 makes the update divide by the floored `h⁺` (content kept, c
          !! diluted); absent or 0 ⇒ bit-identical.
       logical, intent(in), optional :: provisional
-         !! `.true.`: T and S only, and no budget (`TR_MODE_PROVISIONAL`).
+         !! `.true.`: the density tracers only, and no budget (`TR_MODE_PROVISIONAL`).
       logical, intent(in), optional :: drains
          !! Forwarded to the per-tracer kernel (`rk3`).
 
@@ -2530,7 +2530,7 @@ contains
 
       do it = 1, size(ms%tracers)
          if (.not. ms%tracers(it)%do_horizontal_advection) cycle
-         if (density_only .and. it /= ms%idx_temperature .and. it /= ms%idx_salinity) cycle
+         if (density_only .and. .not. ms%sets_density(it)) cycle
          if (present(bc)) then
             if (bc%south%bc_type == OBC_CLAMPED .and. bc%has_south) then
                if (allocated(bc%south%clamped_tracer)) then
@@ -2645,7 +2645,7 @@ contains
          !! tracers each call. `TR_MODE_ACCUMULATE` advances thickness,
          !! accumulates `tr_accum_weight·mass_flux·dt` into `this%uhtr/vhtr`,
          !! and defers tracer advection until the window-boundary drain.
-         !! `TR_MODE_PROVISIONAL` advances thickness, T and S, without budgets.
+         !! `TR_MODE_PROVISIONAL` advances thickness and the density tracers, without budgets.
       real(wp), intent(in), optional :: tr_accum_weight
          !! Weight of this call's transport in the window accumulator.
          !! Absent ⇒ 0.5, the `ssp_rk2` per-stage value (bit-identical).

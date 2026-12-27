@@ -312,6 +312,7 @@ module rdb_multilayer_state
       procedure, non_overridable :: bytes => multilayer_state_bytes
       procedure, non_overridable :: register_passive_tracer => &
          multilayer_register_passive_tracer
+      procedure, non_overridable :: sets_density => multilayer_tracer_sets_density
    end type multilayer_state_t
 
 contains
@@ -500,6 +501,16 @@ contains
       if (allocated(this%k_bot_u)) deallocate (this%k_bot_u)
       if (allocated(this%k_bot_v)) deallocate (this%k_bot_v)
    end subroutine multilayer_state_destroy
+
+   pure function multilayer_tracer_sets_density(this, it) result(ok)
+      !! Whether density depends on tracer `it`: temperature, salinity, and
+      !! suspended ice when it lightens the water (`rdb_ocean_density_salinity`).
+      class(multilayer_state_t), intent(in) :: this
+      integer, intent(in) :: it
+      logical :: ok
+      ok = it > 0 .and. (it == this%idx_temperature .or. it == this%idx_salinity .or. &
+                         it == this%idx_buoyant_ice)
+   end function multilayer_tracer_sets_density
 
    pure function multilayer_state_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the ocean C-grid layer slot: the layer prognostics +

@@ -5271,7 +5271,7 @@ contains
       ! bit-identical).  pred_corr: deferred to AFTER the velocity update +
       ! implicit friction — the forward-backward pairing (SPEC §2 C8).
       if (.not. row%continuity_last) then
-         ! T and S advance from the start of the step in every stage.
+         ! The density tracers advance from the start of the step in every stage.
          if (.not. row%at_start .and. carries_density(dyn, row)) call restore_density_tracers(ms)
          call run_continuity_chain(grid, metrics, dyn, ct, hd, va, redi, varmix, ms, &
                                    dt_stage, therm_dt, therm_active, is_lagrangian, &
@@ -5669,8 +5669,8 @@ contains
    end subroutine rss_wall_zero_impl
 
    pure function carries_density(dyn, row) result(ok)
-      !! Whether T and S advance provisionally between the stages of this
-      !! step.  Not in a tracer window (`dt_tracer_advect_ratio > 1`), where
+      !! Whether the density tracers advance provisionally between the stages of
+      !! this step.  Not in a tracer window (`dt_tracer_advect_ratio > 1`), where
       !! they are held for several steps anyway.
       type(ocean_dyn_t), intent(in) :: dyn
       type(split_stage_t), intent(in) :: row
@@ -5679,15 +5679,13 @@ contains
    end function carries_density
 
    subroutine restore_density_tracers(ms)
-      !! Put the start-of-step temperature and salinity back.
+      !! Put the start-of-step values of the density tracers back.
       type(multilayer_state_t), intent(inout) :: ms
-      integer :: n, it, idx(2)
+      integer :: it
 
       if (.not. allocated(ms%tracers)) return
-      idx = [ms%idx_temperature, ms%idx_salinity]
-      do n = 1, 2
-         it = idx(n)
-         if (it <= 0) cycle
+      do it = 1, size(ms%tracers)
+         if (.not. ms%sets_density(it)) cycle
          call copy_field_3d(ms%tracers(it)%c0, ms%tracers(it)%c, size(ms%tracers(it)%c, 1), &
                             size(ms%tracers(it)%c, 2), size(ms%tracers(it)%c, 3))
       end do

@@ -15,6 +15,10 @@
 !! 1.64e-3 m2/s2 at day 30 with dt = 450 s.  The test therefore compares with
 !! that value at eight times the step, dt = 3600 s: `rk3` gives 1.14e-3, with
 !! T and S held fixed 4.0e-3, and `ssp_rk2`, which must be refused, 1.8e-2.
+!!
+!! Suspended ice sets the density too (`rdb_ocean_density_salinity`).  Water of
+!! uniform salinity with crystals must move exactly as water without them whose
+!! salinity is the density salinity, so the stages must carry the crystals.
 module test_ocean_rk3_sloping_layers
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_double, c_null_ptr, c_f_pointer
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -29,6 +33,24 @@ module test_ocean_rk3_sloping_layers
                             rdb_ocean_get_u_face_x_layer_ptr, &
                             rdb_ocean_get_v_face_y_layer_ptr
    use rdb_ocean_status, only: OCEAN_STATUS_OK
+   use rdb_grid, only: hgrid_t
+   use rdb_ocean_metrics, only: ocean_metrics_t
+   use ocean_test_metrics, only: make_cartesian_metrics, destroy_cartesian_metrics
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity_configure, density_salinity_cleanup
+   use rdb_continuity, only: continuity_t
+   use rdb_coriolis_adv, only: coriolis_adv_t
+   use rdb_eos, only: eos_t
+   use rdb_ocean_pressure_force, only: ocean_pressure_force_t
+   use rdb_ocean_horizontal_viscosity, only: ocean_horizontal_viscosity_t
+   use rdb_ocean_bottom_drag, only: ocean_bottom_drag_t
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
+   use rdb_ocean_vertical_advection, only: ocean_vertical_advection_t
+   use rdb_ocean_hdiff_tracer, only: ocean_hdiff_tracer_t
+   use rdb_ocean_vdiff, only: ocean_vdiff_t
+   use rdb_ocean_vmix, only: ocean_vmix_t
+   use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_LAGRANGIAN
+   use rdb_ocean_dyn, only: ocean_dyn_t, ocean_dyn_step_split, SPLIT_SCHEME_RK3
    use testdrive, only: error_type, check, new_unittest, unittest_type
    implicit none
    private
@@ -41,6 +63,9 @@ module test_ocean_rk3_sloping_layers
    real(wp), parameter :: KE_SMALL_DT = 1.6e-3_wp
       !! Mean kinetic energy (m2/s2) then, in the limit of small dt.
    real(wp), parameter :: MARGIN = 0.5_wp*KE_SMALL_DT
+   integer, parameter :: ICE_ON = 1, ICE_BAKED = 2, ICE_PASSIVE = 3
+      !! Crystals lighten the water; their effect put into the salinity instead;
+      !! crystals that density ignores.
    integer(c_int), parameter :: BATHY_DEPTH_POSITIVE_DOWN = 1_c_int
    real(wp), parameter :: STAIRCASE(8) = [100.0_wp, 100.0_wp, 250.0_wp, 250.0_wp, &
                                           500.0_wp, 800.0_wp, 1200.0_wp, 1600.0_wp]
@@ -52,6 +77,7 @@ contains
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
                   new_unittest("rk3_sloping_layers_stay_bounded", test_rk3), &
+                  new_unittest("rk3_carries_suspended_ice", test_rk3_crystals), &
                   new_unittest("ab3_sloping_layers_stay_bounded", test_ab3) &
                   ]
    end subroutine collect_ocean_rk3_sloping_layers_tests
@@ -253,6 +279,126 @@ contains
       if (allocated(error)) return
       call check(error, abs(ke - KE_SMALL_DT) > MARGIN, "the bound also accepts ssp_rk2")
    end subroutine test_rk3
+
+   subroutine run_crystals(scheme, mode, u, h)
+      !! Forty steps of 20 min in a closed basin whose layers start level, with
+      !! a density that varies along them.  Returns velocity and thickness.
+      integer, intent(in) :: scheme, mode
+      real(wp), allocatable, intent(out) :: u(:, :, :), h(:, :, :)
+      real(wp), parameter :: S0 = 30.0_wp, C_MAX = 2.0e-3_wp
+      type(hgrid_t) :: grid
+      type(ocean_metrics_t) :: metrics
+      type(multilayer_state_t) :: ms
+      type(continuity_t) :: ct
+      type(coriolis_adv_t) :: cor
+      type(ocean_pressure_force_t) :: pgf
+      type(ocean_horizontal_viscosity_t) :: hv
+      type(ocean_bottom_drag_t) :: bd
+      type(ocean_surface_stress_t) :: ss
+      type(ocean_vertical_advection_t) :: va
+      type(ocean_hdiff_tracer_t) :: hd
+      type(ocean_vdiff_t) :: vd
+      type(ocean_vmix_t) :: vmix
+      type(eos_t) :: eos
+      type(ocean_dyn_t) :: dyn
+      type(ocean_vcoord_t) :: vc
+      real(wp) :: g_ice
+      integer :: i, j, k, idx, step
+      integer, parameter :: N_LAYERS = 4
+
+      call grid%init(12, 8, 3, 5000.0_wp, 5000.0_wp)
+      ms%nz_ml = N_LAYERS
+      call ms%init(grid)
+      call ms%register_passive_tracer(grid, "frazil", "kg/kg", "Suspended ice", idx)
+      call ct%init(grid, nz_ml=N_LAYERS)
+      call cor%init(grid, nz_ml=N_LAYERS)
+      call pgf%init(grid, nz_ml=N_LAYERS)
+      call hv%init(grid, nz_ml=N_LAYERS)
+      call bd%init(grid, nz_ml=N_LAYERS)
+      call ss%init(grid, nz_ml=N_LAYERS)
+      call va%init(grid, nz_ml=N_LAYERS)
+      call hd%init(grid, nz_ml=N_LAYERS)
+      call vd%init(grid, nz_ml=N_LAYERS)
+      call vmix%init(grid, nz_ml=N_LAYERS)
+      call eos%init(grid)
+      call dyn%init(grid, nz_ml=N_LAYERS)
+      call vc%init(grid, nz_ml=N_LAYERS)
+      vc%coord_type = VCOORD_LAGRANGIAN
+      eos%beta_S = 0.78_wp
+      dyn%split_scheme = scheme
+      vmix%use_closure = .false.
+      vmix%use_kpp = .false.
+      call ss%set_wind_stress_const(0.0_wp, 0.0_wp)
+      call density_salinity_configure(ms, idx, eos, 917.0_wp)
+      g_ice = ms%buoyant_ice_g0 + ms%buoyant_ice_g1*S0
+      if (mode /= ICE_ON) ms%idx_buoyant_ice = 0
+
+      ms%h_layer = 50.0_wp
+      ms%tracers(ms%idx_temperature)%c = -1.0_wp
+      ms%tracers(ms%idx_salinity)%c = S0
+      do k = 1, N_LAYERS
+         do j = 1, grid%ny_total
+            do i = 1, grid%nx_total
+               ms%tracers(idx)%c(i, j, k) = C_MAX*(real(k, wp) + sin(0.7_wp*real(i, wp))*cos(0.5_wp*real(j, wp)))
+            end do
+         end do
+      end do
+      if (mode == ICE_BAKED) ms%tracers(ms%idx_salinity)%c = S0 - g_ice*ms%tracers(idx)%c
+      dyn%bt_work%bt_H_ref = 50.0_wp*real(N_LAYERS, wp)
+
+      call make_cartesian_metrics(metrics, grid, solid_walls=.true.)
+      !$acc enter data copyin(ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn)
+      call ms%enter_data(); call ct%enter_data(); call cor%enter_data()
+      call pgf%enter_data(); call hv%enter_data(); call bd%enter_data()
+      call ss%enter_data(); call va%enter_data(); call hd%enter_data()
+      call vd%enter_data(); call vmix%enter_data(); call dyn%enter_data()
+      call vc%enter_data()
+      do step = 1, 40
+         call ocean_dyn_step_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
+                                   va, hd, vd, vmix, ms, 1200.0_wp, 24, vcoord=vc)
+      end do
+      !$acc update self(ms%h_layer, ms%u_face_x_layer)
+      u = ms%u_face_x_layer
+      h = ms%h_layer
+      call density_salinity_cleanup()
+      call vc%exit_data()
+      call dyn%exit_data(); call vmix%exit_data(); call vd%exit_data()
+      call hd%exit_data(); call va%exit_data(); call ss%exit_data()
+      call bd%exit_data(); call hv%exit_data(); call pgf%exit_data()
+      call cor%exit_data(); call ct%exit_data(); call ms%exit_data()
+      !$acc exit data delete(ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn)
+      call destroy_cartesian_metrics(metrics)
+      call ms%destroy()
+   end subroutine run_crystals
+
+   subroutine check_crystals(error, scheme, name)
+      type(error_type), allocatable, intent(out) :: error
+      integer, intent(in) :: scheme
+      character(len=*), intent(in) :: name
+      real(wp), parameter :: TOL = sqrt(epsilon(1.0_wp))
+      real(wp), allocatable :: u_ice(:, :, :), h_ice(:, :, :), u_ref(:, :, :), h_ref(:, :, :), &
+                               u_off(:, :, :), h_off(:, :, :)
+      real(wp) :: scale, dev, dev_off
+
+      call run_crystals(scheme, ICE_ON, u_ice, h_ice)
+      call run_crystals(scheme, ICE_BAKED, u_ref, h_ref)
+      call run_crystals(scheme, ICE_PASSIVE, u_off, h_off)
+      scale = maxval(abs(u_ref))
+      dev = maxval(abs(u_ice - u_ref))/scale
+      dev_off = maxval(abs(u_off - u_ref))/scale
+      write (output_unit, '("  [crystals] ", a, ": max u ", es10.3, "  relative difference ", es10.3, "  passive ", es10.3)') &
+         name, scale, dev, dev_off
+      call check(error, all(ieee_is_finite(u_ice)) .and. all(ieee_is_finite(h_ice)), name//": crystals: not finite")
+      if (allocated(error)) return
+      call check(error, dev_off > 0.1_wp, name//": the crystals do not matter in this case")
+      if (allocated(error)) return
+      call check(error, dev <= TOL, name//": crystals and the same density from salt move the water differently")
+   end subroutine check_crystals
+
+   subroutine test_rk3_crystals(error)
+      type(error_type), allocatable, intent(out) :: error
+      call check_crystals(error, SPLIT_SCHEME_RK3, "rk3")
+   end subroutine test_rk3_crystals
 
    subroutine test_ab3(error)
       !! `ab3` steps T and S with the new velocity, like the thickness, so the

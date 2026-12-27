@@ -109,8 +109,9 @@ module rdb_split_stage_table
       logical :: tracers = .true.
          !! Tracer transport and thermodynamics act in this stage.
       logical :: carry_density = .false.
-         !! T and S advance from the start of the step in this stage too, so
-         !! that the next stage sees their density; the last stage redoes it.
+         !! T, S and any other density tracer advance from the start of the step
+         !! in this stage too, so that the next stage sees their density; the
+         !! last stage redoes it.
          !! Holding them instead amplifies waves whose buoyancy is advected
          !! along sloping layers, by (omega*dt)**2/4 per step.
       logical :: relax_tracers = .true.
