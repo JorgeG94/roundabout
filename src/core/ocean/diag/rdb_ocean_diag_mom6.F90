@@ -274,21 +274,18 @@ contains
       e5 = 0_int64
       e6 = 0_int64
       epoison = 0_int64
-      !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,epoison) &
-      !$acc&         private(val, d1, d2, d3, d4, d5, d6, dpoison) present(f, area, wet)
-      do j = ng + 1, ny - ng
-         do i = ng + 1, nx - ng
-            val = area(i, j)*wet(i, j)
-            if (weigh) val = val*f(i, j, 1)
-            call efp_decompose_impl(real(val, real64), d1, d2, d3, d4, d5, d6, dpoison)
-            e1 = e1 + d1
-            e2 = e2 + d2
-            e3 = e3 + d3
-            e4 = e4 + d4
-            e5 = e5 + d5
-            e6 = e6 + d6
-            epoison = epoison + dpoison
-         end do
+      do concurrent(j=ng + 1:ny - ng, i=ng + 1:nx - ng) local(val, d1, d2, d3, d4, d5, d6, dpoison) &
+         reduce(+:e1, e2, e3, e4, e5, e6, epoison)
+         val = area(i, j)*wet(i, j)
+         if (weigh) val = val*f(i, j, 1)
+         call efp_decompose_impl(real(val, real64), d1, d2, d3, d4, d5, d6, dpoison)
+         e1 = e1 + d1
+         e2 = e2 + d2
+         e3 = e3 + d3
+         e4 = e4 + d4
+         e5 = e5 + d5
+         e6 = e6 + d6
+         epoison = epoison + dpoison
       end do
       bins = [e1, e2, e3, e4, e5, e6]
       call efp_carry(bins)
