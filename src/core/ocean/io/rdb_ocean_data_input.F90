@@ -1585,7 +1585,10 @@ contains
          ! STATIC field before anything is device-mapped (`update device` on an unmapped array is
          ! undefined).
          if (n0 /= fld%rec0) then
-            if (fld%multifile) then
+            if (n0 == fld%rec1) then
+               ! The bracket moved on by one record: its old upper record is the new lower one.
+               fld%f0 = fld%f1
+            else if (fld%multifile) then
                call data_input_read_slab_multifile_impl(fld, n0, into_f1=.false.)
             else
                call data_input_read_slab_impl(fld, n0, into_f1=.false.)
