@@ -156,6 +156,8 @@ contains
       type(ice_evp_c_const_t) :: k
       type(ice_err_summary_t) :: summ
       logical :: do_fast, do_force
+      logical :: queued
+         !! The subcycle leaves its kernels on async queue 1 instead of waiting after each group.
       integer :: nx, ny, nz, ng, is, ie, js, je, ksub
       integer :: gi0, gj0, gnx, gny
       integer(int64) :: n_fatal_loc, n_fatal_glob
@@ -237,6 +239,9 @@ contains
       if (do_fast) call ice_fast_hold(fast, ice%dync%w, ice%u_ice, ice%v_ice, cm%hm, cm%tarea)
       call refresh_velocity(ice%u_ice, ice%v_ice)
       call ice_evp_c_copy_faces(nx, ny, ice%u_ice, ice%v_ice, ice%dync%w%u2, ice%dync%w%v2)
+      ! The subcycle's kernels and ghost fills share async queue 1 and only the MPI sends wait for
+      ! it, unless a kernel that is not on that queue (landfast force, open edges) runs in between.
+      queued = .not. (do_force .or. open_edge)
       call profiler_start("ice_evp_loop")
       do ksub = 1, k%ndte
          if (mod(ksub, 2) == 1) then
@@ -249,7 +254,7 @@ contains
                                    cm%earear, cm%narear, cm%ratiodxN, &
                                    cm%ratiodxNr, cm%ratiodyE, cm%ratiodyEr, &
                                    cm%epm, cm%npm, cm%uvm, cm%hm, &
-                                   ice%dync%uocnE, ice%dync%vocnE, ice%dync%uocnN, ice%dync%vocnN)
+                                   ice%dync%uocnE, ice%dync%vocnE, ice%dync%uocnN, ice%dync%vocnN, no_wait=queued)
             if (do_force) then
                call ice_fast_subcycle(fast, ice%dync%w, k, ice%u_ice, ice%v_ice, ice%dync%w%u2, ice%dync%w%v2, &
                                       cm%earea, cm%narea, ice%dync%uocnE, ice%dync%vocnE, ice%dync%uocnN, &
@@ -257,7 +262,7 @@ contains
             end if
             call profiler_stop("ice_evp_kernels")
             call profiler_start("ice_evp_halo")
-            call refresh_velocity(ice%dync%w%u2, ice%dync%w%v2)
+            call refresh_velocity(ice%dync%w%u2, ice%dync%w%v2, no_wait=queued)
             call profiler_stop("ice_evp_halo")
          else
             call profiler_start("ice_evp_kernels")
@@ -269,7 +274,7 @@ contains
                                    cm%earear, cm%narear, cm%ratiodxN, &
                                    cm%ratiodxNr, cm%ratiodyE, cm%ratiodyEr, &
                                    cm%epm, cm%npm, cm%uvm, cm%hm, &
-                                   ice%dync%uocnE, ice%dync%vocnE, ice%dync%uocnN, ice%dync%vocnN)
+                                   ice%dync%uocnE, ice%dync%vocnE, ice%dync%uocnN, ice%dync%vocnN, no_wait=queued)
             if (do_force) then
                call ice_fast_subcycle(fast, ice%dync%w, k, ice%dync%w%u2, ice%dync%w%v2, ice%u_ice, ice%v_ice, &
                                       cm%earea, cm%narea, ice%dync%uocnE, ice%dync%vocnE, ice%dync%uocnN, &
@@ -277,10 +282,11 @@ contains
             end if
             call profiler_stop("ice_evp_kernels")
             call profiler_start("ice_evp_halo")
-            call refresh_velocity(ice%u_ice, ice%v_ice)
+            call refresh_velocity(ice%u_ice, ice%v_ice, no_wait=queued)
             call profiler_stop("ice_evp_halo")
          end if
       end do
+      !$acc wait(1)
       call profiler_stop("ice_evp_loop")
       if (odd) call ice_evp_c_copy_faces(nx, ny, ice%dync%w%u2, ice%dync%w%v2, ice%u_ice, ice%v_ice)
       call ice_evp_c_average(ice%dync%w, nx, ny, is, ie, js, je, ice%u_ice, ice%v_ice, cm%earea, &
@@ -359,16 +365,18 @@ contains
 
    contains
 
-      subroutine refresh_velocity(u, v)
+      subroutine refresh_velocity(u, v, no_wait)
          !! The seam refresh of a velocity iterate, with the open edges (`rdb_ice_obc`) when there are any.
          real(wp), intent(inout) :: u(nx + 1, ny), v(nx, ny + 1)
+         logical, intent(in), optional :: no_wait
+            !! See `ice_halo_faces`; only without open edges.
 
          if (open_edge) then
             call ice_obc_edge_faces(grid, bc, cm%epm, cm%npm, u, v)
             call ice_obc_inflow_faces(grid, bc, k%rhow*k%cw, cm%epm, cm%npm, ice%dync%w%imask, ice%tau_a_x, &
                                       ice%tau_a_y, ice%dync%uocnE, ice%dync%vocnN, u, v)
          end if
-         call ice_halo_faces(grid, bc, u, v)
+         call ice_halo_faces(grid, bc, u, v, no_wait=no_wait)
          if (open_edge) call ice_obc_ghost_faces(grid, bc, u, v)
       end subroutine refresh_velocity
 

@@ -24,7 +24,7 @@ module rdb_ocean_fold_apply
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_fold, only: fold_north_centre, fold_north_u_face, &
-                             fold_north_v_face, fold_north_corner
+                             fold_north_v_face, fold_north_corner, fold_north_face_pair_2d
    use rdb_ocean_fold_exchange, only: ocean_fold_is_distributed, ocean_fold_begin, &
                                       ocean_fold_pack, ocean_fold_exchange, &
                                       ocean_fold_exchange_post, ocean_fold_exchange_wait, &
@@ -322,8 +322,8 @@ contains
          return
       end if
 
-      call fold_north_u_face(u, nxt + 1, nyt, grid%nx_phys, grid%ny_phys, grid%nghost, negate=neg)
-      call fold_north_v_face(v, nxt, nyt + 1, grid%nx_phys, grid%ny_phys, grid%nghost, negate=neg)
+      call fold_north_face_pair_2d(u, v, nxt, nyt, grid%nx_phys, grid%ny_phys, grid%nghost, neg)
+      !$acc wait(1)
    end subroutine ocean_fold_wrap_face_pair
 
    subroutine ocean_fold_face_pair_begin(grid, bc, u, v, device_resident)
@@ -356,7 +356,7 @@ contains
       call profiler_stop("facepair_fold_pack")
    end subroutine ocean_fold_face_pair_begin
 
-   subroutine ocean_fold_face_pair_finish(grid, bc, u, v, device_resident, negate)
+   subroutine ocean_fold_face_pair_finish(grid, bc, u, v, device_resident, negate, no_wait)
       !! Second half (see `ocean_fold_face_pair_begin`): wait for the posted fold messages and unpack
       !! them, or run the local fold kernels when the fold is not distributed.  Call after the pair's
       !! neighbour exchange + periodic wrap, exactly where `ocean_fold_wrap_face_pair` was called.
@@ -370,6 +370,8 @@ contains
          !! `.false.` for host-side calls.
       logical, intent(in), optional :: negate
          !! `.true.` (default) = true-vector pair; `.false.` = scalar pair.
+      logical, intent(in), optional :: no_wait
+         !! `.true.` leaves a LOCAL fold queued on async(1); the caller must `!$acc wait(1)`.
       integer :: nxt, nyt
       logical :: neg
 
@@ -389,8 +391,11 @@ contains
          call profiler_stop("facepair_fold_unpack")
          return
       end if
-      call fold_north_u_face(u, nxt + 1, nyt, grid%nx_phys, grid%ny_phys, grid%nghost, negate=neg)
-      call fold_north_v_face(v, nxt, nyt + 1, grid%nx_phys, grid%ny_phys, grid%nghost, negate=neg)
+      call fold_north_face_pair_2d(u, v, nxt, nyt, grid%nx_phys, grid%ny_phys, grid%nghost, neg)
+      if (present(no_wait)) then
+         if (no_wait) return
+      end if
+      !$acc wait(1)
    end subroutine ocean_fold_face_pair_finish
 
    subroutine ocean_fold_wrap_visc_rem(grid, bc, visc_rem_u, visc_rem_v, device_resident)
