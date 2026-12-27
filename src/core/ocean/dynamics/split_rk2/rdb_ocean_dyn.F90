@@ -54,7 +54,7 @@ module rdb_ocean_dyn
                                     ocean_bottom_drag_apply_tendencies, &
                                     ocean_channel_drag_compute_tendencies, &
                                     ocean_channel_drag_apply_tendencies
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, OBC_SPONGE, &
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, OBC_SPONGE, OBC_PERIODIC, OBC_TRIPOLAR_FOLD, &
                                        ocean_bc_outer_face_tag
    use rdb_ocean_bt_budget_probe, only: print_bt_budget
    use rdb_ocean_bt_wide, only: bt_wide_t, bt_wide_substep
@@ -946,18 +946,24 @@ contains
          !! Tidal-mixing interior closure slot.  Absent or
          !! `enable=.false.` preserves the historical path bit-identically.
       type(ocean_bc_state_t), intent(in), optional :: bc
-         !! Boundary state — forwarded ONLY to the windowed tracer-advect
-         !! drain so its single-rank periodic-x / north-fold seam wraps
-         !! fire for periodic unsplit runs at `dt_tracer_advect_ratio > 1`.
-         !! Absent ⇒ wall seams (the historical unsplit default); ratio = 1
-         !! never drains so this is inert there (bit-identical).
+         !! Boundary state: periodic edges, the north fold and the rank seams
+         !! (`has_*`), through `unsplit_edges`.  Open, clamped and sponge edges
+         !! are walls on this path.  Absent ⇒ a closed single-rank domain.
       real(wp), intent(in), optional :: t
          !! Model time (s) since run start, used to evaluate the ideal-age
          !! vintage-mode surface value (PR-7).  Mirrors the split driver's
          !! `t` dummy (`ocean_dyn_step_split`).  Absent ⇒ `t = 0`.
 
+      type(ocean_bc_state_t) :: edges
+         !! What the stages see of `bc`; see `unsplit_edges`.
       integer :: it
       real(wp) :: t_now
+
+      call unsplit_edges(edges, bc)
+
+      ! Every seam ghost (MPI, periodic, fold) is refreshed here, before each
+      ! later stage-level reader of ghosts, and at the end of the step.
+      call refresh_state_ghosts(grid, ms, edges)
 
       ! ---- Save u^n into the *_0 buffers ----
       call save_state(ms)
@@ -982,14 +988,16 @@ contains
 
       ! ---- Stage 1: tendencies at u^n, FE step -> u^(1) ----
       call run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, &
-                     vd, vmix, ms, dt, 1, sf=sf, geo=geo, lateral_mix=lateral_mix, &
+                     vd, vmix, ms, dt, 1, edges, sf=sf, geo=geo, lateral_mix=lateral_mix, &
                      epbl=epbl, kshear=kshear, slopes=slopes, vmix_tidal=vmix_tidal, td=td, &
                      cav=cav, &
                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
 
+      call refresh_state_ghosts(grid, ms, edges)
+
       ! ---- Stage 2: tendencies at u^(1), FE step -> u^(1) + dt*L(u^(1)) ----
       call run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, &
-                     vd, vmix, ms, dt, 2, sf=sf, geo=geo, lateral_mix=lateral_mix, &
+                     vd, vmix, ms, dt, 2, edges, sf=sf, geo=geo, lateral_mix=lateral_mix, &
                      epbl=epbl, kshear=kshear, slopes=slopes, vmix_tidal=vmix_tidal, td=td, &
                      cav=cav, &
                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
@@ -1052,10 +1060,12 @@ contains
                                                                       dyn%ideal_age_sfc_growth_rate, t_now))
       end if
 
+      call refresh_state_ghosts(grid, ms, edges)
+
       dyn%outer_step_count = dyn%outer_step_count + 1
    end subroutine ocean_dyn_step
 
-   subroutine run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, stage, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, td, cav, &
+   subroutine run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, stage, edges, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, td, cav, &
                         ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
       !! One FE stage of the multilayer step, in order:
       !!   1. EOS: rho_layer <- linear(T, S).
@@ -1108,6 +1118,9 @@ contains
       real(wp), intent(in) :: dt
       integer, intent(in) :: stage
          !! RK2 stage (1 or 2); see vmix_apply_in_stage.
+      type(ocean_bc_state_t), intent(in) :: edges
+         !! Edge tags and `has_*` of this tile, from `unsplit_edges`.  Without
+         !! them continuity and tracer diffusion close every tile edge as a wall.
       type(ocean_surface_flux_t), intent(in), optional :: sf
       type(ocean_geothermal_t), intent(in), optional :: geo
          !! Geothermal bottom-heat-flux slot.  See `ocean_dyn_step`.
@@ -1184,12 +1197,15 @@ contains
       !   ratio  > 1: TR_MODE_ACCUMULATE advances h and accumulates 0.5*mass_flux*dt
       !     into ct%uhtr/vhtr per RK2 stage (c frozen); `ocean_dyn_step` drains them.
       if (dyn%dt_tracer_advect_ratio <= 1) then
-         call continuity_tracer_step_split(grid, metrics, ct, ms, dt)
+         call continuity_tracer_step_split(grid, metrics, ct, ms, dt, bc=edges)
       else
-         call continuity_tracer_step_split(grid, metrics, ct, ms, dt, &
+         call continuity_tracer_step_split(grid, metrics, ct, ms, dt, bc=edges, &
                                            tracer_mode=TR_MODE_ACCUMULATE)
       end if
-      call tracer_hdiff(grid, metrics, hd, ms, therm_dt, active=therm_active)
+      ! Continuity advanced the ghost columns from this tile's own fluxes; the
+      ! diffusion stencil needs their owners' values.
+      call refresh_state_ghosts(grid, ms, edges)
+      call tracer_hdiff(grid, metrics, hd, ms, therm_dt, active=therm_active, bc=edges)
       ! Mass budget: flux_h_layer now holds the total horizontal divergence
       ! (the same field compute_w_from_continuity reads).  Accumulate the
       ! boundary mass outflux for this RK2 stage (weight 0.5, since rk2_average
@@ -1259,6 +1275,10 @@ contains
       ! `ocean_dyn_step` (a per-stage reset is halved by the RK2 average).
       call ocean_ideal_age_apply(grid, ms, therm_dt, active=dyn%is_thermo_step())
 
+      !$acc wait(1)
+      ! The slopes and the mixing closures read ghost columns (a face averages
+      ! its two cells' `kv`), and the tendencies just applied are not valid there.
+      call refresh_state_ghosts(grid, ms, edges)
       ! Isopycnal-slope diagnostics — purely diagnostic, refreshed at
       ! thermo cadence (same gate as the lateral closures it feeds).
       ! No-op when absent / disabled (bit-identical).
@@ -1268,7 +1288,6 @@ contains
          end if
       end if
 
-      !$acc wait(1)
       ! No `bt_work` here: the unsplit path has no BT correction, so visc_rem has no
       ! consumer.  Top-drag fold arrays are passed as ARRAYS, not the slot, because an
       ! absent optional derived-type dummy cannot be dereferenced.
@@ -1291,6 +1310,51 @@ contains
                                   ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
       end if
    end subroutine run_stage
+
+   pure subroutine unsplit_edges(edges, bc)
+      !! Boundary state for the unsplit stages: `bc`'s periodic edges, north fold
+      !! and `has_*` flags, every other edge a wall.  The unsplit path has no
+      !! open-edge ghost fill and no barotropic mode to radiate through, so an
+      !! open, clamped or sponge edge stays closed rather than half applied.
+      type(ocean_bc_state_t), intent(out) :: edges
+      type(ocean_bc_state_t), intent(in), optional :: bc
+         !! Absent ⇒ the defaults: walls all round, no rank seam.
+
+      if (.not. present(bc)) return
+      edges%is_init = bc%is_init
+      edges%has_west = bc%has_west
+      edges%has_east = bc%has_east
+      edges%has_south = bc%has_south
+      edges%has_north = bc%has_north
+      edges%periodic_x = bc%periodic_x
+      edges%periodic_y = bc%periodic_y
+      edges%north_fold = bc%north_fold
+      edges%west%bc_type = closed_unless_seam(bc%west%bc_type)
+      edges%east%bc_type = closed_unless_seam(bc%east%bc_type)
+      edges%south%bc_type = closed_unless_seam(bc%south%bc_type)
+      edges%north%bc_type = closed_unless_seam(bc%north%bc_type)
+   end subroutine unsplit_edges
+
+   pure integer function closed_unless_seam(bc_type) result(tag)
+      !! `bc_type` for a periodic or tripolar-fold edge, `OBC_WALL` otherwise.
+      integer, intent(in) :: bc_type
+      tag = OBC_WALL
+      if (bc_type == OBC_PERIODIC .or. bc_type == OBC_TRIPOLAR_FOLD) tag = bc_type
+   end function closed_unless_seam
+
+   subroutine refresh_state_ghosts(grid, ms, bc)
+      !! Re-fill the seam ghosts of `h_layer`, the layer velocities and every
+      !! tracer from their owners: MPI exchange, periodic wrap, then north fold.
+      !! Collective when decomposed; a no-op on a closed single-rank domain.
+      type(hgrid_t), intent(in) :: grid
+      type(multilayer_state_t), intent(inout) :: ms
+      type(ocean_bc_state_t), intent(in) :: bc
+
+      call ocean_halo_exchange_ml_state(ms)
+      call ocean_periodic_wrap_state(grid, bc, ms, skip_x=ocean_halo_is_decomposed_x(), &
+                                     skip_y=ocean_halo_is_decomposed_y())
+      call ocean_fold_wrap_state(grid, bc, ms)
+   end subroutine refresh_state_ghosts
 
    subroutine apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, therm_active, wl)
       !! The two cell-centred surface kernels that bypass the assembler's `Q_heat` /
