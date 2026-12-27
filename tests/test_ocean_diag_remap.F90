@@ -767,7 +767,7 @@ contains
    end subroutine test_density_face_conserves
 
    subroutine test_flat_matches_column(error)
-      !! The flat thread-per-target-cell kernel (the default for PCM / PLM /
+      !! The flat column-walk kernel (the default for PCM / PLM /
       !! PPM) against the per-column `remap_column` kernel it replaced, on
       !! columns that exercise every branch: vanished bed fillers, a
       !! vanished layer mid-column, an all-vanished (land) column, a

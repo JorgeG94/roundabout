@@ -118,7 +118,7 @@ module rdb_ocean_diag_fills
        !! cells read 0.
 
    logical, save :: diag_remap_flat = .true.
-       !! Route the PCM / PLM / PPM diagnostic remap through the flat, thread-per-target-cell
+       !! Route the PCM / PLM / PPM diagnostic remap through the flat column-walk
        !! kernel (`remap_overlap_flat_impl`). `.false.` forces the per-column
        !! `remap_column` kernel for every scheme, the reference the flat kernel is gated against
        !! (`set_diag_remap_flat`; test hook, no input knob).
@@ -2512,7 +2512,7 @@ contains
    subroutine remap_layer_to_vcoord(coord_type, h_layer, levels, layer_buf, output_buf, &
                                     is_extensive)
       !! Host-side dispatch of the conservative layer→output-coordinate
-      !! remap.  PCM / PLM / PPM go through the flat thread-per-target-cell
+      !! remap.  PCM / PLM / PPM go through the flat column-walk
       !! kernel (`remap_overlap_flat_impl`); PPM_H4, a column of
       !! fewer than three work layers, mismatched buffer shapes and
       !! `set_diag_remap_flat(.false.)` take the per-column
@@ -2596,8 +2596,8 @@ contains
                                                zo, zn, dzn)
       !! Interface depths of a depth-type output grid, for `remap_overlap_flat_impl`: together they
       !! have the contract of `remap_layer_to_vcoord_impl` (source masking, target clipping, padding
-      !! to `n = max(nz, nz_out)`, missing-value rules; read that docstring), as one thread per
-      !! column here and one per target cell there. The depths depend on the thickness and the levels
+      !! to `n = max(nz, nz_out)`, missing-value rules; read that docstring), without its
+      !! column workspace. The depths depend on the thickness and the levels
       !! only, so fields on one grid can share them. **Equivalence:** identical, except a target
       !! cell clipped at the column bottom may differ by an ulp (gate: `test_ocean_diag_remap`, flat
       !! vs column).
@@ -2655,10 +2655,13 @@ contains
 
    pure subroutine remap_overlap_flat_impl(nx, ny, nz, nz_out, n, h_layer, layer_buf, output_buf, &
                                            is_extensive, method, mask_vanished, missing, zo, zn, dzn)
-      !! Overlap integral of the flat remaps, one thread per target cell: bisects for the first
-      !! source cell a target reaches, then integrates each reconstruction (PCM / PLM / PPM) in the
-      !! order of `remap_column_{pcm,plm,ppm}`.  Shared by the depth and the density outputs.
+      !! Overlap integral of the flat remaps (PCM / PLM / PPM), one thread per column.  Source cells
+      !! and targets are both ordered top-down, so one walk down the column meets every overlapping
+      !! pair: a source value is read once and a cell reconstructed once, whatever the number of
+      !! targets it reaches.  Each target sums its pairs in the order of
+      !! `remap_column_{pcm,plm,ppm}`.  Shared by the depth and the density outputs.
       integer, intent(in)    :: nx, ny, nz, nz_out, n
+         !! `n >= 3`.
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
       real(wp), intent(in)    :: layer_buf(nx, ny, nz)
       real(wp), intent(inout) :: output_buf(nx, ny, nz_out)
@@ -2667,150 +2670,169 @@ contains
       logical, intent(in)    :: mask_vanished
       real(wp), intent(in)    :: missing
       real(wp), intent(in)    :: zo(nx, ny, n)
-         !! Source interface below work layer `k` (top-down).
+         !! Source interface below work layer `k` (top-down, not decreasing).
       real(wp), intent(in)    :: zn(nx, ny, nz_out)
-         !! Target interface below output cell `m`.
+         !! Target interface below output cell `m` (not decreasing).
       real(wp), intent(in)    :: dzn(nx, ny, nz_out)
          !! Target thickness.
-      integer :: i, j, m, ko, lo, hi, mid
-      real(wp) :: dz
-      real(wp) :: zn_lo, zn_hi, zo_lo, zo_hi, z_lo, z_hi, overlap, integral, dzo
-      real(wp) :: xi_lo, xi_hi, qm2, qm1, q0, qp1, qp2, e_l, e_r, q_l, q_r, q_6
-      real(wp) :: q_min, q_max, dq, dq_l, dq_r, slope, qn
+      integer :: i, j, m, ko
+      real(wp) :: dz, zn_lo, zn_hi, zo_lo, zo_hi, overlap, integral, dzo, qn
+      real(wp) :: xi_lo, xi_hi, qm2, qm1, q0, qp1, qp2, q_l, q_r, q_6, slope
 
-      do concurrent(j=1:ny, m=1:nz_out, i=1:nx) &
-         local(ko, lo, hi, mid, dz, zn_lo, zn_hi, zo_lo, zo_hi, z_lo, z_hi, overlap, integral, &
-               dzo, xi_lo, xi_hi, qm2, qm1, q0, qp1, qp2, e_l, e_r, q_l, q_r, q_6, q_min, &
-               q_max, dq, dq_l, dq_r, slope, qn)
-         dz = dzn(i, j, m)
-         qn = 0.0_wp
-         if (dz > 0.0_wp) then
+      do concurrent(j=1:ny, i=1:nx) &
+         local(m, ko, dz, zn_lo, zn_hi, zo_lo, zo_hi, overlap, integral, dzo, qn, &
+               xi_lo, xi_hi, qm2, qm1, q0, qp1, qp2, q_l, q_r, q_6, slope)
+         ! Above the first source cell; the walk below steps into it.
+         ko = 0
+         zo_lo = 0.0_wp
+         zo_hi = 0.0_wp
+         dzo = 0.0_wp
+         qm2 = 0.0_wp
+         qm1 = 0.0_wp
+         q0 = 0.0_wp
+         qp1 = diag_remap_src_q(nx, ny, nz, i, j, 1, h_layer, layer_buf, is_extensive)
+         qp2 = diag_remap_src_q(nx, ny, nz, i, j, 2, h_layer, layer_buf, is_extensive)
+         q_l = 0.0_wp
+         q_r = 0.0_wp
+         q_6 = 0.0_wp
+         slope = 0.0_wp
+         zn_hi = 0.0_wp
+         do m = 1, nz_out
+            dz = dzn(i, j, m)
+            zn_lo = zn_hi
             zn_hi = zn(i, j, m)
-            zn_lo = 0.0_wp
-            if (m > 1) zn_lo = zn(i, j, m - 1)
-            ! First source cell reaching below the target's top: the smallest
-            ! ko with zo(ko) > zn_lo (n+1 if none).  Everything above it has a
-            ! non-positive overlap, which `remap_column` skips too.
-            lo = 0
-            hi = n + 1
-            do while (hi - lo > 1)
-               mid = (lo + hi)/2
-               if (zo(i, j, mid) > zn_lo) then
-                  hi = mid
-               else
-                  lo = mid
-               end if
-            end do
-            integral = 0.0_wp
-            do ko = hi, n
-               zo_hi = zo(i, j, ko)
-               zo_lo = 0.0_wp
-               if (ko > 1) zo_lo = zo(i, j, ko - 1)
-               z_lo = max(zn_lo, zo_lo)
-               z_hi = min(zn_hi, zo_hi)
-               overlap = z_hi - z_lo
-               if (overlap <= 0.0_wp) then
-                  if (zo_hi > zn_hi) exit
-                  cycle
-               end if
-               dzo = 0.0_wp
-               if (ko <= nz) then
-                  dzo = h_layer(i, j, nz - ko + 1)
-                  if (.not. rdb_vl_is_live(dzo)) dzo = 0.0_wp
-               end if
-               q0 = diag_remap_src_q(nx, ny, nz, i, j, ko, h_layer, layer_buf, is_extensive)
-               if (method == REMAP_PCM .or. .not. dzo > 0.0_wp) then
-                  integral = integral + q0*overlap
-                  cycle
-               end if
-               xi_lo = (z_lo - zo_lo)/dzo
-               xi_hi = (z_hi - zo_lo)/dzo
-               qm1 = q0
-               qp1 = q0
-               if (ko > 1) qm1 = diag_remap_src_q(nx, ny, nz, i, j, ko - 1, h_layer, &
-                                                  layer_buf, is_extensive)
-               if (ko < n) qp1 = diag_remap_src_q(nx, ny, nz, i, j, ko + 1, h_layer, &
-                                                  layer_buf, is_extensive)
-               if (method == REMAP_PLM) then
-                  ! minmod half-difference; the two end cells are PCM
-                  slope = 0.0_wp
-                  if (ko > 1 .and. ko < n) then
-                     dq_l = q0 - qm1
-                     dq_r = qp1 - q0
-                     if (dq_l*dq_r > 0.0_wp) then
-                        slope = 0.5_wp*sign(min(abs(dq_l), abs(dq_r)), dq_l)
+            qn = 0.0_wp
+            if (dz > 0.0_wp) then
+               integral = 0.0_wp
+               do
+                  ! ---- source cell ko inside target m ----
+                  if (zo_hi > zn_lo) then
+                     overlap = min(zn_hi, zo_hi) - max(zn_lo, zo_lo)
+                     if (overlap > 0.0_wp) then
+                        if (method == REMAP_PCM .or. .not. dzo > 0.0_wp) then
+                           integral = integral + q0*overlap
+                        else
+                           xi_lo = (max(zn_lo, zo_lo) - zo_lo)/dzo
+                           xi_hi = (min(zn_hi, zo_hi) - zo_lo)/dzo
+                           if (method == REMAP_PLM) then
+                              integral = integral + overlap*(q0 + slope*(xi_lo + xi_hi - 1.0_wp))
+                           else
+                              integral = integral + dzo*( &
+                                         (xi_hi - xi_lo)*q_l &
+                                         + 0.5_wp*(xi_hi*xi_hi - xi_lo*xi_lo)*(q_r - q_l + q_6) &
+                                         - (xi_hi*xi_hi*xi_hi - xi_lo*xi_lo*xi_lo)*q_6/3.0_wp)
+                           end if
+                        end if
+                     end if
+                     if (zo_hi > zn_hi) exit   ! the cell goes on into the next target
+                  end if
+                  if (ko == n) exit
+                  ! ---- step down to the next source cell ----
+                  ko = ko + 1
+                  zo_lo = zo_hi
+                  zo_hi = zo(i, j, ko)
+                  dzo = 0.0_wp
+                  if (ko <= nz) then
+                     dzo = h_layer(i, j, nz - ko + 1)
+                     if (.not. rdb_vl_is_live(dzo)) dzo = 0.0_wp
+                  end if
+                  qm2 = qm1
+                  qm1 = q0
+                  q0 = qp1
+                  qp1 = qp2
+                  qp2 = diag_remap_src_q(nx, ny, nz, i, j, ko + 2, h_layer, layer_buf, is_extensive)
+                  if (dzo > 0.0_wp) then
+                     if (method == REMAP_PLM) then
+                        slope = diag_plm_slope(ko, n, qm1, q0, qp1)
+                     else if (method == REMAP_PPM) then
+                        call diag_ppm_edges(ko, n, qm2, qm1, q0, qp1, qp2, q_l, q_r, q_6)
                      end if
                   end if
-                  integral = integral + overlap*(q0 + slope*(xi_lo + xi_hi - 1.0_wp))
-                  cycle
-               end if
-               ! ---- PPM: unlimited edges.  Edge k|k+1 is the two-cell mean
-               ! at k = 1 and k = n-1, the 4th-order (7/12, -1/12) value
-               ! elsewhere; the column ends are PCM. ----
-               if (ko == 1) then
-                  e_l = q0
-               else if (ko == 2 .or. ko == n) then
-                  e_l = 0.5_wp*(qm1 + q0)
-               else
-                  qm2 = diag_remap_src_q(nx, ny, nz, i, j, ko - 2, h_layer, layer_buf, &
-                                         is_extensive)
-                  e_l = (7.0_wp/12.0_wp)*(qm1 + q0) - (1.0_wp/12.0_wp)*(qm2 + qp1)
-               end if
-               if (ko == n) then
-                  e_r = q0
-               else if (ko == 1 .or. ko == n - 1) then
-                  e_r = 0.5_wp*(q0 + qp1)
-               else
-                  qp2 = diag_remap_src_q(nx, ny, nz, i, j, ko + 2, h_layer, layer_buf, &
-                                         is_extensive)
-                  e_r = (7.0_wp/12.0_wp)*(q0 + qp1) - (1.0_wp/12.0_wp)*(qm1 + qp2)
-               end if
-               ! ---- Colella-Woodward monotonicity limiting ----
-               q_min = q0
-               q_max = q0
-               if (ko > 1) then
-                  q_min = min(q_min, qm1)
-                  q_max = max(q_max, qm1)
-               end if
-               if (ko < n) then
-                  q_min = min(q_min, qp1)
-                  q_max = max(q_max, qp1)
-               end if
-               q_l = max(q_min, min(q_max, e_l))
-               q_r = max(q_min, min(q_max, e_r))
-               dq = q_r - q_l
-               dq_l = q0 - q_l
-               dq_r = q_r - q0
-               if (dq_l*dq_r <= 0.0_wp) then
-                  q_l = q0
-                  q_r = q0
-               else
-                  q_6 = 6.0_wp*q0 - 3.0_wp*(q_l + q_r)
-                  if (abs(q_6) > abs(dq)) then
-                     if (q_6*dq > 0.0_wp) then
-                        q_l = 3.0_wp*q0 - 2.0_wp*q_r
-                     else
-                        q_r = 3.0_wp*q0 - 2.0_wp*q_l
-                     end if
-                  end if
-               end if
-               q_6 = 6.0_wp*q0 - 3.0_wp*(q_l + q_r)
-               integral = integral + dzo*( &
-                          (xi_hi - xi_lo)*q_l &
-                          + 0.5_wp*(xi_hi*xi_hi - xi_lo*xi_lo)*(q_r - q_l + q_6) &
-                          - (xi_hi*xi_hi*xi_hi - xi_lo*xi_lo*xi_lo)*q_6/3.0_wp)
-            end do
-            qn = integral/dz
-         end if
-         if (mask_vanished .and. dz <= VANISHED_TARGET_FLOOR) then
-            output_buf(i, j, m) = missing
-         else if (is_extensive) then
-            output_buf(i, j, m) = qn*dz
-         else
-            output_buf(i, j, m) = qn
-         end if
+               end do
+               qn = integral/dz
+            end if
+            if (mask_vanished .and. dz <= VANISHED_TARGET_FLOOR) then
+               output_buf(i, j, m) = missing
+            else if (is_extensive) then
+               output_buf(i, j, m) = qn*dz
+            else
+               output_buf(i, j, m) = qn
+            end if
+         end do
       end do
    end subroutine remap_overlap_flat_impl
+
+   pure function diag_plm_slope(ko, n, qm1, q0, qp1) result(slope)
+      !$acc routine seq
+      !! Minmod half-difference of source cell `ko` of `n`; the two end cells are PCM.
+      integer, value :: ko, n
+      real(wp), value :: qm1, q0, qp1
+      real(wp) :: slope, dq_l, dq_r
+      slope = 0.0_wp
+      if (ko > 1 .and. ko < n) then
+         dq_l = q0 - qm1
+         dq_r = qp1 - q0
+         if (dq_l*dq_r > 0.0_wp) then
+            slope = 0.5_wp*sign(min(abs(dq_l), abs(dq_r)), dq_l)
+         end if
+      end if
+   end function diag_plm_slope
+
+   pure subroutine diag_ppm_edges(ko, n, qm2, qm1, q0, qp1, qp2, q_l, q_r, q_6)
+      !$acc routine seq
+      !! Limited PPM parabola of source cell `ko` of `n` from its five-cell stencil: edge values
+      !! `q_l`, `q_r` and curvature `q_6`.  A neighbour outside `1..n` is not used.
+      integer, value :: ko, n
+      real(wp), value :: qm2, qm1, q0, qp1, qp2
+      real(wp), intent(out) :: q_l, q_r, q_6
+      real(wp) :: e_l, e_r, q_min, q_max, dq, dq_l, dq_r
+      ! ---- unlimited edges.  Edge k|k+1 is the two-cell mean at k = 1 and k = n-1, the 4th-order
+      ! (7/12, -1/12) value elsewhere; the column ends are PCM. ----
+      if (ko == 1) then
+         e_l = q0
+      else if (ko == 2 .or. ko == n) then
+         e_l = 0.5_wp*(qm1 + q0)
+      else
+         e_l = (7.0_wp/12.0_wp)*(qm1 + q0) - (1.0_wp/12.0_wp)*(qm2 + qp1)
+      end if
+      if (ko == n) then
+         e_r = q0
+      else if (ko == 1 .or. ko == n - 1) then
+         e_r = 0.5_wp*(q0 + qp1)
+      else
+         e_r = (7.0_wp/12.0_wp)*(q0 + qp1) - (1.0_wp/12.0_wp)*(qm1 + qp2)
+      end if
+      ! ---- Colella-Woodward monotonicity limiting ----
+      q_min = q0
+      q_max = q0
+      if (ko > 1) then
+         q_min = min(q_min, qm1)
+         q_max = max(q_max, qm1)
+      end if
+      if (ko < n) then
+         q_min = min(q_min, qp1)
+         q_max = max(q_max, qp1)
+      end if
+      q_l = max(q_min, min(q_max, e_l))
+      q_r = max(q_min, min(q_max, e_r))
+      dq = q_r - q_l
+      dq_l = q0 - q_l
+      dq_r = q_r - q0
+      if (dq_l*dq_r <= 0.0_wp) then
+         q_l = q0
+         q_r = q0
+      else
+         q_6 = 6.0_wp*q0 - 3.0_wp*(q_l + q_r)
+         if (abs(q_6) > abs(dq)) then
+            if (q_6*dq > 0.0_wp) then
+               q_l = 3.0_wp*q0 - 2.0_wp*q_r
+            else
+               q_r = 3.0_wp*q0 - 2.0_wp*q_l
+            end if
+         end if
+      end if
+      q_6 = 6.0_wp*q0 - 3.0_wp*(q_l + q_r)
+   end subroutine diag_ppm_edges
 
    pure subroutine remap_layer_to_vcoord_impl(coord_type, nx, ny, nz, nz_out, hx, hy, hz, &
                                               ox, oy, oz, h_layer, levels, layer_buf, &
