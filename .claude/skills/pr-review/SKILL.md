@@ -52,14 +52,16 @@ offenders. Judge any **new waiver** comment in the diff by hand: the reason
 must be specific and true.
 
 **CI** (`.github/workflows/`): `portability.yml` builds and runs `ctest` on
-gcc 15, intel 2025, ifx + Intel MPI, nvidia-hpc, nvfortran + HPC-X, gfortran
-+ OpenMPI, plus **flang-new and LFortran with NetCDF off**; `ocean-stability.yml`
+gcc 15, intel 2025 and nvidia-hpc, plus **flang-new and LFortran with NetCDF
+off** (LFortran builds only); `mpi.yml` does the same on gfortran + OpenMPI,
+ifx + Intel MPI and nvfortran + HPC-X; `ocean-stability.yml`
 runs the gfortran tier-2 stability sweep; `pre-commit.yml` runs the hooks.
-Only `pre-commit.yml`, the OpenMP lint and `build-check.yml` (a gfortran +
-OpenMPI compile of the solver, the ctest unit tests and the MPI tests; runs none) run on every PR: the others run once
-the PR carries the `full-ci` label (and on every push to `beta`), and show as
-skipped until then. A skipped check is not a pass; say so rather than calling
-the PR green. Read them with `gh pr checks <N>` and quote failures verbatim.
+`pre-commit.yml`, the OpenMP lint, `build-check.yml` (a gfortran + OpenMPI
+compile of the solver, the ctest unit tests and the MPI tests; runs none),
+`python.yml` and `portability.yml` run on every PR. The others run once the PR
+carries the `full-ci` label, `mpi.yml` also when the last pushed commit says
+`[run-mpi]`, and show as skipped until then. A skipped check is not a pass; say
+so rather than calling the PR green. Read them with `gh pr checks <N>` and quote failures verbatim.
 
 Report hook and CI hits as **"CI will fail on this"**, separate from your own
 findings. When running inside the GitHub workflow, the Fortran tools are not
