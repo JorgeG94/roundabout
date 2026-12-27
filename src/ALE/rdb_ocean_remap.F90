@@ -221,7 +221,7 @@ contains
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, &
                      vcoord%remap_c_old, vcoord%remap_z_old, vcoord%remap_z_new, &
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, &
-                     budget=ms%heat_budget_remap)
+                     budget=ms%heat_budget_remap, h4=m == REMAP_PPM_H4)
                else
                   call ocean_vcoord_remap_ws_ensure(vcoord)
                   call ocean_remap_tracer_field_ws( &
@@ -236,7 +236,7 @@ contains
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, &
                      vcoord%remap_c_old, vcoord%remap_z_old, vcoord%remap_z_new, &
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, &
-                     budget=ms%salt_budget_remap)
+                     budget=ms%salt_budget_remap, h4=m == REMAP_PPM_H4)
                else
                   call ocean_vcoord_remap_ws_ensure(vcoord)
                   call ocean_remap_tracer_field_ws( &
@@ -250,7 +250,7 @@ contains
                   call ocean_remap_tracer_field_stream( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, &
                      vcoord%remap_c_old, vcoord%remap_z_old, vcoord%remap_z_new, &
-                     vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6)
+                     vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, h4=m == REMAP_PPM_H4)
                else
                   call ocean_vcoord_remap_ws_ensure(vcoord)
                   call ocean_remap_tracer_field_ws( &
@@ -566,8 +566,8 @@ contains
    pure function remap_use_stream(vcoord, nz, method, bnd_extrap, nonunif) result(use_stream)
       !! Host-side dispatch of the tracer remap: `.true.` when the streaming
       !! kernel (`ocean_remap_tracer_field_stream`) can and should run.  The
-      !! stream implements exactly the default PPM column (`REMAP_PPM`,
-      !! `nz >= 3`, uniform-weight edges, PCM boundary cells) and needs its
+      !! stream implements the PPM columns (`REMAP_PPM` with uniform-weight edges, and
+      !! `REMAP_PPM_H4`; `nz >= 3`, PCM boundary cells) and needs its
       !! global scratch buffers (field-pool views the remap call binds); everything else (other methods,
       !! `nz <= 2`, `remap_boundary_extrap`, `remap_nonuniform_weights`,
       !! `[vcoord] remap_kernel = "reference"`) takes the per-column
@@ -578,7 +578,7 @@ contains
       integer, intent(in) :: nz, method
       logical, intent(in) :: bnd_extrap, nonunif
       logical :: use_stream
-      use_stream = vcoord%remap_stream .and. method == REMAP_PPM .and. nz >= 3 &
+      use_stream = vcoord%remap_stream .and. (method == REMAP_PPM .or. method == REMAP_PPM_H4) .and. nz >= 3 &
                    .and. .not. bnd_extrap .and. .not. nonunif
    end function remap_use_stream
 
@@ -599,6 +599,104 @@ contains
                 - (1.0_wp/12.0_wp)*(c_m1 + c_p2)
       end if
    end function remap_ppm_edge
+
+   pure function remap_h4_edge(ko, nz, dz_m1, dz_0, dz_p1, dz_p2, c_m1, c_0, c_p1, c_p2) result(e_hi)
+      !$acc routine seq
+      !! `remap_ppm_edge` for `REMAP_PPM_H4`: raw edge between source cells `ko` and `ko+1` from
+      !! the thickness-weighted 4th-order stencil, a 3-cell quadratic next to either boundary.
+      !! Statement for statement the edge estimate of `remap_column_ppm_h4_l`.
+      integer, value :: ko, nz
+      real(wp), value :: dz_m1, dz_0, dz_p1, dz_p2
+         !! Source thicknesses of cells `ko-1..ko+2`.
+      real(wp), value :: c_m1, c_0, c_p1, c_p2
+      real(wp) :: e_hi
+      real(wp) :: h0, h1, h2, h3, hf, h_sum, h01, h12, h23, h012, h123, h0123
+      real(wp) :: f1, f2, f3, et1, et2, et3
+      if (ko == nz) then
+         e_hi = c_0
+      else if (ko == 1) then
+         e_hi = remap_h3_edge(.true., dz_0, dz_p1, dz_p2, c_0, c_p1, c_p2)
+      else if (ko == nz - 1) then
+         e_hi = remap_h3_edge(.false., dz_m1, dz_0, dz_p1, c_m1, c_0, c_p1)
+      else
+         h0 = dz_m1
+         h1 = dz_0
+         h2 = dz_p1
+         h3 = dz_p2
+         h_sum = h0 + h1 + h2 + h3
+         if (h0 + h1 <= 0.0_wp .or. h1 + h2 <= 0.0_wp .or. h2 + h3 <= 0.0_wp) then
+            hf = H_MIN_FRAC*max(H_NEGLECT, h_sum)
+            h0 = max(h0, hf)
+            h1 = max(h1, hf)
+            h2 = max(h2, hf)
+            h3 = max(h3, hf)
+         end if
+         h01 = h0 + h1
+         h12 = h1 + h2
+         h23 = h2 + h3
+         h012 = h0 + h1 + h2
+         h123 = h1 + h2 + h3
+         h0123 = h0 + h1 + h2 + h3
+         f1 = h01*h23/h12
+         f2 = h2*c_0 + h1*c_p1
+         f3 = 1.0_wp/h012 + 1.0_wp/h123
+         et1 = f1*f2*f3
+         et2 = (h2*h23/(h012*h01))*((h0 + 2.0_wp*h1)*c_0 - h1*c_m1)
+         et3 = (h1*h01/(h123*h23))*((2.0_wp*h2 + h3)*c_p1 - h2*c_p2)
+         e_hi = (et1 + et2 + et3)/h0123
+      end if
+   end function remap_h4_edge
+
+   pure function remap_h3_edge(first, dz_1, dz_2, dz_3, c_1, c_2, c_3) result(edge)
+      !$acc routine seq
+      !! Edge next to a column end: the quadratic through three cell means, at the interface between
+      !! cells 1 and 2 (`first`) or 2 and 3.
+      logical, value :: first
+      real(wp), value :: dz_1, dz_2, dz_3, c_1, c_2, c_3
+      real(wp) :: edge
+      real(wp) :: h1, h2, h3, hf, z1, z2, z3, m11, m12, m13, m21, m22, m23, m31, m32, m33, det, ca, cb, cc
+      h1 = dz_1
+      h2 = dz_2
+      h3 = dz_3
+      if (h1 <= 0.0_wp .or. h2 <= 0.0_wp .or. h3 <= 0.0_wp) then
+         hf = H_MIN_FRAC*max(H_NEGLECT, dz_1 + dz_2 + dz_3)
+         h1 = max(h1, hf)
+         h2 = max(h2, hf)
+         h3 = max(h3, hf)
+      end if
+      z1 = h1
+      z2 = h1 + h2
+      z3 = h1 + h2 + h3
+      m11 = (z1*z1*z1)/(3.0_wp*h1)
+      m12 = (z1*z1)/(2.0_wp*h1)
+      m13 = 1.0_wp
+      m21 = (z2*z2*z2 - z1*z1*z1)/(3.0_wp*h2)
+      m22 = (z2*z2 - z1*z1)/(2.0_wp*h2)
+      m23 = 1.0_wp
+      m31 = (z3*z3*z3 - z2*z2*z2)/(3.0_wp*h3)
+      m32 = (z3*z3 - z2*z2)/(2.0_wp*h3)
+      m33 = 1.0_wp
+      det = m11*(m22*m33 - m23*m32) - m12*(m21*m33 - m23*m31) + m13*(m21*m32 - m22*m31)
+      ca = (c_1*(m22*m33 - m23*m32) - m12*(c_2*m33 - m23*c_3) + m13*(c_2*m32 - m22*c_3))/det
+      cb = (m11*(c_2*m33 - m23*c_3) - c_1*(m21*m33 - m23*m31) + m13*(m21*c_3 - c_2*m31))/det
+      cc = (m11*(m22*c_3 - c_2*m32) - m12*(m21*c_3 - c_2*m31) + c_1*(m21*m32 - m22*m31))/det
+      if (first) then
+         edge = ca*z1*z1 + cb*z1 + cc
+      else
+         edge = ca*z2*z2 + cb*z2 + cc
+      end if
+   end function remap_h3_edge
+
+   pure function remap_h_at(nx, ny, nz, i, j, kk, h) result(dz)
+      !$acc routine seq
+      !! Thickness of layer `kk` of column `(i,j)`, `0` outside `1..nz`.
+      integer, intent(in) :: nx, ny, nz
+      integer, value :: i, j, kk
+      real(wp), intent(in) :: h(nx, ny, nz)
+      real(wp) :: dz
+      dz = 0.0_wp
+      if (kk >= 1 .and. kk <= nz) dz = h(i, j, kk)
+   end function remap_h_at
 
    pure function remap_c_at(nx, ny, nz, i, j, kk, c_old) result(c)
       !$acc routine seq
@@ -651,21 +749,16 @@ contains
       end if
    end function remap_c_don_at
 
-   pure subroutine remap_ppm_cell(ko, nz, c_m1, c_0, c_p1, c_p2, e_lo, e_hi, q_l, q_r, q_6)
+   pure subroutine remap_ppm_cell(ko, nz, c_m1, c_0, c_p1, e_lo, e_hi, q_l, q_r, q_6)
       !$acc routine seq
-      !! One source cell of the uniform-weight PPM column, from its window:
-      !! the RAW right edge `e_hi` shared with cell `ko+1`, and the Colella &
-      !! Woodward (1984) limited parabola `(q_l, q_r, q_6)` of cell `ko`.
-      !! Statement-for-statement the edge estimate + limiter of
-      !! `remap_column_ppm` (steps 1-2) for one `k`; `e_lo` is the RAW left
-      !! edge (`remap_ppm_edge` of cell `ko-1`; ignored for cell 1, whose left
-      !! edge is `c_0`), NOT the previous cell's limited right edge.
+      !! Colella & Woodward (1984) limited parabola `(q_l, q_r, q_6)` of source cell `ko` from its
+      !! RAW edges.  Statement-for-statement the limiter of `remap_column_ppm` (step 2) for one
+      !! `k`; `e_lo` is the raw edge shared with cell `ko-1` (ignored for cell 1, whose left edge
+      !! is `c_0`), NOT the previous cell's limited right edge.
       integer, intent(in) :: ko, nz
-      real(wp), intent(in) :: c_m1, c_0, c_p1, c_p2, e_lo
-      real(wp), intent(out) :: e_hi, q_l, q_r, q_6
+      real(wp), intent(in) :: c_m1, c_0, c_p1, e_lo, e_hi
+      real(wp), intent(out) :: q_l, q_r, q_6
       real(wp) :: q_min, q_max, dq, dq_l, dq_r
-
-      e_hi = remap_ppm_edge(ko, nz, c_m1, c_0, c_p1, c_p2)
 
       q_min = c_0
       q_max = c_0
@@ -705,9 +798,10 @@ contains
    pure subroutine ocean_remap_tracer_field_stream(nx, ny, nz, h_old, h_new, c, &
                                                    c_old, z_old, z_new, &
                                                    q_lft, q_rgt, q_six, budget, &
-                                                   c_new_out, clamp_out)
-      !! Parallel-in-`k` twin of `ocean_remap_tracer_field_ws` for the default PPM column
-      !! (`REMAP_PPM`, `nz >= 3`, `bnd_extrap = nonunif = .false.`), in concentration form.
+                                                   c_new_out, clamp_out, h4)
+      !! Parallel-in-`k` twin of `ocean_remap_tracer_field_ws` for the PPM columns (`REMAP_PPM`,
+      !! or `REMAP_PPM_H4` with `h4`; `nz >= 3`, `bnd_extrap = nonunif = .false.`), in
+      !! concentration form.
       !! The caller (`remap_use_stream`) guarantees the preconditions.
       !!  1. `do concurrent(j,i)`, serial `k`: prefix sums `z_old`, `z_new`; `c_old = c`.
       !!  2. `do concurrent(k,j,i)`: per source cell, limited parabola (Colella & Woodward 1984).
@@ -739,12 +833,18 @@ contains
       real(wp), intent(inout), optional :: clamp_out(nx, ny, nz)
          !! Diagnostic / test hook: the content the bounding moved,
          !! `h_new·(c_bounded − c_raw)`.
+      logical, intent(in), optional :: h4
+         !! Thickness-weighted 4th-order edges (`REMAP_PPM_H4`); absent or `.false.`: uniform.
       integer :: i, j, k, ko, lo, hi, mid, stp, k_fb, n_hit, km, kp, m, m_don
-      logical :: srch
+      logical :: srch, use_h4
+      real(wp) :: dz_m2, dz_m1, dz_0, dz_p1, dz_p2
       real(wp) :: c_m2, c_m1, c_0, c_p1, c_p2, e_lo, e_hi, q_l, q_r, q_6
       real(wp) :: zo_lo, zo_hi, dzo, zn_lo, zn_hi, dzn
       real(wp) :: z_lo, z_hi, overlap, xi_lo, xi_hi, integral, c_raw, c_new, p_new, p_old
       real(wp) :: c_lo, c_hi, cs_lo, cs_hi, zacc_o, zacc_n, s_fill
+
+      use_h4 = .false.
+      if (present(h4)) use_h4 = h4
 
       ! ---- kernel 1: interfaces + a snapshot of the source concentration ----
       ! (`c` is overwritten in kernel 3 while neighbouring targets still read
@@ -769,15 +869,27 @@ contains
       ! content: the remap stays exactly conservative per source cell, and a
       ! filler that maps onto itself keeps its value.
       do concurrent(j=1:ny, k=1:nz, i=1:nx) &
-         local(c_m2, c_m1, c_0, c_p1, c_p2, e_lo, e_hi, q_l, q_r, q_6, s_fill)
+         local(c_m2, c_m1, c_0, c_p1, c_p2, dz_m2, dz_m1, dz_0, dz_p1, dz_p2, &
+               e_lo, e_hi, q_l, q_r, q_6, s_fill)
          c_m2 = remap_c_don_at(nx, ny, nz, i, j, k - 2, c_old, h_old)
          c_m1 = remap_c_don_at(nx, ny, nz, i, j, k - 1, c_old, h_old)
          c_0 = remap_c_don_at(nx, ny, nz, i, j, k, c_old, h_old)
          c_p1 = remap_c_don_at(nx, ny, nz, i, j, k + 1, c_old, h_old)
          c_p2 = remap_c_don_at(nx, ny, nz, i, j, k + 2, c_old, h_old)
          e_lo = 0.0_wp
-         if (k > 1) e_lo = remap_ppm_edge(k - 1, nz, c_m2, c_m1, c_0, c_p1)
-         call remap_ppm_cell(k, nz, c_m1, c_0, c_p1, c_p2, e_lo, e_hi, q_l, q_r, q_6)
+         if (use_h4) then
+            dz_m2 = remap_h_at(nx, ny, nz, i, j, k - 2, h_old)
+            dz_m1 = remap_h_at(nx, ny, nz, i, j, k - 1, h_old)
+            dz_0 = h_old(i, j, k)
+            dz_p1 = remap_h_at(nx, ny, nz, i, j, k + 1, h_old)
+            dz_p2 = remap_h_at(nx, ny, nz, i, j, k + 2, h_old)
+            if (k > 1) e_lo = remap_h4_edge(k - 1, nz, dz_m2, dz_m1, dz_0, dz_p1, c_m2, c_m1, c_0, c_p1)
+            e_hi = remap_h4_edge(k, nz, dz_m1, dz_0, dz_p1, dz_p2, c_m1, c_0, c_p1, c_p2)
+         else
+            if (k > 1) e_lo = remap_ppm_edge(k - 1, nz, c_m2, c_m1, c_0, c_p1)
+            e_hi = remap_ppm_edge(k, nz, c_m1, c_0, c_p1, c_p2)
+         end if
+         call remap_ppm_cell(k, nz, c_m1, c_0, c_p1, e_lo, e_hi, q_l, q_r, q_6)
          if (h_old(i, j, k) <= H_VANISHED) then
             s_fill = c_old(i, j, k) - c_0
             q_l = q_l + s_fill
@@ -1340,7 +1452,7 @@ contains
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, &
                      vcoord%remap_c_old, vcoord%remap_z_old, vcoord%remap_z_new, &
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, &
-                     budget=ms%heat_budget_remap)
+                     budget=ms%heat_budget_remap, h4=m == REMAP_PPM_H4)
                else
                   call ocean_vcoord_remap_ws_ensure(vcoord)
                   call ocean_remap_tracer_field_ws( &
@@ -1354,7 +1466,7 @@ contains
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, &
                      vcoord%remap_c_old, vcoord%remap_z_old, vcoord%remap_z_new, &
                      vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, &
-                     budget=ms%salt_budget_remap)
+                     budget=ms%salt_budget_remap, h4=m == REMAP_PPM_H4)
                else
                   call ocean_vcoord_remap_ws_ensure(vcoord)
                   call ocean_remap_tracer_field_ws( &
@@ -1367,7 +1479,7 @@ contains
                   call ocean_remap_tracer_field_stream( &
                      nx, ny, nz, vcoord%remap_h_old, vcoord%target_h, ms%tracers(t)%c, &
                      vcoord%remap_c_old, vcoord%remap_z_old, vcoord%remap_z_new, &
-                     vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6)
+                     vcoord%remap_q_l, vcoord%remap_q_r, vcoord%remap_q_6, h4=m == REMAP_PPM_H4)
                else
                   call ocean_vcoord_remap_ws_ensure(vcoord)
                   call ocean_remap_tracer_field_ws( &

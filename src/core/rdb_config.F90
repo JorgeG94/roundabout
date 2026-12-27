@@ -4417,7 +4417,7 @@ module rdb_config
          !! PQM already carry thickness-weighted stencils and are unchanged.
          !! .false. (default) = bit-identical.
       character(len=16) :: remap_kernel = "stream"
-         !! Tracer-remap kernel of the default PPM path: `"stream"` (default,
+         !! Tracer-remap kernel of the PPM and PPM_H4 paths: `"stream"` (default,
          !! `ocean_remap_tracer_field_stream` — k-parallel kernels over
          !! global scratch) or
          !! `"reference"` (`ocean_remap_tracer_field_ws`, the per-column

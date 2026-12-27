@@ -60,6 +60,9 @@ contains
                   new_unittest("stream_matches_reference_nz7", test_nz7), &
                   new_unittest("stream_matches_reference_nz50", test_nz50), &
                   new_unittest("stream_matches_reference_nz128", test_nz128), &
+                  new_unittest("stream_h4_matches_reference_nz3", test_h4_nz3), &
+                  new_unittest("stream_h4_matches_reference_nz4", test_h4_nz4), &
+                  new_unittest("stream_h4_matches_reference_nz75", test_h4_nz75), &
                   new_unittest("stream_nz200_conserves_bounded_fallback", test_nz200), &
                   new_unittest("dispatch_falls_back_to_reference", test_dispatch), &
                   new_unittest("bnd_extrap_linear_unclamped_conserved", test_bnd_extrap_linear), &
@@ -495,12 +498,31 @@ contains
       end do
    end subroutine column_properties
 
-   subroutine compare_kernels(error, nz)
-      !! Reference vs stream on the full adversarial field, with AND without
+   subroutine test_h4_nz3(error)
+      !! `REMAP_PPM_H4`, both edges next to a column end.
+      type(error_type), allocatable, intent(out) :: error
+      call compare_kernels(error, 3, h4=.true.)
+   end subroutine test_h4_nz3
+
+   subroutine test_h4_nz4(error)
+      !! `REMAP_PPM_H4`, one interior edge.
+      type(error_type), allocatable, intent(out) :: error
+      call compare_kernels(error, 4, h4=.true.)
+   end subroutine test_h4_nz4
+
+   subroutine test_h4_nz75(error)
+      !! `REMAP_PPM_H4`, a production column.
+      type(error_type), allocatable, intent(out) :: error
+      call compare_kernels(error, 75, h4=.true.)
+   end subroutine test_h4_nz75
+
+   subroutine compare_kernels(error, nz, h4)
+      !! Reference vs stream (`h4`: `REMAP_PPM_H4` edges) on the full adversarial field, with AND without
       !! the optional `budget`, to `STREAM_REF_ULPS`; conservation, bounding
       !! and the empty-target fallback on every column of BOTH.
       type(error_type), allocatable, intent(out) :: error
       integer, intent(in) :: nz
+      logical, intent(in), optional :: h4
       real(wp), allocatable :: h_old(:, :, :), h_new(:, :, :)
       real(wp), allocatable :: tr_ref(:, :, :), tr_str(:, :, :), tr0(:, :, :)
       real(wp), allocatable :: bud_ref(:, :, :), bud_str(:, :, :), bud0(:, :, :)
@@ -510,9 +532,13 @@ contains
       integer :: ic, k, n_free_cols
       real(wp) :: worst, worst2, worst_free, scale, u
       integer :: nc_ref, nb_ref, nf_ref, nk_ref, nc_str, nb_str, nf_str, nk_str
-      logical :: free
+      logical :: free, use_h4
+      integer :: method
       character(len=160) :: msg
 
+      use_h4 = .false.
+      if (present(h4)) use_h4 = h4
+      method = merge(REMAP_PPM_H4, REMAP_PPM, use_h4)
       allocate (h_old(NC, 1, nz), h_new(NC, 1, nz), tr0(NC, 1, nz), bud0(NC, 1, nz))
       allocate (tr_ref(NC, 1, nz), tr_str(NC, 1, nz), bud_ref(NC, 1, nz), bud_str(NC, 1, nz))
       allocate (cn_ref(NC, 1, nz), cn_str(NC, 1, nz), cl_ref(NC, 1, nz), cl_str(NC, 1, nz))
@@ -536,12 +562,12 @@ contains
 
       !$acc enter data copyin(h_old, h_new, tr_ref, tr_str, bud_ref, bud_str, cn_ref, cn_str, cl_ref, cl_str)
       !$acc enter data copyin(c_old, z_old, z_new, q_lft, q_rgt, q_six)
-      call ref_remap(NC, 1, nz, h_old, h_new, tr_ref, REMAP_PPM, &
+      call ref_remap(NC, 1, nz, h_old, h_new, tr_ref, method, &
                      .false., .false., budget=bud_ref, &
                      c_new_out=cn_ref, clamp_out=cl_ref)
       call ocean_remap_tracer_field_stream(NC, 1, nz, h_old, h_new, tr_str, &
                                            c_old, z_old, z_new, q_lft, q_rgt, q_six, &
-                                           budget=bud_str, c_new_out=cn_str, clamp_out=cl_str)
+                                           budget=bud_str, c_new_out=cn_str, clamp_out=cl_str, h4=use_h4)
       !$acc update self(tr_ref, tr_str, bud_ref, bud_str, cn_ref, cn_str, cl_ref, cl_str)
 
       worst = 0.0_wp
@@ -581,10 +607,10 @@ contains
       tr_ref = tr0
       tr_str = tr0
       !$acc update device(tr_ref, tr_str)
-      call ref_remap(NC, 1, nz, h_old, h_new, tr_ref, REMAP_PPM, &
+      call ref_remap(NC, 1, nz, h_old, h_new, tr_ref, method, &
                      .false., .false.)
       call ocean_remap_tracer_field_stream(NC, 1, nz, h_old, h_new, tr_str, &
-                                           c_old, z_old, z_new, q_lft, q_rgt, q_six)
+                                           c_old, z_old, z_new, q_lft, q_rgt, q_six, h4=use_h4)
       !$acc update self(tr_ref, tr_str)
       worst2 = 0.0_wp
       do ic = 1, NC
@@ -704,6 +730,9 @@ contains
          if (nz >= 3) then
             call check(error, remap_use_stream(vc, nz, REMAP_PLM, .false., .false.), .false., &
                        "non-PPM method must use the reference")
+            if (allocated(error)) return
+            call check(error, remap_use_stream(vc, nz, REMAP_PPM_H4, .false., .false.), .true., &
+                       "PPM_H4 must use the stream")
             if (allocated(error)) return
             call check(error, remap_use_stream(vc, nz, REMAP_PPM, .true., .false.), .false., &
                        "bnd_extrap must use the reference")
