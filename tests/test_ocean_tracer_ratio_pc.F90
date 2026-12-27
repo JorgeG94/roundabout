@@ -669,6 +669,7 @@ contains
             if (d%is_thermo_step() .neqv. (mod(n, 4) == 0)) ok = .false.
             if (d%is_remap_step() .neqv. (mod(n, 4) == 0)) ok = .false.
             if (d%is_gm_refresh_step() .neqv. (mod(n, 4) == 1)) ok = .false.
+            if (d%precedes_gm_refresh() .neqv. (mod(n, 4) == 0)) ok = .false.
             if (r > 1 .and. d%is_remap_step() .and. .not. d%is_tracer_advect_step()) ok = .false.
          end do
          call check(error, ok, "diabatic_first=F cadence wrong")
@@ -683,6 +684,7 @@ contains
          if (d%is_thermo_step() .neqv. (mod(n, 4) == 1)) ok = .false.
          if (d%is_remap_step() .neqv. (mod(n, 4) == 1)) ok = .false.
          if (d%is_gm_refresh_step() .neqv. (mod(n, 4) == 1)) ok = .false.
+         if (d%precedes_gm_refresh() .neqv. (mod(n, 4) == 0)) ok = .false.
       end do
       call check(error, ok, "diabatic_first=T legacy cadence changed")
    end subroutine test_df_cadence

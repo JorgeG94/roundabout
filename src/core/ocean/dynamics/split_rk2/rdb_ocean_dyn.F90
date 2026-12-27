@@ -403,6 +403,7 @@ module rdb_ocean_dyn
       procedure, non_overridable :: is_tracer_advect_step => ocean_dyn_is_tracer_advect_step
       procedure, non_overridable :: is_remap_step => ocean_dyn_is_remap_step
       procedure, non_overridable :: is_gm_refresh_step => ocean_dyn_is_gm_refresh_step
+      procedure, non_overridable :: precedes_gm_refresh => ocean_dyn_precedes_gm_refresh
       procedure, non_overridable :: thermo_deferred => ocean_dyn_thermo_deferred
       procedure, non_overridable :: bytes => ocean_dyn_bytes
    end type ocean_dyn_t
@@ -535,6 +536,15 @@ contains
          yes = (mod(this%outer_step_count, this%dt_therm_ratio) == 0)
       end if
    end function ocean_dyn_is_gm_refresh_step
+
+   pure function ocean_dyn_precedes_gm_refresh(this) result(yes)
+      !! `.true.` when the NEXT step is an `is_gm_refresh_step`: the only step whose
+      !! `gm_src` MEKE will read.  Call before `outer_step_count` is incremented.
+      class(ocean_dyn_t), intent(in) :: this
+      logical :: yes
+      yes = .true.
+      if (this%dt_therm_ratio > 1) yes = mod(this%outer_step_count + 1, this%dt_therm_ratio) == 0
+   end function ocean_dyn_precedes_gm_refresh
 
    pure function ocean_dyn_therm_dt(this, dt) result(dt_th)
       !! Effective `dt` for the thermo / tracer kernels.  When
@@ -4037,11 +4047,14 @@ contains
       end if
       ! MEKE's GM source from the work of the FINAL transports (before they
       ! move `h`): `gm_src_form = "work"`.  Inert otherwise.
+      ! MEKE reads it only at the top of a refresh step, so it is formed on the
+      ! step before one.  A checkpoint in between carries an unread value: the
+      ! resumed run keeps `outer_step_count` and forms it again before MEKE does.
       ! The outermost ghost ring sees only its inward faces, so its work is
       ! short; MEKE never exchanges its own field, and that short source
       ! would grow in the ghost MEKE and reach owned faces through the
       ! geometric-mean `khth` feed.  Refresh the ghosts from their owners.
-      if (gm%src_work) then
+      if (gm%src_work .and. dyn%precedes_gm_refresh()) then
          call gm_work_source(grid, metrics, eos, gm, slopes, ms)
          call ocean_halo_centre(gm%gm_src, device_resident=.true.)
       end if
