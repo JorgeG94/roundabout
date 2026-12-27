@@ -95,7 +95,8 @@ module rdb_ocean_engine
                                      SURF_FW_MASS, SURF_FW_INVALID, SURF_FW_VIRTUAL, &
                                      parse_runoff_under_shelf, ROF_SHELF_INVALID, &
                                      ocean_surface_flux_apply_ice_load, ocean_surface_flux_assemble_p_surf
-   use rdb_ocean_surface_flux_diag, only: surface_flux_diag_applied, surface_flux_diag_components
+   use rdb_ocean_surface_flux_diag, only: surface_flux_diag_applied, surface_flux_diag_components, &
+                                          surface_flux_diag_water_request, surface_flux_diag_water_hold
    use rdb_ocean_surface_stress, only: ocean_surface_stress_set_shelf_from_ustar
    use rdb_ocean_vcoord, only: parse_ocean_vcoord_type, VCOORD_LAGRANGIAN
    use rdb_state, only: register_default_tracers
@@ -1977,6 +1978,7 @@ contains
          ! call: latch them from the input (`set_restore` re-derives its two flags later).
          state%surface_flux%diag_thermo = cfg%ocean%thermo%enable_thermodynamics
          state%surface_flux%diag_therm_ratio = max(1, cfg%ocean%vmix%dt_therm_ratio)
+         call surface_flux_diag_water_request(state%surface_flux)
          state%surface_flux%has_restore_T = cfg%ocean%restore%enable_restore_temp .and. &
                                             abs(cfg%ocean%restore%piston_t) > 0.0_wp
          state%surface_flux%has_restore_S = cfg%ocean%restore%enable_restore_salt .and. &
@@ -2930,6 +2932,7 @@ contains
                                         heat_budget_frazil=engine%state%ice%heat_budget_frazil)
          call surface_flux_diag_components(engine%state%surface_flux, engine%state%multilayer, &
                                            assembling, engine%state%metrics%cover_frac)
+         call surface_flux_diag_water_hold(engine%state%surface_flux, assembling)
          ! The state is final for this step, so the density outputs share one set of class depths.
          call profiler_start("ocean_diag_step")
          engine%state%surface_flux%diag_dt_therm = dt*real(engine%state%surface_flux%diag_therm_ratio, wp)
