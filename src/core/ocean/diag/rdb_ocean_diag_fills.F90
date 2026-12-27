@@ -30,6 +30,7 @@ module rdb_ocean_diag_fills
    use rdb_ocean_kappa_shear, only: KC_CALLS, KC_ACTIVE, KC_ITERS_SUM, KC_ITERS_MAX, KC_SUB_SUM, KC_TRIALS, &
                                     KC_CAP_INNER, KC_CAP_SUB, KC_RIMIN, KC_NSRC, KC_NWEAK
    use rdb_ocean_state, only: ocean_state_t
+   use rdb_ocean_surface_flux_diag, only: surface_flux_diag_water_plane, SFW_EVAP, SFW_LPREC, SFW_FPREC
    use rdb_ocean_vcoord, only: invert_density_targets_l, density_edge, density_limit_edges, &
                                density_newton_xi, DENSITY_MATCH_TOL
 #ifdef LFORTRAN_PASSING
@@ -1970,38 +1971,38 @@ contains
    end subroutine fill_fw_net
 
    subroutine fill_fw_evap(state_handle, buf)
-      !! `sf%evap` (kg m-2 s-1, <= 0 out of the ocean), the component the filler wrote.
+      !! Evaporation the ocean spends (kg m-2 s-1, <= 0 out of the ocean): `sf%evap`, or its interval
+      !! mean at `dt_therm_ratio > 1`.
       !! Registered only under `freshwater = "mass"`.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call fill_atm_field_impl(size(state%surface_flux%evap, 1), &
-                                  size(state%surface_flux%evap, 2), state%surface_flux%evap, buf)
+         call surface_flux_diag_water_plane(state%surface_flux, SFW_EVAP, buf)
       end select
    end subroutine fill_fw_evap
 
    subroutine fill_fw_lprec(state_handle, buf)
-      !! `sf%lprec` (kg m-2 s-1, >= 0), the open-water liquid precipitation component.
+      !! `sf%lprec` (kg m-2 s-1, >= 0), the open-water liquid precipitation component, or its
+      !! interval mean at `dt_therm_ratio > 1`.
       !! Registered only under `freshwater = "mass"`.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call fill_atm_field_impl(size(state%surface_flux%lprec, 1), &
-                                  size(state%surface_flux%lprec, 2), state%surface_flux%lprec, buf)
+         call surface_flux_diag_water_plane(state%surface_flux, SFW_LPREC, buf)
       end select
    end subroutine fill_fw_lprec
 
    subroutine fill_fw_fprec(state_handle, buf)
-      !! `sf%fprec` (kg m-2 s-1, >= 0), the open-water frozen precipitation component.
+      !! `sf%fprec` (kg m-2 s-1, >= 0), the open-water frozen precipitation component, or its
+      !! interval mean at `dt_therm_ratio > 1`.
       !! Registered only under `freshwater = "mass"`.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call fill_atm_field_impl(size(state%surface_flux%fprec, 1), &
-                                  size(state%surface_flux%fprec, 2), state%surface_flux%fprec, buf)
+         call surface_flux_diag_water_plane(state%surface_flux, SFW_FPREC, buf)
       end select
    end subroutine fill_fw_fprec
 

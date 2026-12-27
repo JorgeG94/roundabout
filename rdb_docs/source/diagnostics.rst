@@ -983,7 +983,7 @@ are NaN on land and in vanished layers. The surface water and heat fields need
    * - ``net_massin``, ``net_massout``
      - kg m-2 s-1
      - 2-D
-     - Water entering and leaving (negative) the ocean. Their sum is ``net_fw`` one thermodynamic interval later.
+     - Water entering and leaving (negative) the ocean. Their sum is ``net_fw`` where there is no ice shelf.
    * - ``massin_flux``, ``massout_flux``
      - kg m-2
      - 2-D
