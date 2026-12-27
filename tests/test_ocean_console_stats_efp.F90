@@ -459,7 +459,7 @@ contains
    pure function same_fp_total(a, b) result(same)
       !! Equality of two plain floating-point console totals from the same reduction path:
       !! bitwise on builds whose reductions are ordered, and to `UNORDERED_SUM_RTOL` relative
-      !! under `RDB_UNORDERED_REDUCE` (set by CMake for the OpenMP backend, whose reductions
+      !! under `RDB_UNORDERED_REDUCE` (set by CMake for the threaded builds, whose reductions
       !! combine the threads' partial sums in a varying order).  Kept local rather than using
       !! test-drive's `check(..., thr=, rel=.true.)`: that form passes when `actual` is NaN
       !! (`NaN > thr` is false), which `==` and this function do not.

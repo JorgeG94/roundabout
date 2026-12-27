@@ -81,6 +81,9 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL "NVHPC")
           "${CMAKE_Fortran_FLAGS} -stdpar=multicore -mp=multicore")
       message(STATUS "CPU multicore (do concurrent + OpenMP host, NVHPC)")
     endif()
+    # `do concurrent ... reduce` runs on the threads, which combine their
+    # partial sums in a varying order (see the gfortran OpenMP branch).
+    list(APPEND RDB_COMPILE_DEFS RDB_UNORDERED_REDUCE)
   else()
     message(STATUS "CPU serial (no threading)")
   endif()
@@ -206,6 +209,11 @@ elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "IntelLLVM")
   # (atan/atan2 quadrants, pow of a -0.0 base, the sign of a flushed zero), and
   # rdb_test_safe_math's signed-zero checks fail under nominus0.  Only results
   # whose second SIGN argument is -0.0 change.
+  #
+  # -qopenmp also threads `do concurrent ... reduce`: the threads combine their
+  # partial sums in a varying order, so a plain floating-point sum is not
+  # bit-reproducible (see the gfortran OpenMP branch). EFP sums are unaffected.
+  list(APPEND RDB_COMPILE_DEFS RDB_UNORDERED_REDUCE)
   set(CMAKE_Fortran_FLAGS
       "${CMAKE_Fortran_FLAGS} -free -stand f18 -qopenmp -assume minus0")
   set(CMAKE_Fortran_FLAGS_DEBUG "-g -O0 -check all -traceback -warn all")
