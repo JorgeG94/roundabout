@@ -599,7 +599,7 @@ contains
                              "EXPERIMENTAL: in-halo BT march -- exchange the fast-loop ghost "// &
                              "bands once per (nghost-1) substeps inside the existing halo; "// &
                              "N ranks bitwise == 1 rank; exclusive with bt_halo > 0, wet/dry, "// &
-                             "use_cont_type, upstream_h_face, tides, psurf"))
+                             "use_cont_type, upstream_h_face, tides"))
       pi => cfg%ocean%bt%inhalo_stride
       call g%add(nml_int("inhalo_stride", pi, &
                          "Substeps per ghost exchange under inhalo_march (0 = derive "// &
