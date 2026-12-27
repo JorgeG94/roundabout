@@ -435,7 +435,11 @@ contains
 
       comm = comm_env_io_comm()
       ranks = comm_env_compute_world_ranks()
+#ifdef FIX_FILES
+      allocate (files(16))
+#else
       allocate (files(0))
+#endif
       bytes = 0_int64
       n_fields = 0
       busy = 0.0_wp
@@ -497,7 +501,9 @@ contains
          k = size(files) + 1
          allocate (grown(k))
          grown(1:k - 1) = files
+         call trace('srv grown')
          call move_alloc(grown, files)
+         call trace('srv moved')
       end if
       associate (f => files(k))
          call recv(comm, msg, ranks(1), TAG_SCHEMA, status)
@@ -510,6 +516,7 @@ contains
             call comm_recv_integer_array_n(comm, tile_ints, IO_TILE_INTS, ranks(r), TAG_DATA)
             call f%tiles(r)%from_ints(tile_ints)
          end do
+         call trace('srv tiles')
          call nc_create_from_schema(f%schema, f%ncid, dimids, f%varids, ierr)
          call trace('srv created', ierr)
          if (ierr /= 0) call server_fail("cannot create "//trim(f%schema%filename))
