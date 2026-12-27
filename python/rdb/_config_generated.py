@@ -6180,12 +6180,12 @@ class OceanBt(Group):
 
     n_inner = Int(
         'n_inner',
-        doc='Barotropic substeps per outer step (0 = unsplit)',
+        doc='Barotropic substeps per outer step (-1 = unset, refused without auto_n_inner or dtbt; 0 = unsplit reference stepper, not for science runs)',
         units='',
         required=False,
-        default=0,
+        default=-1,
         has_min=True,
-        vmin=0,
+        vmin=-1,
     )
 
     auto_n_inner = Bool(

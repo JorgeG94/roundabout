@@ -150,9 +150,8 @@ contains
 
    function ocean_nml() result(txt)
       !! In-memory config for the quiescent ocean column. auto_n_inner is
-      !! mandatory: the default n_inner=0 / auto_n_inner=.false. leaves the
-      !! barotropic substep count unresolved, which create() rejects
-      !! (OCEAN_STATUS_ERR_SETUP) rather than silently running unsplit.
+      !! mandatory: create() refuses a config that sets no barotropic step
+      !! (OCEAN_STATUS_ERR_SETUP).
       character(len=:), allocatable :: txt
       txt = "[sim]"//new_line("a")// &
             'sim_type = "ocean"'//new_line("a")// &

@@ -22,6 +22,8 @@ module rdb_config
    ! an input moves one off its historical default, naming the live `[ocean.ic]` replacement.
    ! The defaults are named here so the type declaration and the guard cannot drift apart.
    ! ------------------------------------------------------------------
+   integer, parameter, public :: BT_N_INNER_UNSET = -1
+      !! `[ocean.bt] n_inner` not given; distinct from an explicit 0 (unsplit stepper).
    real(wp), parameter, public :: BT_DTBT_UNSET = -1.0e30_wp
       !! Sentinel for `[ocean.bt] dtbt` "not given".
    real(wp), parameter :: LEGACY_TRACER_S_REF = 0.0_wp
@@ -1295,10 +1297,12 @@ module rdb_config
    end type ocean_wombatlite_config_t
 
    type :: ocean_bt_config_t
-      integer :: n_inner = 0
-         !! Mode-split barotropic substeps per outer step.  `0` (default)
-         !! routes the unsplit `ocean_dyn_step`; `>= 1` routes the split
-         !! solver with that many fast substeps (production ~30-100).
+      integer :: n_inner = BT_N_INNER_UNSET
+         !! Mode-split barotropic substeps per outer step.  Unset (default):
+         !! `engine_setup` refuses the run unless `auto_n_inner` or `dtbt`
+         !! derives it.  `>= 1` routes the split solver with that many fast
+         !! substeps (production ~30-100).  `0` routes the unsplit reference
+         !! stepper `ocean_dyn_step`, which is not for science runs.
          !! Overwritten when `auto_n_inner = .true.`.
       logical :: auto_n_inner = .false.
          !! If `.true.`, derive `n_inner` at setup from the gravity-wave

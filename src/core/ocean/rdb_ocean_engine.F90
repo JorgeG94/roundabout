@@ -16,7 +16,7 @@ module rdb_ocean_engine
    use rdb_calendar, only: parse_date
    use rdb_column_pool, only: column_pool_cleanup
    use rdb_config, only: config_t, ocean_ice_config_t, bt_dtbt_is_set, resolve_bt_halo, bt_halo_auto_exclusion, &
-                         BT_HALO_AUTO_SENTINEL, diag_monthly_ok
+                         BT_HALO_AUTO_SENTINEL, BT_N_INNER_UNSET, bt_split_derived, diag_monthly_ok
    use rdb_constants, only: wp
    use rdb_decomp, only: decomp_t, decomp_init_from_config, decomp_log_summary, &
                          decomp_auto_factor
@@ -372,6 +372,15 @@ contains
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       t_restart_local = 0.0_wp
       step_restart_local = 0
+
+      ! Without a barotropic step the run used to fall through to the unsplit
+      ! stepper, whose sea level never moves.  Only an explicit 0 selects it now.
+      if (cfg%ocean%bt%n_inner == BT_N_INNER_UNSET .and. .not. bt_split_derived(cfg%ocean%bt)) then
+         call fail("[ocean.bt] sets no barotropic step. Add this line under [ocean.bt]: "// &
+                   "auto_n_inner = true  (or set n_inner >= 1, or dtbt).", &
+                   ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
 
       ! ---- pre-flight (was comm_env_abort in the driver; a library
       ! cannot abort its host process, so these are now fail()-based) ----

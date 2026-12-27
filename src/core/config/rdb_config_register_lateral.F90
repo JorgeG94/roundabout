@@ -395,7 +395,8 @@ contains
       g%doc = "Split-explicit barotropic substep controls."
       pi => cfg%ocean%bt%n_inner
       call g%add(nml_int("n_inner", pi, &
-                         "Barotropic substeps per outer step (0 = unsplit)", min=0))
+                         "Barotropic substeps per outer step (-1 = unset, refused without auto_n_inner or "// &
+                         "dtbt; 0 = unsplit reference stepper, not for science runs)", min=BT_N_INNER_UNSET))
       pl => cfg%ocean%bt%auto_n_inner
       call g%add(nml_logical("auto_n_inner", pl, &
                              "Derive n_inner from the gravity-wave CFL at setup"))
