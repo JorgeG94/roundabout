@@ -823,14 +823,15 @@ the lagrangian re-pin: `rx0_060 × lagrangian` and its twin).
    `seamount_gentle/steep`, `slope`, both legs) are `z_fixed`'s own
    staircase residual — MOM6 z\* lays exactly `z_fixed`'s staircase at
    `eta = 0`, so `Z_STAIRCASE` already routes them to the
-   `z_fixed_staircase` reason. Confirmed, not assumed: the 12 numbers are
+   `z_fixed_staircase` reason (since 2026-12-26 inviscid `seamount_steep` has
+   its own, see item 3). Confirmed, not assumed: the 12 numbers are
    identical to the `z_fixed` twins to every printed digit and the
    salinity `[diag]` series diffs zero lines (toolchain-independent, H1);
    with `remap_boundary_extrap = false` the salinity-minimum drift
    vanishes completely (pinned at the initial surface-cell mean for the
    whole run, En +2.8%) and comes back once it is re-enabled, so the
    mechanism is the unlimited boundary-cell reconstruction, not spurious
-   mixing (H2); extended to 60 days it saturates by day 10 and holds flat
+   mixing (H2); extended to 60 days the salinity overshoot saturates by day 10 and holds flat
    (no constant-rate drift, no crossing of the physical floor), and halving
    `dz` (`nz_layers` 15→30) roughly halves the overshoot — a bounded,
    dz-scaling representation effect (H3 excluded). The `zstar` viscous-leg
@@ -843,7 +844,21 @@ the lagrangian re-pin: `rx0_060 × lagrangian` and its twin).
    regrid) and, under the sloping lid, the staircase residual — which under
    I1′ is 5–12× lower but approaches its bounded ceiling slowly and
    monotonically, so it also fails `energy:rest-settles` at 30 days
-   (viscous: 5.24e-06 d30 → 5.86e-06 d60 → 6.19e-06 d90).
+   (viscous: 5.24e-06 d30 → 5.86e-06 d60 → 6.19e-06 d90; history, see
+   below).
+   **Without dissipation the flow can keep growing** (2026-12-26, nvfortran
+   on a GH200 only). A closed face no longer thins the velocity column beside
+   it, so the remap damps the flow less. In longer inviscid runs
+   `seamount_steep` (`zstar`) is at 1.5e-03 on d60 and still rising, where the
+   old remap peaked at 1.7e-04 on d43 and was back at 1.0e-04 by d60
+   (`z_fixed`, new remap only: 1.6e-03). `lid_slope` (`z_fixed`) is at 6.0e-06
+   on d120 and rising slowly, where the old remap held 1.8e-06. The other
+   inviscid staircase cells were not run past tier 1, so whether they level
+   off is not known. With the viscous leg's viscosity and drag,
+   `seamount_steep` (`zstar`, 60 days) and `lid_slope` (120 days) decay,
+   within 2 % of the old remap; the older rising viscous series above no
+   longer reproduces with either. The two grids above are older still: their
+   `z_fixed` numbers were already out of date before this change.
 4. **`rho` / `hycom` are clean on a flat bed only.** Inviscid they abort on
    every sloping geometry within days (the negative layer the rest-state
    mode writes); viscous they abort at step 0 (FINDING A).
@@ -896,7 +911,8 @@ aborts on the remap guard.
 
 A marker pins **which assertions** a cell fails, never a number: its assertion
 list is the UNION over gfortran and nvfortran and over both tiers (the
-tolerance band), and its reason quotes every toolchain's own number. A cell
+tolerance band), and its reason quotes every toolchain's own number (nvfortran
+only for the three inviscid cells re-pinned 2026-12-26). A cell
 whose number drifts inside its band stays XFAIL on both toolchains; a cell
 that fails a NEW assertion on either turns FAIL; a cell that passes outright
 on one toolchain and not the other is marked `toolchain_dependent` and
