@@ -4290,9 +4290,11 @@ contains
                               "built once per stage, not proven images)")
             has_error = .true.
          end if
-         if (cfg%ocean%tides%enable .or. cfg%ocean%psurf%enable) then
+         ! Surface-pressure loading and rigid ice are allowed: the dynamics exchange their seam
+         ! and load mass once per outer step, before the barotropic solves.
+         if (cfg%ocean%tides%enable) then
             call report_error("[ocean.bt] inhalo_march is mutually exclusive with "// &
-                              "tides / psurf (eta_forcing ghost band not exchanged)")
+                              "tides (eta_forcing ghost band not exchanged)")
             has_error = .true.
          end if
          if (any_chapman_edge(cfg)) then

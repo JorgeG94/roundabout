@@ -1174,7 +1174,8 @@ if(RDB_ENABLE_MPI AND RDB_ENABLE_MPI_TESTS)
   # EXPERIMENTAL in-halo barotropic march (`[ocean.bt] inhalo_march`): the
   # decomposed runs march with it (poisoned NaN ghosts between exchanges), the
   # serial reference without; a representative subset of the families (walls +
-  # island, periodic, open/tidal OBC, tripolar fold incl. px > 1).
+  # island, periodic, open/tidal OBC, tripolar fold incl. px > 1, rigid sea ice
+  # with its pressure loading, without and with the fold).
   foreach(np 2 4)
     add_test(NAME rdb_test_ocean_decomp_bitid_mpi_${np}rank_inhalo
              COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np}
@@ -1185,7 +1186,7 @@ if(RDB_ENABLE_MPI AND RDB_ENABLE_MPI_TESTS)
         LABELS
         "ocean;mpi"
         ENVIRONMENT
-        "OMP_NUM_THREADS=1;RDB_BITID_INHALO=1;RDB_BT_INHALO_POISON=2;RDB_BITID_CASES=island_basin,periodic_channel_zstar,open_obc,tripolar"
+        "OMP_NUM_THREADS=1;RDB_BITID_INHALO=1;RDB_BT_INHALO_POISON=2;RDB_BITID_CASES=island_basin,periodic_channel_zstar,open_obc,tripolar,cice_ice_fwm_rigid"
         TIMEOUT
         14400)
   endforeach()
