@@ -1113,7 +1113,10 @@ ITSELF differences to advance `h_layer` (`mass_flux_x_layer` /
 so they are registered `is_extensive=true` (a target layer/density
 bin SUMS the source layers it spans, matching the physical meaning of
 a flux) and remap through every output vcoord including
-`DIAG_VGRID_DENSITY` (needed for overturning in density space). Both
+`DIAG_VGRID_DENSITY` (needed for overturning in density space). On
+density classes a face takes the mean layer and class thicknesses of the
+two cells beside it, as MOM6 does for its `rho2` output (`uhGM` / `vhGM`
+too); the classes add up to the column's transport. Both
 are a STAGE flux: whatever `mass_flux_{x,y}_layer` holds from the LAST
 continuity call of the step (`rdb_continuity`, which overwrites the
 array every call) — not a time-mean accumulated across the step's
@@ -1142,6 +1145,11 @@ consumes for temperature — not one closure's own piece (cf.
 `Kd_EPBL`/`Kd_KSHEAR`). All five report their native face/interface
 value at the T-cell's WEST/SOUTH/bottom-interface index (the `u`/`KE`
 face→T-cell convention), unaveraged.
+
+**Readable names**: every MOM6 or CMOR short name of the derived catalog has a
+descriptive one that `diags` accepts too, e.g. `net_surface_heat_flux` for
+`hfds`. The output is written under the name asked for. List:
+`rdb_docs/source/diagnostics.rst`, "Readable names".
 
 **Surface heat and salt fluxes** (derived catalog, opt in through `diags`;
 2-D, positive into the ocean, land is missing data). There are two groups,
@@ -1564,7 +1572,7 @@ stable past day 580 on a single V100:
 |---|---|---|
 | Language | Fortran | Numerical performance, scientific community familiarity |
 | GPU strategy | `do concurrent` + OpenACC | Single source for GPU, multicore, serial; no vendor lock-in |
-| Reductions | `!$acc parallel loop reduction(...)` | Inert comment on non-OpenACC compilers; correct sequential fallback |
+| Reductions | `do concurrent ... reduce(...)` | F2023; the checksum probe alone uses `!$acc parallel loop` (`transfer()`) |
 | GPU data | `!$acc enter/exit data`, `!$acc update` | Portable across OpenACC-capable compilers; inert elsewhere. `!$omp target` is used for the same effect where AMD/Intel portability matters |
 | Compilers | NVHPC, gfortran, ifx, Cray ftn | Mixed-hardware HPC portability |
 | Spatial scheme | Continuity-PPM + PV-conserving Coriolis on an Arakawa C-grid | MOM6-style; eddy-resolving-ready |

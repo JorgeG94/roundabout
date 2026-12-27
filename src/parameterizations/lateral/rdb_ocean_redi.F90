@@ -215,6 +215,9 @@ module rdb_ocean_redi
       ! the rest of the slot, counted in `bytes`; unallocated => the double-visit kernel runs.
       integer :: tracer_batch = 4
          !! Tracers per fast-path launch (`[ocean.redi] tracer_batch`), latched before `init`.
+      real(wp), allocatable :: heat_x(:, :), heat_y(:, :)
+         !! Vertical sum of the last neutral heat flux through each face, positive east / north
+         !! (m3 K/s), for `T_diffx_2d` / `T_diffy_2d`. Allocated only when one is requested.
       logical :: fast_path = .false.
          !! `init(enable_speed=.true.)`: run the fast path.  Its workspace -- the reconstructions
          !! `rc_tl(nb,nx,ny,nz)`, `rc_ti(nb,nx,ny,nz+1)`, `rc_al`, `rc_ar`, the chunk's tracer
@@ -725,6 +728,7 @@ contains
       if (allocated(this%vKt)) deallocate (this%vKt)
       if (allocated(this%khtr_u)) deallocate (this%khtr_u)
       if (allocated(this%khtr_v)) deallocate (this%khtr_v)
+      if (allocated(this%heat_x)) deallocate (this%heat_x, this%heat_y)
       this%nwork = 0
       this%ws_nzw = 0
       this%ws_nblk = 0
@@ -750,6 +754,9 @@ contains
       !$acc enter data create(this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff)
       !$acc enter data create(this%uKb, this%uKt, this%vKb, this%vKt)
       !$acc enter data create(this%khtr_u, this%khtr_v)
+      if (allocated(this%heat_x)) then
+         !$acc enter data copyin(this%heat_x, this%heat_y)
+      end if
       ! Device-side fill (rdb_lazy_fill): the host twins stay untouched.
       call device_fill(this%uPoL, 0.0_wp)
       call device_fill(this%uPoR, 0.0_wp)
@@ -780,6 +787,9 @@ contains
    subroutine ocean_redi_exit_data_impl(this)
       type(ocean_redi_t), intent(inout) :: this
       if (.not. this%is_init) return
+      if (allocated(this%heat_x)) then
+         !$acc exit data delete(this%heat_y, this%heat_x)
+      end if
       !$acc exit data delete(this%khtr_u, this%khtr_v)
       !$acc exit data delete(this%uKb, this%uKt, this%vKb, this%vKt)
       !$acc exit data delete(this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff)
@@ -1589,6 +1599,14 @@ contains
                                          this%ws_nzw, this%ws_nblk, col_pool)
                do t = 1, nb
                   it = it0 + t - 1
+                  if (allocated(this%heat_x) .and. ms%tracers(it)%budget_id == TRACER_BUDGET_HEAT) then
+                     call redi_keep_flux(this%fp_nb, t, nx + 1, ny, this%nsurf, pass == 1, dt, &
+                                         nghost + 1, nghost + nxp + 1, wall_w, wall_e, 1, this%uhEff, &
+                                         fld_pool(o_fu), this%heat_x)
+                     call redi_keep_flux(this%fp_nb, t, nx, ny + 1, this%nsurf, pass == 1, dt, &
+                                         nghost + 1, nghost + nyp + 1, wall_s, wall_n, 2, this%vhEff, &
+                                         fld_pool(o_fv), this%heat_y)
+                  end if
                   select case (ms%tracers(it)%budget_id)
                   case (TRACER_BUDGET_SALT)
                      call redi_unpack_slot(this%fp_nb, t, nx, ny, nz, ms%h_layer, fld_pool(o_trs), &
@@ -1710,24 +1728,21 @@ contains
       real(wp) :: cw, ce, cs, cn, cfl
 
       cmax = 0.0_wp
-      !$acc parallel loop collapse(2) reduction(max:cmax) &
-      !$acc    present(khtr_u, khtr_v, dy_cu, dx_cv, idxCu, idyCv, areaT)
-      do j = nghost + 1, nghost + nyp
-         do i = nghost + 1, nghost + nxp
-            cw = redi_limit_coef(dt*khtr_u(i, j)*dy_cu(i, j)*idxCu(i, j), use_cap, cap, &
-                                 areaT(max(i - 1, 1), j), areaT(i, j), 1)
-            ce = redi_limit_coef(dt*khtr_u(i + 1, j)*dy_cu(i + 1, j)*idxCu(i + 1, j), use_cap, cap, &
-                                 areaT(i, j), areaT(min(i + 1, nx), j), 1)
-            cs = redi_limit_coef(dt*khtr_v(i, j)*dx_cv(i, j)*idyCv(i, j), use_cap, cap, &
-                                 areaT(i, max(j - 1, 1)), areaT(i, j), 1)
-            cn = redi_limit_coef(dt*khtr_v(i, j + 1)*dx_cv(i, j + 1)*idyCv(i, j + 1), use_cap, cap, &
-                                 areaT(i, j), areaT(i, min(j + 1, ny)), 1)
-            cfl = 2.0_wp*(cw + ce + cs + cn)/areaT(i, j)
-            ! A max reduction is NaN-blind: report a non-finite cell as huge
-            ! so the caller's `redi_cfl_is_usable` catches it.
-            if (.not. ieee_is_finite(cfl)) cfl = huge(cfl)
-            cmax = max(cmax, cfl)
-         end do
+      do concurrent(j=nghost + 1:nghost + nyp, i=nghost + 1:nghost + nxp) local(cw, ce, cs, cn, cfl) &
+         reduce(max:cmax)
+         cw = redi_limit_coef(dt*khtr_u(i, j)*dy_cu(i, j)*idxCu(i, j), use_cap, cap, &
+                              areaT(max(i - 1, 1), j), areaT(i, j), 1)
+         ce = redi_limit_coef(dt*khtr_u(i + 1, j)*dy_cu(i + 1, j)*idxCu(i + 1, j), use_cap, cap, &
+                              areaT(i, j), areaT(min(i + 1, nx), j), 1)
+         cs = redi_limit_coef(dt*khtr_v(i, j)*dx_cv(i, j)*idyCv(i, j), use_cap, cap, &
+                              areaT(i, max(j - 1, 1)), areaT(i, j), 1)
+         cn = redi_limit_coef(dt*khtr_v(i, j + 1)*dx_cv(i, j + 1)*idyCv(i, j + 1), use_cap, cap, &
+                              areaT(i, j), areaT(i, min(j + 1, ny)), 1)
+         cfl = 2.0_wp*(cw + ce + cs + cn)/areaT(i, j)
+         ! A max reduction is NaN-blind: report a non-finite cell as huge
+         ! so the caller's `redi_cfl_is_usable` catches it.
+         if (.not. ieee_is_finite(cfl)) cfl = huge(cfl)
+         cmax = max(cmax, cfl)
       end do
    end subroutine redi_max_cell_cfl
 
@@ -2273,6 +2288,40 @@ contains
       !$acc end data
    end subroutine redi_fast_face_flux
 
+   pure subroutine redi_keep_flux(nb, t, n1, n2, ns, first, dt, f_lo, f_hi, wall_lo, wall_hi, axis, hEff, f, tot)
+      !! Vertical sum of tracer `t`'s stored face fluxes, positive east / north, per second, added up
+      !! over the passes. Same skip tests as `redi_fast_divergence`; a stored flux is what the LEFT
+      !! (west / south) cell gains in the pass.
+      integer, intent(in) :: nb, t, n1, n2, ns
+      logical, intent(in) :: first
+         !! First pass: start from zero.
+      real(wp), intent(in) :: dt
+         !! Time the passes together span (s).
+      integer, intent(in) :: f_lo, f_hi
+         !! Face index of the two physical edges along `axis`.
+      logical, intent(in) :: wall_lo, wall_hi
+      integer, intent(in) :: axis
+         !! 1: faces staggered in the first index, 2: in the second.
+      real(wp), intent(in) :: hEff(n1, n2, ns - 1), f(nb, n1, n2, ns - 1)
+      real(wp), intent(inout) :: tot(n1, n2)
+      integer :: i, j, ks, m, last
+      real(wp) :: s
+      last = n1
+      if (axis == 2) last = n2
+      do concurrent(j=1:n2, i=1:n1) local(ks, m, s)
+         m = i
+         if (axis == 2) m = j
+         s = 0.0_wp
+         if (m > 1 .and. m < last .and. .not. ((wall_lo .and. m == f_lo) .or. (wall_hi .and. m == f_hi))) then
+            do ks = 1, ns - 1
+               if (hEff(i, j, ks) /= 0.0_wp) s = s + f(t, i, j, ks)
+            end do
+         end if
+         if (first) tot(i, j) = 0.0_wp
+         tot(i, j) = tot(i, j) - s/dt
+      end do
+   end subroutine redi_keep_flux
+
    pure subroutine redi_fast_divergence(nx, ny, nz, ns, nb, nuse, nghost, nxp, nyp, wall_w, wall_e, wall_s, wall_n, &
                                         areaT, h_layer, c, uKoL, uKoR, uhEff, vKoL, vKoR, vhEff, fu, fv, &
                                         nwork, nzw, nblk, ws)
@@ -2371,6 +2420,7 @@ contains
       class(ocean_redi_t), intent(in) :: this
       integer(int64) :: nbytes
       nbytes = arr_bytes(this%uPoL) &
+               + arr_bytes(this%heat_x) + arr_bytes(this%heat_y) &
                + arr_bytes(this%uPoR) &
                + arr_bytes(this%uKoL) &
                + arr_bytes(this%uKoR) &

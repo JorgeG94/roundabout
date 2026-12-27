@@ -40,7 +40,8 @@ module rdb_ocean_engine
    use rdb_ocean_diag_derived, only: apply_diag_selection
    use rdb_ocean_diag_fills, only: set_diag_remap_method, parse_diag_remap_scheme, &
                                    set_diag_mask_vanished, diag_remap_workspace_cleanup, &
-                                   diag_col_workspace_reserve
+                                   diag_col_workspace_reserve, diag_density_share_begin, &
+                                   diag_density_share_end
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR, ocean_dyn_step, ocean_dyn_step_split, ocean_porous_refresh, &
                             ocean_dyn_enable_bt_wide, isopycnal_vanish_tol
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_eta_2d, ocean_fold_wrap_centre_flat
@@ -94,7 +95,8 @@ module rdb_ocean_engine
                                      SURF_FW_MASS, SURF_FW_INVALID, SURF_FW_VIRTUAL, &
                                      parse_runoff_under_shelf, ROF_SHELF_INVALID, &
                                      ocean_surface_flux_apply_ice_load, ocean_surface_flux_assemble_p_surf
-   use rdb_ocean_surface_flux_diag, only: surface_flux_diag_applied, surface_flux_diag_components
+   use rdb_ocean_surface_flux_diag, only: surface_flux_diag_applied, surface_flux_diag_components, &
+                                          surface_flux_diag_water_request, surface_flux_diag_water_hold
    use rdb_ocean_surface_stress, only: ocean_surface_stress_set_shelf_from_ustar
    use rdb_ocean_vcoord, only: parse_ocean_vcoord_type, VCOORD_LAGRANGIAN
    use rdb_state, only: register_default_tracers
@@ -1996,10 +1998,22 @@ contains
          ! call: latch them from the input (`set_restore` re-derives its two flags later).
          state%surface_flux%diag_thermo = cfg%ocean%thermo%enable_thermodynamics
          state%surface_flux%diag_therm_ratio = max(1, cfg%ocean%vmix%dt_therm_ratio)
+         call surface_flux_diag_water_request(state%surface_flux)
          state%surface_flux%has_restore_T = cfg%ocean%restore%enable_restore_temp .and. &
                                             abs(cfg%ocean%restore%piston_t) > 0.0_wp
          state%surface_flux%has_restore_S = cfg%ocean%restore%enable_restore_salt .and. &
                                             abs(cfg%ocean%restore%piston_s) > 0.0_wp
+         state%surface_flux%diag_sw_chl = trim(cfg%ocean%thermo%sw_scheme) == "manizza05"
+         state%surface_flux%diag_sw = state%surface_flux%diag_sw_chl .or. &
+                                      abs(cfg%ocean%thermo%sw_pen_frac) > 0.0_wp
+         state%hdiff_tracer%diag_on = cfg%ocean%hdiff%kappa_h > 0.0_wp
+         state%hvisc%diag_biharm = cfg%ocean%hvisc%biharm_stress .or. cfg%ocean%hvisc%smag_ah .or. &
+                                   cfg%ocean%hvisc%nu_4 > 0.0_wp .or. &
+                                   trim(cfg%ocean%hvisc%lateral_closure) == "leith_biharm"
+         state%surface_flux%diag_sw_from_qsw = trim(cfg%ocean%thermo%sw_source) == "q_sw"
+         state%vdiff%diag_bbl = cfg%ocean%vdiff%bbl_glue .and. &
+                                (cfg%ocean%bdrag%cd > 0.0_wp .or. &
+                                 (trim(cfg%ocean%bdrag%form) == "linear" .and. cfg%ocean%bdrag%r > 0.0_wp))
          call apply_diag_selection(state, trim(cfg%ocean%diag%diags), &
                                    dt_out=dt_default, &
                                    default_coord=diag_vgrid_from_name(cfg%ocean%diag%vgrid), &
@@ -2938,7 +2952,14 @@ contains
                                         heat_budget_frazil=engine%state%ice%heat_budget_frazil)
          call surface_flux_diag_components(engine%state%surface_flux, engine%state%multilayer, &
                                            assembling, engine%state%metrics%cover_frac)
+         call surface_flux_diag_water_hold(engine%state%surface_flux, assembling)
+         ! The state is final for this step, so the density outputs share one set of class depths.
+         call profiler_start("ocean_diag_step")
+         engine%state%surface_flux%diag_dt_therm = dt*real(engine%state%surface_flux%diag_therm_ratio, wp)
+         call diag_density_share_begin()
          call engine%state%diag%step(engine%state, dt, t + dt)
+         call diag_density_share_end()
+         call profiler_stop("ocean_diag_step")
       end if
    end subroutine engine_step_finalize
 

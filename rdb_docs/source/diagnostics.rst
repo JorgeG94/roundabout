@@ -105,12 +105,14 @@ The ``diags`` selection list
 ----------------------------
 
 ``[ocean.diag] diags`` is a single string of **entries**. Separate entries
-with spaces or commas. Each entry has the form::
+with spaces or commas. The string can hold 8192 characters, about 250 entries;
+the output list of ACCESS-OM3 has about 90. Each entry has the form::
 
    name[:attribute[:attribute...]]
 
 * ``name`` is a catalogue name. It is **case-sensitive**: ``SSH`` and ``KE``
-  are upper case, ``vorticity_z`` is lower case.
+  are upper case, ``vorticity_z`` is lower case. Fields with a MOM6 or CMOR
+  short name also have a readable one (see `Readable names`_).
 * Attributes are case-insensitive and can come in any order. Each one sets one
   of the following:
 
@@ -130,11 +132,18 @@ with spaces or commas. Each entry has the form::
        positive **integer**, and ``m`` means **minutes**. The cadence is in
        absolute units and does not depend on ``time_unit``. ``1.5d`` is
        rejected; write ``36h``.
+   * - ``monthly``
+     - One frame per calendar month. Needs ``[time] start_date``.
    * - ``layer`` / ``z`` / ``zstar`` (or ``z*``) / ``sigma`` / ``density``
        (or ``rho``)
      - Output vertical grid for this field, overriding ``vgrid``. 2-D fields
        ignore it. Note the per-field spelling ``z``: the global ``vgrid``
        knob spells the same grid ``z_fixed``.
+   * - ``as=<output name>``
+     - Name of this output in the file. A field that is listed more than once
+       needs it on every entry after the first. The name is a letter followed
+       by letters, digits or underscores, at most 63 characters, and keeps its
+       case.
 
 Examples:
 
@@ -143,6 +152,21 @@ Examples:
    diags = "SSH:1d  temperature:1d  u:off  v:off  KE:off  vorticity_z:1d"
    diags = "temperature:z:mean  salinity:z:mean  umo:density:1d"
    diags = "aice:6h  hi:6h  ice_speed:6h:mean"
+   diags = "vmo:density:monthly:mean  vmo:z:monthly:mean:as=vmo_z"
+
+A long list can be split over several lines with ``"""``. **Every line must end
+in a backslash**, which joins the lines; a line break inside the value is
+refused:
+
+.. code-block:: toml
+
+   [ocean.diag]
+      diags = """\
+         SST:1d  SSS:1d  zos:1d \
+         temperature:z:monthly:mean  salinity:z:monthly:mean \
+         umo:density:monthly:mean  vmo:density:monthly:mean \
+         total_hfds:1d:mean  masso:1d \
+         """
 
 What happens to each entry:
 
@@ -155,9 +179,12 @@ What happens to each entry:
   ahead and logs a warning that names the switch to check. The exception is
   the 13 WOMBAT-lite tracers: naming one with ``[ocean.wombatlite] enable``
   off is refused at configure.
-* A derived name whose prerequisite is off (the ice-shelf cavity fields, the
-  WOMBAT-lite fields) is a **configure-time error**. A plane of missing values could otherwise end up
-  in a figure looking like a real result.
+* A derived name whose prerequisite is off (for example an ice-shelf cavity
+  field, a surface flux without ``[ocean.forcing] enable_components``, or
+  ``Ahh`` without a biharmonic viscosity) is a **configure-time error** that
+  names the setting to change. So is a WOMBAT-lite field whose part is off. A
+  plane of missing values could otherwise end up in a figure looking like a
+  real result.
 * An unknown name, or an unknown attribute, stops the run at configure time.
   The error lists the valid names.
 
@@ -201,6 +228,9 @@ written.
 Fields with a time operation other than ``instant`` are filled and folded in
 **every step** on the device. That costs GPU time even between frames.
 ``instant`` fields cost nothing between frames.
+
+A cell that is missing in any sample of a window is missing in that frame, for
+every operation above except ``instant`` (see `Layout`_).
 
 
 Output vertical grids
@@ -250,6 +280,11 @@ On every **remapped** grid, output index 1 is the **shallowest** (or
 lightest) cell. That is the opposite of native layers. The file has no
 vertical coordinate variable, so keep your level list with the output.
 
+All ``density`` outputs of a step share one search for the depths of the
+density classes, so a second field on the same classes costs much less than the
+first. This holds for the ``pcm``, ``plm`` and ``ppm`` schemes; ``ppm_h4``
+repeats the search for every field.
+
 You can give at most 128 levels per list (the input's storage bound,
 ``MAX_OCEAN_DIAG_Z_LEVELS``).
 
@@ -276,6 +311,8 @@ The **Shape** column uses these terms:
 * **layer**: one value per model layer, before any remap.
 * **interface**: one value per layer, taken at the layer's **bottom**
   interface. The surface interface is dropped.
+* **global**: one number for the whole ocean (see `Derived: global scalars`_).
+  An output grid has no effect on it.
 * **u face** / **v face**: the value on the cell's west / south face, written
   as it is. The eastmost / northmost face of the domain has no slot and is
   not written.
@@ -731,8 +768,8 @@ These fields are opt-in and need no other switch.
 Derived: transports, stress and total mixing
 --------------------------------------------
 
-These fields are opt-in and need no other switch. Their names follow
-MOM6/CMOR so that output can be compared with ACCESS-OM3.
+These fields are opt-in and need no other switch, except ``uhGM`` and
+``vhGM``. Their names follow MOM6/CMOR so that output can be compared with ACCESS-OM3.
 
 .. list-table::
    :header-rows: 1
@@ -767,6 +804,519 @@ MOM6/CMOR so that output can be compared with ACCESS-OM3.
      - interface
      - Total diffusivity for heat after every interior and boundary-layer
        closure has contributed (MOM6 ``difvho``).
+
+   * - ``uhGM``, ``vhGM``
+     - kg s-1
+     - layer, u / v face
+     - Mass transport of the Gent-McWilliams scheme, which ``umo`` and ``vmo``
+       do not include. The total is ``umo + uhGM`` and ``vmo + vhGM``; compare
+       that sum with ``umo`` and ``vmo`` of MOM6. Needs ``[ocean.gm] enable``.
+
+Derived: surface heat and salt fluxes
+-------------------------------------
+
+These fields are opt-in, 2-D and positive into the ocean. Land is missing.
+There are two groups, and they differ in time.
+
+**Applied** fluxes are what the step that just ended put into the water column.
+Their time integral over a window is the heat or salt the surface gave the
+column in that window.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 13 39 30
+
+   * - Name
+     - Units
+     - Meaning
+     - Requires
+   * - ``hfds``
+     - W m-2
+     - Net heat flux, with shortwave at every depth, restoring, sea ice,
+       frazil, cavity melt and the heat content of fresh water added as mass.
+       The geothermal flux and sponges are not included.
+     - ``[ocean.thermo] enable_thermodynamics``
+   * - ``hfsifrazil``
+     - W m-2
+     - The frazil part of ``hfds``.
+     - ``[ocean.ice] enable``
+   * - ``heat_restore``
+     - W m-2
+     - The temperature restoring part of ``hfds``.
+     - ``[ocean.restore] enable_restore_temp`` and ``piston_t``
+   * - ``salt_flux``
+     - kg m-2 s-1
+     - Net salt flux. It includes the virtual salt flux when
+       ``freshwater = "virtual"``.
+     - ``[ocean.thermo] enable_thermodynamics``
+   * - ``salt_flux_added``
+     - kg m-2 s-1
+     - The salinity restoring part of ``salt_flux``.
+     - ``[ocean.restore] enable_restore_salt`` and ``piston_s``
+
+When ``dt_therm_ratio`` is above 1, one step takes the flux of several. The
+applied fluxes, except ``hfsifrazil``, then accept only ``mean`` and
+``integral``.
+
+**Assembled** fluxes are the components as they were summed. The next
+thermodynamic step applies that sum, so they lead the applied fluxes by one
+thermodynamic interval. All need ``[ocean.forcing] enable_components``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 14 56
+
+   * - Name
+     - Units
+     - Meaning
+   * - ``rsntds``
+     - W m-2
+     - Net shortwave: open water plus what passes through sea ice.
+   * - ``rlntds``
+     - W m-2
+     - Net longwave.
+   * - ``hflso``
+     - W m-2
+     - Latent heat of evaporation plus the melting of snow and frozen runoff.
+   * - ``hfsso``
+     - W m-2
+     - Sensible heat.
+   * - ``hfsnthermds``, ``hfibthermds``
+     - W m-2
+     - The snow and the frozen-runoff parts of ``hflso``.
+   * - ``heat_added``
+     - W m-2
+     - ``[ocean.thermo] q_heat`` plus a heat flux from a data override or the C
+       API.
+   * - ``seaice_melt_heat``
+     - W m-2
+     - Heat from sea ice, without shortwave and frazil. Also needs
+       ``[ocean.ice] enable``.
+   * - ``salt_flux_ice``
+     - kg m-2 s-1
+     - Salt from sea ice. Also needs ``[ocean.ice] enable``.
+
+Derived: MOM6 names
+-------------------
+
+These fields are opt-in and carry the names, units and signs of MOM6, so an
+output list of ACCESS-OM3 can be written entry for entry. Water-column fields
+are NaN on land and in vanished layers. The surface water and heat fields need
+``[ocean.forcing] enable_components``. OM3's ``wfo`` is ``net_fw`` here,
+``evs`` is ``evap``, ``sfdsi`` is ``salt_flux``, ``thkcello`` is ``h_layer``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 14 52
+
+   * - Name
+     - Units
+     - Shape
+     - Meaning
+   * - ``tob``
+     - degC
+     - 2-D
+     - Potential temperature of the deepest live layer.
+   * - ``pbo``
+     - Pa
+     - 2-D
+     - Pressure at the sea floor: ``pso`` plus the weight of the water at its in-situ density. The weight of an ice shelf is not included.
+   * - ``pso``
+     - Pa
+     - 2-D
+     - Surface load on the water (sea ice, and the atmosphere when it is coupled in).
+   * - ``speed``
+     - m s-1
+     - 2-D
+     - Speed of the top layer: the root of the mean square on the faces of the cell.
+   * - ``zos``
+     - m
+     - 2-D
+     - Dynamic sea level: ``SSH`` with the depression under the surface load put back, less its global mean.
+   * - ``zossq``
+     - m2
+     - 2-D
+     - Square of ``zos``.
+   * - ``rhopot0``, ``rhopot2``
+     - kg m-3
+     - layer
+     - Potential density referenced to 0 and to 2000 dbar.
+   * - ``e``
+     - m
+     - interface
+     - Height of the bottom interface of each layer. The top of the column is ``SSH``.
+   * - ``difvso``
+     - m2 s-1
+     - interface
+     - Total vertical diffusivity for salt; ``Kd_interface`` is the one for heat (MOM6 ``difvho``).
+   * - ``Kd_bkgnd``
+     - m2 s-1
+     - interface
+     - Background vertical diffusivity.
+   * - ``MEKE_KU``
+     - m2 s-1
+     - 2-D
+     - Lateral viscosity from the mesoscale eddy energy, positive when it damps. Needs ``[ocean.meke]``.
+   * - ``kv_bbl_u``, ``kv_bbl_v``
+     - m2 s-1
+     - 2-D, u / v face
+     - Viscosity of the bottom boundary layer. Needs ``[ocean.vdiff] bbl_glue`` and a bottom drag.
+   * - ``Chl_opac``
+     - mg m-3
+     - 2-D
+     - Chlorophyll the shortwave opacity uses. Needs ``sw_scheme = "manizza05"``.
+   * - ``SW_pen``
+     - W m-2
+     - 2-D
+     - Shortwave in the penetrating bands. Needs ``sw_source = "q_sw"``.
+   * - ``friver``, ``ficeberg``
+     - kg m-2 s-1
+     - 2-D
+     - Liquid and frozen runoff.
+   * - ``fsitherm``
+     - kg m-2 s-1
+     - 2-D
+     - Water from sea-ice melt, negative where ice forms.
+   * - ``precip``
+     - kg m-2 s-1
+     - 2-D
+     - Rain plus snow that reaches the water.
+   * - ``net_massin``, ``net_massout``
+     - kg m-2 s-1
+     - 2-D
+     - Water entering and leaving (negative) the ocean. Their sum is ``net_fw`` where there is no ice shelf.
+   * - ``massin_flux``, ``massout_flux``
+     - kg m-2
+     - 2-D
+     - The same per thermodynamic step.
+   * - ``hfrainds``, ``hfrunoffds``
+     - W m-2
+     - 2-D
+     - Heat content, relative to 0 degC, of precipitation and of runoff.
+   * - ``umo_2d``, ``vmo_2d``
+     - kg s-1
+     - 2-D, u / v face
+     - Vertical sums of ``umo`` and ``vmo``.
+   * - ``Khh``, ``Ahh``
+     - m2 s-1, m4 s-1
+     - layer
+     - Laplacian and biharmonic lateral viscosity at the cell centre, as applied after the stability bounds. Where the operator works on face viscosities this is their mean over the open faces of the cell. ``Ahh`` needs a biharmonic viscosity.
+   * - ``Kv_u``, ``Kv_v``
+     - m2 s-1
+     - layer, u / v face
+     - Vertical viscosity of the last momentum solve: the mean of the couplings above and below, times the layer thickness. Zero on closed faces. Needs the bottom boundary layer, as ``kv_bbl_u``.
+   * - ``taux_bot``, ``tauy_bot``
+     - Pa
+     - 2-D, u / v face
+     - Stress of the water on the bed: the momentum the last implicit solve gave to it. Needs the bottom boundary layer.
+   * - ``MSTAR``, ``MSTAR_LT``
+     - 1
+     - 2-D
+     - ``mstar`` the mixed-layer energetics used, and the part of it from the Langmuir enhancement. Needs ``[ocean.epbl] enable``.
+   * - ``Kd_Itidal_Work``
+     - W m-2
+     - layer
+     - Power each layer takes from the internal tide. Needs ``[ocean.tidal_mixing] enable``.
+   * - ``rsdoabsorb``
+     - W m-2
+     - layer
+     - Penetrating shortwave each layer absorbs. The column absorbs all that enters. Needs penetrating shortwave.
+   * - ``T_adx_2d``, ``T_ady_2d``
+     - W
+     - 2-D, u / v face
+     - Heat the horizontal advection carries east and north, summed over the column, relative to 0 degC. The eddy-induced transport is included. The value is that of the last closed advection window. Needs ``[ocean.vmix] dt_tracer_advect_ratio > 1``.
+   * - ``T_diffx_2d``, ``T_diffy_2d``
+     - W
+     - 2-D, u / v face
+     - Heat the lateral diffusion carries east and north, summed over the column: neutral plus along-layer. Needs ``[ocean.redi] enable`` or ``[ocean.hdiff] kappa_h > 0``.
+   * - ``T_varprod_adv``, ``S_varprod_adv``
+     - degC2 m s-1, psu2 m s-1
+     - layer
+     - Spurious production of temperature and salinity variance by the horizontal advection; negative where it mixes. Needs ``[ocean.vmix] dt_tracer_advect_ratio > 1``.
+   * - ``T_varprod_remap``, ``S_varprod_remap``
+     - degC2 m s-1, psu2 m s-1
+     - layer
+     - As above, by the vertical remap. Needs a ``[vcoord] vcoord_type`` that remaps.
+
+Derived: global scalars
+-----------------------
+
+One number per output time, with the names of MOM6. In the file each is a
+variable of time alone, always in double precision. The sums run over the wet
+cells of the whole domain and do not depend on the number of MPI ranks, so every
+rank's file has the same values. Intervals and time operators work as for any
+other field (``total_hfds:1d:mean``). A total needs what its field needs, and
+takes only ``mean`` or ``integral`` where its field does.
+
+In Python, ``model.diagnostic("masso")[0, 0, 0]`` is the value; the shape is
+``(1, 1, 1)``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 14 46
+
+   * - Name
+     - Units
+     - Meaning
+   * - ``masso``
+     - kg
+     - Mass of the ocean: ``rho0`` times its volume.
+   * - ``thetaoga``, ``soga``
+     - degC, psu
+     - Mean potential temperature and practical salinity, weighted by volume.
+   * - ``tosga``, ``sosga``
+     - degC, psu
+     - Mean sea-surface temperature and salinity, weighted by area.
+   * - ``total_wfo``, ``total_PRCmE``
+     - kg s-1
+     - All the water that crosses the surface.
+   * - ``total_precip``, ``total_lprec``, ``total_prsn``, ``total_evs``
+     - kg s-1
+     - Rain plus snow, rain, snow, and evaporation (negative when water leaves).
+   * - ``total_friver``, ``total_lrunoff``, ``total_ficeberg``, ``total_frunoff``
+     - kg s-1
+     - Liquid runoff (first two) and frozen runoff (last two).
+   * - ``total_fsitherm``, ``total_icemelt``
+     - kg s-1
+     - Sea-ice melt. Needs ``[ocean.ice] enable``.
+   * - ``total_net_massin``, ``total_net_massout``
+     - kg s-1
+     - Totals of ``net_massin`` and ``net_massout``.
+   * - ``total_heat_content_massin``, ``total_hfevapds``
+     - W
+     - Heat content, relative to 0 degC, of the water that enters and that leaves.
+   * - ``total_hfds``, ``total_rsntds``, ``total_rlntds``, ``total_hflso``, ``total_hfsso``, ``total_hfsnthermds``, ``total_hfibthermds``, ``total_seaice_melt_heat``
+     - W
+     - Totals of the fields of the same name.
+   * - ``total_lat_evap``
+     - W
+     - Latent heat of evaporation: ``hflso`` without the melting of snow and frozen runoff.
+   * - ``total_salt_flux``, ``total_salt_Flux_In``, ``total_salt_Flux_Added``
+     - kg s-1
+     - Totals of ``salt_flux``, ``salt_flux_ice`` and ``salt_flux_added``.
+   * - ``salt_flux_global_restoring_adjustment``
+     - kg m-2 s-1
+     - Mean the salinity restoring subtracts to have no net flux; 0 when it balances by scaling, as in OM3.
+
+Readable names
+--------------
+
+The fields with a MOM6 or CMOR short name also have a longer, descriptive one.
+Either can be used in ``diags``, with the same attributes, and **the output is
+written under the name you asked for**::
+
+   diags = "hfds:mean"                      # variable hfds
+   diags = "net_surface_heat_flux:mean"     # variable net_surface_heat_flux
+   diags = "net_surface_heat_flux:mean:as=hfds"   # variable hfds
+
+Use the short names in runs that a MOM6 analysis script will read. The
+values, units and ``long_name`` are the same either way. ``off`` with either
+name drops the field, and a readable name cannot be the ``as=`` name of
+another field.
+
+Fields:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 62 38
+
+   * - Readable name
+     - Short name
+   * - ``mass_transport_x``
+     - ``umo``
+   * - ``mass_transport_y``
+     - ``vmo``
+   * - ``gm_mass_transport_x``
+     - ``uhGM``
+   * - ``gm_mass_transport_y``
+     - ``vhGM``
+   * - ``surface_stress_x``
+     - ``tauuo``
+   * - ``surface_stress_y``
+     - ``tauvo``
+   * - ``net_surface_heat_flux``
+     - ``hfds``
+   * - ``frazil_heat_flux``
+     - ``hfsifrazil``
+   * - ``restoring_salt_flux``
+     - ``salt_flux_added``
+   * - ``net_shortwave_flux``
+     - ``rsntds``
+   * - ``net_longwave_flux``
+     - ``rlntds``
+   * - ``latent_heat_flux``
+     - ``hflso``
+   * - ``sensible_heat_flux``
+     - ``hfsso``
+   * - ``snow_melt_latent_heat_flux``
+     - ``hfsnthermds``
+   * - ``frozen_runoff_melt_latent_heat_flux``
+     - ``hfibthermds``
+   * - ``sea_ice_melt_heat_flux``
+     - ``seaice_melt_heat``
+   * - ``prescribed_heat_flux``
+     - ``heat_added``
+   * - ``bottom_potential_temperature``
+     - ``tob``
+   * - ``bottom_pressure``
+     - ``pbo``
+   * - ``surface_pressure``
+     - ``pso``
+   * - ``surface_speed``
+     - ``speed``
+   * - ``dynamic_sea_level``
+     - ``zos``
+   * - ``dynamic_sea_level_squared``
+     - ``zossq``
+   * - ``potential_density_0dbar``
+     - ``rhopot0``
+   * - ``potential_density_2000dbar``
+     - ``rhopot2``
+   * - ``interface_height``
+     - ``e``
+   * - ``vertical_salt_diffusivity``
+     - ``difvso``
+   * - ``background_vertical_diffusivity``
+     - ``Kd_bkgnd``
+   * - ``mesoscale_eddy_viscosity``
+     - ``MEKE_KU``
+   * - ``bottom_boundary_layer_viscosity_u``
+     - ``kv_bbl_u``
+   * - ``bottom_boundary_layer_viscosity_v``
+     - ``kv_bbl_v``
+   * - ``chlorophyll_for_opacity``
+     - ``Chl_opac``
+   * - ``penetrating_shortwave_flux``
+     - ``SW_pen``
+   * - ``liquid_runoff_flux``
+     - ``friver``
+   * - ``frozen_runoff_flux``
+     - ``ficeberg``
+   * - ``sea_ice_melt_water_flux``
+     - ``fsitherm``
+   * - ``precipitation_flux``
+     - ``precip``
+   * - ``surface_water_flux_in``
+     - ``net_massin``
+   * - ``surface_water_flux_out``
+     - ``net_massout``
+   * - ``surface_water_mass_in_per_step``
+     - ``massin_flux``
+   * - ``surface_water_mass_out_per_step``
+     - ``massout_flux``
+   * - ``precipitation_heat_content_flux``
+     - ``hfrainds``
+   * - ``runoff_heat_content_flux``
+     - ``hfrunoffds``
+   * - ``depth_integrated_mass_transport_x``
+     - ``umo_2d``
+   * - ``depth_integrated_mass_transport_y``
+     - ``vmo_2d``
+   * - ``laplacian_lateral_viscosity``
+     - ``Khh``
+   * - ``biharmonic_lateral_viscosity``
+     - ``Ahh``
+   * - ``vertical_viscosity_u``
+     - ``Kv_u``
+   * - ``vertical_viscosity_v``
+     - ``Kv_v``
+   * - ``bottom_stress_x``
+     - ``taux_bot``
+   * - ``bottom_stress_y``
+     - ``tauy_bot``
+   * - ``boundary_layer_mstar``
+     - ``MSTAR``
+   * - ``boundary_layer_mstar_langmuir``
+     - ``MSTAR_LT``
+   * - ``internal_tide_mixing_power``
+     - ``Kd_Itidal_Work``
+   * - ``shortwave_absorbed_per_layer``
+     - ``rsdoabsorb``
+   * - ``depth_integrated_advective_heat_transport_x``
+     - ``T_adx_2d``
+   * - ``depth_integrated_advective_heat_transport_y``
+     - ``T_ady_2d``
+   * - ``depth_integrated_diffusive_heat_transport_x``
+     - ``T_diffx_2d``
+   * - ``depth_integrated_diffusive_heat_transport_y``
+     - ``T_diffy_2d``
+   * - ``temperature_variance_production_by_advection``
+     - ``T_varprod_adv``
+   * - ``salinity_variance_production_by_advection``
+     - ``S_varprod_adv``
+   * - ``temperature_variance_production_by_remapping``
+     - ``T_varprod_remap``
+   * - ``salinity_variance_production_by_remapping``
+     - ``S_varprod_remap``
+
+Global scalars. ``total_PRCmE``, ``total_icemelt``, ``total_frunoff`` and
+``total_lrunoff`` repeat ``total_wfo``, ``total_fsitherm``, ``total_ficeberg``
+and ``total_friver``, so they have no readable name of their own;
+``total_salt_flux`` and ``salt_flux_global_restoring_adjustment`` are readable
+already.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 62 38
+
+   * - Readable name
+     - Short name
+   * - ``total_ocean_mass``
+     - ``masso``
+   * - ``global_mean_potential_temperature``
+     - ``thetaoga``
+   * - ``global_mean_salinity``
+     - ``soga``
+   * - ``global_mean_surface_temperature``
+     - ``tosga``
+   * - ``global_mean_surface_salinity``
+     - ``sosga``
+   * - ``total_sea_ice_salt_flux``
+     - ``total_salt_Flux_In``
+   * - ``total_restoring_salt_flux``
+     - ``total_salt_Flux_Added``
+   * - ``total_net_surface_water_flux``
+     - ``total_wfo``
+   * - ``total_evaporation_flux``
+     - ``total_evs``
+   * - ``total_sea_ice_melt_water_flux``
+     - ``total_fsitherm``
+   * - ``total_precipitation_flux``
+     - ``total_precip``
+   * - ``total_snowfall_flux``
+     - ``total_prsn``
+   * - ``total_rainfall_flux``
+     - ``total_lprec``
+   * - ``total_frozen_runoff_flux``
+     - ``total_ficeberg``
+   * - ``total_liquid_runoff_flux``
+     - ``total_friver``
+   * - ``total_surface_water_flux_out``
+     - ``total_net_massout``
+   * - ``total_surface_water_flux_in``
+     - ``total_net_massin``
+   * - ``total_outgoing_water_heat_content_flux``
+     - ``total_hfevapds``
+   * - ``total_incoming_water_heat_content_flux``
+     - ``total_heat_content_massin``
+   * - ``total_net_surface_heat_flux``
+     - ``total_hfds``
+   * - ``total_net_shortwave_flux``
+     - ``total_rsntds``
+   * - ``total_net_longwave_flux``
+     - ``total_rlntds``
+   * - ``total_latent_heat_flux``
+     - ``total_hflso``
+   * - ``total_evaporation_latent_heat_flux``
+     - ``total_lat_evap``
+   * - ``total_snow_melt_latent_heat_flux``
+     - ``total_hfsnthermds``
+   * - ``total_frozen_runoff_melt_latent_heat_flux``
+     - ``total_hfibthermds``
+   * - ``total_sensible_heat_flux``
+     - ``total_hfsso``
+   * - ``total_sea_ice_melt_heat_flux``
+     - ``total_seaice_melt_heat``
 
 Derived: ice-shelf cavity
 -------------------------
@@ -854,9 +1404,11 @@ are absolute salinities, and their long and standard names say so.
 
 ``[ocean.cavity_melt]`` itself requires ``[ocean.cavity_dyn]``.
 
-Counting names, not distinct quantities, the catalogue has **37 canonical**
-and **32 derived** names. Four of them are aliases: ``ice_conc``,
-``ice_thick``, ``uvel`` and ``vvel``.
+Counting names, not distinct quantities, the catalogue has **129 canonical**
+and **128 derived** names, plus the 91 readable names above. Four of them are
+aliases: ``ice_conc``, ``ice_thick``, ``uvel`` and ``vvel``. This page does not
+describe every canonical name yet; ``rdb.available_diagnostics()`` in Python
+lists them all.
 
 
 Output files
@@ -875,7 +1427,8 @@ Each file is CF-1.8 and is laid out as follows:
   variable named ``time_<name>``, with units ``seconds since simulation
   start``. Fields on different cadences are therefore independent.
 * A 2-D field is ``(x, y, time_<name>)``. A 3-D field is
-  ``(x, y, z_<name>, time_<name>)``.
+  ``(x, y, z_<name>, time_<name>)``. A global scalar is ``(time_<name>)``,
+  always in double precision, with the same values in every rank's file.
 * ``x`` and ``y`` are the rank's **full local extent, halo included**, with
   ``nghost`` ghost cells on each side. There are no ``x`` or ``y`` coordinate
   variables.
@@ -891,10 +1444,15 @@ Each file is CF-1.8 and is laid out as follows:
 
 * **NaN**: vanished layers in tracer and density fields, land and halo cells
   in the default sea-ice fields (``aice`` through ``dvidtt``), and cells
-  outside the cover in the cavity fields;
+  outside the cover in the cavity fields, and a ``max`` or ``min`` of a cell
+  that had no finite sample;
 * **1.0e20**: advertised as ``_FillValue`` and ``missing_value`` on
   ``vorticity_z``, on the cavity fields, and on remapped fields when
   ``mask_vanished_layers = true``.
+
+A mean, integral, maximum or minimum is missing in a cell that was missing in
+any sample of its window. On ``z`` levels these are the cells next to the bed
+that gain and lose water as the sea level moves.
 
 Precision and compression
 -------------------------
@@ -913,7 +1471,8 @@ Merging per-rank files
 
    python3 tools/merge_output.py ./out_tasman tasman_merged.nc --prefix tasman
 
-The tool trims each rank's halo and places it in the global array. Pass
+The tool trims each rank's halo and places it in the global array. It copies
+global scalars from the first rank's file. Pass
 ``--prefix`` with your ``filename``: the tool's default prefix is ``output``,
 which does not match the diagnostic default ``ocean_diag``. The tool imports
 ``netCDF4`` and ``numpy``.
@@ -1030,10 +1589,14 @@ Knob reference
    * - ``dt_out``
      - ``3600``
      - Default cadence, **in** ``time_unit``.
+   * - ``default_cadence``
+     - ``"dt_out"``
+     - ``"monthly"`` makes calendar months the default instead of ``dt_out``.
+       Needs ``[time] start_date``.
    * - ``diags``
      - ``""``
-     - The selection list (see `The diags selection list`_). Empty means the
-       canonical set.
+     - The selection list (see `The diags selection list`_), at most 8192
+       characters. Empty means the canonical set.
    * - ``vgrid``
      - ``"layer"``
      - Default output grid for layered fields: ``layer``, ``z_fixed``,
@@ -1061,7 +1624,7 @@ Knob reference
      - ``pcm``, ``plm``, ``ppm`` or ``ppm_h4``.
    * - ``output_precision``
      - ``"double"``
-     - ``"single"`` halves the bytes per frame.
+     - ``"single"`` halves the bytes per frame. Global scalars stay double.
    * - ``reproducing_sums``
      - ``.true.``
      - Fixed-point sums for the console totals.

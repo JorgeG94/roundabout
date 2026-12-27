@@ -98,6 +98,9 @@ def test_available_diagnostics_is_nonempty_with_known_names():
     # Derived-catalog names are also reachable.
     assert "vorticity_z" in names
     assert "ke_total" in names
+    # So are the readable names of the fields with MOM6 names.
+    assert "hfds" in names
+    assert "net_surface_heat_flux" in names
 
 
 def test_diagnostics_available_matches_module_level(ocean_toml):
@@ -227,6 +230,19 @@ def test_diagnostic_temperature_matches_tracer_concentration(tmp_path):
             for j in range(ny):
                 for k in range(nz):
                     assert abs(diag_vals[i][j][k] - field_vals[i][j][k]) < 1e-9
+
+
+def test_diagnostic_global_scalar_is_one_number(tmp_path):
+    text = _diag_toml(str(tmp_path / "output")).replace(
+        "[ocean.diag]\n", '[ocean.diag]\ndiags = "masso thetaoga"\n')
+    with rdb.Model(text) as m:
+        m.step(1)
+        mass = m.diagnostic("masso")
+        assert mass.shape == (1, 1, 1)
+        volume = 8 * 6 * 2000.0 * 2000.0 * 200.0
+        assert 1000.0 < mass[0, 0, 0] / volume < 1050.0
+        assert mass[...] == [[[mass[0, 0, 0]]]]
+        assert abs(m.diagnostic("thetaoga")[0, 0, 0] - 12.0) < 1e-9
 
 
 def test_diagnostic_not_registered_raises_typed_error(tmp_path):

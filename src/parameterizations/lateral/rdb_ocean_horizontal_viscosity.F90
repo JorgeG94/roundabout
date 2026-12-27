@@ -184,6 +184,12 @@ module rdb_ocean_horizontal_viscosity
          !! When set (by configure when MEKE's frictional source is on),
          !! the apply step fills `ke_diss` with the lateral-viscosity KE
          !! dissipation rate.  Default off ⇒ no extra work, bit-identical.
+      real(wp), allocatable :: kh_diag(:, :, :), ah_diag(:, :, :)
+         !! Laplacian (m2/s) and biharmonic (m4/s) viscosity at the cell centres as last applied, for
+         !! the `Khh` / `Ahh` diagnostics: the centre value of the stress path, or the mean over the
+         !! open faces of the cell where the velocity form is used. Allocated only when requested.
+      logical :: diag_biharm = .false.
+         !! Some biharmonic viscosity is configured, latched for the registration check of `Ahh`.
       real(wp), allocatable :: ke_diss(:, :)
          !! Depth-integrated KE dissipation rate by the lateral viscosity,
          !! `Σ_k ρ_k h_k (u·du_visc + v·dv_visc)` (kg/s³, ≤0), at T-cell
@@ -265,6 +271,8 @@ contains
                      this%bh_cr_t, this%bh_cr_q, this%bh_mx_t, this%bh_mx_q)
       end if
       if (allocated(this%ke_diss)) deallocate (this%ke_diss)
+      if (allocated(this%kh_diag)) deallocate (this%kh_diag)
+      if (allocated(this%ah_diag)) deallocate (this%ah_diag)
       if (allocated(this%kh_bg_t)) deallocate (this%kh_bg_t)
       if (allocated(this%kh_bg_q)) deallocate (this%kh_bg_q)
    end subroutine ocean_hvisc_destroy
@@ -607,6 +615,12 @@ contains
       call scratch_3d_buffer_enter_data_impl(this%ah4_t)
       call scratch_3d_buffer_enter_data_impl(this%ah4_q)
       !$acc enter data copyin(this%ke_diss)
+      if (allocated(this%kh_diag)) then
+         !$acc enter data copyin(this%kh_diag)
+      end if
+      if (allocated(this%ah_diag)) then
+         !$acc enter data copyin(this%ah_diag)
+      end if
       if (allocated(this%kh_bg_t)) then
          !$acc enter data copyin(this%kh_bg_t, this%kh_bg_q)
       end if
@@ -638,6 +652,12 @@ contains
       end if
       if (allocated(this%kh_bg_t)) then
          !$acc exit data delete(this%kh_bg_q, this%kh_bg_t)
+      end if
+      if (allocated(this%ah_diag)) then
+         !$acc exit data delete(this%ah_diag)
+      end if
+      if (allocated(this%kh_diag)) then
+         !$acc exit data delete(this%kh_diag)
       end if
       !$acc exit data delete(this%ke_diss)
    end subroutine ocean_hvisc_exit_data_impl
@@ -855,6 +875,8 @@ contains
             h, metrics%wet_T, this%bound_thin_layer, &
             nx, ny, nz)
 
+         if (allocated(this%kh_diag)) call hvisc_keep_impl(nx, ny, nz, ah_t, this%kh_diag)
+
          ! Step B: stress assembly + thickness-weighted divergence.
          ! The anisotropic CROSS terms (kh_aniso·n1n2·(n1²−n2²)·strain)
          ! are folded into str_xx / str_xy inside the assembly when
@@ -892,6 +914,7 @@ contains
                this%bh_bg_q, this%bh_sm_q, this%bh_cr_q, this%bh_mx_q, &
                metrics%idxT, metrics%idyT, metrics%idxCu, metrics%idyCu, &
                metrics%idxCv, metrics%idyCv, metrics%iareaCu, metrics%iareaCv, nx, ny, nz)
+            if (allocated(this%ah_diag)) call hvisc_keep_impl(nx, ny, nz, ah4_t, this%ah_diag)
             call hvisc_bh_laplacian( &
                str_xx, str_xy, lap_u, lap_v, &
                metrics%idxCu, metrics%idyCu, metrics%idxCv, metrics%idyCv, &
@@ -967,6 +990,20 @@ contains
          end if
       end if
 
+      if (allocated(this%kh_diag) .and. .not. this%stress_tensor) then
+         if (use_face_visc) then
+            call hvisc_keep_faces_impl(nx, ny, nz, lateral_mix%ah_face_x, lateral_mix%ah_face_y, 0.0_wp, .true., &
+                                       this%bound_kh, .false., this%bound_coef, dt_local, metrics%idxCu, &
+                                       metrics%idyCu, metrics%idxCv, metrics%idyCv, metrics%wet_u, metrics%wet_v, &
+                                       this%kh_diag)
+         else
+            call hvisc_keep_faces_impl(nx, ny, nz, this%du_visc%data, this%dv_visc%data, nu_h, .false., &
+                                       this%bound_kh, .false., this%bound_coef, dt_local, metrics%idxCu, &
+                                       metrics%idyCu, metrics%idxCv, metrics%idyCv, metrics%wet_u, metrics%wet_v, &
+                                       this%kh_diag)
+         end if
+      end if
+
       ! `biharm_stress`: the biharmonic already went through the stress tensor
       ! above, so the velocity-form add-on below is skipped.
       if (this%biharm_stress) return
@@ -982,6 +1019,12 @@ contains
          if (lateral_mix%is_init .and. &
              (lateral_mix%smag_ah_active .or. &
               lateral_mix%closure == LMIX_LEITH_BIHARM)) then
+            if (allocated(this%ah_diag)) then
+               call hvisc_keep_faces_impl(nx, ny, nz, lateral_mix%nu4_face_x, lateral_mix%nu4_face_y, 0.0_wp, &
+                                          .true., .true., .true., this%bound_coef, dt_local, metrics%idxCu, &
+                                          metrics%idyCu, metrics%idxCv, metrics%idyCv, metrics%wet_u, &
+                                          metrics%wet_v, this%ah_diag)
+            end if
             ! z-level closed faces: written twice, as for the harmonic
             ! arms above (the `(1,1,1)` placeholder masks must never reach
             ! the explicit-shape dummies).
@@ -1012,6 +1055,12 @@ contains
          end if
       end if
       if (nu_4 > 0.0_wp) then
+         if (allocated(this%ah_diag)) then
+            call hvisc_keep_faces_impl(nx, ny, nz, this%du_visc%data, this%dv_visc%data, nu_4, .false., &
+                                       .true., .true., this%bound_coef, dt_local, metrics%idxCu, &
+                                       metrics%idyCu, metrics%idxCv, metrics%idyCv, metrics%wet_u, &
+                                       metrics%wet_v, this%ah_diag)
+         end if
          if (metrics%use_closed_faces) then
             call hvisc_compute_biharmonic_impl( &
                u, v, &
@@ -1923,6 +1972,64 @@ contains
       end do
    end subroutine hvisc_bh_divergence
 
+   pure subroutine hvisc_keep_impl(nx, ny, nz, src, dst)
+      !! Keep a viscosity of the call scratch for the diagnostics.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: src(nx, ny, nz)
+      real(wp), intent(inout) :: dst(nx, ny, nz)
+      integer :: i, j, k
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         dst(i, j, k) = src(i, j, k)
+      end do
+   end subroutine hvisc_keep_impl
+
+   pure subroutine hvisc_keep_faces_impl(nx, ny, nz, face_x, face_y, nu, per_face, bound, biharm, bound_coef, dt, &
+                                         idxCu, idyCu, idxCv, idyCv, wet_u, wet_v, dst)
+      !! Mean over a cell's open faces of the viscosity the velocity form applies there, after the
+      !! per-face CFL bound that form takes (`biharm` picks which). Zero in a cell with no open face.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: face_x(nx + 1, ny, nz), face_y(nx, ny + 1, nz)
+         !! Face viscosities; read only when `per_face`, else the constant `nu` applies.
+      real(wp), intent(in) :: nu
+      logical, intent(in) :: per_face, bound, biharm
+      real(wp), intent(in) :: bound_coef, dt
+      real(wp), intent(in) :: idxCu(nx + 1, ny), idyCu(nx + 1, ny), idxCv(nx, ny + 1), idyCv(nx, ny + 1)
+      real(wp), intent(in) :: wet_u(nx + 1, ny), wet_v(nx, ny + 1)
+      real(wp), intent(inout) :: dst(nx, ny, nz)
+      integer :: i, j, k, m, im, jm
+      real(wp) :: idt, val, wsum, vsum
+
+      idt = 0.0_wp
+      if (dt > 0.0_wp) idt = 1.0_wp/dt
+      do concurrent(k=1:nz, j=1:ny, i=1:nx) local(m, im, jm, val, wsum, vsum)
+         wsum = 0.0_wp
+         vsum = 0.0_wp
+         !$acc loop seq
+         do m = 0, 1
+            im = i + m
+            val = nu
+            if (per_face) val = face_x(im, j, k)
+            if (bound .and. biharm) val = min(val, hvisc_nu4_cfl_bound(idxCu(im, j), idyCu(im, j), bound_coef, idt))
+            if (bound .and. .not. biharm) val = min(val, hvisc_kh_cfl_bound(idxCu(im, j), idyCu(im, j), bound_coef, idt))
+            if (wet_u(im, j) > 0.0_wp) then
+               wsum = wsum + 1.0_wp
+               vsum = vsum + val
+            end if
+            jm = j + m
+            val = nu
+            if (per_face) val = face_y(i, jm, k)
+            if (bound .and. biharm) val = min(val, hvisc_nu4_cfl_bound(idxCv(i, jm), idyCv(i, jm), bound_coef, idt))
+            if (bound .and. .not. biharm) val = min(val, hvisc_kh_cfl_bound(idxCv(i, jm), idyCv(i, jm), bound_coef, idt))
+            if (wet_v(i, jm) > 0.0_wp) then
+               wsum = wsum + 1.0_wp
+               vsum = vsum + val
+            end if
+         end do
+         dst(i, j, k) = 0.0_wp
+         if (wsum > 0.0_wp) dst(i, j, k) = vsum/wsum
+      end do
+   end subroutine hvisc_keep_faces_impl
+
    pure subroutine hvisc_fill_A_scalar(ah_t, ah_q, nu_h, nx, ny, nz)
       !! Fill the T-cell and corner harmonic-viscosity fields with the
       !! scalar `nu_h` (no flow-aware closure active).  Constant ⇒ the
@@ -2526,6 +2633,7 @@ contains
                + arr_bytes(this%bh_cr_t) + arr_bytes(this%bh_cr_q) &
                + arr_bytes(this%bh_mx_t) + arr_bytes(this%bh_mx_q) &
                + arr_bytes(this%ke_diss) &
+               + arr_bytes(this%kh_diag) + arr_bytes(this%ah_diag) &
                + arr_bytes(this%kh_bg_t) &
                + arr_bytes(this%kh_bg_q)
    end function ocean_horizontal_viscosity_bytes

@@ -12,19 +12,38 @@ module rdb_ocean_diag_derived
    use rdb_nml_schema, only: suggest
    use rdb_ocean_diag, only: ocean_diag_t, diag_fill_proc, diag_remap_proc, &
                              DIAG_OP_MEAN, DIAG_OP_INSTANT, DIAG_OP_INTEGRAL, DIAG_OP_UNSET, &
-                             DIAG_VGRID_LAYER, DIAG_VGRID_SURFACE, DIAG_COORD_UNSET, &
+                             DIAG_VGRID_LAYER, DIAG_VGRID_SURFACE, DIAG_VGRID_GLOBAL, DIAG_COORD_UNSET, &
                              DIAG_VGRID_DENSITY, diag_spec_t, parse_diag_spec, diag_spec_output_name, &
                              DIAG_MISSING_VALUE, cadence_is_monthly
    use rdb_ocean_diag_fills, only: register_default_diags, is_canonical_diag_name, &
                                    coord_remap_proc, diag_mask_vanished_is_on, &
+                                   DIAG_FACE_NONE, DIAG_FACE_U, DIAG_FACE_V, &
                                    canonical_diag_gate_hint, canonical_diag_catalog_size, &
                                    canonical_diag_catalog_name
+   use rdb_ocean_diag_globals, only: reduce_total, reduce_area_mean, reduce_volume_mean, &
+                                     fill_global_evap, fill_global_lprec, fill_global_fprec, &
+                                     fill_global_massin_heat, fill_global_massout_heat, fill_global_wfo, &
+                                     fill_global_lat_evap, fill_global_salt_adjust, fill_global_mass, &
+                                     fill_global_heat, fill_global_salt, fill_global_sst, &
+                                     fill_global_sss
+   use rdb_ocean_diag_mom6, only: fill_t_adx_2d, fill_t_ady_2d, fill_t_diffx_2d, fill_t_diffy_2d, &
+                                  fill_t_varprod_adv, fill_s_varprod_adv, fill_t_varprod_remap, &
+                                  fill_s_varprod_remap, request_mom6_storage, fill_khh, fill_ahh, fill_kv_u, fill_kv_v, &
+                                  fill_taux_bot, fill_tauy_bot, fill_mstar, fill_mstar_lt, &
+                                  fill_kd_itidal_work, fill_rsdoabsorb, &
+                                  fill_tob, fill_pbo, fill_pso, fill_speed, fill_zos, &
+                                  fill_zossq, fill_rhopot0, fill_rhopot2, fill_e, fill_difvso, &
+                                  fill_kd_bkgnd, fill_meke_ku, fill_kv_bbl_u, fill_kv_bbl_v, fill_chl_opac, &
+                                  fill_sw_pen, fill_friver, fill_ficeberg, fill_fsitherm, fill_precip, &
+                                  fill_net_massin, fill_net_massout, fill_massin_flux, fill_massout_flux, fill_hfrainds, &
+                                  fill_hfrunoffds, fill_umo_2d, fill_vmo_2d
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
    use rdb_ocean_surface_flux_diag, only: surface_flux_diag_request, SFD_NAPPLIED, SFD_FRAZIL, &
                                           SFD_HEAT, SFD_HEAT_RESTORE, SFD_SALT, SFD_SALT_RESTORE, &
                                           SFD_SW, SFD_LW, SFD_LATENT, SFD_SENSIBLE, SFD_FUSION_SNOW, &
                                           SFD_FUSION_RUNOFF, SFD_ICE_HEAT, SFD_HEAT_ADDED, SFD_ICE_SALT
+   use rdb_ocean_vcoord, only: VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN
    use rdb_teos10_convert, only: pt_from_ct, sp_from_sr, ct_from_pt
    implicit none
    private
@@ -68,14 +87,41 @@ module rdb_ocean_diag_derived
       !! Needs `[ocean.restore] enable_restore_salt` and a non-zero `piston_s`.
    integer, parameter, public :: DERIVED_REQ_GM = 9
       !! Needs `[ocean.gm] enable` (the bolus transports are allocated only then).
+   integer, parameter, public :: DERIVED_REQ_TS = 10
+      !! Needs the temperature and salinity tracers.
+   integer, parameter, public :: DERIVED_REQ_MEKE = 11
+      !! Needs `[ocean.meke] enable`.
+   integer, parameter, public :: DERIVED_REQ_BBL = 12
+      !! Needs `[ocean.vdiff] bbl_glue` with a bottom drag.
+   integer, parameter, public :: DERIVED_REQ_SW_CHL = 13
+      !! Needs `[ocean.thermo] sw_scheme = "manizza05"`.
+   integer, parameter, public :: DERIVED_REQ_QSW = 14
+      !! Needs `[ocean.thermo] sw_source = "q_sw"`.
+   integer, parameter, public :: DERIVED_REQ_HVISC_BIHARM = 15
+      !! Needs a biharmonic lateral viscosity.
+   integer, parameter, public :: DERIVED_REQ_EPBL = 16
+      !! Needs `[ocean.epbl] enable`.
+   integer, parameter, public :: DERIVED_REQ_TIDAL = 17
+      !! Needs `[ocean.tidal_mixing] enable`.
+   integer, parameter, public :: DERIVED_REQ_SW = 18
+      !! Needs penetrating shortwave.
+   integer, parameter, public :: DERIVED_REQ_TRACER_WINDOW = 19
+      !! Needs `[ocean.vmix] dt_tracer_advect_ratio > 1`.
+   integer, parameter, public :: DERIVED_REQ_TRACER_DIFF = 20
+      !! Needs a lateral tracer diffusion.
+   integer, parameter, public :: DERIVED_REQ_REMAP = 21
+      !! Needs a vertical coordinate that remaps.
 
    type :: derived_entry_t
       !! One entry in the static catalog.  Buffer layout is implicit
       !! in `is_layered`: layered → (nx, ny, nz_ml), 2D → (nx, ny, 1).
       character(len=64)  :: name = ""
+      character(len=64)  :: readable = ""
+         !! Second, descriptive name `diags` accepts; an output asked for by it is written under it.
+         !! Given to the entries with a MOM6 or CMOR short name; blank: there is none.
       character(len=128) :: long_name = ""
       character(len=32)  :: units = ""
-      character(len=64)  :: standard_name = ""
+      character(len=80)  :: standard_name = ""
       character(len=128) :: long_name_cons_abs = ""
          !! Replaces `long_name` under `[ocean.eos] ts_convention = "cons_abs"`; blank keeps it.
       character(len=64)  :: standard_name_cons_abs = ""
@@ -97,15 +143,24 @@ module rdb_ocean_diag_derived
           !! `rho_layer`/`vorticity_z`). A per-layer FLUX (umo/vmo) is EXTENSIVE: combining two
           !! source layers into one target bin must SUM their transports, so those entries set
           !! `.true.`.
+      integer :: face = DIAG_FACE_NONE
+          !! `DIAG_FACE_U` / `DIAG_FACE_V` for a transport through that face: its density classes are
+          !! those of the face, not of the cell (`remap_face_to_density`).
       integer :: flux_slot = 0
           !! `SFD_*` plane of `surface_flux%diag_flux` the fill copies; 0 for every other entry.
+      procedure(diag_remap_proc), pointer, nopass :: reduce => null()
+          !! Reduction to one number for the whole ocean; the entry is then a time series.
    end type derived_entry_t
 
    integer, parameter :: N_BASE = 34
       !! Entries listed one by one in `ensure_catalog_initialised`.
    integer, parameter :: N_SURFACE_FLUX = 14
       !! Entries of `add_surface_flux_entries`, after the `N_BASE` first ones.
-   integer, parameter :: N_CATALOG = N_BASE + N_SURFACE_FLUX
+   integer, parameter :: N_MOM6 = 46
+      !! Entries of `add_mom6_entries`, after those.
+   integer, parameter :: N_GLOBAL = 34
+      !! Entries of `add_global_entries`, after all the others.
+   integer, parameter :: N_CATALOG = N_BASE + N_SURFACE_FLUX + N_MOM6 + N_GLOBAL
    type(derived_entry_t) :: CATALOG(N_CATALOG)
    logical :: catalog_initialised = .false.
 
@@ -330,35 +385,40 @@ contains
       ! map).
       CATALOG(24) = derived_entry_t( &
                     name="umo", &
+                    readable="mass_transport_x", &
                     long_name="ocean_mass_x_transport_per_layer", &
                     units="kg s-1", &
                     standard_name="ocean_mass_x_transport", &
-                    fill=fill_umo, is_layered=.true., is_extensive=.true.)
+                    fill=fill_umo, is_layered=.true., is_extensive=.true., face=DIAG_FACE_U)
       ! MOM6/CMOR name: umo.
       CATALOG(25) = derived_entry_t( &
                     name="vmo", &
+                    readable="mass_transport_y", &
                     long_name="ocean_mass_y_transport_per_layer", &
                     units="kg s-1", &
                     standard_name="ocean_mass_y_transport", &
-                    fill=fill_vmo, is_layered=.true., is_extensive=.true.)
+                    fill=fill_vmo, is_layered=.true., is_extensive=.true., face=DIAG_FACE_V)
       ! MOM6/CMOR name: vmo.
       ! ---- The Gent-McWilliams bolus transport, which `umo`/`vmo` do not hold.
       CATALOG(33) = derived_entry_t( &
                     name="uhGM", &
+                    readable="gm_mass_transport_x", &
                     long_name="ocean_mass_x_transport_per_layer_due_to_gm_thickness_diffusion", &
                     units="kg s-1", &
                     fill=fill_uhgm, is_layered=.true., &
-                    requires=DERIVED_REQ_GM, is_extensive=.true.)
+                    requires=DERIVED_REQ_GM, is_extensive=.true., face=DIAG_FACE_U)
       ! MOM6 name: uhGM.
       CATALOG(34) = derived_entry_t( &
                     name="vhGM", &
+                    readable="gm_mass_transport_y", &
                     long_name="ocean_mass_y_transport_per_layer_due_to_gm_thickness_diffusion", &
                     units="kg s-1", &
                     fill=fill_vhgm, is_layered=.true., &
-                    requires=DERIVED_REQ_GM, is_extensive=.true.)
+                    requires=DERIVED_REQ_GM, is_extensive=.true., face=DIAG_FACE_V)
       ! MOM6 name: vhGM.
       CATALOG(26) = derived_entry_t( &
                     name="tauuo", &
+                    readable="surface_stress_x", &
                     long_name="surface_downward_eastward_wind_stress_on_u_face", &
                     units="N m-2", &
                     standard_name="surface_downward_x_stress", &
@@ -366,6 +426,7 @@ contains
       ! MOM6/CMOR name: tauuo.
       CATALOG(27) = derived_entry_t( &
                     name="tauvo", &
+                    readable="surface_stress_y", &
                     long_name="surface_downward_northward_wind_stress_on_v_face", &
                     units="N m-2", &
                     standard_name="surface_downward_y_stress", &
@@ -379,6 +440,8 @@ contains
                     fill=fill_kd_interface, is_layered=.true.)
       ! MOM6/CMOR name: difvho.
       call add_surface_flux_entries()
+      call add_mom6_entries()
+      call add_global_entries()
       catalog_initialised = .true.
    end subroutine ensure_catalog_initialised
 
@@ -388,6 +451,7 @@ contains
       !! `salt_flux_ice` are ours. Positive into the ocean.
       CATALOG(N_BASE + 1) = derived_entry_t( &
                             name="hfds", &
+                            readable="net_surface_heat_flux", &
                             long_name="net_downward_heat_flux_into_the_water_column_applied", &
                             units="W m-2", &
                             standard_name="surface_downward_heat_flux_in_sea_water", &
@@ -395,6 +459,7 @@ contains
                             requires=DERIVED_REQ_THERMO, flux_slot=SFD_HEAT)
       CATALOG(N_BASE + 2) = derived_entry_t( &
                             name="hfsifrazil", &
+                            readable="frazil_heat_flux", &
                             long_name="heat_flux_into_sea_water_due_to_frazil_ice_formation", &
                             units="W m-2", &
                             standard_name="heat_flux_into_sea_water_due_to_frazil_ice_formation", &
@@ -416,6 +481,7 @@ contains
                             requires=DERIVED_REQ_THERMO, flux_slot=SFD_SALT)
       CATALOG(N_BASE + 5) = derived_entry_t( &
                             name="salt_flux_added", &
+                            readable="restoring_salt_flux", &
                             long_name="salt_flux_into_sea_water_due_to_sss_restoring_applied", &
                             units="kg m-2 s-1", &
                             standard_name="ocean_salt_flux_due_to_restoring", &
@@ -423,6 +489,7 @@ contains
                             requires=DERIVED_REQ_RESTORE_S, flux_slot=SFD_SALT_RESTORE)
       CATALOG(N_BASE + 6) = derived_entry_t( &
                             name="rsntds", &
+                            readable="net_shortwave_flux", &
                             long_name="net_downward_shortwave_flux_at_sea_water_surface", &
                             units="W m-2", &
                             standard_name="net_downward_shortwave_flux_at_sea_water_surface", &
@@ -430,6 +497,7 @@ contains
                             requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_SW)
       CATALOG(N_BASE + 7) = derived_entry_t( &
                             name="rlntds", &
+                            readable="net_longwave_flux", &
                             long_name="net_downward_longwave_flux_at_sea_water_surface", &
                             units="W m-2", &
                             standard_name="surface_net_downward_longwave_flux", &
@@ -437,6 +505,7 @@ contains
                             requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_LW)
       CATALOG(N_BASE + 8) = derived_entry_t( &
                             name="hflso", &
+                            readable="latent_heat_flux", &
                             long_name="downward_latent_heat_flux_evaporation_plus_melt_of_snow_and_frozen_runoff", &
                             units="W m-2", &
                             standard_name="surface_downward_latent_heat_flux", &
@@ -444,6 +513,7 @@ contains
                             requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_LATENT)
       CATALOG(N_BASE + 9) = derived_entry_t( &
                             name="hfsso", &
+                            readable="sensible_heat_flux", &
                             long_name="downward_sensible_heat_flux", &
                             units="W m-2", &
                             standard_name="surface_downward_sensible_heat_flux", &
@@ -451,6 +521,7 @@ contains
                             requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_SENSIBLE)
       CATALOG(N_BASE + 10) = derived_entry_t( &
                              name="hfsnthermds", &
+                             readable="snow_melt_latent_heat_flux", &
                              long_name="latent_heat_to_melt_frozen_precipitation", &
                              units="W m-2", &
                              standard_name="heat_flux_into_sea_water_due_to_snow_thermodynamics", &
@@ -458,6 +529,7 @@ contains
                              requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_FUSION_SNOW)
       CATALOG(N_BASE + 11) = derived_entry_t( &
                              name="hfibthermds", &
+                             readable="frozen_runoff_melt_latent_heat_flux", &
                              long_name="latent_heat_to_melt_frozen_runoff", &
                              units="W m-2", &
                              standard_name="heat_flux_into_sea_water_due_to_iceberg_thermodynamics", &
@@ -465,6 +537,7 @@ contains
                              requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_FUSION_RUNOFF)
       CATALOG(N_BASE + 12) = derived_entry_t( &
                              name="seaice_melt_heat", &
+                             readable="sea_ice_melt_heat_flux", &
                              long_name="sea_ice_to_ocean_heat_flux_without_shortwave_and_frazil", &
                              units="W m-2", &
                              standard_name="snow_ice_melt_heat_flux", &
@@ -472,6 +545,7 @@ contains
                              requires=DERIVED_REQ_ICE_COMPONENTS, flux_slot=SFD_ICE_HEAT)
       CATALOG(N_BASE + 13) = derived_entry_t( &
                              name="heat_added", &
+                             readable="prescribed_heat_flux", &
                              long_name="prescribed_heat_flux_constant_plus_data_override", &
                              units="W m-2", &
                              standard_name="ocean_prescribed_heat_flux", &
@@ -486,20 +560,533 @@ contains
                              requires=DERIVED_REQ_ICE_COMPONENTS, flux_slot=SFD_ICE_SALT)
    end subroutine add_surface_flux_entries
 
+   subroutine add_mom6_entries()
+      !! The entries of `rdb_ocean_diag_mom6`: MOM6 names, units and long names.
+      CATALOG(N_BASE + N_SURFACE_FLUX + 1) = derived_entry_t( &
+                                             name="tob", &
+                                             readable="bottom_potential_temperature", &
+                                             long_name="Sea Water Potential Temperature at Sea Floor", &
+                                             units="degC", &
+                                             standard_name="sea_water_potential_temperature_at_sea_floor", &
+                                             fill=fill_tob, is_layered=.false., &
+                                             requires=DERIVED_REQ_TS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 2) = derived_entry_t( &
+                                             name="pbo", &
+                                             readable="bottom_pressure", &
+                                             long_name="Sea Water Pressure at Sea Floor", &
+                                             units="Pa", &
+                                             standard_name="sea_water_pressure_at_sea_floor", &
+                                             fill=fill_pbo, is_layered=.false., &
+                                             requires=DERIVED_REQ_TS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 3) = derived_entry_t( &
+                                             name="pso", &
+                                             readable="surface_pressure", &
+                                             long_name="Sea Water Pressure at Sea Water Surface", &
+                                             units="Pa", &
+                                             standard_name="sea_water_pressure_at_sea_water_surface", &
+                                             fill=fill_pso, is_layered=.false., &
+                                             requires=DERIVED_REQ_FLUX_COMPONENTS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 4) = derived_entry_t( &
+                                             name="speed", &
+                                             readable="surface_speed", &
+                                             long_name="Sea Surface Speed", &
+                                             units="m s-1", &
+                                             fill=fill_speed, is_layered=.false.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 5) = derived_entry_t( &
+                                             name="zos", &
+                                             readable="dynamic_sea_level", &
+                                             long_name="Sea surface height above geoid", &
+                                             units="m", &
+                                             standard_name="sea_surface_height_above_geoid", &
+                                             fill=fill_zos, is_layered=.false., &
+                                             requires=DERIVED_REQ_TS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 6) = derived_entry_t( &
+                                             name="zossq", &
+                                             readable="dynamic_sea_level_squared", &
+                                             long_name="Square of sea surface height above geoid", &
+                                             units="m2", &
+                                             standard_name="square_of_sea_surface_height_above_geoid", &
+                                             fill=fill_zossq, is_layered=.false., &
+                                             requires=DERIVED_REQ_TS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 7) = derived_entry_t( &
+                                             name="rhopot0", &
+                                             readable="potential_density_0dbar", &
+                                             long_name="Potential density referenced to surface", &
+                                             units="kg m-3", &
+                                             fill=fill_rhopot0, is_layered=.true., &
+                                             requires=DERIVED_REQ_TS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 8) = derived_entry_t( &
+                                             name="rhopot2", &
+                                             readable="potential_density_2000dbar", &
+                                             long_name="Potential density referenced to 2000 dbar", &
+                                             units="kg m-3", &
+                                             fill=fill_rhopot2, is_layered=.true., &
+                                             requires=DERIVED_REQ_TS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 9) = derived_entry_t( &
+                                             name="e", &
+                                             readable="interface_height", &
+                                             long_name="Interface Height Relative to Mean Sea Level", &
+                                             units="m", &
+                                             fill=fill_e, is_layered=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 10) = derived_entry_t( &
+                                              name="difvso", &
+                                              readable="vertical_salt_diffusivity", &
+                                              long_name="Ocean vertical salt diffusivity", &
+                                              units="m2 s-1", &
+                                              standard_name="ocean_vertical_salt_diffusivity", &
+                                              fill=fill_difvso, is_layered=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 11) = derived_entry_t( &
+                                              name="Kd_bkgnd", &
+                                              readable="background_vertical_diffusivity", &
+                                              long_name="Background diffusivity", &
+                                              units="m2 s-1", &
+                                              fill=fill_kd_bkgnd, is_layered=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 12) = derived_entry_t( &
+                                              name="MEKE_KU", &
+                                              readable="mesoscale_eddy_viscosity", &
+                                              long_name="MEKE derived lateral viscosity", &
+                                              units="m2 s-1", &
+                                              fill=fill_meke_ku, is_layered=.false., &
+                                              requires=DERIVED_REQ_MEKE)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 13) = derived_entry_t( &
+                                              name="kv_bbl_u", &
+                                              readable="bottom_boundary_layer_viscosity_u", &
+                                              long_name="BBL viscosity at u points", &
+                                              units="m2 s-1", &
+                                              fill=fill_kv_bbl_u, is_layered=.false., &
+                                              requires=DERIVED_REQ_BBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 14) = derived_entry_t( &
+                                              name="kv_bbl_v", &
+                                              readable="bottom_boundary_layer_viscosity_v", &
+                                              long_name="BBL viscosity at v points", &
+                                              units="m2 s-1", &
+                                              fill=fill_kv_bbl_v, is_layered=.false., &
+                                              requires=DERIVED_REQ_BBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 15) = derived_entry_t( &
+                                              name="Chl_opac", &
+                                              readable="chlorophyll_for_opacity", &
+                                              long_name="Surface chlorophyll A concentration used to find opacity", &
+                                              units="mg m-3", &
+                                              fill=fill_chl_opac, is_layered=.false., &
+                                              requires=DERIVED_REQ_SW_CHL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 16) = derived_entry_t( &
+                                              name="SW_pen", &
+                                              readable="penetrating_shortwave_flux", &
+                                              long_name="Penetrating shortwave radiation flux into ocean", &
+                                              units="W m-2", &
+                                              fill=fill_sw_pen, is_layered=.false., &
+                                              requires=DERIVED_REQ_QSW)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 17) = derived_entry_t( &
+                                              name="friver", &
+                                              readable="liquid_runoff_flux", &
+                                              long_name="Water Flux into Sea Water From Rivers", &
+                                              units="kg m-2 s-1", &
+                                              standard_name="water_flux_into_sea_water_from_rivers", &
+                                              fill=fill_friver, is_layered=.false., &
+                                              requires=DERIVED_REQ_FLUX_COMPONENTS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 18) = derived_entry_t( &
+                                              name="ficeberg", &
+                                              readable="frozen_runoff_flux", &
+                                              long_name="Water Flux into Seawater from Icebergs", &
+                                              units="kg m-2 s-1", &
+                                              standard_name="water_flux_into_sea_water_from_icebergs", &
+                                              fill=fill_ficeberg, is_layered=.false., &
+                                              requires=DERIVED_REQ_FLUX_COMPONENTS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 19) = derived_entry_t( &
+                                              name="fsitherm", &
+                                              readable="sea_ice_melt_water_flux", &
+                                              long_name="water flux to ocean from sea ice melt(> 0) or form(< 0)", &
+                                              units="kg m-2 s-1", &
+                                              standard_name="water_flux_into_sea_water_due_to_sea_ice_thermodynamics", &
+                                              fill=fill_fsitherm, is_layered=.false., &
+                                              requires=DERIVED_REQ_ICE_COMPONENTS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 20) = derived_entry_t( &
+                                              name="precip", &
+                                              readable="precipitation_flux", &
+                                              long_name="Liquid + frozen precipitation into ocean", &
+                                              units="kg m-2 s-1", &
+                                              fill=fill_precip, is_layered=.false., &
+                                              requires=DERIVED_REQ_FLUX_COMPONENTS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 21) = derived_entry_t( &
+                                              name="net_massin", &
+                                              readable="surface_water_flux_in", &
+                                              long_name="Net mass entering ocean due to precip, runoff, ice melt", &
+                                              units="kg m-2 s-1", &
+                                              fill=fill_net_massin, is_layered=.false., &
+                                              requires=DERIVED_REQ_FLUX_COMPONENTS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 22) = derived_entry_t( &
+                                              name="net_massout", &
+                                              readable="surface_water_flux_out", &
+                                              long_name="Net mass leaving the ocean due to evaporation, seaice formation", &
+                                              units="kg m-2 s-1", &
+                                              fill=fill_net_massout, is_layered=.false., &
+                                              requires=DERIVED_REQ_FLUX_COMPONENTS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 23) = derived_entry_t( &
+                                              name="massin_flux", &
+                                              readable="surface_water_mass_in_per_step", &
+                                              long_name="Net mass of freshwater into the ocean per thermodynamic step", &
+                                              units="kg m-2", &
+                                              fill=fill_massin_flux, is_layered=.false., &
+                                              requires=DERIVED_REQ_FLUX_COMPONENTS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 24) = derived_entry_t( &
+                                              name="massout_flux", &
+                                              readable="surface_water_mass_out_per_step", &
+                                              long_name="Net mass of freshwater out of the ocean per thermodynamic step", &
+                                              units="kg m-2", &
+                                              fill=fill_massout_flux, is_layered=.false., &
+                                              requires=DERIVED_REQ_FLUX_COMPONENTS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 25) = derived_entry_t( &
+                                              name="hfrainds", &
+                                              readable="precipitation_heat_content_flux", &
+                                              long_name="Heat Content (relative to 0degC) of Liquid + Frozen Precipitation", &
+                                              units="W m-2", &
+                                           standard_name="temperature_flux_due_to_rainfall_expressed_as_heat_flux_into_sea_water", &
+                                              fill=fill_hfrainds, is_layered=.false., &
+                                              requires=DERIVED_REQ_FLUX_COMPONENTS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 26) = derived_entry_t( &
+                                              name="hfrunoffds", &
+                                              readable="runoff_heat_content_flux", &
+                                              long_name="Heat content (relative to 0C) of liquid+solid runoff into ocean", &
+                                              units="W m-2", &
+                                             standard_name="temperature_flux_due_to_runoff_expressed_as_heat_flux_into_sea_water", &
+                                              fill=fill_hfrunoffds, is_layered=.false., &
+                                              requires=DERIVED_REQ_FLUX_COMPONENTS)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 27) = derived_entry_t( &
+                                              name="umo_2d", &
+                                              readable="depth_integrated_mass_transport_x", &
+                                              long_name="Ocean Mass X Transport Vertical Sum", &
+                                              units="kg s-1", &
+                                              standard_name="ocean_mass_x_transport_vertical_sum", &
+                                              fill=fill_umo_2d, is_layered=.false.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 28) = derived_entry_t( &
+                                              name="vmo_2d", &
+                                              readable="depth_integrated_mass_transport_y", &
+                                              long_name="Ocean Mass Y Transport Vertical Sum", &
+                                              units="kg s-1", &
+                                              standard_name="ocean_mass_y_transport_vertical_sum", &
+                                              fill=fill_vmo_2d, is_layered=.false.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 29) = derived_entry_t( &
+                                              name="Khh", &
+                                              readable="laplacian_lateral_viscosity", &
+                                              long_name="Laplacian Horizontal Viscosity at h Points", &
+                                              units="m2 s-1", &
+                                              fill=fill_khh, is_layered=.true., &
+                                              requires=DERIVED_REQ_NONE)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 30) = derived_entry_t( &
+                                              name="Ahh", &
+                                              readable="biharmonic_lateral_viscosity", &
+                                              long_name="Biharmonic Horizontal Viscosity at h Points", &
+                                              units="m4 s-1", &
+                                              fill=fill_ahh, is_layered=.true., &
+                                              requires=DERIVED_REQ_HVISC_BIHARM)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 31) = derived_entry_t( &
+                                              name="Kv_u", &
+                                              readable="vertical_viscosity_u", &
+                                              long_name="Total vertical viscosity at u-points", &
+                                              units="m2 s-1", &
+                                              fill=fill_kv_u, is_layered=.true., &
+                                              requires=DERIVED_REQ_BBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 32) = derived_entry_t( &
+                                              name="Kv_v", &
+                                              readable="vertical_viscosity_v", &
+                                              long_name="Total vertical viscosity at v-points", &
+                                              units="m2 s-1", &
+                                              fill=fill_kv_v, is_layered=.true., &
+                                              requires=DERIVED_REQ_BBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 33) = derived_entry_t( &
+                                              name="taux_bot", &
+                                              readable="bottom_stress_x", &
+                                              long_name="Zonal Bottom Stress from Ocean to Earth", &
+                                              units="Pa", &
+                                              fill=fill_taux_bot, is_layered=.false., &
+                                              requires=DERIVED_REQ_BBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 34) = derived_entry_t( &
+                                              name="tauy_bot", &
+                                              readable="bottom_stress_y", &
+                                              long_name="Meridional Bottom Stress from Ocean to Earth", &
+                                              units="Pa", &
+                                              fill=fill_tauy_bot, is_layered=.false., &
+                                              requires=DERIVED_REQ_BBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 35) = derived_entry_t( &
+                                              name="MSTAR", &
+                                              readable="boundary_layer_mstar", &
+                                              long_name="Total mstar that is used.", &
+                                              units="nondim", &
+                                              fill=fill_mstar, is_layered=.false., &
+                                              requires=DERIVED_REQ_EPBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 36) = derived_entry_t( &
+                                              name="MSTAR_LT", &
+                                              readable="boundary_layer_mstar_langmuir", &
+                                              long_name="Increase in mstar due to Langmuir Turbulence.", &
+                                              units="nondim", &
+                                              fill=fill_mstar_lt, is_layered=.false., &
+                                              requires=DERIVED_REQ_EPBL)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 37) = derived_entry_t( &
+                                              name="Kd_Itidal_Work", &
+                                              readable="internal_tide_mixing_power", &
+                                              long_name="Work done by Internal Tide Diapycnal Mixing", &
+                                              units="W m-2", &
+                                              fill=fill_kd_itidal_work, is_layered=.true., &
+                                              requires=DERIVED_REQ_TIDAL, is_extensive=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 38) = derived_entry_t( &
+                                              name="rsdoabsorb", &
+                                              readable="shortwave_absorbed_per_layer", &
+                                              long_name="Convergence of Penetrative Shortwave Flux in Sea Water Layer", &
+                                              units="W m-2", &
+                                              standard_name="net_rate_of_absorption_of_shortwave_energy_in_ocean_layer", &
+                                              fill=fill_rsdoabsorb, is_layered=.true., &
+                                              requires=DERIVED_REQ_SW, is_extensive=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 39) = derived_entry_t( &
+                                              name="T_adx_2d", &
+                                              readable="depth_integrated_advective_heat_transport_x", &
+                                              long_name="Vertically Integrated Advective Zonal Flux of Heat", &
+                                              units="W", &
+                                              fill=fill_t_adx_2d, is_layered=.false., &
+                                              requires=DERIVED_REQ_TRACER_WINDOW)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 40) = derived_entry_t( &
+                                              name="T_ady_2d", &
+                                              readable="depth_integrated_advective_heat_transport_y", &
+                                              long_name="Vertically Integrated Advective Meridional Flux of Heat", &
+                                              units="W", &
+                                              fill=fill_t_ady_2d, is_layered=.false., &
+                                              requires=DERIVED_REQ_TRACER_WINDOW)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 41) = derived_entry_t( &
+                                              name="T_diffx_2d", &
+                                              readable="depth_integrated_diffusive_heat_transport_x", &
+                                              long_name="Vertically Integrated Diffusive Zonal Flux of Heat", &
+                                              units="W", &
+                                              fill=fill_t_diffx_2d, is_layered=.false., &
+                                              requires=DERIVED_REQ_TRACER_DIFF)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 42) = derived_entry_t( &
+                                              name="T_diffy_2d", &
+                                              readable="depth_integrated_diffusive_heat_transport_y", &
+                                              long_name="Vertically Integrated Diffusive Meridional Flux of Heat", &
+                                              units="W", &
+                                              fill=fill_t_diffy_2d, is_layered=.false., &
+                                              requires=DERIVED_REQ_TRACER_DIFF)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 43) = derived_entry_t( &
+                                              name="T_varprod_adv", &
+                                              readable="temperature_variance_production_by_advection", &
+                                              long_name="Spurious production of T variance due to advection", &
+                                              units="degC2 m s-1", &
+                                              fill=fill_t_varprod_adv, is_layered=.true., &
+                                              requires=DERIVED_REQ_TRACER_WINDOW, is_extensive=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 44) = derived_entry_t( &
+                                              name="S_varprod_adv", &
+                                              readable="salinity_variance_production_by_advection", &
+                                              long_name="Spurious production of S variance due to advection", &
+                                              units="psu2 m s-1", &
+                                              fill=fill_s_varprod_adv, is_layered=.true., &
+                                              requires=DERIVED_REQ_TRACER_WINDOW, is_extensive=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 45) = derived_entry_t( &
+                                              name="T_varprod_remap", &
+                                              readable="temperature_variance_production_by_remapping", &
+                                              long_name="Spurious production of T variance due to remapping", &
+                                              units="degC2 m s-1", &
+                                              fill=fill_t_varprod_remap, is_layered=.true., &
+                                              requires=DERIVED_REQ_REMAP, is_extensive=.true.)
+      CATALOG(N_BASE + N_SURFACE_FLUX + 46) = derived_entry_t( &
+                                              name="S_varprod_remap", &
+                                              readable="salinity_variance_production_by_remapping", &
+                                              long_name="Spurious production of S variance due to remapping", &
+                                              units="psu2 m s-1", &
+                                              fill=fill_s_varprod_remap, is_layered=.true., &
+                                              requires=DERIVED_REQ_REMAP, is_extensive=.true.)
+   end subroutine add_mom6_entries
+
+   subroutine add_global_entries()
+      !! Global scalars with the names of MOM6: a total, or a mean over the ocean, of a plane. `base`
+      !! names the field whose plane, prerequisite and flux slot an entry takes over.
+      integer :: n
+      n = N_BASE + N_SURFACE_FLUX + N_MOM6
+      call add("masso", "Mass of liquid ocean", "kg", reduce_total, &
+               fill=fill_global_mass, &
+               readable="total_ocean_mass")
+      call add("thetaoga", "Global Mean Ocean Potential Temperature", "degC", reduce_volume_mean, &
+               fill=fill_global_heat, requires=DERIVED_REQ_TS, &
+               readable="global_mean_potential_temperature")
+      call add("soga", "Global Mean Ocean Salinity", "psu", reduce_volume_mean, &
+               fill=fill_global_salt, requires=DERIVED_REQ_TS, &
+               readable="global_mean_salinity")
+      call add("tosga", "Global Area Average Sea Surface Temperature", "degC", reduce_area_mean, &
+               fill=fill_global_sst, requires=DERIVED_REQ_TS, &
+               readable="global_mean_surface_temperature")
+      call add("sosga", "Global Area Average Sea Surface Salinity", "psu", reduce_area_mean, &
+               fill=fill_global_sss, requires=DERIVED_REQ_TS, &
+               readable="global_mean_surface_salinity")
+      call add("total_salt_flux", "Area integrated surface salt flux", "kg s-1", reduce_total, &
+               base="salt_flux")
+      call add("total_salt_Flux_In", "Area integrated surface salt flux at surface from coupler", "kg s-1", reduce_total, &
+               base="salt_flux_ice", &
+               readable="total_sea_ice_salt_flux")
+      call add("total_salt_Flux_Added", "Area integrated surface salt flux due to restoring or flux adjustment", &
+               "kg s-1", reduce_total, &
+               base="salt_flux_added", &
+               readable="total_restoring_salt_flux")
+      call add("salt_flux_global_restoring_adjustment", "Adjustment needed to balance net global salt flux into ocean at surface", "kg m-2 s-1", reduce_area_mean, &
+               fill=fill_global_salt_adjust, requires=DERIVED_REQ_RESTORE_S)
+      call add("total_wfo", "Area integrated net surface water flux (precip+melt+liq runoff+ice calving-evap)", &
+               "kg s-1", reduce_total, &
+               fill=fill_global_wfo, requires=DERIVED_REQ_FLUX_COMPONENTS, &
+               readable="total_net_surface_water_flux")
+      call add("total_PRCmE", "Area integrated net surface water flux (precip+melt+liq runoff+ice calving-evap)", "kg s-1", reduce_total, &
+               fill=fill_global_wfo, requires=DERIVED_REQ_FLUX_COMPONENTS)
+      call add("total_evs", "Area integrated evap/condense at ocean surface", "kg s-1", reduce_total, &
+               fill=fill_global_evap, requires=DERIVED_REQ_FLUX_COMPONENTS, &
+               readable="total_evaporation_flux")
+      call add("total_fsitherm", "Area integrated sea ice melt (>0) or form (<0)", "kg s-1", reduce_total, &
+               base="fsitherm", &
+               readable="total_sea_ice_melt_water_flux")
+      call add("total_icemelt", "Area integrated sea ice melt (>0) or form (<0)", "kg s-1", reduce_total, &
+               base="fsitherm")
+      call add("total_precip", "Area integrated liquid+frozen precip into ocean", "kg s-1", reduce_total, &
+               base="precip", &
+               readable="total_precipitation_flux")
+      call add("total_prsn", "Area integrated frozen precip into ocean", "kg s-1", reduce_total, &
+               fill=fill_global_fprec, requires=DERIVED_REQ_FLUX_COMPONENTS, &
+               readable="total_snowfall_flux")
+      call add("total_lprec", "Area integrated liquid precip into ocean", "kg s-1", reduce_total, &
+               fill=fill_global_lprec, requires=DERIVED_REQ_FLUX_COMPONENTS, &
+               readable="total_rainfall_flux")
+      call add("total_ficeberg", "Area integrated frozen runoff (calving) & iceberg melt into ocean", "kg s-1", reduce_total, &
+               base="ficeberg", &
+               readable="total_frozen_runoff_flux")
+      call add("total_frunoff", "Area integrated frozen runoff (calving) & iceberg melt into ocean", "kg s-1", reduce_total, &
+               base="ficeberg")
+      call add("total_friver", "Area integrated liquid runoff into ocean", "kg s-1", reduce_total, &
+               base="friver", &
+               readable="total_liquid_runoff_flux")
+      call add("total_lrunoff", "Area integrated liquid runoff into ocean", "kg s-1", reduce_total, &
+               base="friver")
+      call add("total_net_massout", "Area integrated mass leaving ocean due to evap and seaice form", "kg s-1", reduce_total, &
+               base="net_massout", &
+               readable="total_surface_water_flux_out")
+      call add("total_net_massin", "Area integrated mass entering ocean due to precip, runoff, ice melt", "kg s-1", reduce_total, &
+               base="net_massin", &
+               readable="total_surface_water_flux_in")
+      call add("total_hfevapds", "Area integrated heat content (relative to 0C) of water leaving ocean", "W", reduce_total, &
+               fill=fill_global_massout_heat, requires=DERIVED_REQ_FLUX_COMPONENTS, &
+               readable="total_outgoing_water_heat_content_flux")
+      call add("total_heat_content_massin", "Area integrated heat content (relative to 0C) of water entering ocean", &
+               "W", reduce_total, &
+               fill=fill_global_massin_heat, requires=DERIVED_REQ_FLUX_COMPONENTS, &
+               readable="total_incoming_water_heat_content_flux")
+      call add("total_hfds", "Area integrated surface heat flux into the ocean, with frazil and restoring", "W", reduce_total, &
+               base="hfds", &
+               readable="total_net_surface_heat_flux")
+      call add("total_rsntds", "Area integrated net downward shortwave at sea water surface", "W", reduce_total, &
+               base="rsntds", &
+               readable="total_net_shortwave_flux")
+      call add("total_rlntds", "Area integrated net downward longwave at sea water surface", "W", reduce_total, &
+               base="rlntds", &
+               readable="total_net_longwave_flux")
+      call add("total_hflso", "Area integrated surface downward latent heat flux", "W", reduce_total, &
+               base="hflso", &
+               readable="total_latent_heat_flux")
+      call add("total_lat_evap", "Area integrated latent heat flux due to evap/condense", "W", reduce_total, &
+               base="hflso", fill=fill_global_lat_evap, &
+               readable="total_evaporation_latent_heat_flux")
+      call add("total_hfsnthermds", "Area integrated latent heat flux due to melting frozen precip", "W", reduce_total, &
+               base="hfsnthermds", &
+               readable="total_snow_melt_latent_heat_flux")
+      call add("total_hfibthermds", "Area integrated latent heat flux due to melting frozen runoff", "W", reduce_total, &
+               base="hfibthermds", &
+               readable="total_frozen_runoff_melt_latent_heat_flux")
+      call add("total_hfsso", "Area integrated downward sensible heat flux", "W", reduce_total, &
+               base="hfsso", &
+               readable="total_sensible_heat_flux")
+      call add("total_seaice_melt_heat", "Area integrated surface heat flux from snow and sea ice melt", "W", reduce_total, &
+               base="seaice_melt_heat", &
+               readable="total_sea_ice_melt_heat_flux")
+   contains
+      subroutine add(name, long_name, units, reduce, base, fill, requires, readable)
+         character(len=*), intent(in) :: name, long_name, units
+         procedure(diag_remap_proc) :: reduce
+         character(len=*), intent(in), optional :: base
+         procedure(diag_fill_proc), optional :: fill
+            !! The plane to reduce; default, the one of `base`.
+         integer, intent(in), optional :: requires
+         character(len=*), intent(in), optional :: readable
+         type(derived_entry_t) :: entry
+         integer :: i
+         if (present(base)) then
+            do i = 1, N_BASE + N_SURFACE_FLUX + N_MOM6
+               if (trim(CATALOG(i)%name) == base) entry = CATALOG(i)
+            end do
+            if (len_trim(entry%name) == 0 .or. entry%is_layered) error stop "add_global_entries: no plane to reduce"
+         end if
+         entry%name = name
+         entry%readable = ""
+         if (present(readable)) entry%readable = readable
+         entry%long_name = long_name
+         entry%units = units
+         entry%standard_name = ""
+         entry%long_name_cons_abs = ""
+         entry%standard_name_cons_abs = ""
+         entry%is_layered = .false.
+         entry%masks_land = .false.
+         if (present(fill)) entry%fill => fill
+         if (present(requires)) entry%requires = requires
+         entry%reduce => reduce
+         n = n + 1
+         CATALOG(n) = entry
+      end subroutine add
+   end subroutine add_global_entries
+
    function derived_catalog_size() result(n)
-      !! Public only for the unit-test suite.
+      !! Number of names `derived_catalog_name` lists: every entry, then every readable name.
       integer :: n
       call ensure_catalog_initialised()
-      n = N_CATALOG
+      n = N_CATALOG + count(CATALOG%readable /= "")
    end function derived_catalog_size
 
    function derived_catalog_name(i) result(name)
-      !! Public only for the unit-test suite.
+      !! Name `i` (1-based) of the derived catalog: the entries first, then the readable names.
       integer, intent(in) :: i
       character(len=64) :: name
+      integer :: m, n
       call ensure_catalog_initialised()
-      name = CATALOG(i)%name
+      name = ""
+      if (i <= N_CATALOG) then
+         name = CATALOG(i)%name
+         return
+      end if
+      n = N_CATALOG
+      do m = 1, N_CATALOG
+         if (len_trim(CATALOG(m)%readable) == 0) cycle
+         n = n + 1
+         if (n == i) name = CATALOG(m)%readable
+      end do
    end function derived_catalog_name
+
+   function derived_catalog_index(name) result(idx)
+      !! Catalog entry called `name`, by its own or its readable name; 0 when there is none.
+      character(len=*), intent(in) :: name
+      integer :: idx
+      call ensure_catalog_initialised()
+      if (len_trim(name) == 0) then
+         idx = 0
+         return
+      end if
+      do idx = 1, N_CATALOG
+         if (CATALOG(idx)%name == name .or. CATALOG(idx)%readable == name) return
+      end do
+      idx = 0
+   end function derived_catalog_index
+
+   subroutine resolve_readable_names(specs)
+      !! Turn each entry that uses a readable name into one for the field's own name, with the readable
+      !! name as its output name unless `as=` gives another. The checks then see one name per field.
+      type(diag_spec_t), intent(inout) :: specs(:)
+      integer :: i, idx
+      do i = 1, size(specs)
+         idx = derived_catalog_index(trim(specs(i)%name))
+         if (idx == 0) cycle
+         if (specs(i)%name == CATALOG(idx)%name) cycle
+         if (.not. specs(i)%off .and. len_trim(specs(i)%alias) == 0) specs(i)%alias = specs(i)%name
+         specs(i)%name = CATALOG(idx)%name
+      end do
+   end subroutine resolve_readable_names
 
    function derived_catalog_requires(name) result(req)
        !! The `DERIVED_REQ_*` code a catalog entry is gated on, `-1` for an unknown name. The
@@ -507,22 +1094,17 @@ contains
        !! without provoking `error stop`.
       character(len=*), intent(in) :: name
       integer :: req
-      integer :: i
-      call ensure_catalog_initialised()
+      integer :: idx
       req = -1
-      do i = 1, N_CATALOG
-         if (trim(CATALOG(i)%name) == trim(name)) then
-            req = CATALOG(i)%requires
-            return
-         end if
-      end do
+      idx = derived_catalog_index(name)
+      if (idx > 0) req = CATALOG(idx)%requires
    end function derived_catalog_requires
 
    subroutine register_derived(state, name, time_op, dt_out, coord, out_name, ierr)
        !! Register ONE derived diagnostic by catalog `name` (used by `apply_diag_selection`): look
        !! it up and forward to `state%diag%register(...)` with the catalog metadata + correct
        !! buffer shape. An unknown name, or one whose prerequisite is off, sets `ierr` and registers
-       !! nothing (`error stop` when `ierr` is absent). `coord` (a `DIAG_VGRID_*`) sets the output
+       !! nothing (`error stop` when `ierr` is absent). `name` may be a readable name. `coord` (a `DIAG_VGRID_*`) sets the output
        !! vgrid for a LAYERED diag + attaches the conservative remap (2D entries ignore it);
        !! default LAYER. Remaps INTENSIVE. `out_name` is the name it is registered under (default `name`).
       type(ocean_state_t), intent(inout), target :: state
@@ -532,21 +1114,13 @@ contains
       integer, intent(in), optional :: coord
       character(len=*), intent(in), optional :: out_name
       integer, intent(out), optional :: ierr
-      integer :: i, idx, nx, ny, nz, n3, ocoord
+      integer :: idx, nx, ny, nz, n3, ocoord
       character(len=64) :: reg_name
       type(derived_entry_t) :: entry
       procedure(diag_remap_proc), pointer :: remap
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
-      call ensure_catalog_initialised()
-
-      idx = 0
-      do i = 1, N_CATALOG
-         if (trim(CATALOG(i)%name) == trim(name)) then
-            idx = i
-            exit
-         end if
-      end do
+      idx = derived_catalog_index(name)
       if (idx == 0) then
          call fail("unknown derived diagnostic '"//trim(name)//"'"//diag_name_hint(trim(name)), &
                    ierr, OCEAN_STATUS_ERR_SETUP)
@@ -608,6 +1182,63 @@ contains
             call derived_requires_fail(trim(entry%name), "[ocean.gm] enable", &
                                        "the Gent-McWilliams bolus transport", ierr)
          end if
+      case (DERIVED_REQ_TS)
+         if (state%multilayer%idx_temperature <= 0 .or. state%multilayer%idx_salinity <= 0) then
+            call derived_requires_fail(trim(entry%name), "temperature and salinity", "the density", ierr)
+         end if
+      case (DERIVED_REQ_MEKE)
+         if (.not. state%meke%enable) then
+            call derived_requires_fail(trim(entry%name), "[ocean.meke] enable", "the eddy viscosity", ierr)
+         end if
+      case (DERIVED_REQ_BBL)
+         if (.not. state%vdiff%diag_bbl) then
+            call derived_requires_fail(trim(entry%name), "[ocean.vdiff] bbl_glue=.true. and an [ocean.bdrag] drag", &
+                                       "the bottom boundary layer viscosity", ierr)
+         end if
+      case (DERIVED_REQ_SW_CHL)
+         if (.not. state%surface_flux%diag_sw_chl) then
+            call derived_requires_fail(trim(entry%name), '[ocean.thermo] sw_scheme = "manizza05"', &
+                                       "the chlorophyll field", ierr)
+         end if
+      case (DERIVED_REQ_QSW)
+         if (.not. state%surface_flux%diag_sw_from_qsw) then
+            call derived_requires_fail(trim(entry%name), '[ocean.thermo] sw_source = "q_sw"', &
+                                       "the shortwave that enters the water", ierr)
+         end if
+      case (DERIVED_REQ_HVISC_BIHARM)
+         if (.not. state%hvisc%diag_biharm) then
+            call derived_requires_fail(trim(entry%name), &
+                                       '[ocean.hvisc] nu_4 > 0, smag_ah, biharm_stress or lateral_closure = "leith_biharm"', &
+                                       "the biharmonic viscosity", ierr)
+         end if
+      case (DERIVED_REQ_EPBL)
+         if (.not. state%epbl%enable) then
+            call derived_requires_fail(trim(entry%name), "[ocean.epbl] enable", "the mixed-layer energetics", ierr)
+         end if
+      case (DERIVED_REQ_TIDAL)
+         if (.not. state%vmix_tidal%enable) then
+            call derived_requires_fail(trim(entry%name), "[ocean.tidal_mixing] enable", "the internal-tide power", ierr)
+         end if
+      case (DERIVED_REQ_SW)
+         if (.not. state%surface_flux%diag_sw) then
+            call derived_requires_fail(trim(entry%name), &
+                                       '[ocean.thermo] sw_pen_frac > 0 or sw_scheme = "manizza05"', &
+                                       "the penetrating shortwave", ierr)
+         end if
+      case (DERIVED_REQ_TRACER_WINDOW)
+         if (.not. state%continuity%windowed_advection) then
+            call derived_requires_fail(trim(entry%name), "[ocean.vmix] dt_tracer_advect_ratio > 1", &
+                                       "the fluxes the windowed tracer advection keeps", ierr)
+         end if
+      case (DERIVED_REQ_TRACER_DIFF)
+         if (.not. (state%redi%enable .or. state%hdiff_tracer%diag_on)) then
+            call derived_requires_fail(trim(entry%name), "[ocean.redi] enable or [ocean.hdiff] kappa_h > 0", &
+                                       "the lateral diffusion of heat", ierr)
+         end if
+      case (DERIVED_REQ_REMAP)
+         if (state%vcoord%coord_type == VCOORD_EULERIAN_Z .or. state%vcoord%coord_type == VCOORD_LAGRANGIAN) then
+            call derived_requires_fail(trim(entry%name), "a [vcoord] vcoord_type that remaps", "the vertical remap", ierr)
+         end if
       case default
          continue
       end select
@@ -615,7 +1246,7 @@ contains
          if (ierr /= OCEAN_STATUS_OK) return
       end if
 
-      reg_name = entry%name
+      reg_name = name
       if (present(out_name)) reg_name = out_name
 
       nx = size(state%barotropic%h, 1)
@@ -628,14 +1259,21 @@ contains
          end if
          call surface_flux_diag_request(state%surface_flux, state%multilayer, nx, ny, entry%flux_slot)
       end if
+      call request_mom6_storage(state, trim(entry%name))
       n3 = nz
       if (.not. entry%is_layered) n3 = 1
 
       ocoord = DIAG_VGRID_LAYER
       if (present(coord) .and. entry%is_layered) ocoord = coord
-      call coord_remap_proc(ocoord, remap)
+      call coord_remap_proc(ocoord, remap, face=entry%face)
 
-      if (associated(remap)) then
+      if (associated(entry%reduce)) then
+         call state%diag%register(name=trim(reg_name), units=trim(entry%units), &
+                                  fill=entry%fill, n1=nx, n2=ny, n3=1, &
+                                  long_name=trim(entry%long_name), &
+                                  time_op=time_op, dt_out=dt_out, &
+                                  output_vgrid=DIAG_VGRID_GLOBAL, remap=entry%reduce)
+      else if (associated(remap)) then
          call state%diag%register(name=trim(reg_name), units=trim(entry%units), &
                                   fill=entry%fill, n1=nx, n2=ny, n3=n3, &
                                   long_name=trim(entry%long_name), &
@@ -705,9 +1343,16 @@ contains
          !! One phrase naming what that knob builds.
       integer, intent(inout), optional :: ierr
          !! Set to the setup error code. Absent: `error stop`.
+      character(len=:), allocatable :: need, asked
+      integer :: idx
 
-      call fail("[ocean.diag] diags requested '"//name//"', which reads "//what// &
-                " and therefore requires "//knob//"=.true.  Refused rather than "// &
+      asked = "'"//name//"'"
+      idx = derived_catalog_index(name)
+      if (len_trim(CATALOG(idx)%readable) > 0) asked = asked//" ("//trim(CATALOG(idx)%readable)//")"
+      need = knob
+      if (index(knob, "] enable") > 0) need = knob//"=.true."
+      call fail("[ocean.diag] diags requested "//asked//", which reads "//what// &
+                " and therefore requires "//need//".  Refused rather than "// &
                 "registered: the fill would be a plane of missing values, which is "// &
                 "indistinguishable from a physical answer once it reaches a figure.", &
                 ierr, OCEAN_STATUS_ERR_SETUP)
@@ -776,7 +1421,7 @@ contains
 
    function diag_spec_conflict(specs, i) result(reason)
       !! Why entry `i` cannot be written beside the entries before it, with the fix; zero length when it can.
-      !! `:off` drops the whole field, so it stands alone. A repeat needs `as=`. An output name is used once,
+      !! `:off` drops the whole field, so it stands alone. A repeat needs another name. An output name is used once,
       !! and is never the name of another field: that would put the wrong quantity under a known name, and
       !! would clash with that field's own output whenever it is on.
       type(diag_spec_t), intent(in) :: specs(:)
@@ -792,7 +1437,9 @@ contains
          reason = trim(specs(i)%problem)
       else if (specs(i)%off .and. len_trim(specs(i)%alias) > 0) then
          reason = "':off' drops the field '"//field//"' altogether and takes no 'as='; keep one of the two"
-      else if (out /= field .and. (is_canonical_diag_name(out) .or. derived_catalog_requires(out) >= 0)) then
+      else if (out /= field .and. (is_canonical_diag_name(out) .or. &
+                                   (derived_catalog_requires(out) >= 0 .and. &
+                                    derived_catalog_index(out) /= derived_catalog_index(field)))) then
          reason = "'"//out//"' is the name of another diagnostic; choose another 'as=' name"
       end if
       if (len(reason) > 0) return
@@ -802,7 +1449,7 @@ contains
             if (specs(i)%off .or. specs(j)%off) then
                reason = "'"//trim(specs(j)%entry)//"' names the same field, and ':off' drops a field "// &
                         "altogether; remove the ':off' entry (a named field writes only its entries) or the other one"
-            else if (len_trim(specs(i)%alias) == 0) then
+            else if (len_trim(specs(i)%alias) == 0 .and. trim(diag_spec_output_name(specs(j))) == out) then
                reason = "'"//trim(specs(j)%entry)//"' already names this field, and a repeat needs its own "// &
                         "output name; add one, e.g. '"//trim(specs(i)%entry)//":as="//field//"_2'"
             end if
@@ -842,6 +1489,7 @@ contains
       if (present(default_coord)) dcoord = default_coord
 
       specs = parse_diag_spec(spec)
+      call resolve_readable_names(specs)
       call check_diag_specs(state, specs, ierr)
       call check_passive_names(state, ierr)
       if (present(ierr)) then

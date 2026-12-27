@@ -21,6 +21,7 @@ module rdb_ocean_hdiff_tracer
    use rdb_constants, only: H_DIV_EPS, H_VANISHED, wp
    use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, ocean_bc_outer_face_tag
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -39,6 +40,11 @@ module rdb_ocean_hdiff_tracer
          !! short-circuits).  Explicit forward-Euler stability bound:
          !!   kappa_h * dt * (1/dx^2 + 1/dy^2) <= 0.5
 
+      logical :: diag_on = .false.
+         !! `kappa_h > 0` in the input, latched for the registration checks.
+      real(wp), allocatable :: heat_x(:, :), heat_y(:, :)
+         !! Vertical sum of the last heat flux through each face, positive east / north (m3 K/s), for
+         !! `T_diffx_2d` / `T_diffy_2d`. Allocated only when one is requested.
    contains
       procedure, non_overridable :: init => ocean_hdiff_tracer_init
       procedure, non_overridable :: destroy => ocean_hdiff_tracer_destroy
@@ -73,6 +79,7 @@ contains
    subroutine ocean_hdiff_tracer_destroy(this)
       class(ocean_hdiff_tracer_t), intent(inout) :: this
       this%is_init = .false.
+      if (allocated(this%heat_x)) deallocate (this%heat_x, this%heat_y)
    end subroutine ocean_hdiff_tracer_destroy
 
    subroutine ocean_hdiff_tracer_enter_data(this)
@@ -85,6 +92,9 @@ contains
 
    subroutine ocean_hdiff_tracer_enter_data_impl(this)
       type(ocean_hdiff_tracer_t), intent(inout) :: this
+      if (allocated(this%heat_x)) then
+         !$acc enter data copyin(this%heat_x, this%heat_y)
+      end if
    end subroutine ocean_hdiff_tracer_enter_data_impl
 
    subroutine ocean_hdiff_tracer_exit_data(this)
@@ -97,6 +107,9 @@ contains
 
    subroutine ocean_hdiff_tracer_exit_data_impl(this)
       type(ocean_hdiff_tracer_t), intent(inout) :: this
+      if (allocated(this%heat_x)) then
+         !$acc exit data delete(this%heat_y, this%heat_x)
+      end if
    end subroutine ocean_hdiff_tracer_exit_data_impl
 
    subroutine tracer_hdiff(grid, metrics, this, ms, dt, active, bc)
@@ -164,6 +177,10 @@ contains
                   wall_w, wall_e, wall_s, wall_n, &
                   open_u=metrics%open_u, open_v=metrics%open_v, &
                   budget=ms%heat_budget_hdiff)
+               if (allocated(this%heat_x)) then
+                  call hdiff_keep_flux(grid%nx_total + 1, grid%ny_total, ms%nz_ml, fld_pool(fo(2)), this%heat_x)
+                  call hdiff_keep_flux(grid%nx_total, grid%ny_total + 1, ms%nz_ml, fld_pool(fo(3)), this%heat_y)
+               end if
             case (TRACER_BUDGET_SALT)
                call tracer_hdiff_one_impl( &
                   grid%nx_total, grid%ny_total, ms%nz_ml, &
@@ -207,6 +224,10 @@ contains
                   fld_pool(fo(2)), fld_pool(fo(3)), &
                   wall_w, wall_e, wall_s, wall_n, &
                   budget=ms%heat_budget_hdiff)
+               if (allocated(this%heat_x)) then
+                  call hdiff_keep_flux(grid%nx_total + 1, grid%ny_total, ms%nz_ml, fld_pool(fo(2)), this%heat_x)
+                  call hdiff_keep_flux(grid%nx_total, grid%ny_total + 1, ms%nz_ml, fld_pool(fo(3)), this%heat_y)
+               end if
             case (TRACER_BUDGET_SALT)
                call tracer_hdiff_one_impl( &
                   grid%nx_total, grid%ny_total, ms%nz_ml, &
@@ -235,6 +256,22 @@ contains
       end if
       call field_pool_release("hdiff")
    end subroutine tracer_hdiff
+
+   pure subroutine hdiff_keep_flux(n1, n2, nz, f, tot)
+      !! Vertical sum of a face flux. `f` is positive down the axis (towards the lower index).
+      integer, intent(in) :: n1, n2, nz
+      real(wp), intent(in) :: f(n1, n2, nz)
+      real(wp), intent(inout) :: tot(n1, n2)
+      integer :: i, j, k
+      real(wp) :: s
+      do concurrent(j=1:n2, i=1:n1) local(k, s)
+         s = 0.0_wp
+         do k = 1, nz
+            s = s + f(i, j, k)
+         end do
+         tot(i, j) = -s
+      end do
+   end subroutine hdiff_keep_flux
 
    pure subroutine hdiff_fp_offsets(nx, ny, nz, o, ntot)
       !! Field-pool layout of the call scratch: `T_centre (nx,ny,nz)`, `F_x_face (nx+1,ny,nz)`, `F_y_face (nx,ny+1,nz)`.
@@ -372,7 +409,7 @@ contains
       !! unallocated).
       class(ocean_hdiff_tracer_t), intent(in) :: this
       integer(int64) :: nbytes
-      nbytes = 0_int64
+      nbytes = arr_bytes(this%heat_x) + arr_bytes(this%heat_y)
       ! `T_centre`, `F_x_face`, `F_y_face` are field-pool call scratch (`tracer_hdiff`).
    end function ocean_hdiff_tracer_bytes
 
