@@ -105,13 +105,16 @@ module rdb_ocean_engine
    use rdb_atm_state, only: atm_state_configure, atm_state_update
    use rdb_ice_fast_input, only: ice_fast_input_configure, ice_fast_input_apply
    use rdb_ice_obc_input, only: ice_obc_input_configure, ice_obc_input_apply
-   use rdb_io_netcdf, only: output_rank_filename, ensure_directory_exists
+   use rdb_comm_env, only: comm_env_compute_comm, comm_env_compute_rank
+   use rdb_io_netcdf, only: output_filename, output_rank_filename, ensure_directory_exists
+   use rdb_io_server, only: io_client_active
    use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply, bulk_forcing_wants_cice_wind, &
                                      bulk_forcing_wants_sis2_wind
    use rdb_ocean_data_forcing, only: ocean_data_forcing_configure, ocean_data_forcing_apply, &
                                      ocean_data_forcing_register_sss
    use rdb_ocean_data_input, only: ocean_data_input_update_all
-   use rdb_ocean_diag_netcdf, only: open_stream, close_stream, diag_file_has_frames
+   use rdb_ocean_diag_netcdf, only: open_stream, open_run_stream, close_stream, &
+                                    diag_file_has_frames
    use rdb_ocean_obc_input, only: ocean_obc_input_configure, ocean_obc_input_apply
    use rdb_ocean_sw_chl, only: sw_chl_configure, sw_chl_apply
    use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
@@ -139,6 +142,7 @@ module rdb_ocean_engine
    use rdb_ice_atm_forcing, only: ice_atm_forcing_from_atm
 #endif
    use pic_logger, only: logger => global_logger
+   use pic_mpi_lib, only: bcast
    use pic_strings, only: to_string
    use rdb_error_ring, only: fail
    use rdb_ice_basal_flux, only: ice_compute_basal_flux
@@ -403,7 +407,8 @@ contains
       if (cfg%px*cfg%py /= csize) then
          call fail("Process grid px*py = "//to_string(cfg%px*cfg%py)// &
                    " does not match number of compute ranks = "//to_string(csize)// &
-                   " (ocean path)", ierr, OCEAN_STATUS_ERR_SETUP)
+                   " (ocean path)"//repeat("; [output] use_io_server sets one rank of each node aside", &
+                                               merge(1, 0, cfg%use_io_server)), ierr, OCEAN_STATUS_ERR_SETUP)
          return
       end if
       ! `[mpi] x_widths` against the FINAL px (validate_config saw the namelist px; an
@@ -661,12 +666,8 @@ contains
             did_restart = .true.
             engine%warm_restart = .true.
 #ifndef RDB_NO_NETCDF
-            if (len_trim(restart_file) >= 3 .and. &
-                restart_file(len_trim(restart_file) - 2:len_trim(restart_file)) == ".nc") then
-               restart_filename = trim(restart_file)
-            else
-               restart_filename = output_rank_filename(trim(restart_file), "restart", mrank)
-            end if
+            call resolve_restart_file(trim(restart_file), mrank, restart_filename, ierr)
+            if (setup_failed(ierr)) return
             call ocean_state_restart_read(engine%state, engine%grid, engine%decomp, &
                                           trim(restart_filename), t_restart_local, &
                                           step_restart_local, ierr=ierr)
@@ -1902,8 +1903,7 @@ contains
    end function setup_failed
 
    subroutine engine_configure_diag(cfg, state, mpi_rank, decomp, ierr, open_stream_file, resume_step)
-      !! Register diagnostics and optionally open the per-rank NetCDF
-      !! stream. No-op when diagnostics are disabled. With
+      !! Register diagnostics and optionally open the NetCDF stream. No-op when diagnostics are disabled. With
       !! `open_stream_file = .false.`, validate selections without
       !! creating output. Setup errors are returned through optional `ierr`.
       !!
@@ -1911,6 +1911,7 @@ contains
       !! writes `<filename>_from_step<SSSSSSSS>_rank_NNNNNN.nc`: the step comes from the checkpoint, so
       !! all ranks agree without communication. If that file already holds frames (a second resume
       !! from the same checkpoint) setup is refused with `OCEAN_STATUS_ERR_IO` and the file is kept.
+      !! With an I/O server there is one file for the run, named without `_rank_NNNNNN`.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: state
       integer, intent(in) :: mpi_rank
@@ -1929,9 +1930,9 @@ contains
                 "has no NetCDF support (RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
 #else
       block
-         character(len=512) :: rank_filename
+         character(len=512) :: diag_filename
          character(len=32) :: segment_tag
-         logical :: multi_rank_diag
+         logical :: multi_rank_diag, one_file, has_frames
          real(wp) :: dt_default
 
          call set_diag_remap_method(parse_diag_remap_scheme(cfg%ocean%diag%diag_remap_scheme))
@@ -2013,11 +2014,21 @@ contains
 
          segment_tag = ""
          if (present(resume_step)) write (segment_tag, "(A,I0.8)") "_from_step", resume_step
-         rank_filename = output_rank_filename(trim(cfg%output_dir), &
-                                              trim(cfg%ocean%diag%filename)//trim(segment_tag), mpi_rank)
+         one_file = io_client_active()
+         if (one_file) then
+            diag_filename = output_filename(trim(cfg%output_dir), trim(cfg%ocean%diag%filename)//trim(segment_tag))
+         else
+            diag_filename = output_rank_filename(trim(cfg%output_dir), &
+                                                 trim(cfg%ocean%diag%filename)//trim(segment_tag), mpi_rank)
+         end if
          if (present(resume_step)) then
-            if (diag_file_has_frames(trim(rank_filename))) then
-               call fail("[ocean.diag] "//trim(rank_filename)//" already holds output: an earlier run "// &
+            if (one_file) then
+               has_frames = run_file_has_frames(trim(diag_filename))
+            else
+               has_frames = diag_file_has_frames(trim(diag_filename))
+            end if
+            if (has_frames) then
+               call fail("[ocean.diag] "//trim(diag_filename)//" already holds output: an earlier run "// &
                          "resumed from this checkpoint. Refusing to overwrite its output. Move or delete that "// &
                          "segment's files, or change [ocean.diag] filename or [output] output_dir.", &
                          ierr, OCEAN_STATUS_ERR_IO)
@@ -2029,7 +2040,7 @@ contains
             if (.not. open_stream_file) return
          end if
          if (present(resume_step) .and. mpi_rank == 0) then
-            call logger%info("Diagnostics of this resumed run go to "//trim(rank_filename)// &
+            call logger%info("Diagnostics of this resumed run go to "//trim(diag_filename)// &
                              "; averaging windows start empty at the checkpoint")
          end if
 
@@ -2045,9 +2056,13 @@ contains
          call ensure_directory_exists(trim(cfg%output_dir))
 
          multi_rank_diag = decomp%px*decomp%py > 1
-         if (multi_rank_diag) then
+         if (one_file) then
+            call open_run_stream(state%diag, trim(diag_filename), decomp, cfg%nghost, &
+                                 merge(cfg%compress_level, 0, cfg%compress_output), &
+                                 trim(cfg%ocean%diag%output_precision))
+         else if (multi_rank_diag) then
             if (cfg%compress_output) then
-               call open_stream(state%diag, trim(rank_filename), &
+               call open_stream(state%diag, trim(diag_filename), &
                                 deflate_level=cfg%compress_level, &
                                 px=decomp%px, py=decomp%py, &
                                 i_start=decomp%i_start, j_start=decomp%j_start, &
@@ -2057,7 +2072,7 @@ contains
                                 output_precision=trim(cfg%ocean%diag%output_precision), &
                                 ierr=ierr)
             else
-               call open_stream(state%diag, trim(rank_filename), &
+               call open_stream(state%diag, trim(diag_filename), &
                                 px=decomp%px, py=decomp%py, &
                                 i_start=decomp%i_start, j_start=decomp%j_start, &
                                 nx_global=decomp%nx_global, ny_global=decomp%ny_global, &
@@ -2068,12 +2083,12 @@ contains
             end if
          else
             if (cfg%compress_output) then
-               call open_stream(state%diag, trim(rank_filename), &
+               call open_stream(state%diag, trim(diag_filename), &
                                 deflate_level=cfg%compress_level, &
                                 output_precision=trim(cfg%ocean%diag%output_precision), &
                                 ierr=ierr)
             else
-               call open_stream(state%diag, trim(rank_filename), &
+               call open_stream(state%diag, trim(diag_filename), &
                                 output_precision=trim(cfg%ocean%diag%output_precision), &
                                 ierr=ierr)
             end if
@@ -2082,6 +2097,51 @@ contains
       end block
 #endif
    end subroutine engine_configure_diag
+
+#ifndef RDB_NO_NETCDF
+   function run_file_has_frames(filename) result(has_frames)
+      !! `diag_file_has_frames` for the one file of the run. Compute rank 0 looks and tells the others:
+      !! a rank that looked later could find the file the I/O server is already creating.
+      character(len=*), intent(in) :: filename
+      logical :: has_frames
+      integer :: flag
+
+      flag = 0
+      if (comm_env_compute_rank() == 0) flag = merge(1, 0, diag_file_has_frames(filename))
+      call bcast(comm_env_compute_comm(), flag, 1, 0)
+      has_frames = flag == 1
+   end function run_file_has_frames
+
+   subroutine resolve_restart_file(restart_file, mpi_rank, filename, ierr)
+      !! The file a warm restart reads. `restart_file` names it when it ends in `.nc`; otherwise it is
+      !! a directory, holding either the per-rank files or `restart.nc`, the one file of a run with an
+      !! I/O server. A directory with both is refused: which one is newer is not ours to guess.
+      character(len=*), intent(in) :: restart_file
+      integer, intent(in) :: mpi_rank
+      character(len=*), intent(out) :: filename
+      integer, intent(inout), optional :: ierr
+      logical :: has_run_file, has_rank_files
+
+      filename = restart_file
+      if (len(restart_file) >= 3) then
+         if (restart_file(len(restart_file) - 2:) == ".nc") return
+      end if
+      inquire (file=trim(output_filename(restart_file, "restart")), exist=has_run_file)
+      ! Rank 0's, so that every rank decides the same whatever the decomposition is now.
+      inquire (file=trim(output_rank_filename(restart_file, "restart", 0)), exist=has_rank_files)
+      if (has_run_file .and. has_rank_files) then
+         call fail("[output] restart_file = '"//restart_file//"' holds both restart.nc (one file for the "// &
+                   "run) and restart_rank_*.nc (one per rank). Give the path of restart.nc itself, or "// &
+                   "move it away to resume from the per-rank files.", ierr, OCEAN_STATUS_ERR_IO)
+         return
+      end if
+      if (has_run_file) then
+         filename = output_filename(restart_file, "restart")
+      else
+         filename = output_rank_filename(restart_file, "restart", mpi_rank)
+      end if
+   end subroutine resolve_restart_file
+#endif
 
    pure function diag_vgrid_from_name(name) result(vgrid)
       !! Map `[ocean.diag] vgrid` to a `DIAG_VGRID_*` tag; unknown values

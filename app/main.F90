@@ -6,10 +6,11 @@ program rdb
    !! lifecycle (`tests/unit/test_driver_smoke.F90`).
    use pic_logger, only: logger => global_logger
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles, comm_env_finalize, &
-                           comm_env_rank, comm_env_abort, &
-                           comm_env_compute_size
+                           comm_env_rank, comm_env_size, comm_env_abort, &
+                           comm_env_compute_size, comm_env_is_io_server, comm_env_n_io_servers
    use rdb_config, only: config_t, read_config, validate_config
    use rdb_driver, only: driver_run, driver_validate, configure_log_level
+   use rdb_io_server, only: io_configure, io_client_finish, io_server_run
    use rdb_nml_schema, only: nml_schema_t
    implicit none
 
@@ -97,8 +98,9 @@ program rdb
          call comm_env_finalize()
          error stop 3
       end if
-      call comm_env_setup_roles(.false.)
-      call driver_validate(cfg, validate_ierr)
+      call assign_roles(cfg)
+      validate_ierr = 0
+      if (.not. comm_env_is_io_server()) call driver_validate(cfg, validate_ierr)
       if (validate_ierr /= 0) then
          if (mpi_rank == 0) call logger%error("VALIDATE-ONLY: REFUSED by engine_setup: "// &
                                               trim(input_file))
@@ -140,8 +142,8 @@ program rdb
       call schema%write_doc_short(doc_dir//"rdb_parameter_doc.short")
    end if
 
-   ! Assign roles, bind GPU. Every rank is a compute rank (each writes its own per-rank streams).
-   call comm_env_setup_roles(.false.)
+   ! Assign roles, bind GPU.
+   call assign_roles(cfg)
 
    ! Guard: a GPU build hands device buffers to MPI, so a multi-rank run
    ! needs a CUDA-aware MPI library, declared with RDB_CUDA_AWARE_MPI=ON.
@@ -155,8 +157,35 @@ program rdb
    end if
 #endif
 
-   call driver_run(cfg)
+   call io_configure(cfg%io_buffer_mb)
+   if (comm_env_is_io_server()) then
+      call io_server_run()
+   else
+      call driver_run(cfg)
+      call io_client_finish()
+   end if
 
    call comm_env_finalize()
+
+contains
+
+   subroutine assign_roles(cfg)
+      !! Split off the I/O servers when `[output] use_io_server` asks for them; every other rank is a
+      !! compute rank. A job that cannot spare a rank is stopped rather than left to write one file
+      !! per rank after all; a single process writes one file anyway, so it only gets a warning.
+      type(config_t), intent(in) :: cfg
+
+      call comm_env_setup_roles(cfg%use_io_server)
+      if (.not. cfg%use_io_server .or. comm_env_n_io_servers() > 0) return
+      if (comm_env_size() == 1) then
+         call logger%warning("[output] use_io_server has no effect on one rank, which writes its own files.")
+         return
+      end if
+      if (comm_env_rank() == 0) then
+         call logger%error("FATAL: [output] use_io_server needs a node with two ranks or more: the last "// &
+                           "rank of the node writes the output. Start one rank more per node.")
+      end if
+      call comm_env_abort(2)
+   end subroutine assign_roles
 
 end program rdb

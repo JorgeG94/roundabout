@@ -20,7 +20,7 @@ and one can think that a roundabout is like an eddy.
 - **Boundaries** — wall, open (Flather), tidal, clamped, Chapman, sponge, periodic, Orlanski radiation; interior land masking + dynamic wet/dry.
 - **Sea ice** — Winton column thermodynamics, multi-category ITD, category transport, C-grid EVP dynamics, frazil + brine coupling.
 - **Ocean biogeochemistry** (opt-in) — WOMBAT-lite: a 13-tracer NPZD ecosystem with iron, chlorophyll, O2, CaCO3 and mocsy carbonate chemistry, particle sinking into a sediment, air-sea CO2/O2 exchange, runoff, dust and CO2-series inputs ([`rdb_docs/source/biogeochemistry.rst`](rdb_docs/source/biogeochemistry.rst)).
-- **I/O** — per-rank NetCDF (CF-1.8) diagnostics with cadence dispatch and per-diag vcoord remap, restart.
+- **I/O** — NetCDF (CF-1.8) diagnostics, one file per rank or one per run (`[output] use_io_server`), with cadence dispatch and per-diag vcoord remap, restart.
 - **MPI multi-GPU** — domain decomposition + halo exchange (incl. CUDA-aware GPU-direct).
 
 See [`docs/CAPABILITIES_AND_LIMITATIONS.md`](docs/CAPABILITIES_AND_LIMITATIONS.md) for the full feature/limitation list, [`docs/CLOSURE_MATRIX.md`](docs/CLOSURE_MATRIX.md) for the enabled-closure ground truth + tunable knobs.
@@ -223,8 +223,7 @@ and netcdf-fortran into one prefix against your HDF5, in a few minutes, and
 can fetch on a login node and build offline. See
 [`docs/howto/deploy_without_netcdf.md`](docs/howto/deploy_without_netcdf.md).
 
-Roundabout needs neither parallel NetCDF (I/O is per-rank serial with an
-offline merge) nor HDF5's Fortran bindings (`use netcdf` is the only import) —
+Roundabout needs neither parallel NetCDF (every file has one writer) nor HDF5's Fortran bindings (`use netcdf` is the only import) —
 which is most of what makes a NetCDF stack slow to build. `environments/spack.yaml`
 builds just the C layer for machines with no usable system one.
 

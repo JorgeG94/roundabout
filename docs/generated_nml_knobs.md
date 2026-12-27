@@ -105,7 +105,8 @@ File output, I/O server, forcing/restart/gauge files.
 | `restart_interval` | `0.0` | s | Time between restart writes (0 = none) |
 | `compress_output` | `false` |  | Deflate-compress NetCDF output |
 | `compress_level` | `1` |  | Deflate level (1=fast, 9=max) |
-| `use_io_server` | `false` |  | Dedicate one MPI rank per node as I/O server |
+| `use_io_server` | `false` |  | Set the last MPI rank of each node aside to write the output: one diagnostics file and one restart file per run instead of one per rank. Start one rank more per node than the decomposition needs |
+| `io_buffer_mb` | `1024` | MiB | With use_io_server, most host memory one compute rank keeps in output on its way to the server; the solver waits when it is full |
 | `bathymetry_file` | `""` |  | NetCDF bathymetry file (empty = flat) |
 | `restart_file` | `""` |  | Restart file for warm start (empty = cold). Diagnostic mean/max/min windows restart empty: checkpoint on an output boundary to keep the first one whole |
 

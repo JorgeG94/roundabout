@@ -4186,7 +4186,9 @@ module rdb_config
       integer :: compress_level = 1
          !! Deflate compression level (1=fast, 9=max). 1 is usually optimal.
       logical :: use_io_server = .false.
-         !! Dedicate one MPI rank per node as I/O server (MPI only)
+         !! The last rank of each node writes the output, one file per run (MPI only)
+      integer :: io_buffer_mb = 1024
+         !! Most memory one compute rank keeps in output on its way to the I/O server (MiB)
 
       ! Output variable selection (multilayer)
 

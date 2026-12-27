@@ -1,8 +1,9 @@
-!! Serial NetCDF emit hook for the ocean diagnostics registry.
+!! NetCDF emit hook for the ocean diagnostics registry.
 module rdb_ocean_diag_netcdf
-    !! Writes the diag manager's per-fire output to a per-rank NetCDF file. Serial only (one file
-    !! per process). Each diag var carries its own `time_<name>` unlimited dim + coord var, so vars
-    !! firing at different cadences stay independent. CF-1.8 attributes.
+    !! Writes the diag manager's per-fire output to NetCDF: one file per process (`open_stream`), or
+    !! one file for the run through the I/O server (`open_run_stream`, `[output] use_io_server`).
+    !! Each diag var carries its own `time_<name>` unlimited dim + coord var, so vars firing at
+    !! different cadences stay independent. CF-1.8 attributes.
    !!
    !! Usage:
    !!     call open_stream(state%diag, "rdb_diag.nc")
@@ -11,27 +12,25 @@ module rdb_ocean_diag_netcdf
    !!
     !! After `open_stream`, the diag manager emits a slice on every cadence-fire via the
     !! `emit_post_fire` pointer bound here.
-   use, intrinsic :: iso_fortran_env, only: int32, real32
-   use netcdf, only: nf90_put_var, nf90_unlimited, nf90_global, nf90_sync, &
-                     nf90_open, nf90_close, nf90_nowrite, nf90_noerr, nf90_inquire, &
-                     nf90_inquire_dimension, nf90_max_name
+   use, intrinsic :: iso_fortran_env, only: real32, real64
+   use netcdf, only: nf90_put_var, nf90_sync, nf90_open, nf90_close, nf90_nowrite, nf90_noerr, &
+                     nf90_inquire, nf90_inquire_dimension, nf90_max_name
    use pic_logger, only: logger => global_logger
    use rdb_calendar, only: date_to_string
    use rdb_constants, only: wp
-   use rdb_io_netcdf, only: nc_check, nc_create_file, nc_close, &
-                            nc_def_dim, nc_def_var_3d, nc_def_var_4d, &
-                            nc_enddef, nc_put_att, nc_put_att_real, &
-                            nc_put_att_real_r4, &
-                            nc_put_att_global, nc_put_att_global_int, &
+   use rdb_decomp, only: decomp_t
+   use rdb_io_netcdf, only: nc_check, nc_close, nc_create_from_schema, &
                             nc_put_var_3d_slice, nc_put_var_4d_slice, &
-                            nc_put_var_3d_slice_r4, nc_put_var_4d_slice_r4, &
-                            rdb_def_var_1d, NC_WP, NC_R4
+                            nc_put_var_3d_slice_r4, nc_put_var_4d_slice_r4, NC_WP, NC_R4
+   use rdb_io_schema, only: io_schema_t, IO_AXIS_X, IO_AXIS_Y
+   use rdb_io_server, only: io_client_open, io_client_put, io_client_put_values, io_client_close, &
+                            IO_LANE_DIAG
    use rdb_ocean_diag, only: ocean_diag_t, diag_var_t, DIAG_MISSING_VALUE, DIAG_VGRID_GLOBAL, cadence_is_monthly
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IO
    implicit none
    private
 
-   public :: open_stream, close_stream
+   public :: open_stream, open_run_stream, close_stream
    public :: diag_xtype_from_name
    public :: diag_file_has_frames
 
@@ -126,82 +125,30 @@ contains
       integer, intent(out), optional :: ierr
           !! Non-zero (`OCEAN_STATUS_ERR_IO`) on any NetCDF failure when present; absent ⇒
           !! `error stop`.
-      integer :: i, n1, n2, n3, dl, n3_max
-      integer :: local_ierr
-
-      character(len=80) :: time_dim_name, z_dim_name
+      type(io_schema_t) :: schema
+      integer, allocatable :: dimids(:), varids(:)
+      integer :: i, n1, n2, n3_max, x_axis, y_axis, local_ierr
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
-
-      dl = 0
-      if (present(deflate_level)) dl = max(0, min(9, deflate_level))
-
       if (diag%nc_stream%is_open) return
-      diag%nc_stream%filename = filename
 
-      diag%nc_stream%xtype = NC_WP
-      if (present(output_precision)) then
-         diag%nc_stream%xtype = diag_xtype_from_name(output_precision)
-      end if
-
-      call nc_create_file(filename, diag%nc_stream%ncid, ierr=local_ierr)
-      if (.not. diag_io_ok(local_ierr, ierr)) return
-      call nc_put_att_global(diag%nc_stream%ncid, "Conventions", "CF-1.8", ierr=local_ierr)
-      if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-      call nc_put_att_global(diag%nc_stream%ncid, "title", &
-                             "Roundabout ocean-path diagnostics", ierr=local_ierr)
-      if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-      ! The date of time 0. The `units` of the time variables stay "seconds since simulation start".
-      if (diag%has_start_date) then
-         call nc_put_att_global(diag%nc_stream%ncid, "start_date", date_to_string(diag%start_date), ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-         call nc_put_att_global(diag%nc_stream%ncid, "calendar", "proleptic_gregorian", ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-      end if
-
+      call describe_file(diag, filename, output_precision, schema)
       ! Decomposition window attrs, written only in multi-rank runs. The merge tool uses these to
       ! place each rank's physical-cell slice into the global array, trimming the `nghost` halo on
       ! each side before stitching.
-      if (present(px)) then
-         call nc_put_att_global_int(diag%nc_stream%ncid, "px", px, ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-      end if
-      if (present(py)) then
-         call nc_put_att_global_int(diag%nc_stream%ncid, "py", py, ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-      end if
-      if (present(i_start)) then
-         call nc_put_att_global_int(diag%nc_stream%ncid, "i_start", i_start, ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-      end if
-      if (present(j_start)) then
-         call nc_put_att_global_int(diag%nc_stream%ncid, "j_start", j_start, ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-      end if
-      if (present(nx_global)) then
-         call nc_put_att_global_int(diag%nc_stream%ncid, "nx_global", nx_global, ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-      end if
-      if (present(ny_global)) then
-         call nc_put_att_global_int(diag%nc_stream%ncid, "ny_global", ny_global, ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-      end if
-      if (present(nx_local)) then
-         call nc_put_att_global_int(diag%nc_stream%ncid, "nx_local", nx_local, ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-      end if
-      if (present(ny_local)) then
-         call nc_put_att_global_int(diag%nc_stream%ncid, "ny_local", ny_local, ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-      end if
-      if (present(nghost)) then
-         call nc_put_att_global_int(diag%nc_stream%ncid, "nghost", nghost, ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-      end if
+      if (present(px)) call schema%att_int(0, "px", px)
+      if (present(py)) call schema%att_int(0, "py", py)
+      if (present(i_start)) call schema%att_int(0, "i_start", i_start)
+      if (present(j_start)) call schema%att_int(0, "j_start", j_start)
+      if (present(nx_global)) call schema%att_int(0, "nx_global", nx_global)
+      if (present(ny_global)) call schema%att_int(0, "ny_global", ny_global)
+      if (present(nx_local)) call schema%att_int(0, "nx_local", nx_local)
+      if (present(ny_local)) call schema%att_int(0, "ny_local", ny_local)
+      if (present(nghost)) call schema%att_int(0, "nghost", nghost)
 
-      ! Spatial dims from var 1 (all vars share the same horizontal extent; a global scalar has it
-      ! in the plane it reduces).
       if (diag%nvars > 0) then
+         ! Spatial dims from var 1 (all vars share the same horizontal extent; a global scalar has it
+         ! in the plane it reduces).
          if (diag%vars(1)%output_vgrid == DIAG_VGRID_GLOBAL) then
             n1 = size(diag%vars(1)%layer_buffer, 1)
             n2 = size(diag%vars(1)%layer_buffer, 2)
@@ -209,102 +156,17 @@ contains
             n1 = size(diag%vars(1)%output_buffer, 1)
             n2 = size(diag%vars(1)%output_buffer, 2)
          end if
-         call nc_def_dim(diag%nc_stream%ncid, "x", n1, diag%nc_stream%x_dimid, ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-         call nc_def_dim(diag%nc_stream%ncid, "y", n2, diag%nc_stream%y_dimid, ierr=local_ierr)
-         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
+         call schema%add_axis("x", n1, x_axis)
+         call schema%add_axis("y", n2, y_axis)
+         call describe_vars(diag, schema, x_axis, y_axis, deflate_level)
       end if
 
+      call nc_create_from_schema(schema, diag%nc_stream%ncid, dimids, varids, local_ierr)
+      if (.not. diag_io_ok(local_ierr, ierr)) return
       do i = 1, diag%nvars
-         associate (v => diag%vars(i))
-            n3 = size(v%output_buffer, 3)
-
-            ! Per-var time dim + coord var (unlimited).
-            write (time_dim_name, "(A,A)") "time_", trim(v%name)
-            call nc_def_dim(diag%nc_stream%ncid, trim(time_dim_name), &
-                            nf90_unlimited, v%nc_time_dimid, ierr=local_ierr)
-            if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-            call rdb_def_var_1d(diag%nc_stream%ncid, trim(time_dim_name), &
-                                v%nc_time_dimid, v%nc_time_varid, ierr=local_ierr)
-            if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-            call nc_put_att(diag%nc_stream%ncid, v%nc_time_varid, &
-                            "units", "seconds since simulation start", ierr=local_ierr)
-            if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-            call nc_put_att(diag%nc_stream%ncid, v%nc_time_varid, &
-                            "long_name", "time", ierr=local_ierr)
-            if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-
-            ! Data var: (time) for a global scalar, always double; (x, y, time) for 2D;
-            ! (x, y, z_<name>, time) for 3D.
-            if (v%output_vgrid == DIAG_VGRID_GLOBAL) then
-               call rdb_def_var_1d(diag%nc_stream%ncid, trim(v%name), v%nc_time_dimid, v%nc_varid, ierr=local_ierr)
-               if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-            else if (n3 == 1) then
-               call nc_def_var_3d(diag%nc_stream%ncid, trim(v%name), &
-                                  [diag%nc_stream%x_dimid, diag%nc_stream%y_dimid, &
-                                   v%nc_time_dimid], v%nc_varid, &
-                                  deflate_level=dl, xtype=diag%nc_stream%xtype, ierr=local_ierr)
-               if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-            else
-               write (z_dim_name, "(A,A)") "z_", trim(v%name)
-               call nc_def_dim(diag%nc_stream%ncid, trim(z_dim_name), &
-                               n3, v%nc_z_dimid, ierr=local_ierr)
-               if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-               call nc_def_var_4d(diag%nc_stream%ncid, trim(v%name), &
-                                  [diag%nc_stream%x_dimid, diag%nc_stream%y_dimid, &
-                                   v%nc_z_dimid, v%nc_time_dimid], v%nc_varid, &
-                                  deflate_level=dl, xtype=diag%nc_stream%xtype, ierr=local_ierr)
-               if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-            end if
-
-            if (len_trim(v%units) > 0) then
-               call nc_put_att(diag%nc_stream%ncid, v%nc_varid, "units", trim(v%units), ierr=local_ierr)
-               if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-            end if
-            if (len_trim(v%long_name) > 0) then
-               call nc_put_att(diag%nc_stream%ncid, v%nc_varid, "long_name", trim(v%long_name), ierr=local_ierr)
-               if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-            end if
-            if (len_trim(v%standard_name) > 0) then
-               call nc_put_att(diag%nc_stream%ncid, v%nc_varid, &
-                               "standard_name", trim(v%standard_name), ierr=local_ierr)
-               if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-            end if
-            if (cadence_is_monthly(v%dt_out)) then
-               call nc_put_att(diag%nc_stream%ncid, v%nc_varid, "output_cadence", "calendar month", ierr=local_ierr)
-               if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-            end if
-            if (v%has_missing) then
-               ! Vanished (no-water) target cells carry the sentinel; advertise it both ways so
-               ! CF-aware (_FillValue) and legacy (missing_value) tools mask below-bottom / dry
-               ! cells.
-               !
-               ! NetCDF REJECTS a `_FillValue` whose type differs from the variable's, so the
-               ! attribute follows `xtype`. The real32 branch writes `real(DIAG_MISSING_VALUE,
-               ! real32)`, the same value the data conversion produces for a sentinel cell.
-               if (diag%nc_stream%xtype == NC_R4) then
-                  call nc_put_att_real_r4(diag%nc_stream%ncid, v%nc_varid, &
-                                          "_FillValue", real(DIAG_MISSING_VALUE, real32), ierr=local_ierr)
-                  if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-                  call nc_put_att_real_r4(diag%nc_stream%ncid, v%nc_varid, &
-                                          "missing_value", real(DIAG_MISSING_VALUE, real32), ierr=local_ierr)
-                  if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-               else
-                  call nc_put_att_real(diag%nc_stream%ncid, v%nc_varid, &
-                                       "_FillValue", DIAG_MISSING_VALUE, ierr=local_ierr)
-                  if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-                  call nc_put_att_real(diag%nc_stream%ncid, v%nc_varid, &
-                                       "missing_value", DIAG_MISSING_VALUE, ierr=local_ierr)
-                  if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
-               end if
-            end if
-
-            v%nc_time_index = 0
-         end associate
+         diag%vars(i)%nc_varid = varids(diag%vars(i)%nc_varid)
+         diag%vars(i)%nc_time_varid = varids(diag%vars(i)%nc_time_varid)
       end do
-
-      call nc_enddef(diag%nc_stream%ncid, ierr=local_ierr)
-      if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
 
       ! Single-precision staging buffer. One shared scratch covering the largest registered
       ! `output_buffer`: every var shares (n1, n2), so only the vertical extent varies and
@@ -322,25 +184,118 @@ contains
       diag%emit_post_fire => nc_emit_post_fire
    end subroutine open_stream
 
-   function diag_io_ok(local_ierr, ierr, ncid) result(ok)
-       !! Translate a raw `nc_check`-style status (0 = ok) from one of the `nc_*` calls in
-       !! `open_stream` into the caller's `ierr` contract: `.true.` on success; on failure,
-       !! `.false.` with `ierr = OCEAN_STATUS_ERR_IO` when `ierr` is present (closing `ncid` first,
-       !! when given, so a mid-create failure does not leak the file handle), or `error stop` with
-       !! `nc_check`'s generic text when `ierr` is omitted. Mirrors `rdb_bathymetry`'s
-       !! `bathy_io_ok`.
+   subroutine open_run_stream(diag, filename, decomp, nghost, deflate_level, output_precision)
+      !! Have the I/O server create one file for the whole run, over the physical cells of the whole
+      !! domain, and bind the emit hook that sends it each slice. Call AFTER all `register` calls, on
+      !! every compute rank. A file the server cannot create aborts the job.
+      class(ocean_diag_t), intent(inout) :: diag
+      character(len=*), intent(in) :: filename
+      type(decomp_t), intent(in) :: decomp
+      integer, intent(in) :: nghost
+         !! Ghost cells on each side of the local buffers; the file has none.
+      integer, intent(in) :: deflate_level
+         !! 0 for no compression.
+      character(len=*), intent(in) :: output_precision
+         !! As in `open_stream`.
+      type(io_schema_t) :: schema
+      integer :: x_axis, y_axis
+
+      if (diag%nc_stream%is_open) return
+      call describe_file(diag, filename, output_precision, schema)
+      call schema%add_axis("x", decomp%nx_global, x_axis, split=IO_AXIS_X)
+      call schema%add_axis("y", decomp%ny_global, y_axis, split=IO_AXIS_Y)
+      call describe_vars(diag, schema, x_axis, y_axis, deflate_level)
+      call io_client_open(diag%nc_stream%server, schema, decomp, IO_LANE_DIAG)
+      diag%nc_stream%nghost = nghost
+      diag%nc_stream%is_open = .true.
+      diag%emit_post_fire => server_emit_post_fire
+   end subroutine open_run_stream
+
+   subroutine describe_file(diag, filename, output_precision, schema)
+      !! Name and global attributes; resolves the element type of the stream.
+      class(ocean_diag_t), intent(inout) :: diag
+      character(len=*), intent(in) :: filename
+      character(len=*), intent(in), optional :: output_precision
+      type(io_schema_t), intent(out) :: schema
+
+      diag%nc_stream%filename = filename
+      diag%nc_stream%xtype = NC_WP
+      if (present(output_precision)) diag%nc_stream%xtype = diag_xtype_from_name(output_precision)
+      schema%filename = filename
+      call schema%att_text(0, "Conventions", "CF-1.8")
+      call schema%att_text(0, "title", "Roundabout ocean-path diagnostics")
+      ! The date of time 0. The `units` of the time variables stay "seconds since simulation start".
+      if (diag%has_start_date) then
+         call schema%att_text(0, "start_date", date_to_string(diag%start_date))
+         call schema%att_text(0, "calendar", "proleptic_gregorian")
+      end if
+   end subroutine describe_file
+
+   subroutine describe_vars(diag, schema, x_axis, y_axis, deflate_level)
+      !! Add every registered variable and its time coordinate, and leave their schema indices in
+      !! `nc_varid` / `nc_time_varid`.
+      class(ocean_diag_t), intent(inout) :: diag
+      type(io_schema_t), intent(inout) :: schema
+      integer, intent(in) :: x_axis, y_axis
+      integer, intent(in), optional :: deflate_level
+      integer :: i, n3, dl, t_axis, z_axis
+
+      dl = 0
+      if (present(deflate_level)) dl = max(0, min(9, deflate_level))
+      do i = 1, diag%nvars
+         associate (v => diag%vars(i))
+            n3 = size(v%output_buffer, 3)
+
+            ! Per-var time dim + coord var (unlimited).
+            call schema%add_axis("time_"//trim(v%name), 0, t_axis)
+            call schema%add_var("time_"//trim(v%name), NC_WP, [t_axis], v%nc_time_varid)
+            call schema%att_text(v%nc_time_varid, "units", "seconds since simulation start")
+            call schema%att_text(v%nc_time_varid, "long_name", "time")
+
+            ! Data var: (time) for a global scalar, always double; (x, y, time) for 2D;
+            ! (x, y, z_<name>, time) for 3D.
+            if (v%output_vgrid == DIAG_VGRID_GLOBAL) then
+               call schema%add_var(trim(v%name), NC_WP, [t_axis], v%nc_varid)
+            else if (n3 == 1) then
+               call schema%add_var(trim(v%name), diag%nc_stream%xtype, [x_axis, y_axis, t_axis], &
+                                   v%nc_varid, deflate=dl)
+            else
+               call schema%add_axis("z_"//trim(v%name), n3, z_axis)
+               call schema%add_var(trim(v%name), diag%nc_stream%xtype, [x_axis, y_axis, z_axis, t_axis], &
+                                   v%nc_varid, deflate=dl)
+            end if
+
+            if (len_trim(v%units) > 0) call schema%att_text(v%nc_varid, "units", trim(v%units))
+            if (len_trim(v%long_name) > 0) call schema%att_text(v%nc_varid, "long_name", trim(v%long_name))
+            if (len_trim(v%standard_name) > 0) then
+               call schema%att_text(v%nc_varid, "standard_name", trim(v%standard_name))
+            end if
+            if (cadence_is_monthly(v%dt_out)) call schema%att_text(v%nc_varid, "output_cadence", "calendar month")
+            if (v%has_missing) then
+               ! Vanished (no-water) target cells carry the sentinel; advertise it both ways so
+               ! CF-aware (_FillValue) and legacy (missing_value) tools mask below-bottom / dry
+               ! cells. `att_real` writes it in the element type of the variable, so it is the same
+               ! value the data conversion produces for a sentinel cell.
+               call schema%att_real(v%nc_varid, "_FillValue", DIAG_MISSING_VALUE)
+               call schema%att_real(v%nc_varid, "missing_value", DIAG_MISSING_VALUE)
+            end if
+            v%nc_time_index = 0
+         end associate
+      end do
+   end subroutine describe_vars
+
+   function diag_io_ok(local_ierr, ierr) result(ok)
+       !! Translate the status of `nc_create_from_schema` (0 = ok) into the caller's `ierr` contract:
+       !! `.true.` on success; on failure, `.false.` with `ierr = OCEAN_STATUS_ERR_IO` when `ierr` is
+       !! present, or `error stop` when it is omitted. The NetCDF reason is logged already.
       integer, intent(in) :: local_ierr
       integer, intent(out), optional :: ierr
-      integer, intent(in), optional :: ncid
       logical :: ok
-
-      integer :: discard_ierr
 
       ok = (local_ierr == 0)
       if (ok) return
 
       if (present(ierr)) then
-         if (present(ncid)) call nc_close(ncid, ierr=discard_ierr)
          ierr = OCEAN_STATUS_ERR_IO
          return
       end if
@@ -352,7 +307,11 @@ contains
       !! Flush + close the NetCDF file.  Idempotent.
       class(ocean_diag_t), intent(inout) :: diag
       if (.not. diag%nc_stream%is_open) return
-      call nc_close(diag%nc_stream%ncid)
+      if (diag%nc_stream%server%is_open) then
+         call io_client_close(diag%nc_stream%server)
+      else
+         call nc_close(diag%nc_stream%ncid)
+      end if
       diag%nc_stream%is_open = .false.
       diag%nc_stream%ncid = -1
       if (allocated(diag%nc_stream%stage)) deallocate (diag%nc_stream%stage)
@@ -417,5 +376,31 @@ contains
          end associate
       end select
    end subroutine nc_emit_post_fire
+
+   subroutine server_emit_post_fire(diag, ivar, t)
+      !! `nc_emit_post_fire` for a file the I/O server writes: send one slice + time value. Bound to
+      !! `diag%emit_post_fire` by `open_run_stream`. The server syncs the file.
+      class(*), intent(inout) :: diag
+      integer, intent(in) :: ivar
+      real(wp), intent(in) :: t
+
+      select type (d => diag)
+      class is (ocean_diag_t)
+         if (.not. d%nc_stream%is_open) return
+         if (ivar < 1 .or. ivar > d%nvars) return
+         associate (v => d%vars(ivar))
+            if (v%nc_varid < 0) return
+            v%nc_time_index = v%nc_time_index + 1
+            call io_client_put_values(d%nc_stream%server, v%nc_time_varid, v%nc_time_index, [real(t, real64)])
+            if (v%output_vgrid == DIAG_VGRID_GLOBAL) then
+               call io_client_put_values(d%nc_stream%server, v%nc_varid, v%nc_time_index, &
+                                         real(v%output_buffer(:, 1, 1), real64))
+            else
+               call io_client_put(d%nc_stream%server, v%nc_varid, v%nc_time_index, v%output_buffer, &
+                                  shift=d%nc_stream%nghost)
+            end if
+         end associate
+      end select
+   end subroutine server_emit_post_fire
 
 end module rdb_ocean_diag_netcdf

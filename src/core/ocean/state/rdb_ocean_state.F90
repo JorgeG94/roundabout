@@ -75,11 +75,12 @@ module rdb_ocean_state
    use rdb_wombatlite_types, only: ocean_wombatlite_t, wl_params_default
 #ifndef RDB_NO_NETCDF
    use rdb_atm_state, only: atm_state_t
+   use rdb_io_server, only: io_client_active
    use rdb_ocean_bulk_forcing, only: bulk_forcing_t
    use rdb_ocean_data_forcing, only: ocean_data_forcing_t
    use rdb_ocean_data_input, only: ocean_data_input_t, ocean_data_input_load_static_2d
-   use rdb_ocean_restart_io, only: ocean_restart_write_local, ocean_restart_read_local, &
-                                   ocean_restart_metadata_t
+   use rdb_ocean_restart_io, only: ocean_restart_write_local, ocean_restart_write_run, &
+                                   ocean_restart_read_local, ocean_restart_metadata_t
    use rdb_ocean_sw_chl, only: ocean_sw_chl_t
 #endif
    use rdb_config, only: config_t, ice_hlim_count
@@ -1412,7 +1413,8 @@ contains
 
    subroutine ocean_state_restart_write(state, grid, decomp, filename, t, step, ierr)
       !! Build the registry, pull every DEVICE-MAPPED registered array down with
-      !! `!$acc update self`, then write the per-rank file durably (tmp + rename). Safe to call
+      !! `!$acc update self`, then write the per-rank file durably (tmp + rename), or, with an I/O
+      !! server, hand everything to it for ONE file `filename` over the whole domain. Safe to call
       !! mid-run: the D->H pulls leave the device copy authoritative. `intent(inout)` because
       !! the `update self` mutates the host copy of `state` and pointer association into `state`
       !! needs `target`.
@@ -1450,8 +1452,12 @@ contains
          end associate
       end do
 
-      call ocean_restart_write_local(filename, reg, decomp, meta, t, step, &
-                                     state%dyn%outer_step_count, ierr=ierr)
+      if (io_client_active()) then
+         call ocean_restart_write_run(filename, reg, decomp, meta, t, step, state%dyn%outer_step_count)
+      else
+         call ocean_restart_write_local(filename, reg, decomp, meta, t, step, &
+                                        state%dyn%outer_step_count, ierr=ierr)
+      end if
 #else
       call fail("ocean_state_restart_write: built without NetCDF (RDB_ENABLE_NETCDF=ON required)", &
                 ierr, OCEAN_STATUS_ERR_IO)

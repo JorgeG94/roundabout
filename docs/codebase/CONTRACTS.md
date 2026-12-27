@@ -34,6 +34,7 @@ is the bug.
 | Shared per-column kernel workspace (`col_pool` / `col_ipool`): `column_pool_reserve` at setup, `column_pool_ensure` before every launch, scratch only, poison-tested | module header of `src/framework/rdb_column_pool.F90` |
 | Shared whole-field call scratch (`fld_pool` / `fld_ipool`): `field_pool_reserve` at setup, `field_pool_acquire` / `field_pool_release` around one call of ONE owner (no nesting), only arrays written and last read inside that call, poison-tested (`RDB_DEBUG_POISON_FIELD_POOL`) | module header of `src/framework/rdb_field_pool.F90` |
 | Joining the checkpoint | `ocean_state_build_restart_registry`, `src/core/ocean/state/ocean_state/rdb_ocean_state_restart.F90` |
+| Sending output through the I/O server: every compute rank makes the same `io_client_*` calls in the same order, host scalars are equal on all ranks, and a restart array is x by y with equal ghosts on both sides or names its edge (`RESTART_WEST`...) | `src/io/rdb_io_server.F90`, `src/io/rdb_io_schema.F90` |
 | Clock, console report and restart cadence of a C API handle: armed by `start_run_services`, advanced only in `rdb_ocean_step`, and the cadence itself is the driver's | `src/api/rdb_ocean_api.F90`; `src/driver/rdb_restart_schedule.F90` |
 | Diagnostics are pull-only | module header of `src/core/ocean/diag/rdb_ocean_diag.F90` |
 | Order-invariant global sums | `src/framework/rdb_efp.F90` |

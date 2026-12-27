@@ -47,7 +47,7 @@ whatever the install layout (Debian's `include/hdf5/serial`, Cray's
 netcdf-fortran stays on CMake, the same build CI uses for every compiler.
 
 **Serial is enough.** Roundabout writes per-rank serial files with an offline
-merge, so it needs no parallel NetCDF, even in an MPI build. `--mpi` exists
+merge, or one file from one I/O rank (`[output] use_io_server`), so it needs no parallel NetCDF, even in an MPI build. `--mpi` exists
 only for machines whose HDF5 is *parallel*: netcdf-c then has to be built with
 the MPI compiler, and Roundabout has to be an MPI build
 (`-DRDB_ENABLE_MPI=ON`). The script refuses a parallel HDF5 without `--mpi`,
