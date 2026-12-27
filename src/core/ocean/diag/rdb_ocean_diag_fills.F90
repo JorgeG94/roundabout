@@ -2356,7 +2356,8 @@ contains
          if (face == DIAG_FACE_U) then
             remap => remap_layer_to_density_u
             return
-         else if (face == DIAG_FACE_V) then
+         end if
+         if (face == DIAG_FACE_V) then
             remap => remap_layer_to_density_v
             return
          end if
