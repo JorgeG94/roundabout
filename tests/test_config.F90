@@ -1310,7 +1310,7 @@ contains
       !! `[ocean.bt] inhalo_march` (EXPERIMENTAL) is accepted on a clean
       !! nghost = 3 ocean input and refused, one fence at a time, with
       !! `bt_halo > 0`, wet/dry, `use_cont_type`, `upstream_h_face`, tides,
-      !! psurf, a chapman edge, and a stride above `nghost - 1`.
+      !! a chapman edge, and a stride above `nghost - 1`.  Surface-pressure loading is accepted.
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
       integer :: ierr, k
@@ -1328,16 +1328,19 @@ contains
          case (3); cfg%ocean%bt%use_cont_type = .true.
          case (4); cfg%ocean%bt%upstream_h_face = .true.
          case (5); cfg%ocean%tides%enable = .true.
-         case (6); cfg%ocean%psurf%enable = .true.
-         case (7); cfg%ocean%bt%inhalo_stride = 3     ! > nghost - 1 = 2
-         case (8); cfg%ocean%bc%west = "chapman"
+         case (6); cfg%ocean%bt%inhalo_stride = 3     ! > nghost - 1 = 2
+         case (7); cfg%ocean%bc%west = "chapman"
+         case (8)                                     ! surface-pressure loading: accepted
+            cfg%ocean%psurf%enable = .true.
+            cfg%ocean%forcing%enable_components = .true.
+            cfg%ocean%bt%n_inner = 20
          case default
             cfg%ocean%bt%inhalo_stride = 2            ! == nghost - 1: accepted
          end select
          call validate_config(cfg, ierr=ierr)
-         if (k == 0) then
+         if (k == 0 .or. k == 8) then
             call check(error, ierr == OCEAN_STATUS_OK, &
-                       "inhalo_march with stride nghost-1 must validate")
+                       "inhalo_march with stride nghost-1, alone or with psurf, must validate")
          else
             call check(error, ierr /= OCEAN_STATUS_OK, &
                        "inhalo_march fence not refused (case index in k)")

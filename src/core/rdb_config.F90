@@ -1501,7 +1501,7 @@ module rdb_config
          !! fast loop exchanges ghost bands once every `inhalo_stride` substeps and drops the
          !! mid-substep u exchange. `nghost - 1` substeps leave owned cells exact. Contract:
          !! N ranks == 1 rank, bitwise, on owned cells. Default off. Mutually exclusive with
-         !! `bt_halo > 0`; refused with wet/dry, `use_cont_type`, `upstream_h_face`, tides, psurf.
+         !! `bt_halo > 0`; refused with wet/dry, `use_cont_type`, `upstream_h_face`, tides.
          !! See `docs/CAPABILITIES_AND_LIMITATIONS.md`.
       integer :: inhalo_stride = 0
          !! Substeps per ghost exchange under `inhalo_march`.  `0` = derive
