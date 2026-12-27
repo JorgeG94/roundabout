@@ -53,19 +53,17 @@ module rdb_ocean_gm
    ! ---- Face-column workspace (a region of `rdb_column_pool :: col_pool`) ----
    ! The u- and v-face column kernels run `nwork` persistent workers over their interior faces;
    ! worker `w` keeps its column scratch in lane `mod(w-1, WS_LANES)+1` of block
-   ! `(w-1)/WS_LANES+1` of `ws(WS_LANES, GM_NSLOT, nz+1, nblk)`, read through a dummy
-   ! `x(GM_LD, nz+1)` as `x(1, k)` (slot inside the layer index, so every slot is one base plus
+   ! `(w-1)/WS_LANES+1` of `ws(WS_LANES, GM_NSLOT, nz+1, nblk)`, read as
+   ! `wsl(1, slot, k)` (slot inside the layer index, so every slot is one base plus
    ! a compile-time offset; FORTRAN_STYLE.md).  The scratch follows the run's `nz`.  The face
    ! availability `h_avail` and the open-layer test are recomputed where read, and the two
    ! columns' interface heights come from the per-cell `e_int`, so only these need a slot:
    integer, parameter :: G_RSL = 1, G_RSR = 2
       !! `rsum` of the left / right column: availability above each interface.
-   integer, parameter :: G_HH = 3, G_N2K = 4, G_PSIU = 5, G_PSIS = 6, G_CP = 7, G_DP = 8
-      !! FGNV: face thickness, N^2, local and solved streamfunction, Thomas sweep.
-   integer, parameter :: GM_NSLOT = 8
+   integer, parameter :: G_CP = 3, G_PSI = 4
+      !! FGNV: Thomas forward coefficient, streamfunction (`dp` until the back substitution).
+   integer, parameter :: GM_NSLOT = 4
       !! Slots of `ws`.
-   integer, parameter :: GM_LD = WS_LANES*GM_NSLOT
-      !! Column stride of a `ws` slot.
    integer, parameter :: GM_NWORK_CAP = merge(32768, 1024, WS_LANES > 1)
       !! Most workers a face kernel uses (`ws_balanced_nwork`); also caps the allocation.
 
@@ -742,7 +740,7 @@ contains
 
       integer :: a, b, il, jl, ir, jr, k, ka, kb, ktop
       real(wp) :: uhtot, slp, s2r, sfn_unlim, sfn_safe, sfn_est, sfn_in_h
-      real(wp) :: h_frac_d, uhd_k, kh, khk, hav_l, hav_r, cgf, c2
+      real(wp) :: h_frac_d, uhd_k, kh, khk, hav_l, hav_r, cgf, c2, h_dn, h_up, psiu, cp, dp
       logical :: fg
 
       if (dir == 1) then
@@ -760,29 +758,20 @@ contains
       jr = b
       kh = khth_f(a, b)
 
-      ! The face's OPEN column (every layer without closed faces).
+      ! From the SURFACE down: the top `ktop` of the face's OPEN column (every layer without closed
+      ! faces), and the cumulative availability rsum(k) = Sum_{k'=k}^{nz} h_avail(k') (mass above
+      ! interface k).  A layer outside the open column has nothing available here.
       ktop = 0
-      !$acc loop seq
-      do k = nz, 1, -1
-         if (gm_face_ok(use_open, open_f(a, b, k), h_layer(il, jl, k), h_layer(ir, jr, k))) then
-            ktop = k
-            exit
-         end if
-      end do
-
-      ! Cumulative availability from the SURFACE down:
-      ! rsum(k) = Sum_{k'=k}^{nz} h_avail(k') (mass above interface k).
-      ! A layer outside the open column has nothing available here.
       wsl(1, G_RSL, nz + 1) = 0.0_wp
       wsl(1, G_RSR, nz + 1) = 0.0_wp
       !$acc loop seq
       do k = nz, 1, -1
+         hav_l = 0.0_wp
+         hav_r = 0.0_wp
          if (gm_face_ok(use_open, open_f(a, b, k), h_layer(il, jl, k), h_layer(ir, jr, k))) then
+            if (ktop == 0) ktop = k
             hav_l = gm_hav(i4dt, areaT(il, jl), h_layer(il, jl, k))
             hav_r = gm_hav(i4dt, areaT(ir, jr), h_layer(ir, jr, k))
-         else
-            hav_l = 0.0_wp
-            hav_r = 0.0_wp
          end if
          wsl(1, G_RSL, k) = wsl(1, G_RSL, k + 1) + hav_l
          wsl(1, G_RSR, k) = wsl(1, G_RSR, k + 1) + hav_r
@@ -790,7 +779,7 @@ contains
 
       ! FGNV: replace the local streamfunction by the BVP solution on the
       ! open column (interfaces 2..ktop; zero at the bed and above ktop).
-      ! `psiu` is built from the SAME per-interface diffusivity as the
+      ! The unlimited `psiu` is built from the SAME per-interface diffusivity as the
       ! local form (`khk` under the EBT structure, else `kh`).
       fg = .false.
       if (use_fgnv .and. ktop >= 2) then
@@ -798,36 +787,32 @@ contains
          if (.not. ieee_is_finite(cgf)) cgf = 0.0_wp
          c2 = fgnv_filter_scale*cgf*cgf
          fg = .true.
-         !$acc loop seq
-         do k = 1, ktop
-            wsl(1, G_HH, k) = max(2.0_wp*h_layer(il, jl, k)*h_layer(ir, jr, k)/ &
-                                  (h_layer(il, jl, k) + h_layer(ir, jr, k) + H_DIV_EPS), H_VANISHED)
-         end do
-         wsl(1, G_PSIU, 1) = 0.0_wp
-         wsl(1, G_PSIU, ktop + 1) = 0.0_wp
-         wsl(1, G_N2K, 1) = n2_floor
-         wsl(1, G_N2K, ktop + 1) = n2_floor
+         ! Up: the Thomas forward sweep, its coefficients made on the way.
+         h_dn = gm_fgnv_h(h_layer(il, jl, 1), h_layer(ir, jr, 1))
+         cp = 0.0_wp
+         dp = 0.0_wp
          !$acc loop seq
          do k = 2, ktop
             slp = slope(a, b, k)
             if (.not. ieee_is_finite(slp)) slp = 0.0_wp
-            if (use_struct) then
-               khk = kh*(0.5_wp*(ebt_struct(il, jl, k) + ebt_struct(ir, jr, k)))
-               wsl(1, G_PSIU, k) = gm_block_below_bed(-(khk*dl(a, b))*slp, &
-                                                      e_int(il, jl, k), e_int(il, jl, k - 1), &
-                                                      e_int(ir, jr, 1), e_int(ir, jr, k), &
-                                                      e_int(ir, jr, k - 1), e_int(il, jl, 1))
-            else
-               wsl(1, G_PSIU, k) = gm_block_below_bed(-(kh*dl(a, b))*slp, &
-                                                      e_int(il, jl, k), e_int(il, jl, k - 1), &
-                                                      e_int(ir, jr, 1), e_int(ir, jr, k), &
-                                                      e_int(ir, jr, k - 1), e_int(il, jl, 1))
-            end if
-            wsl(1, G_N2K, k) = gm_fgnv_n2(n2_f(a, b, k), n2_floor)
+            khk = kh
+            if (use_struct) khk = kh*(0.5_wp*(ebt_struct(il, jl, k) + ebt_struct(ir, jr, k)))
+            psiu = gm_block_below_bed(-(khk*dl(a, b))*slp, &
+                                      e_int(il, jl, k), e_int(il, jl, k - 1), &
+                                      e_int(ir, jr, 1), e_int(ir, jr, k), &
+                                      e_int(ir, jr, k - 1), e_int(il, jl, 1))
+            h_up = gm_fgnv_h(h_layer(il, jl, k), h_layer(ir, jr, k))
+            call gm_fgnv_forward(c2, 1.0_wp + fgnv_filter_scale, h_dn, h_up, &
+                                 gm_fgnv_n2(n2_f(a, b, k), n2_floor), psiu, cp, dp)
+            wsl(1, G_CP, k) = cp
+            wsl(1, G_PSI, k) = dp
+            h_dn = h_up
          end do
-         call gm_fgnv_solve_column_l(GM_LD, ktop, c2, 1.0_wp + fgnv_filter_scale, &
-                                     wsl(1, G_HH, 1), wsl(1, G_N2K, 1), wsl(1, G_PSIU, 1), &
-                                     wsl(1, G_PSIS, 1), wsl(1, G_CP, 1), wsl(1, G_DP, 1))
+         ! Down: the back substitution, in place.
+         !$acc loop seq
+         do k = ktop - 1, 2, -1
+            wsl(1, G_PSI, k) = wsl(1, G_PSI, k) - wsl(1, G_CP, k)*wsl(1, G_PSI, k + 1)
+         end do
       end if
 
       ! Sweep interior interfaces bed-most (Kr=2) -> surface-most (Kr=nz).
@@ -850,7 +835,7 @@ contains
          if (.not. ieee_is_finite(slp)) slp = 0.0_wp
          s2r = slp*slp*i_smax2
          if (fg) then
-            sfn_unlim = wsl(1, G_PSIS, k)
+            sfn_unlim = wsl(1, G_PSI, k)
          else
             if (use_struct) then
                khk = kh*(0.5_wp*(ebt_struct(il, jl, ka) + ebt_struct(ir, jr, ka)))
@@ -896,71 +881,67 @@ contains
       if (ieee_is_finite(n2)) nf = max(n2, n2_floor)
    end function gm_fgnv_n2
 
+   pure function gm_fgnv_h(h_l, h_r) result(h_face)
+      !$acc routine seq
+      !! FGNV layer thickness at a face: harmonic mean of the two cells, floored at `H_VANISHED`.
+      real(wp), intent(in) :: h_l, h_r
+      real(wp) :: h_face
+      h_face = max(2.0_wp*h_l*h_r/(h_l + h_r + H_DIV_EPS), H_VANISHED)
+   end function gm_fgnv_h
+
+   pure subroutine gm_fgnv_forward(c2, gain, h_dn, h_up, n2, psi_unlim, cp, dp)
+      !$acc routine seq
+      !! One interface of the Thomas forward sweep of `gm_fgnv_solve_column`, between the layers
+      !! `h_dn` below and `h_up` above.  `cp`, `dp`: the coefficients of the interface below in, of
+      !! this one out (`0, 0` starts the sweep: `psi = 0` at the bed).  `c2 = 0` leaves
+      !! `gain*psi_unlim` for the back substitution to return as it is.
+      real(wp), intent(in) :: c2, gain, h_dn, h_up, n2, psi_unlim
+      real(wp), intent(inout) :: cp, dp
+      real(wp) :: lo, up, dz, dg, den
+      if (c2 <= 0.0_wp) then
+         cp = 0.0_wp
+         dp = gain*psi_unlim
+         return
+      end if
+      dz = 0.5_wp*(h_dn + h_up)
+      lo = c2/h_dn
+      up = c2/h_up
+      dg = lo + up + n2*dz
+      den = dg + lo*cp
+      dp = (n2*dz*gain*psi_unlim + lo*dp)/den
+      cp = -up/den
+   end subroutine gm_fgnv_forward
+
    pure subroutine gm_fgnv_solve_column(nl, c2, gain, h, n2, psi_unlim, psi)
-      !! Ferrari, Griffies, Nurser & Vallis (2010) streamfunction column
-      !! solve on plain columns (host entry; the face kernel calls the
-      !! lane-strided core `gm_fgnv_solve_column_l` with workspace columns).
-      !! See the core for the discretisation.
+      !! Ferrari, Griffies, Nurser & Vallis (2010) streamfunction column solve, interfaces
+      !! `K = 1..nl+1` bed -> surface.  Solves `c2 d2(psi)/dz2 - N2 psi = -N2 gain psi_unlim` with
+      !! `psi(1) = psi(nl+1) = 0` as an SPD tridiagonal system (Thomas, no pivoting),
+      !! `dz(K) = (h(K-1) + h(K))/2`.  `gain = 1 + fgnv_filter_scale`; `c2 >= 0` is the squared
+      !! filter speed and `c2 = 0` returns `gain*psi_unlim` exactly.  `h` is floored at
+      !! `H_VANISHED`, `n2` floored positive.  Host entry on plain columns: `gm_face_column` runs
+      !! the same two sweeps (`gm_fgnv_forward`) while it makes the coefficients.
       integer, intent(in) :: nl
       real(wp), intent(in) :: c2, gain
       real(wp), intent(in) :: h(nl)
       real(wp), intent(in) :: n2(nl + 1)
       real(wp), intent(in) :: psi_unlim(nl + 1)
       real(wp), intent(out) :: psi(nl + 1)
-      real(wp) :: cp(max(nl, 1)), dp(max(nl, 1))
-
-      call gm_fgnv_solve_column_l(1, nl, c2, gain, h, n2, psi_unlim, psi, cp, dp)
-   end subroutine gm_fgnv_solve_column
-
-   pure subroutine gm_fgnv_solve_column_l(ld, nl, c2, gain, h, n2, psi_unlim, psi, cp, dp)
-      !$acc routine seq
-      !! Ferrari et al. (2010) streamfunction column solve, interfaces `K = 1..nl+1`
-      !! bed -> surface. Solves `c2 d2(psi)/dz2 - N2 psi = -N2 gain psi_unlim` with
-      !! `psi(1) = psi(nl+1) = 0` as an SPD tridiagonal system (Thomas, no pivoting),
-      !! `dz(K) = (h(K-1) + h(K))/2`. `gain = 1 + fgnv_filter_scale`; `c2 >= 0` is the
-      !! squared filter speed and `c2 = 0` returns `gain*psi_unlim` exactly. `h` is
-      !! floored at `H_VANISHED`, `n2` floored positive. Arrays are columns of stride
-      !! `ld` (`GM_LD` in the face kernel, else 1); `cp`, `dp` are Thomas scratch.
-      integer, intent(in) :: ld
-      integer, intent(in) :: nl
-      real(wp), intent(in) :: c2, gain
-      real(wp), intent(in) :: h(ld, nl)
-      real(wp), intent(in) :: n2(ld, nl + 1)
-      real(wp), intent(in) :: psi_unlim(ld, nl + 1)
-      real(wp), intent(out) :: psi(ld, nl + 1)
-      real(wp), intent(inout) :: cp(ld, nl), dp(ld, nl)
-
-      real(wp) :: lo, up, dz, dg, den
+      real(wp) :: cps(max(nl, 1)), cp, dp
       integer :: k
 
-      psi(1, 1) = 0.0_wp
-      psi(1, nl + 1) = 0.0_wp
-      if (nl < 2) return
-      if (c2 <= 0.0_wp) then
-         !$acc loop seq
-         do k = 2, nl
-            psi(1, k) = gain*psi_unlim(1, k)
-         end do
-         return
-      end if
-      cp(1, 1) = 0.0_wp
-      dp(1, 1) = 0.0_wp
-      !$acc loop seq
+      psi(1) = 0.0_wp
+      psi(nl + 1) = 0.0_wp
+      cp = 0.0_wp
+      dp = 0.0_wp
       do k = 2, nl
-         dz = 0.5_wp*(h(1, k - 1) + h(1, k))
-         lo = c2/h(1, k - 1)
-         up = c2/h(1, k)
-         dg = lo + up + n2(1, k)*dz
-         den = dg + lo*cp(1, k - 1)
-         cp(1, k) = -up/den
-         dp(1, k) = (n2(1, k)*dz*gain*psi_unlim(1, k) + lo*dp(1, k - 1))/den
+         call gm_fgnv_forward(c2, gain, h(k - 1), h(k), n2(k), psi_unlim(k), cp, dp)
+         cps(k) = cp
+         psi(k) = dp
       end do
-      psi(1, nl) = dp(1, nl)
-      !$acc loop seq
       do k = nl - 1, 2, -1
-         psi(1, k) = dp(1, k) - cp(1, k)*psi(1, k + 1)
+         psi(k) = psi(k) - cps(k)*psi(k + 1)
       end do
-   end subroutine gm_fgnv_solve_column_l
+   end subroutine gm_fgnv_solve_column
 
    pure function gm_block_below_bed(sfn, e_top_l, e_bot_l, bed_r, e_top_r, e_bot_r, bed_l) &
       result(sfn_b)
