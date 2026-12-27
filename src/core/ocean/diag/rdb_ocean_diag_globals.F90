@@ -118,34 +118,30 @@ contains
       e5 = 0_int64
       e6 = 0_int64
       ep = 0_int64
-      !$acc parallel loop collapse(2) reduction(+:e1,e2,e3,e4,e5,e6,ep) &
-      !$acc&         private(v, k, d1, d2, d3, d4, d5, d6, dp) present(x, h, k_top, areaT, wet)
-      do j = ng + 1, ny - ng
-         do i = ng + 1, nx - ng
-            if (wet(i, j) <= 0.5_wp) cycle
-            if (weight == WEIGHT_TOTAL) then
-               v = real(x(i, j, 1), real64)
-            else if (weight == WEIGHT_AREA) then
-               k = rdb_vl_first_live(nx, ny, nz, h, i, j, k_top(i, j))
-               v = 0.0_real64
-               if (rdb_vl_is_live(h(i, j, k))) v = 1.0_real64
-            else
-               v = 0.0_real64
-               !$acc loop seq
-               do k = 1, nz
-                  if (rdb_vl_is_live(h(i, j, k))) v = v + real(h(i, j, k), real64)
-               end do
-            end if
-            v = v*real(areaT(i, j), real64)
-            call efp_decompose_impl(v, d1, d2, d3, d4, d5, d6, dp)
-            e1 = e1 + d1
-            e2 = e2 + d2
-            e3 = e3 + d3
-            e4 = e4 + d4
-            e5 = e5 + d5
-            e6 = e6 + d6
-            ep = ep + dp
-         end do
+      do concurrent(j=ng + 1:ny - ng, i=ng + 1:nx - ng) local(v, k, d1, d2, d3, d4, d5, d6, dp) &
+         reduce(+:e1, e2, e3, e4, e5, e6, ep)
+         if (wet(i, j) <= 0.5_wp) cycle
+         if (weight == WEIGHT_TOTAL) then
+            v = real(x(i, j, 1), real64)
+         else if (weight == WEIGHT_AREA) then
+            k = rdb_vl_first_live(nx, ny, nz, h, i, j, k_top(i, j))
+            v = 0.0_real64
+            if (rdb_vl_is_live(h(i, j, k))) v = 1.0_real64
+         else
+            v = 0.0_real64
+            do k = 1, nz
+               if (rdb_vl_is_live(h(i, j, k))) v = v + real(h(i, j, k), real64)
+            end do
+         end if
+         v = v*real(areaT(i, j), real64)
+         call efp_decompose_impl(v, d1, d2, d3, d4, d5, d6, dp)
+         e1 = e1 + d1
+         e2 = e2 + d2
+         e3 = e3 + d3
+         e4 = e4 + d4
+         e5 = e5 + d5
+         e6 = e6 + d6
+         ep = ep + dp
       end do
       bins = [e1, e2, e3, e4, e5, e6]
       call efp_carry(bins)
