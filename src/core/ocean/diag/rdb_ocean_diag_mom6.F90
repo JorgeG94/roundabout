@@ -11,6 +11,9 @@ module rdb_ocean_diag_mom6
    !! **No water.** A field of the water column is NaN on land (`wet_T`) and on vanished layers. A
    !! surface flux or a face field is zero there.
    !!
+   !! **Water flux.** With `dt_therm_ratio > 1` the water components are read from the copy taken when
+   !! the surface flux was assembled (`surface_flux%diag_water`), which is what the ocean spends.
+   !!
    !! **Interfaces.** An interface field gives layer `k` its BOTTOM interface, as `Kd_interface` does;
    !! the free surface is dropped.
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
@@ -22,6 +25,9 @@ module rdb_ocean_diag_mom6
    use rdb_halo, only: halo_allreduce_efp_list
    use rdb_ocean_density_salinity, only: density_salinity
    use rdb_ocean_state, only: ocean_state_t
+   use rdb_ocean_surface_flux_diag, only: surface_flux_diag_water_plane, SFW_LPREC, SFW_FPREC, SFW_EVAP, &
+                                          SFW_LRUNOFF, SFW_FRUNOFF, SFW_VPREC, SFW_ICE_MELT, &
+                                          SFW_HEAT_LPREC, SFW_HEAT_FPREC
    use rdb_ocean_vmix, only: vmix_background_kt
    use rdb_teos10_convert, only: pt_from_ct
    implicit none
@@ -515,7 +521,7 @@ contains
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call scaled_impl(size(buf, 1), size(buf, 2), 1.0_wp, state%surface_flux%lrunoff, buf)
+         call surface_flux_diag_water_plane(state%surface_flux, SFW_LRUNOFF, buf)
       end select
    end subroutine fill_friver
 
@@ -525,7 +531,7 @@ contains
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call scaled_impl(size(buf, 1), size(buf, 2), 1.0_wp, state%surface_flux%frunoff, buf)
+         call surface_flux_diag_water_plane(state%surface_flux, SFW_FRUNOFF, buf)
       end select
    end subroutine fill_ficeberg
 
@@ -535,7 +541,7 @@ contains
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call scaled_impl(size(buf, 1), size(buf, 2), 1.0_wp, state%surface_flux%seaice_melt, buf)
+         call surface_flux_diag_water_plane(state%surface_flux, SFW_ICE_MELT, buf)
       end select
    end subroutine fill_fsitherm
 
@@ -545,7 +551,12 @@ contains
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call sum2_impl(size(buf, 1), size(buf, 2), state%surface_flux%lprec, state%surface_flux%fprec, buf)
+         if (allocated(state%surface_flux%diag_water)) then
+            call sum2_impl(size(buf, 1), size(buf, 2), state%surface_flux%diag_water(1, 1, SFW_LPREC), &
+                           state%surface_flux%diag_water(1, 1, SFW_FPREC), buf)
+         else
+            call sum2_impl(size(buf, 1), size(buf, 2), state%surface_flux%lprec, state%surface_flux%fprec, buf)
+         end if
       end select
    end subroutine fill_precip
 
@@ -555,8 +566,13 @@ contains
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call sum2_impl(size(buf, 1), size(buf, 2), state%surface_flux%heat_content_lprec, &
-                        state%surface_flux%heat_content_fprec, buf)
+         if (allocated(state%surface_flux%diag_water)) then
+            call sum2_impl(size(buf, 1), size(buf, 2), state%surface_flux%diag_water(1, 1, SFW_HEAT_LPREC), &
+                           state%surface_flux%diag_water(1, 1, SFW_HEAT_FPREC), buf)
+         else
+            call sum2_impl(size(buf, 1), size(buf, 2), state%surface_flux%heat_content_lprec, &
+                           state%surface_flux%heat_content_fprec, buf)
+         end if
       end select
    end subroutine fill_hfrainds
 
@@ -577,8 +593,18 @@ contains
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call hfrunoffds_impl(size(state%multilayer%h_layer, 1), size(state%multilayer%h_layer, 2), state%multilayer%nz_ml, state%multilayer%h_layer, state%multilayer%k_top, &
-                              state%multilayer%tracers(state%multilayer%idx_temperature)%c, state%surface_flux%cp, state%surface_flux%lrunoff, state%surface_flux%frunoff, buf)
+         if (allocated(state%surface_flux%diag_water)) then
+            call hfrunoffds_impl(size(state%multilayer%h_layer, 1), size(state%multilayer%h_layer, 2), &
+                                 state%multilayer%nz_ml, state%multilayer%h_layer, state%multilayer%k_top, &
+                                 state%multilayer%tracers(state%multilayer%idx_temperature)%c, &
+                                 state%surface_flux%cp, state%surface_flux%diag_water(1, 1, SFW_LRUNOFF), &
+                                 state%surface_flux%diag_water(1, 1, SFW_FRUNOFF), buf)
+         else
+            call hfrunoffds_impl(size(state%multilayer%h_layer, 1), size(state%multilayer%h_layer, 2), &
+                                 state%multilayer%nz_ml, state%multilayer%h_layer, state%multilayer%k_top, &
+                                 state%multilayer%tracers(state%multilayer%idx_temperature)%c, &
+                                 state%surface_flux%cp, state%surface_flux%lrunoff, state%surface_flux%frunoff, buf)
+         end if
       end select
    end subroutine fill_hfrunoffds
 
@@ -645,8 +671,17 @@ contains
       integer, intent(in) :: side
       real(wp), intent(in) :: fac
       real(wp), intent(inout) :: buf(:, :, :)
-      call mass_side_impl(size(buf, 1), size(buf, 2), side == MASS_IN, fac, state%surface_flux%lprec, state%surface_flux%fprec, state%surface_flux%evap, &
-              state%surface_flux%lrunoff, state%surface_flux%frunoff, state%surface_flux%vprec, state%surface_flux%seaice_melt, buf)
+      if (allocated(state%surface_flux%diag_water)) then
+         call mass_side_impl(size(buf, 1), size(buf, 2), side == MASS_IN, fac, &
+                             state%surface_flux%diag_water(1, 1, SFW_LPREC), state%surface_flux%diag_water(1, 1, SFW_FPREC), &
+                             state%surface_flux%diag_water(1, 1, SFW_EVAP), state%surface_flux%diag_water(1, 1, SFW_LRUNOFF), &
+                             state%surface_flux%diag_water(1, 1, SFW_FRUNOFF), state%surface_flux%diag_water(1, 1, SFW_VPREC), &
+                             state%surface_flux%diag_water(1, 1, SFW_ICE_MELT), buf)
+      else
+         call mass_side_impl(size(buf, 1), size(buf, 2), side == MASS_IN, fac, state%surface_flux%lprec, &
+                             state%surface_flux%fprec, state%surface_flux%evap, state%surface_flux%lrunoff, &
+                             state%surface_flux%frunoff, state%surface_flux%vprec, state%surface_flux%seaice_melt, buf)
+      end if
    end subroutine mass_side
 
    pure subroutine mass_side_impl(nx, ny, into, fac, lprec, fprec, evap, lrunoff, frunoff, vprec, melt, buf)

@@ -16,7 +16,10 @@ module rdb_ocean_diag_globals
    use rdb_ocean_diag_mom6, only: fill_net_massin, fill_net_massout
    use rdb_ocean_sss_restore, only: sss_net_shift
    use rdb_ocean_state, only: ocean_state_t
-   use rdb_ocean_surface_flux_diag, only: SFD_NSLOT, SFD_LATENT, SFD_FUSION_SNOW, SFD_FUSION_RUNOFF
+   use rdb_ocean_surface_flux_diag, only: SFD_NSLOT, SFD_LATENT, SFD_FUSION_SNOW, SFD_FUSION_RUNOFF, &
+                                          SFW_LPREC, SFW_FPREC, SFW_EVAP, SFW_LRUNOFF, &
+                                          SFW_FRUNOFF, SFW_VPREC, SFW_ICE_MELT, &
+                                          surface_flux_diag_water_plane
    use rdb_teos10_convert, only: pt_from_ct, sp_from_sr
    implicit none
    private
@@ -156,7 +159,7 @@ contains
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call copy_plane_impl(size(buf, 1), size(buf, 2), state%surface_flux%evap, buf)
+         call surface_flux_diag_water_plane(state%surface_flux, SFW_EVAP, buf)
       end select
    end subroutine fill_global_evap
 
@@ -166,7 +169,7 @@ contains
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call copy_plane_impl(size(buf, 1), size(buf, 2), state%surface_flux%lprec, buf)
+         call surface_flux_diag_water_plane(state%surface_flux, SFW_LPREC, buf)
       end select
    end subroutine fill_global_lprec
 
@@ -176,7 +179,7 @@ contains
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call copy_plane_impl(size(buf, 1), size(buf, 2), state%surface_flux%fprec, buf)
+         call surface_flux_diag_water_plane(state%surface_flux, SFW_FPREC, buf)
       end select
    end subroutine fill_global_fprec
 
@@ -222,9 +225,16 @@ contains
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
-         call water_impl(size(buf, 1), size(buf, 2), state%surface_flux%lprec, state%surface_flux%fprec, state%surface_flux%evap, &
-                         state%surface_flux%lrunoff, state%surface_flux%frunoff, state%surface_flux%vprec, &
-                         state%surface_flux%seaice_melt, buf)
+         if (allocated(state%surface_flux%diag_water)) then
+            call water_impl(size(buf, 1), size(buf, 2), state%surface_flux%diag_water(1, 1, SFW_LPREC), &
+                            state%surface_flux%diag_water(1, 1, SFW_FPREC), state%surface_flux%diag_water(1, 1, SFW_EVAP), &
+                            state%surface_flux%diag_water(1, 1, SFW_LRUNOFF), state%surface_flux%diag_water(1, 1, SFW_FRUNOFF), &
+                            state%surface_flux%diag_water(1, 1, SFW_VPREC), state%surface_flux%diag_water(1, 1, SFW_ICE_MELT), buf)
+         else
+            call water_impl(size(buf, 1), size(buf, 2), state%surface_flux%lprec, state%surface_flux%fprec, &
+                            state%surface_flux%evap, state%surface_flux%lrunoff, state%surface_flux%frunoff, &
+                            state%surface_flux%vprec, state%surface_flux%seaice_melt, buf)
+         end if
       end select
    end subroutine fill_global_wfo
 
