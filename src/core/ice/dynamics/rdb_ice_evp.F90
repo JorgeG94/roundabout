@@ -640,7 +640,7 @@ contains
       real(wp), intent(in) :: m_neglect2, m_neglect4
       real(wp) :: mi_ratio
 
-      real(wp) :: sum_area, muq2, mvq2, muq, mvq
+      real(wp) :: sum_area, muq2, mvq2, muq, mvq, den
 
       sum_area = (mask_t_sw*area_sw + mask_t_ne*area_ne) + &
                  (mask_t_nw*area_nw + mask_t_se*area_se)
@@ -650,12 +650,22 @@ contains
       else if (mask_q > 0.0_wp) then
          muq2 = 0.25_wp*(mis_sw + mis_se)*(mis_nw + mis_ne)
          mvq2 = 0.25_wp*(mis_sw + mis_nw)*(mis_se + mis_ne)
-         mi_ratio = 32.0_wp*muq2*mvq2/((m_neglect4 + (muq2 + mvq2)* &
-                                        ((mis_sw + mis_ne) + (mis_nw + mis_se))**2)*sum_area)
+         den = (m_neglect4 + (muq2 + mvq2)*((mis_sw + mis_ne) + (mis_nw + mis_se))**2)*sum_area
+         ! `m_neglect4` underflows to 0 in single precision: an ice-free corner would be 0/0.
+         if (den <= 0.0_wp) then
+            mi_ratio = 0.0_wp
+         else
+            mi_ratio = 32.0_wp*muq2*mvq2/den
+         end if
       else if ((mask_u_below + mask_u_above) + (mask_v_left + mask_v_right) > 1.5_wp) then
          muq = 0.5_wp*(mask_u_below*(mis_sw + mis_se) + mask_u_above*(mis_nw + mis_ne))
          mvq = 0.5_wp*(mask_v_left*(mis_sw + mis_nw) + mask_v_right*(mis_se + mis_ne))
-         mi_ratio = 4.0_wp*muq*mvq/((m_neglect2 + (muq + mvq)**2)*sum_area)
+         den = (m_neglect2 + (muq + mvq)**2)*sum_area
+         if (den <= 0.0_wp) then
+            mi_ratio = 0.0_wp
+         else
+            mi_ratio = 4.0_wp*muq*mvq/den
+         end if
       else
          mi_ratio = 1.0_wp/sum_area
       end if
