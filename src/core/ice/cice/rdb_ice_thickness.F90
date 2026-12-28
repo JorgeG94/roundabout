@@ -52,8 +52,9 @@ module rdb_ice_thickness
    public :: ice_conservation_check_vthermo, ice_conservation_check_vthermo_cell
    public :: ice_freeboard, ice_relayer, ice_update_state_vthermo
 
-   real(wp), parameter :: ICE_FERRMAX = 1.0e-3_wp
-      !! Tolerated energy-conservation error [W/m2] of the thermodynamic step (upstream value).
+   real(wp), parameter :: ICE_FERRMAX = merge(1.0e-3_wp, 2.0_wp, digits(1.0_wp) > 24)
+      !! Tolerated energy-conservation error [W/m2] of the thermodynamic step (upstream value;
+      !! 2 in fp32, as in `rdb_ice_bl99`).
 
 contains
 

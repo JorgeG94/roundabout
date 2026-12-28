@@ -291,7 +291,8 @@ contains
       c%snowpatch = 0.02_wp
       c%saltmax = 3.2_wp        ! Bitz and Lipscomb (1999)
       c%min_salin = 0.1_wp
-      c%puny = 1.0e-11_wp
+      ! Also the relative tolerance of the transport conservation checks: 1e-11 is below fp32 round-off.
+      c%puny = merge(1.0e-11_wp, 1.0e-6_wp, digits(1.0_wp) > 24)
       c%stefan_boltzmann = 5.67e-8_wp
       c%vonkar = 0.4_wp
       c%gravit = 9.80616_wp

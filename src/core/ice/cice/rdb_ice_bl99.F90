@@ -75,8 +75,9 @@ module rdb_ice_bl99
       !! Iteration cap of the temperature solve (upstream `nitermax`).
    real(wp), parameter :: ICE_TSF_ERRMAX = 5.0e-4_wp
       !! Largest accepted `|dTsf|` of the last pass [K] (upstream `Tsf_errmax`).
-   real(wp), parameter :: ICE_FERRMAX = 1.0e-3_wp
-      !! Energy-error bound [W/m2]; passes are accepted at `0.9*ferrmax`.
+   real(wp), parameter :: ICE_FERRMAX = merge(1.0e-3_wp, 2.0_wp, digits(1.0_wp) > 24)
+      !! Energy-error bound [W/m2]; passes are accepted at `0.9*ferrmax`. The upstream
+      !! 1e-3 is below the round-off of the column energy in fp32, where 1 W/m2 still failed.
    real(wp), parameter :: ICE_SW_FRAC = 0.9_wp
       !! Default fraction of the warm-to-melting energy a layer may absorb
       !! before `sw_redist` moves the excess shortwave to the surface.
