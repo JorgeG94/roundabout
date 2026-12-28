@@ -28,7 +28,8 @@ module test_ocean_tracer_weno
                                        ocean_bc_state_destroy
    use rdb_continuity, only: continuity_t, continuity_tracer_drain
    use rdb_recon_weno, only: TRACER_RECON_PPM, TRACER_RECON_WENO5, &
-                             TRACER_RECON_WENO7, TRACER_RECON_WENO9
+                             TRACER_RECON_WENO7, TRACER_RECON_WENO9, &
+                             weno5_face_swept, weno7_face_swept, weno9_face_swept
    use ocean_test_metrics, only: make_cartesian_metrics, destroy_cartesian_metrics
    implicit none
    private
@@ -52,7 +53,8 @@ contains
                   new_unittest("weno5_uniform_preserved_leftward", test_uniform_weno5_leftward), &
                   new_unittest("weno5_mirror_symmetry_u_lt_0", test_leftward_mirror), &
                   new_unittest("weno_wall_axis_meridional", test_wall_axis_meridional), &
-                  new_unittest("weno_interior_land_mirror", test_interior_land_mirror) &
+                  new_unittest("weno_interior_land_mirror", test_interior_land_mirror), &
+                  new_unittest("weno_flat_stencil_beside_front", test_flat_beside_front) &
                   ]
    end subroutine collect_ocean_tracer_weno_tests
 
@@ -622,5 +624,24 @@ contains
          call check(error, cmin > 0.0_wp, "interior-land WENO drain lost positivity")
       end block checks
    end subroutine test_interior_land_mirror
+
+   subroutine test_flat_beside_front(error)
+      !! A stencil that is flat upwind and holds a salinity-sized front downwind has one smoothness
+      !! indicator of exactly zero, so the Z-weight ratio is `tau/eps`: ~1e39, which overflows in
+      !! fp32 and used to give Inf/Inf. All weight must go to the flat stencil in either precision.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: S = 35.0_wp, Z = 0.0_wp, SIGMA = 0.2_wp
+      real(wp), parameter :: TOL = 1.0e-5_wp
+      real(wp) :: f5, f7, f9
+      f5 = weno5_face_swept(S, S, S, S, Z, SIGMA)
+      f7 = weno7_face_swept(S, S, S, S, S, Z, Z, SIGMA)
+      f9 = weno9_face_swept(S, S, S, S, S, S, Z, Z, Z, SIGMA)
+      ! `abs(x - S) <= TOL*S` is false for NaN, so this also catches the overflow.
+      call check(error, abs(f5 - S) <= TOL*S, "weno5: face beside a front is not the flat value")
+      if (allocated(error)) return
+      call check(error, abs(f7 - S) <= TOL*S, "weno7: face beside a front is not the flat value")
+      if (allocated(error)) return
+      call check(error, abs(f9 - S) <= TOL*S, "weno9: face beside a front is not the flat value")
+   end subroutine test_flat_beside_front
 
 end module test_ocean_tracer_weno

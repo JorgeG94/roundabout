@@ -480,7 +480,7 @@ contains
       logical :: cross
       real(wp) :: o1, o2, o3, o4, tol
 
-      tol = 1.0e-12_wp*max(abs(bx - ax) + abs(by - ay), abs(dx - cx) + abs(dy - cy))**2
+      tol = max(1.0e-12_wp, 8.0_wp*epsilon(1.0_wp))*max(abs(bx - ax) + abs(by - ay), abs(dx - cx) + abs(dy - cy))**2
       o1 = (bx - ax)*(cy - ay) - (by - ay)*(cx - ax)
       o2 = (bx - ax)*(dy - ay) - (by - ay)*(dx - ax)
       o3 = (dx - cx)*(ay - cy) - (dy - cy)*(ax - cx)

@@ -65,6 +65,11 @@ module rdb_recon_weno
    ! passed as an `intent(out)` dummy, so `ml_advect_tracer_weno` stays `pure` (no module state,
    ! no per-step allocation; as ml_advect_tracer_ppm).
 
+   real(wp), parameter :: Z_RATIO_MAX = 2.0_wp**(maxexponent(1.0_wp)/2 - 10)
+      !! Largest smoothness ratio `tau/(eps + beta)` the WENO-Z weights square (1.8e16 in fp32,
+      !! 1.3e151 in fp64, where no tracer reaches it). Without it, a flat stencil beside a front
+      !! overflows in fp32 and the weights are Inf/Inf.
+
 contains
 
    ! ==========================================================================
@@ -274,9 +279,9 @@ contains
 
       ! Z-weights (Borges 2008): tau5 = |beta0 - beta2|
       tau5 = abs(beta0 - beta2)
-      alpha0 = d0*(1.0_wp + (tau5/(eps + beta0))**2)
-      alpha1 = d1*(1.0_wp + (tau5/(eps + beta1))**2)
-      alpha2 = d2*(1.0_wp + (tau5/(eps + beta2))**2)
+      alpha0 = d0*(1.0_wp + min(tau5/(eps + beta0), Z_RATIO_MAX)**2)
+      alpha1 = d1*(1.0_wp + min(tau5/(eps + beta1), Z_RATIO_MAX)**2)
+      alpha2 = d2*(1.0_wp + min(tau5/(eps + beta2), Z_RATIO_MAX)**2)
       alpha_sum = alpha0 + alpha1 + alpha2
       omega0 = alpha0/alpha_sum
       omega1 = alpha1/alpha_sum
@@ -396,10 +401,10 @@ contains
               + 547.0_wp*qp3**2
 
       tau7 = abs(beta0 - beta3)
-      alpha0 = d0_w*(1.0_wp + (tau7/(eps + beta0))**2)
-      alpha1 = d1_w*(1.0_wp + (tau7/(eps + beta1))**2)
-      alpha2 = d2_w*(1.0_wp + (tau7/(eps + beta2))**2)
-      alpha3 = d3_w*(1.0_wp + (tau7/(eps + beta3))**2)
+      alpha0 = d0_w*(1.0_wp + min(tau7/(eps + beta0), Z_RATIO_MAX)**2)
+      alpha1 = d1_w*(1.0_wp + min(tau7/(eps + beta1), Z_RATIO_MAX)**2)
+      alpha2 = d2_w*(1.0_wp + min(tau7/(eps + beta2), Z_RATIO_MAX)**2)
+      alpha3 = d3_w*(1.0_wp + min(tau7/(eps + beta3), Z_RATIO_MAX)**2)
       alpha_sum = alpha0 + alpha1 + alpha2 + alpha3
       omega0 = alpha0/alpha_sum
       omega1 = alpha1/alpha_sum
@@ -621,11 +626,11 @@ contains
               + c1_80*(q0 - 4.0_wp*qp1 + 6.0_wp*qp2 - 4.0_wp*qp3 + qp4)**2
 
       tau9 = abs(beta0 - beta4)
-      alpha0 = d0_w*(1.0_wp + (tau9/(eps + beta0))**2)
-      alpha1 = d1_w*(1.0_wp + (tau9/(eps + beta1))**2)
-      alpha2 = d2_w*(1.0_wp + (tau9/(eps + beta2))**2)
-      alpha3 = d3_w*(1.0_wp + (tau9/(eps + beta3))**2)
-      alpha4 = d4_w*(1.0_wp + (tau9/(eps + beta4))**2)
+      alpha0 = d0_w*(1.0_wp + min(tau9/(eps + beta0), Z_RATIO_MAX)**2)
+      alpha1 = d1_w*(1.0_wp + min(tau9/(eps + beta1), Z_RATIO_MAX)**2)
+      alpha2 = d2_w*(1.0_wp + min(tau9/(eps + beta2), Z_RATIO_MAX)**2)
+      alpha3 = d3_w*(1.0_wp + min(tau9/(eps + beta3), Z_RATIO_MAX)**2)
+      alpha4 = d4_w*(1.0_wp + min(tau9/(eps + beta4), Z_RATIO_MAX)**2)
       alpha_sum = alpha0 + alpha1 + alpha2 + alpha3 + alpha4
       omega0 = alpha0/alpha_sum
       omega1 = alpha1/alpha_sum

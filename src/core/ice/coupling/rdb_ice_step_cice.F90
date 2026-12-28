@@ -20,7 +20,7 @@ module rdb_ice_step_cice
    !! together. A fatal bit returns `ICE_STEP_FATAL`; a failed hook or driver `ICE_STEP_STAGE_FAILED`.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32, int64
-   use rdb_constants, only: wp
+   use rdb_constants, only: wp, SAME_VALUE_RTOL
    use rdb_ice_cice_state, only: ice_cice_state_t, ice_update_state
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX, ICE_NSLYR_MAX
    use rdb_ice_errors, only: ice_err_summary_t, ice_err_reduce, ice_err_is_fatal, ice_err_clear, ICE_ERR_FATAL_MASK
@@ -450,7 +450,7 @@ contains
          call refuse(res, ICE_STEP_REFUSED_ENVELOPE, 0, "the ice step dt must be finite and positive")
          return
       end if
-      if (opts%dt_outer > 0.0_wp .and. .not. (abs(dt - opts%dt_outer) <= 1.0e-9_wp*opts%dt_outer)) then
+      if (opts%dt_outer > 0.0_wp .and. .not. (abs(dt - opts%dt_outer) <= SAME_VALUE_RTOL*opts%dt_outer)) then
          call refuse(res, ICE_STEP_REFUSED_ENVELOPE, 0, "the ice step must equal the outer step")
          return
       end if

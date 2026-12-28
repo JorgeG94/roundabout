@@ -36,6 +36,7 @@ module rdb_ice_upwind
    !! Counters: `nbad` counts non-finite new products; `nneg` counts categories whose new area is below `-puny`,
    !! which can happen only outside `dt (|u|/dx + |v|/dy) <= 1` per cell.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_ice_transport_pack, only: transport_workspace_t
    implicit none
@@ -52,12 +53,13 @@ module rdb_ice_upwind
    integer, parameter :: UPWIND_CFG_WORKSPACE = 2
       !! A workspace is not initialised, or the two do not have the same extents/table.
 
-   real(wp), parameter :: UPWIND_THICK_FLOOR = 1.0e-100_wp
+   real(wp), parameter :: UPWIND_THICK_FLOOR = real(max(1.0e-100_dp, real(tiny(1.0_wp), dp)), wp)
       !! Smallest area the thickness quotient `P/aim` is formed for, and the
       !! `thick_floor` the driver gives the pack so the volume of a category of
       !! negligible area survives: it only keeps the quotient of a numerically
       !! cancelled cell (`aim` ~ 1e-17 of round-off) from overflowing; every
-      !! physical sliver is far above it.
+      !! physical sliver is far above it. In fp32, where 1e-100 is zero, it is the smallest
+      !! normal real.
 
 contains
 
