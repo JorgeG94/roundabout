@@ -190,6 +190,8 @@ module rdb_continuity
          !! overdrawn cell (h_new <= H_DIV_EPS) keeps c, so the floor creates at
          !! most angstrom_h*c there. The windowed drain does not carry the added
          !! thickness (refused with dt_tracer_advect_ratio > 1).
+      logical :: y_first = .false.
+         !! Split steps sweep y before x (`[ocean.bt] first_direction = "y"`).
       logical :: conservative_floor = .false.
          !! When `.true.` (set from cfg%ocean%isopycnal%conservative_floor at
          !! setup; requires angstrom_h > 0 + VCOORD_LAGRANGIAN) the injecting
@@ -2214,7 +2216,7 @@ contains
       end do
    end subroutine rmf_newton_impl
 
-   pure subroutine continuity_apply_zonal(grid, metrics, ms, dt, h_min)
+   pure subroutine continuity_apply_zonal(grid, metrics, ms, dt, h_min, second)
       !! Apply the zonal (x-flux) thickness update:
       !!   h(i,j,k) ← h(i,j,k) - dt · (Φx(i+1,j,k) - Φx(i,j,k)) · iareaT
       !! Overwrites `flux_h_layer` with the x-divergence so the companion
@@ -2231,9 +2233,16 @@ contains
       real(wp), intent(in) :: dt
       real(wp), intent(in), optional :: h_min
          !! Minimum-thickness floor (m). 0 or absent ⇒ off ⇒ bit-identical.
+      logical, intent(in), optional :: second
+         !! The other direction went first: add to `flux_h_layer` instead of
+         !! overwriting it.  Absent means `.false.`.
 
       integer :: nx, ny, nz
       real(wp) :: h_min_use
+      logical :: add
+
+      add = .false.
+      if (present(second)) add = second
 
       h_min_use = 0.0_wp
       if (present(h_min)) h_min_use = h_min
@@ -2242,17 +2251,19 @@ contains
       ny = grid%ny_total
       nz = ms%nz_ml
 
-      call caz_apply_impl(nx, ny, nz, dt, h_min_use, metrics%iareaT, ms%mass_flux_x_layer, ms%flux_h_layer, &
+      call caz_apply_impl(nx, ny, nz, dt, h_min_use, add, metrics%iareaT, ms%mass_flux_x_layer, ms%flux_h_layer, &
                           ms%h_layer, ms%mass_budget_continuity)
    end subroutine continuity_apply_zonal
 
-   pure subroutine caz_apply_impl(nx, ny, nz, dt, h_min_use, iareaT, mass_flux_x_layer, flux_h_layer, &
+   pure subroutine caz_apply_impl(nx, ny, nz, dt, h_min_use, add, iareaT, mass_flux_x_layer, flux_h_layer, &
                                   h_layer, mass_budget_continuity)
       !! Flat explicit-shape impl of `continuity_apply_zonal` (the x-divergence
       !! h-update): indexing `ms%`/`metrics%` in the loops made ifx re-map the
       !! parents every launch.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: dt, h_min_use
+      logical, intent(in) :: add
+         !! Add the divergence to `flux_h_layer` (second half) or start it afresh
       real(wp), intent(in) :: iareaT(nx, ny), mass_flux_x_layer(nx + 1, ny, nz)
       real(wp), intent(inout) :: flux_h_layer(nx, ny, nz), h_layer(nx, ny, nz)
       real(wp), intent(inout) :: mass_budget_continuity(nx, ny, nz)
@@ -2263,7 +2274,11 @@ contains
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
             div_x = (mass_flux_x_layer(i + 1, j, k) - &
                      mass_flux_x_layer(i, j, k))*iareaT(i, j)
-            flux_h_layer(i, j, k) = div_x
+            if (add) then
+               flux_h_layer(i, j, k) = flux_h_layer(i, j, k) + div_x
+            else
+               flux_h_layer(i, j, k) = div_x
+            end if
             h_layer(i, j, k) = max(h_layer(i, j, k) - dt*div_x, h_min_use)
             mass_budget_continuity(i, j, k) = &
                mass_budget_continuity(i, j, k) - dt*div_x
@@ -2272,7 +2287,11 @@ contains
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
             div_x = (mass_flux_x_layer(i + 1, j, k) - &
                      mass_flux_x_layer(i, j, k))*iareaT(i, j)
-            flux_h_layer(i, j, k) = div_x
+            if (add) then
+               flux_h_layer(i, j, k) = flux_h_layer(i, j, k) + div_x
+            else
+               flux_h_layer(i, j, k) = div_x
+            end if
             h_layer(i, j, k) = h_layer(i, j, k) - dt*div_x
             mass_budget_continuity(i, j, k) = &
                mass_budget_continuity(i, j, k) - dt*div_x
@@ -2280,7 +2299,7 @@ contains
       end if
    end subroutine caz_apply_impl
 
-   pure subroutine continuity_apply_meridional(grid, metrics, ms, dt, h_min)
+   pure subroutine continuity_apply_meridional(grid, metrics, ms, dt, h_min, second)
       !! Apply the meridional (y-flux) thickness update on top of the
       !! zonally-updated state:
       !!   h(i,j,k) ← h(i,j,k) - dt · (Φy(i,j+1,k) - Φy(i,j,k)) · iareaT
@@ -2296,9 +2315,16 @@ contains
       real(wp), intent(in) :: dt
       real(wp), intent(in), optional :: h_min
          !! Minimum-thickness floor (m). 0 or absent ⇒ off ⇒ bit-identical.
+      logical, intent(in), optional :: second
+         !! The other direction went first: add to `flux_h_layer` instead of
+         !! overwriting it.  Absent means `.true.`.
 
       integer :: nx, ny, nz
       real(wp) :: h_min_use
+      logical :: add
+
+      add = .true.
+      if (present(second)) add = second
 
       h_min_use = 0.0_wp
       if (present(h_min)) h_min_use = h_min
@@ -2307,17 +2333,19 @@ contains
       ny = grid%ny_total
       nz = ms%nz_ml
 
-      call cam_apply_impl(nx, ny, nz, dt, h_min_use, metrics%iareaT, ms%mass_flux_y_layer, ms%flux_h_layer, &
+      call cam_apply_impl(nx, ny, nz, dt, h_min_use, add, metrics%iareaT, ms%mass_flux_y_layer, ms%flux_h_layer, &
                           ms%h_layer, ms%mass_budget_continuity)
    end subroutine continuity_apply_meridional
 
-   pure subroutine cam_apply_impl(nx, ny, nz, dt, h_min_use, iareaT, mass_flux_y_layer, flux_h_layer, &
+   pure subroutine cam_apply_impl(nx, ny, nz, dt, h_min_use, add, iareaT, mass_flux_y_layer, flux_h_layer, &
                                   h_layer, mass_budget_continuity)
       !! Flat explicit-shape impl of `continuity_apply_meridional` (the y-divergence
       !! h-update): indexing `ms%`/`metrics%` in the loops made ifx re-map the
       !! parents every launch.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: dt, h_min_use
+      logical, intent(in) :: add
+         !! Add the divergence to `flux_h_layer` (second half) or start it afresh
       real(wp), intent(in) :: iareaT(nx, ny), mass_flux_y_layer(nx, ny + 1, nz)
       real(wp), intent(inout) :: flux_h_layer(nx, ny, nz), h_layer(nx, ny, nz)
       real(wp), intent(inout) :: mass_budget_continuity(nx, ny, nz)
@@ -2328,7 +2356,11 @@ contains
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
             div_y = (mass_flux_y_layer(i, j + 1, k) - &
                      mass_flux_y_layer(i, j, k))*iareaT(i, j)
-            flux_h_layer(i, j, k) = flux_h_layer(i, j, k) + div_y
+            if (add) then
+               flux_h_layer(i, j, k) = flux_h_layer(i, j, k) + div_y
+            else
+               flux_h_layer(i, j, k) = div_y
+            end if
             h_layer(i, j, k) = max(h_layer(i, j, k) - dt*div_y, h_min_use)
             mass_budget_continuity(i, j, k) = &
                mass_budget_continuity(i, j, k) - dt*div_y
@@ -2337,7 +2369,11 @@ contains
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
             div_y = (mass_flux_y_layer(i, j + 1, k) - &
                      mass_flux_y_layer(i, j, k))*iareaT(i, j)
-            flux_h_layer(i, j, k) = flux_h_layer(i, j, k) + div_y
+            if (add) then
+               flux_h_layer(i, j, k) = flux_h_layer(i, j, k) + div_y
+            else
+               flux_h_layer(i, j, k) = div_y
+            end if
             h_layer(i, j, k) = h_layer(i, j, k) - dt*div_y
             mass_budget_continuity(i, j, k) = &
                mass_budget_continuity(i, j, k) - dt*div_y
@@ -2595,7 +2631,7 @@ contains
       !! Production entry point for the directionally-split continuity + tracer
       !! step: zonal flux from h^n, `tracer_advect_zonal`, apply zonal (h^*),
       !! meridional flux from h^*, `tracer_advect_meridional`, apply meridional
-      !! (h^{n+1}).  Each tracer update divides by the thickness the same fluxes
+      !! (h^{n+1}); the other way round with `this%y_first`.  Each tracer update divides by the thickness the same fluxes
       !! produce, so a uniform `c` stays uniform (CWC, per direction).
       !! `flux_h_layer` ends holding the total divergence (x + y) for `w_interface`.
       !!
@@ -2661,11 +2697,9 @@ contains
          !! in the stage state could otherwise be overdrawn.  Absent or
          !! `.false.`: one thickness serves both (Lie split).
 
-      integer :: it
-      logical :: per_x, per_y, do_mle_fold, fold_wall, do_adv, two_states, prov
-      integer :: nx, ny, nz, nx_phys, ny_phys, nghost
+      logical :: per_x, per_y, do_mle_fold, fold_wall, do_adv, two_states
+      integer :: nx, ny, nz
       integer :: mode
-      integer :: bc_w_tag, bc_e_tag
       real(wp) :: h_min_use, acc_w, h_keep
 
       acc_w = 0.5_wp
@@ -2677,7 +2711,6 @@ contains
       mode = TR_MODE_ADVECT
       if (present(tracer_mode)) mode = tracer_mode
       do_adv = mode /= TR_MODE_ACCUMULATE .and. mode /= TR_MODE_NONE
-      prov = mode == TR_MODE_PROVISIONAL
 
       h_min_use = 0.0_wp
       if (present(h_min)) h_min_use = h_min
@@ -2709,9 +2742,107 @@ contains
       nx = grid%nx_total
       ny = grid%ny_total
       nz = ms%nz_ml
-      nx_phys = grid%nx_phys
-      ny_phys = grid%ny_phys
-      nghost = grid%nghost
+
+      ! Lie split: fluxes, thickness and tracers of one direction, a ghost refresh, then the
+      ! other direction from the updated thickness.  Which goes first is `this%y_first`.
+      if (this%y_first) then
+         call split_meridional_flux(grid, metrics, this, ms, dt, vhbt=vhbt, bc=bc, mle=mle, &
+                                    do_mle_fold=do_mle_fold, fold_wall=fold_wall, &
+                                    visc_rem_v=visc_rem_v, v_cor=v_cor)
+      else
+         call split_zonal_flux(grid, metrics, this, ms, dt, uhbt=uhbt, bc=bc, mle=mle, &
+                               do_mle_fold=do_mle_fold, fold_wall=fold_wall, &
+                               visc_rem_u=visc_rem_u, u_cor=u_cor)
+      end if
+      ! `rk3`: the second direction's fluxes also belong to the stage state, so take
+      ! them before `h_layer` becomes the start-of-step thickness.
+      if (two_states) then
+         call second_flux()
+         call drain_copy_3d(nx, ny, nz, ms%h_layer0, ms%h_layer)
+      end if
+
+      ! Windowed-advect hold (step 1 of 2).  In TR_MODE_ACCUMULATE the
+      ! horizontal tracer advect is deferred to the end-of-window drain, so
+      ! `c` does not move — but `h_layer` does, every stage.  Snapshot the
+      ! pre-continuity thickness so the paired budget hold at the bottom of
+      ! this routine can record the content change `Σ c·δh`.  `hprev_work`
+      ! is idle here:
+      ! the drain is the only other consumer and it runs at outer-step end.
+      if (mode == TR_MODE_ACCUMULATE) then
+         ! First accumulate stage of a window: latch the window-start
+         ! thickness the drain will use to undo the hold exactly.
+         call tracer_window_latch(this, ms, nx, ny, nz,.not. this%window_hold_open)
+      end if
+
+      if (this%y_first) then
+         call split_meridional_advance(grid, metrics, this, ms, dt, mode, acc_w, h_keep, h_min_use, &
+                                       two_states, .false., bc=bc, v_cor=v_cor)
+      else
+         call split_zonal_advance(grid, metrics, this, ms, dt, mode, acc_w, h_keep, h_min_use, &
+                                  two_states, .false., bc=bc, u_cor=u_cor)
+      end if
+      call split_mid_refresh(grid, ms, do_adv, per_x, per_y, bc=bc)
+      if (.not. two_states) call second_flux()
+      if (this%y_first) then
+         call split_zonal_advance(grid, metrics, this, ms, dt, mode, acc_w, h_keep, h_min_use, &
+                                  two_states, .true., bc=bc, u_cor=u_cor)
+      else
+         call split_meridional_advance(grid, metrics, this, ms, dt, mode, acc_w, h_keep, h_min_use, &
+                                       two_states, .true., bc=bc, v_cor=v_cor)
+      end if
+      ! Windowed-advect hold (step 2 of 2).  Both applies have advanced
+      ! `h_layer` while `c` was held, so the concentration every downstream
+      ! consumer reads (`ocean_eos_compute` → ρ → PGF, vdiff, hdiff,
+      ! vertical advect, diagnostics) is EXACTLY the window-start value.  The
+      ! content change `Σ c·δh` is recorded in the horizontal-advection
+      ! budget (weight `w`) so the console closes at every report.
+      ! `continuity_tracer_drain` releases the hold before it spends the
+      ! accumulated transports.
+      if (mode == TR_MODE_ACCUMULATE) then
+         call tracer_window_hold(this, ms, nx, ny, nz, DRAIN_BUDGET_IN_STAGE_WEIGHT)
+         this%window_hold_open = .true.
+      end if
+
+      ! P3: fold this call's limited-face count into the running total (one
+      ! add per split call, mirroring dyn%ntrunc_total).  n_limited_step is 0
+      ! when the limiter is off, so this is a no-op there.
+      this%n_limited_total = this%n_limited_total + this%n_limited_step
+
+   contains
+
+      subroutine second_flux()
+         !! Mass flux of the direction that goes second.
+         if (this%y_first) then
+            call split_zonal_flux(grid, metrics, this, ms, dt, uhbt=uhbt, bc=bc, mle=mle, &
+                                  do_mle_fold=do_mle_fold, fold_wall=fold_wall, &
+                                  visc_rem_u=visc_rem_u, u_cor=u_cor)
+         else
+            call split_meridional_flux(grid, metrics, this, ms, dt, vhbt=vhbt, bc=bc, mle=mle, &
+                                       do_mle_fold=do_mle_fold, fold_wall=fold_wall, &
+                                       visc_rem_v=visc_rem_v, v_cor=v_cor)
+         end if
+      end subroutine second_flux
+   end subroutine continuity_tracer_step_split
+
+   subroutine split_zonal_flux(grid, metrics, this, ms, dt, uhbt, bc, mle, do_mle_fold, fold_wall, &
+                               visc_rem_u, u_cor)
+      !! Zonal half of the flux fill of `continuity_tracer_step_split`, the twin of
+      !! `split_meridional_flux`.  Host-side sequence only, no kernel of its own.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_metrics_t), intent(in) :: metrics
+      type(continuity_t), intent(inout) :: this
+      type(multilayer_state_t), intent(inout) :: ms
+      real(wp), intent(in) :: dt
+      ! assumed-shape-ok: pure passthroughs to `continuity_zonal_flux`.
+      real(wp), intent(in), optional :: uhbt(:, :)
+      type(ocean_bc_state_t), intent(in), optional :: bc
+      type(ocean_mle_t), intent(in), optional :: mle
+      logical, intent(in) :: do_mle_fold, fold_wall
+      ! assumed-shape-ok: pure passthroughs.
+      real(wp), intent(in), optional :: visc_rem_u(:, :, :)
+      real(wp), intent(inout), optional :: u_cor(:, :, :)
+
+      integer :: bc_w_tag, bc_e_tag
 
       if (present(uhbt) .and. present(bc)) then
          call continuity_zonal_flux(grid, metrics, this, ms, dt, uhbt=uhbt, bc=bc, &
@@ -2728,7 +2859,7 @@ contains
       ! both h and tracers and enters the divergence.  No-op if absent.
       ! NOTE: uhml/vhml are recomputed every dynamics step, so this fold is fresh.
       if (present(mle) .and. do_mle_fold) then
-         call mle_fold_x(mle, ms%mass_flux_x_layer, nx + 1, ny, nz)
+         call mle_fold_x(mle, ms%mass_flux_x_layer, grid%nx_total + 1, grid%ny_total, ms%nz_ml)
       end if
       ! No-normal-flow wall closure for the bolus fold (mirrors the
       ! resolved-flux wall zeroing in `continuity_zonal_flux`): the MLE
@@ -2750,29 +2881,44 @@ contains
             if (.not. bc%has_west) bc_w_tag = OBC_PERIODIC
             if (.not. bc%has_east) bc_e_tag = OBC_PERIODIC
          end if
-         call ctss_wall_x_impl(nx, ny, nz, nghost, nx_phys, bc_w_tag, bc_e_tag, ms%mass_flux_x_layer)
+         call ctss_wall_x_impl(grid%nx_total, grid%ny_total, ms%nz_ml, grid%nghost, grid%nx_phys, &
+                               bc_w_tag, bc_e_tag, ms%mass_flux_x_layer)
       end if
-      ! `rk3`: the meridional fluxes also belong to the stage state, so take
-      ! them before `h_layer` becomes the start-of-step thickness.
-      if (two_states) then
-         call split_meridional_flux(grid, metrics, this, ms, dt, vhbt=vhbt, bc=bc, mle=mle, &
-                                    do_mle_fold=do_mle_fold, fold_wall=fold_wall, &
-                                    visc_rem_v=visc_rem_v, v_cor=v_cor)
-         call drain_copy_3d(nx, ny, nz, ms%h_layer0, ms%h_layer)
-      end if
+   end subroutine split_zonal_flux
 
-      ! Windowed-advect hold (step 1 of 2).  In TR_MODE_ACCUMULATE the
-      ! horizontal tracer advect is deferred to the end-of-window drain, so
-      ! `c` does not move — but `h_layer` does, every stage.  Snapshot the
-      ! pre-continuity thickness so the paired budget hold at the bottom of
-      ! this routine can record the content change `Σ c·δh`.  `hprev_work`
-      ! is idle here:
-      ! the drain is the only other consumer and it runs at outer-step end.
-      if (mode == TR_MODE_ACCUMULATE) then
-         ! First accumulate stage of a window: latch the window-start
-         ! thickness the drain will use to undo the hold exactly.
-         call tracer_window_latch(this, ms, nx, ny, nz,.not. this%window_hold_open)
-      end if
+   subroutine split_zonal_advance(grid, metrics, this, ms, dt, mode, acc_w, h_keep, h_min_use, &
+                                  two_states, second, bc, u_cor)
+      !! Zonal half of `continuity_tracer_step_split`: limit the outflux, then move the thickness
+      !! and the tracers (or accumulate the transport) with the mass flux already in `ms`.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_metrics_t), intent(in) :: metrics
+      type(continuity_t), intent(inout) :: this
+      type(multilayer_state_t), intent(inout) :: ms
+      real(wp), intent(in) :: dt
+      integer, intent(in) :: mode
+         !! `TR_MODE_*`
+      real(wp), intent(in) :: acc_w
+         !! Weight of this call in the window accumulator
+      real(wp), intent(in) :: h_keep
+         !! Thickness the outflux limiter leaves behind (m)
+      real(wp), intent(in) :: h_min_use
+         !! Thickness floor of the update (m), 0 = off
+      logical, intent(in) :: two_states
+         !! The fluxes come from another thickness than the one they move (`rk3`)
+      logical, intent(in) :: second
+         !! The other direction has gone already: add to `flux_h_layer`
+      type(ocean_bc_state_t), intent(in), optional :: bc
+      ! assumed-shape-ok: pure passthrough to the limiter.
+      real(wp), intent(inout), optional :: u_cor(:, :, :)
+
+      integer :: nx, ny, nz
+      logical :: do_adv, prov
+
+      nx = grid%nx_total
+      ny = grid%ny_total
+      nz = ms%nz_ml
+      do_adv = mode /= TR_MODE_ACCUMULATE .and. mode /= TR_MODE_NONE
+      prov = mode == TR_MODE_PROVISIONAL
 
       ! P2 positive-definite outflux limiter (zonal): scale the OUTGOING
       ! east-face mass fluxes so no donor drains below h_lim.  Applied to the
@@ -2815,9 +2961,9 @@ contains
       ! read only h⁻ (they recompute h⁺ from the same fluxes), so the order change is bit-identical.
       if (do_adv) call drain_copy_3d(nx, ny, nz, ms%h_layer, this%h_pair_prev%data)
       if (h_min_use > 0.0_wp) then
-         call continuity_apply_zonal(grid, metrics, ms, dt, h_min=h_min_use)
+         call continuity_apply_zonal(grid, metrics, ms, dt, h_min=h_min_use, second=second)
       else
-         call continuity_apply_zonal(grid, metrics, ms, dt)
+         call continuity_apply_zonal(grid, metrics, ms, dt, second=second)
       end if
       if (do_adv) then
          if (present(bc)) then
@@ -2828,6 +2974,110 @@ contains
                                      h_floor=h_min_use, provisional=prov, drains=two_states)
          end if
       end if
+   end subroutine split_zonal_advance
+
+   subroutine split_meridional_advance(grid, metrics, this, ms, dt, mode, acc_w, h_keep, h_min_use, &
+                                       two_states, second, bc, v_cor)
+      !! Meridional half of `continuity_tracer_step_split`: limit the outflux, then move the thickness
+      !! and the tracers (or accumulate the transport) with the mass flux already in `ms`.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_metrics_t), intent(in) :: metrics
+      type(continuity_t), intent(inout) :: this
+      type(multilayer_state_t), intent(inout) :: ms
+      real(wp), intent(in) :: dt
+      integer, intent(in) :: mode
+         !! `TR_MODE_*`
+      real(wp), intent(in) :: acc_w
+         !! Weight of this call in the window accumulator
+      real(wp), intent(in) :: h_keep
+         !! Thickness the outflux limiter leaves behind (m)
+      real(wp), intent(in) :: h_min_use
+         !! Thickness floor of the update (m), 0 = off
+      logical, intent(in) :: two_states
+         !! The fluxes come from another thickness than the one they move (`rk3`)
+      logical, intent(in) :: second
+         !! The other direction has gone already: add to `flux_h_layer`
+      type(ocean_bc_state_t), intent(in), optional :: bc
+      ! assumed-shape-ok: pure passthrough to the limiter.
+      real(wp), intent(inout), optional :: v_cor(:, :, :)
+
+      integer :: nx, ny, nz
+      logical :: do_adv, prov
+
+      nx = grid%nx_total
+      ny = grid%ny_total
+      nz = ms%nz_ml
+      do_adv = mode /= TR_MODE_ACCUMULATE .and. mode /= TR_MODE_NONE
+      prov = mode == TR_MODE_PROVISIONAL
+
+      ! P2 positive-definite outflux limiter (meridional): mirror of the zonal
+      ! pass, on the post-zonal-apply h* availability.  Same D3 single-source
+      ! scaling of the folded total.  Off ⇒ skipped ⇒ bit-identical.
+      if (this%positive_definite .or. two_states) then
+         ! v1.1: forward v_cor — see the zonal twin.
+         ! Same presence branch as the zonal pass (see there).
+         if (present(v_cor)) then
+            call pd_limit_meridional_impl(nx, ny, nz, dt, h_keep, metrics%iareaT, &
+                                          ms%h_layer, ms%mass_flux_y_layer, &
+                                          this%pd_theta%data, this%n_limited_step, &
+                                          v_cor=v_cor)
+         else
+            call pd_limit_meridional_impl(nx, ny, nz, dt, h_keep, metrics%iareaT, &
+                                          ms%h_layer, ms%mass_flux_y_layer, &
+                                          this%pd_theta%data, this%n_limited_step)
+         end if
+      end if
+      ! Tripolar fold-line flux projection (see `rdb_ocean_fold`).  The fold-line
+      ! row (north face of the last T-row) stores ONE physical face twice, and
+      ! its two slots agree only up to rounding.  Project the FINAL flux
+      ! antisymmetric (refilling the rows above) before it touches h / c / the
+      ! accumulated transport, so the cross-fold exchange telescopes.  No-op when
+      ! not folding.  px > 1: no halo precedes this point, so the owner-routed
+      ! exchange makes it exact.
+      if (present(bc)) then
+         if (bc%north_fold) call ocean_fold_north_v_face(ms%mass_flux_y_layer, nx, ny + 1, nz, &
+                                                         grid%nx_phys, grid%ny_phys, grid%nghost)
+      end if
+      if (mode == TR_MODE_ACCUMULATE) then
+         call accumulate_flux_y(nx, ny + 1, nz, dt, acc_w, ms%mass_flux_y_layer, this%vhtr)
+      end if
+      ! Meridional half of the shared pair: h⁻ is the post-zonal, post-halo h*.
+      if (do_adv) call drain_copy_3d(nx, ny, nz, ms%h_layer, this%h_pair_prev%data)
+      if (h_min_use > 0.0_wp) then
+         call continuity_apply_meridional(grid, metrics, ms, dt, h_min=h_min_use, second=second)
+      else
+         call continuity_apply_meridional(grid, metrics, ms, dt, second=second)
+      end if
+      if (do_adv) then
+         if (present(bc)) then
+            call tracer_advect_meridional(grid, metrics, this, ms, dt, this%h_pair_prev%data, bc=bc, &
+                                          h_floor=h_min_use, provisional=prov, drains=two_states)
+         else
+            call tracer_advect_meridional(grid, metrics, this, ms, dt, this%h_pair_prev%data, &
+                                          h_floor=h_min_use, provisional=prov, drains=two_states)
+         end if
+      end if
+   end subroutine split_meridional_advance
+
+   subroutine split_mid_refresh(grid, ms, do_adv, per_x, per_y, bc)
+      !! Ghosts of the thickness (and of the tracers, if they moved) between the two halves of
+      !! `continuity_tracer_step_split`.
+      type(hgrid_t), intent(in) :: grid
+      type(multilayer_state_t), intent(inout) :: ms
+      logical, intent(in) :: do_adv
+         !! The first half moved the tracers too
+      logical, intent(in) :: per_x, per_y
+         !! Axes that wrap locally
+      type(ocean_bc_state_t), intent(in), optional :: bc
+
+      integer :: it, nx, ny, nz, nx_phys, ny_phys, nghost
+
+      nx = grid%nx_total
+      ny = grid%ny_total
+      nz = ms%nz_ml
+      nx_phys = grid%nx_phys
+      ny_phys = grid%ny_phys
+      nghost = grid%nghost
 
       ! Mid-Lie-split MPI seam exchange: the meridional reconstruction reads h
       ! ghost columns that the neighbour rank's zonal apply has updated, so they
@@ -2876,77 +3126,7 @@ contains
       ! reconstruction reads fold-consistent north ghosts.  No-op when not
       ! folding.
       if (present(bc)) call ocean_fold_wrap_centre_3d_state(grid, bc, ms)
-
-      if (.not. two_states) then
-         call split_meridional_flux(grid, metrics, this, ms, dt, vhbt=vhbt, bc=bc, mle=mle, &
-                                    do_mle_fold=do_mle_fold, fold_wall=fold_wall, &
-                                    visc_rem_v=visc_rem_v, v_cor=v_cor)
-      end if
-      ! P2 positive-definite outflux limiter (meridional): mirror of the zonal
-      ! pass, on the post-zonal-apply h* availability.  Same D3 single-source
-      ! scaling of the folded total.  Off ⇒ skipped ⇒ bit-identical.
-      if (this%positive_definite .or. two_states) then
-         ! v1.1: forward v_cor — see the zonal twin.
-         ! Same presence branch as the zonal pass (see there).
-         if (present(v_cor)) then
-            call pd_limit_meridional_impl(nx, ny, nz, dt, h_keep, metrics%iareaT, &
-                                          ms%h_layer, ms%mass_flux_y_layer, &
-                                          this%pd_theta%data, this%n_limited_step, &
-                                          v_cor=v_cor)
-         else
-            call pd_limit_meridional_impl(nx, ny, nz, dt, h_keep, metrics%iareaT, &
-                                          ms%h_layer, ms%mass_flux_y_layer, &
-                                          this%pd_theta%data, this%n_limited_step)
-         end if
-      end if
-      ! Tripolar fold-line flux projection (see `rdb_ocean_fold`).  The fold-line
-      ! row (north face of the last T-row) stores ONE physical face twice, and
-      ! its two slots agree only up to rounding.  Project the FINAL flux
-      ! antisymmetric (refilling the rows above) before it touches h / c / the
-      ! accumulated transport, so the cross-fold exchange telescopes.  No-op when
-      ! not folding.  px > 1: no halo precedes this point, so the owner-routed
-      ! exchange makes it exact.
-      if (present(bc)) then
-         if (bc%north_fold) call ocean_fold_north_v_face(ms%mass_flux_y_layer, nx, ny + 1, nz, &
-                                                         nx_phys, ny_phys, nghost)
-      end if
-      if (mode == TR_MODE_ACCUMULATE) then
-         call accumulate_flux_y(nx, ny + 1, nz, dt, acc_w, ms%mass_flux_y_layer, this%vhtr)
-      end if
-      ! Meridional half of the shared pair: h⁻ is the post-zonal, post-halo h*.
-      if (do_adv) call drain_copy_3d(nx, ny, nz, ms%h_layer, this%h_pair_prev%data)
-      if (h_min_use > 0.0_wp) then
-         call continuity_apply_meridional(grid, metrics, ms, dt, h_min=h_min_use)
-      else
-         call continuity_apply_meridional(grid, metrics, ms, dt)
-      end if
-      if (do_adv) then
-         if (present(bc)) then
-            call tracer_advect_meridional(grid, metrics, this, ms, dt, this%h_pair_prev%data, bc=bc, &
-                                          h_floor=h_min_use, provisional=prov, drains=two_states)
-         else
-            call tracer_advect_meridional(grid, metrics, this, ms, dt, this%h_pair_prev%data, &
-                                          h_floor=h_min_use, provisional=prov, drains=two_states)
-         end if
-      end if
-      ! Windowed-advect hold (step 2 of 2).  Both applies have advanced
-      ! `h_layer` while `c` was held, so the concentration every downstream
-      ! consumer reads (`ocean_eos_compute` → ρ → PGF, vdiff, hdiff,
-      ! vertical advect, diagnostics) is EXACTLY the window-start value.  The
-      ! content change `Σ c·δh` is recorded in the horizontal-advection
-      ! budget (weight `w`) so the console closes at every report.
-      ! `continuity_tracer_drain` releases the hold before it spends the
-      ! accumulated transports.
-      if (mode == TR_MODE_ACCUMULATE) then
-         call tracer_window_hold(this, ms, nx, ny, nz, DRAIN_BUDGET_IN_STAGE_WEIGHT)
-         this%window_hold_open = .true.
-      end if
-
-      ! P3: fold this call's limited-face count into the running total (one
-      ! add per split call, mirroring dyn%ntrunc_total).  n_limited_step is 0
-      ! when the limiter is off, so this is a no-op there.
-      this%n_limited_total = this%n_limited_total + this%n_limited_step
-   end subroutine continuity_tracer_step_split
+   end subroutine split_mid_refresh
 
    subroutine split_meridional_flux(grid, metrics, this, ms, dt, vhbt, bc, mle, do_mle_fold, fold_wall, &
                                     visc_rem_v, v_cor)
@@ -3108,25 +3288,16 @@ contains
                                                          nx_phys, ny_phys, nghost)
       end if
 
-      ! ---- x half: tracers at h^n, then h^n -> h*.
-      if (tracer_mode == TR_MODE_ACCUMULATE) then
-         call tracer_window_latch(this, ms, nx, ny, nz, .false.)
-         call cgm_acc_x_impl(nx, ny, nz, dt, gm%uhD, this%uhtr)
+      ! ---- First half: h^n -> h* and the tracers with it (x, or y with `y_first`).
+      if (tracer_mode == TR_MODE_ACCUMULATE) call tracer_window_latch(this, ms, nx, ny, nz, .false.)
+      if (this%y_first) then
+         call y_half()
       else
-         ! Shared `h⁻ → h⁺` pair: snapshot h⁻, update h, advect with the pair.
-         call drain_copy_3d(nx, ny, nz, ms%h_layer, this%h_pair_prev%data)
-      end if
-      call cgm_h_x_impl(nx, ny, nz, dt, gm%uhD, metrics%iareaT, ms%h_layer)
-      if (tracer_mode /= TR_MODE_ACCUMULATE) then
-         call gm_tracer_advect_x(grid, metrics, this, ms, gm%uhD, dt, budget_w, &
-                                 this%h_pair_prev%data)
-      end if
-      if (want_flux_h) then
-         call cgm_fh_x_impl(nx, ny, nz, gm%uhD, metrics%iareaT, ms%flux_h_layer)
+         call x_half()
       end if
 
-      ! ---- Mid-split seam refresh (the meridional PPM reads h / tracer
-      ! ghosts the neighbour's x half just moved) — the same three steps as
+      ! ---- Mid-split seam refresh (the second half reads h / tracer
+      ! ghosts the neighbour's first half just moved) — the same three steps as
       ! `continuity_tracer_step_split`.
       call profiler_start("ocean_comms_ml")
       ! h + every tracer in one batched exchange (bitwise the per-field loop).  A windowed
@@ -3152,18 +3323,14 @@ contains
       end if
       if (present(bc)) call ocean_fold_wrap_centre_3d_state(grid, bc, ms)
 
-      ! ---- y half: tracers at h*, then h* -> h^{n+1}.
-      if (tracer_mode == TR_MODE_ACCUMULATE) then
-         call cgm_acc_y_impl(nx, ny, nz, dt, gm%vhD, this%vhtr)
+      ! ---- Second half: h* -> h^{n+1}.
+      if (this%y_first) then
+         call x_half()
       else
-         call drain_copy_3d(nx, ny, nz, ms%h_layer, this%h_pair_prev%data)
-      end if
-      call cgm_h_y_impl(nx, ny, nz, dt, gm%vhD, metrics%iareaT, ms%h_layer)
-      if (tracer_mode /= TR_MODE_ACCUMULATE) then
-         call gm_tracer_advect_y(grid, metrics, this, ms, gm%vhD, dt, budget_w, &
-                                 this%h_pair_prev%data)
+         call y_half()
       end if
       if (want_flux_h) then
+         call cgm_fh_x_impl(nx, ny, nz, gm%uhD, metrics%iareaT, ms%flux_h_layer)
          call cgm_fh_y_impl(nx, ny, nz, gm%vhD, metrics%iareaT, ms%flux_h_layer)
       end if
 
@@ -3173,6 +3340,39 @@ contains
       if (tracer_mode == TR_MODE_ACCUMULATE) then
          call tracer_window_hold(this, ms, nx, ny, nz, budget_w)
       end if
+
+   contains
+
+      subroutine x_half()
+         !! The x transport: tracers at the thickness it starts from, then that thickness moved.
+         if (tracer_mode == TR_MODE_ACCUMULATE) then
+            call cgm_acc_x_impl(nx, ny, nz, dt, gm%uhD, this%uhtr)
+         else
+            ! Shared `h⁻ → h⁺` pair: snapshot h⁻, update h, advect with the pair.
+            call drain_copy_3d(nx, ny, nz, ms%h_layer, this%h_pair_prev%data)
+         end if
+         call cgm_h_x_impl(nx, ny, nz, dt, gm%uhD, metrics%iareaT, ms%h_layer)
+         if (tracer_mode /= TR_MODE_ACCUMULATE) then
+            call gm_tracer_advect_x(grid, metrics, this, ms, gm%uhD, dt, budget_w, &
+                                    this%h_pair_prev%data)
+         end if
+      end subroutine x_half
+
+      subroutine y_half()
+         !! The y transport: tracers at the thickness it starts from, then that thickness moved.
+         if (tracer_mode == TR_MODE_ACCUMULATE) then
+            call cgm_acc_y_impl(nx, ny, nz, dt, gm%vhD, this%vhtr)
+         else
+            ! Shared `h⁻ → h⁺` pair: snapshot h⁻, update h, advect with the pair.
+            call drain_copy_3d(nx, ny, nz, ms%h_layer, this%h_pair_prev%data)
+         end if
+         call cgm_h_y_impl(nx, ny, nz, dt, gm%vhD, metrics%iareaT, ms%h_layer)
+         if (tracer_mode /= TR_MODE_ACCUMULATE) then
+            call gm_tracer_advect_y(grid, metrics, this, ms, gm%vhD, dt, budget_w, &
+                                    this%h_pair_prev%data)
+         end if
+      end subroutine y_half
+
    end subroutine continuity_gm_apply
 
    pure subroutine cgm_edge_impl(nx, ny, nz, nghost, nx_phys, ny_phys, keep_w, keep_e, keep_s, keep_n, uhD, vhD)
@@ -4454,7 +4654,51 @@ contains
       if (max_iter < 1) max_iter = 1
       this%drain_iter_max = max(this%drain_iter_max, max_iter)
       do ipass = 1, max_iter
-         ! Zonal sub-pass --------------------------------------------------
+         ! Zonal then meridional sub-pass, or the reverse with `y_first`.
+         if (this%y_first) then
+            call meridional_pass()
+            call zonal_pass()
+         else
+            call zonal_pass()
+            call meridional_pass()
+         end if
+      end do
+      ! The per-half-pass refreshes are direction-split (each sweep's own ghosts only): restore
+      ! every ghost -- both directions, the wraps and the fold -- once the passes are done.
+      if (this%ntb > 0) then
+         call drain_refresh_batch(this, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
+         do t = 1, this%ntb
+            call drain_copy_3d(nx, ny, nz, this%trb(:, :, :, t), ms%tracers(this%tb_it(t))%c)
+         end do
+      else
+         call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
+      end if
+
+      ! ---- Carry undrained transport into the next window ----
+      ! A `2*ratio+1` pass cap can stop the sub-cycle with transport left in
+      ! `uhr_x/uhr_y`.  That leftover is CARRIED: `uhtr/vhtr` are seeded from it,
+      ! and the next drain's `drain_reconstruct_hprev` rebuilds the thickness `c`
+      ! was paired with.  `c` is untouched, so a uniform tracer stays uniform and
+      ! Sum(areaT*hprev*c) is conserved across windows (Adcroft & Hallberg 2006;
+      ! Griffies et al. 2020).  A fully drained window leaves exactly 0.0.
+      ! Known gaps: the carry is not in the restart file; an ALE remap re-grids
+      ! under it; `max(0,vol)` in `drain_reconstruct_hprev` is non-conservative
+      ! when the availability limiter does not converge.
+      call drain_carry_transport(nx, ny, nz, this%uhr_x, this%uhr_y, this%uhtr, this%vhtr, &
+                                 ncarry)
+      if (ncarry > 0_int64) then
+         this%drain_carry_windows = this%drain_carry_windows + 1
+         this%drain_carry_faces = this%drain_carry_faces + ncarry
+      end if
+      ! ---- Reset the window clock for the next window ----
+      this%t_dyn_rel_adv = 0.0_wp
+      call drain_fp_unbind(this)
+      call field_pool_release("continuity_drain")
+
+   contains
+
+      subroutine zonal_pass()
+         !! One x sub-pass: limit, advect every tracer, advance `hprev_work`, spend `uhr_x`.
          call drain_limit_x(nx, ny, nz, metrics%areaT, this%h_min, &
                             this%uhr_x, this%hprev_work, this%uhh_x)
          ! Wrap the limited per-pass transport so the swept flux at the
@@ -4557,8 +4801,10 @@ contains
                                 per_x, per_y, fold_n)
          call drain_wrap_face_x(this%uhr_x, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                 per_x, per_y, fold_n)
+      end subroutine zonal_pass
 
-         ! Meridional sub-pass ---------------------------------------------
+      subroutine meridional_pass()
+         !! One y sub-pass, the mirror of `zonal_pass`.
          call drain_limit_y(nx, ny, nz, metrics%areaT, this%h_min, &
                             this%uhr_y, this%hprev_work, this%uhh_y)
          ! Wrap the limited meridional transport (see the zonal note above).
@@ -4647,38 +4893,8 @@ contains
                                 per_x, per_y, fold_n)
          call drain_wrap_face_y(this%uhr_y, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                 per_x, per_y, fold_n)
-      end do
-      ! The per-half-pass refreshes are direction-split (each sweep's own ghosts only): restore
-      ! every ghost -- both directions, the wraps and the fold -- once the passes are done.
-      if (this%ntb > 0) then
-         call drain_refresh_batch(this, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
-         do t = 1, this%ntb
-            call drain_copy_3d(nx, ny, nz, this%trb(:, :, :, t), ms%tracers(this%tb_it(t))%c)
-         end do
-      else
-         call drain_refresh_tracers(ms, nx, ny, nz, nx_phys, ny_phys, nghost, per_x, per_y, fold_n)
-      end if
+      end subroutine meridional_pass
 
-      ! ---- Carry undrained transport into the next window ----
-      ! A `2*ratio+1` pass cap can stop the sub-cycle with transport left in
-      ! `uhr_x/uhr_y`.  That leftover is CARRIED: `uhtr/vhtr` are seeded from it,
-      ! and the next drain's `drain_reconstruct_hprev` rebuilds the thickness `c`
-      ! was paired with.  `c` is untouched, so a uniform tracer stays uniform and
-      ! Sum(areaT*hprev*c) is conserved across windows (Adcroft & Hallberg 2006;
-      ! Griffies et al. 2020).  A fully drained window leaves exactly 0.0.
-      ! Known gaps: the carry is not in the restart file; an ALE remap re-grids
-      ! under it; `max(0,vol)` in `drain_reconstruct_hprev` is non-conservative
-      ! when the availability limiter does not converge.
-      call drain_carry_transport(nx, ny, nz, this%uhr_x, this%uhr_y, this%uhtr, this%vhtr, &
-                                 ncarry)
-      if (ncarry > 0_int64) then
-         this%drain_carry_windows = this%drain_carry_windows + 1
-         this%drain_carry_faces = this%drain_carry_faces + ncarry
-      end if
-      ! ---- Reset the window clock for the next window ----
-      this%t_dyn_rel_adv = 0.0_wp
-      call drain_fp_unbind(this)
-      call field_pool_release("continuity_drain")
    end subroutine continuity_tracer_drain
 
    pure subroutine drain_cfl_max(nx, ny, nz, areaT, h_min, hprev, uhr_x, uhr_y, cfl_max)
@@ -5174,8 +5390,8 @@ contains
       real(wp) :: vol, eps_h
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(vol, eps_h)
          vol = areaT(i, j)*h_end(i, j, k) &
-               + (uhtr(i + 1, j, k) - uhtr(i, j, k)) &
-               + (vhtr(i, j + 1, k) - vhtr(i, j, k))
+               + ((uhtr(i + 1, j, k) - uhtr(i, j, k)) &
+                  + (vhtr(i, j + 1, k) - vhtr(i, j, k)))
          hprev(i, j, k) = max(0.0_wp, vol)*iareaT(i, j)
          eps_h = max(0.0_wp, 1.0e-13_wp*hprev(i, j, k) - h_end(i, j, k))
          hprev(i, j, k) = hprev(i, j, k) + eps_h
@@ -5208,17 +5424,15 @@ contains
          local(vol, vmin, inflow, deficit)
          vmin = areaT(i, j)*h_min
          vol = areaT(i, j)*h_end(i, j, k) &
-               + (uhtr(i + 1, j, k) - uhtr(i, j, k)) &
-               + (vhtr(i, j + 1, k) - vhtr(i, j, k))
+               + ((uhtr(i + 1, j, k) - uhtr(i, j, k)) &
+                  + (vhtr(i, j + 1, k) - vhtr(i, j, k)))
          ! Inflow into this cell across its four faces (volume, ≥ 0):
          !   west  face uhtr(i)   inflow if > 0
          !   east  face uhtr(i+1) inflow if < 0
          !   south face vhtr(j)   inflow if > 0
          !   north face vhtr(j+1) inflow if < 0
-         inflow = max(0.0_wp, uhtr(i, j, k)) &
-                  + max(0.0_wp, -uhtr(i + 1, j, k)) &
-                  + max(0.0_wp, vhtr(i, j, k)) &
-                  + max(0.0_wp, -vhtr(i, j + 1, k))
+         inflow = (max(0.0_wp, uhtr(i, j, k)) + max(0.0_wp, -uhtr(i + 1, j, k))) &
+                  + (max(0.0_wp, vhtr(i, j, k)) + max(0.0_wp, -vhtr(i, j + 1, k)))
          if (vol < vmin .and. inflow > 0.0_wp) then
             deficit = vmin - vol
             scratch(i, j, k) = max(0.0_wp, (inflow - deficit)/inflow)

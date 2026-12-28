@@ -4299,6 +4299,13 @@ contains
             end if
          end if
       end if
+      ! ---- Which of x and y goes first ----
+      if ((trim(cfg%ocean%bt%first_direction) == "y" .or. cfg%ocean%bt%alternate_direction) .and. &
+          ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD) then
+         call report_error('[ocean.bt] first_direction = "y" and alternate_direction are not supported '// &
+                           "with north='tripolar_fold' (the fold has only been checked with x first)")
+         has_error = .true.
+      end if
       ! ---- BT in-halo march (inhalo_march) exclusions (EXPERIMENTAL) ----
       if (cfg%ocean%bt%inhalo_march) then
          if (cfg%ocean%bt%bt_halo > 0) then

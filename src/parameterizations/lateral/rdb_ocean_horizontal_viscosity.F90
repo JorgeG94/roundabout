@@ -2191,7 +2191,7 @@ contains
       ! eps^3 = 1e-60 underflows to 0 in real32; floor it at tiny() so the 1/0
       ! armour survives single precision (real64: 1e-60 > tiny, bit-identical).
       hq = 2.0_wp*h2uq*h2vq/(max(H_DIV_EPS*H_DIV_EPS*H_DIV_EPS, tiny(1.0_wp)) &
-                             + (h2uq + h2vq)*(huS + huN + hvW + hvE))
+                             + (h2uq + h2vq)*((huS + huN) + (hvW + hvE)))
    end function hvisc_hq_harmonic
 
    pure function raw_sh_xx(u_face, v_face, idyCu, idxCv, dy_dxT, dx_dyT, &

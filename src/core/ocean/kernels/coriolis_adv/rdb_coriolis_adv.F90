@@ -426,10 +426,10 @@ contains
       ! reduces to the simple 0.25·(u²+u²+v²+v²) form bitwise.
       do concurrent(j=1:ny, i=1:nx)
          ke_centre(i, j, 1) = 0.25_wp*iareaT(i, j)*( &
-                              areaCu(i, j)*u_face_x(i, j)**2 + &
-                              areaCu(i + 1, j)*u_face_x(i + 1, j)**2 + &
-                              areaCv(i, j)*v_face_y(i, j)**2 + &
-                              areaCv(i, j + 1)*v_face_y(i, j + 1)**2)
+                              (areaCu(i, j)*u_face_x(i, j)**2 + &
+                               areaCu(i + 1, j)*u_face_x(i + 1, j)**2) + &
+                              (areaCv(i, j)*v_face_y(i, j)**2 + &
+                               areaCv(i, j + 1)*v_face_y(i, j + 1)**2))
       end do
 
       ! ---- Pass 3a: du/dt at interior east faces ----
@@ -641,10 +641,10 @@ contains
       ! ---- Pass 2: KE at cell centres, per layer (area-weighted) ----
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
          ke_centre(i, j, k) = 0.25_wp*iareaT(i, j)*( &
-                              areaCu(i, j)*u(i, j, k)**2 + &
-                              areaCu(i + 1, j)*u(i + 1, j, k)**2 + &
-                              areaCv(i, j)*v(i, j, k)**2 + &
-                              areaCv(i, j + 1)*v(i, j + 1, k)**2)
+                              (areaCu(i, j)*u(i, j, k)**2 + &
+                               areaCu(i + 1, j)*u(i + 1, j, k)**2) + &
+                              (areaCv(i, j)*v(i, j, k)**2 + &
+                               areaCv(i, j + 1)*v(i, j + 1, k)**2))
       end do
 
       ! ---- Pass 3a: u-face Coriolis-advection term (zeta+f)·v_at_u ----
@@ -970,9 +970,9 @@ contains
          aSE = wet_T(ie, js)*areaT(ie, js)
          aNW = wet_T(iw, jn)*areaT(iw, jn)
          aNE = wet_T(ie, jn)*areaT(ie, jn)
-         hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                  aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-         hm_den = aSW + aSE + aNW + aNE
+         hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                  (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+         hm_den = (aSW + aNE) + (aSE + aNW)
          h_corner = hm_num/max(hm_den, H_DIV_EPS)
          h_corner = max(h_corner, H_MIN_PV)
          q_corner(i, j, k) = (f_corner(i, j) + zeta_corner)/h_corner
@@ -1010,10 +1010,10 @@ contains
       ! ---- Pass 4: KE at cell centres (area-weighted) ----
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
          ke_centre(i, j, k) = 0.25_wp*iareaT(i, j)*( &
-                              areaCu(i, j)*u(i, j, k)**2 + &
-                              areaCu(i + 1, j)*u(i + 1, j, k)**2 + &
-                              areaCv(i, j)*v(i, j, k)**2 + &
-                              areaCv(i, j + 1)*v(i, j + 1, k)**2)
+                              (areaCu(i, j)*u(i, j, k)**2 + &
+                               areaCu(i + 1, j)*u(i + 1, j, k)**2) + &
+                              (areaCv(i, j)*v(i, j, k)**2 + &
+                               areaCv(i, j + 1)*v(i, j + 1, k)**2))
       end do
 
       if (pair_floor) then
@@ -1046,9 +1046,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             h_S = hm_num/max(hm_den, H_DIV_EPS)
             h_S = max(h_S, CORIOLIS_H_MIN_PV)
             iw = max(1, i - 1)
@@ -1059,9 +1059,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             h_N = hm_num/max(hm_den, H_DIV_EPS)
             h_N = max(h_N, CORIOLIS_H_MIN_PV)
             iw = max(1, i)
@@ -1072,9 +1072,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             h_NE = hm_num/max(hm_den, H_DIV_EPS)
             h_NE = max(h_NE, CORIOLIS_H_MIN_PV)
             iw = max(1, (i - 1) - 1)
@@ -1085,9 +1085,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             h_NW = hm_num/max(hm_den, H_DIV_EPS)
             h_NW = max(h_NW, CORIOLIS_H_MIN_PV)
             iw = max(1, i)
@@ -1098,9 +1098,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             h_SE = hm_num/max(hm_den, H_DIV_EPS)
             h_SE = max(h_SE, CORIOLIS_H_MIN_PV)
             iw = max(1, (i - 1) - 1)
@@ -1111,9 +1111,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             h_SW = hm_num/max(hm_den, H_DIV_EPS)
             h_SW = max(h_SW, CORIOLIS_H_MIN_PV)
             ! Face thicknesses exactly as Pass 3 builds the transports
@@ -1130,7 +1130,7 @@ contains
             if (h_N < hh) p1 = q_N*(h_N/hh)
             if (h_NE < hh) p2 = q_NE*(h_NE/hh)
             if (h_S < hh) p3 = q_S*(h_S/hh)
-            a_NE = (p1 + p2 + p3)*C1_12
+            a_NE = ((p1 + p3) + p2)*C1_12
             hh = 0.5_wp*(max(h_u, hv_NW))
             p1 = q_N
             p2 = q_NW
@@ -1138,7 +1138,7 @@ contains
             if (h_N < hh) p1 = q_N*(h_N/hh)
             if (h_NW < hh) p2 = q_NW*(h_NW/hh)
             if (h_S < hh) p3 = q_S*(h_S/hh)
-            b_NW = (p1 + p2 + p3)*C1_12
+            b_NW = ((p1 + p3) + p2)*C1_12
             hh = 0.5_wp*(max(h_u, hv_SW))
             p1 = q_N
             p2 = q_SW
@@ -1146,7 +1146,7 @@ contains
             if (h_N < hh) p1 = q_N*(h_N/hh)
             if (h_SW < hh) p2 = q_SW*(h_SW/hh)
             if (h_S < hh) p3 = q_S*(h_S/hh)
-            c_SW = (p1 + p2 + p3)*C1_12
+            c_SW = ((p1 + p3) + p2)*C1_12
             hh = 0.5_wp*(max(h_u, hv_SE))
             p1 = q_N
             p2 = q_SE
@@ -1154,14 +1154,14 @@ contains
             if (h_N < hh) p1 = q_N*(h_N/hh)
             if (h_SE < hh) p2 = q_SE*(h_SE/hh)
             if (h_S < hh) p3 = q_S*(h_S/hh)
-            d_SE = (p1 + p2 + p3)*C1_12
+            d_SE = ((p1 + p3) + p2)*C1_12
             ke_grad_x = (ke_centre(i, j, k) - &
                          ke_centre(i - 1, j, k))*idxCu(i, j)
             pv_flux_x(i, j, k) = &
-               (a_NE*mass_flux_v(i, j + 1, k) + &
-                b_NW*mass_flux_v(i - 1, j + 1, k) + &
-                c_SW*mass_flux_v(i - 1, j, k) + &
-                d_SE*mass_flux_v(i, j, k))*idxCu(i, j) - ke_grad_x
+               ((a_NE*mass_flux_v(i, j + 1, k) + &
+                 c_SW*mass_flux_v(i - 1, j, k)) + &
+                (b_NW*mass_flux_v(i - 1, j + 1, k) + &
+                 d_SE*mass_flux_v(i, j, k)))*idxCu(i, j) - ke_grad_x
          end do
          ! ---- Pass 6f: v-face ----
          do concurrent(k=1:nz, j=2:ny, i=1:nx) &
@@ -1185,9 +1185,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             h_W = hm_num/max(hm_den, H_DIV_EPS)
             h_W = max(h_W, CORIOLIS_H_MIN_PV)
             iw = max(1, i)
@@ -1198,9 +1198,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             h_E = hm_num/max(hm_den, H_DIV_EPS)
             h_E = max(h_E, CORIOLIS_H_MIN_PV)
             iw = max(1, i)
@@ -1211,9 +1211,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             h_NE = hm_num/max(hm_den, H_DIV_EPS)
             h_NE = max(h_NE, CORIOLIS_H_MIN_PV)
             iw = max(1, i - 1)
@@ -1224,9 +1224,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             h_NW = hm_num/max(hm_den, H_DIV_EPS)
             h_NW = max(h_NW, CORIOLIS_H_MIN_PV)
             iw = max(1, i)
@@ -1237,9 +1237,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             h_SE = hm_num/max(hm_den, H_DIV_EPS)
             h_SE = max(h_SE, CORIOLIS_H_MIN_PV)
             iw = max(1, i - 1)
@@ -1250,9 +1250,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             h_SW = hm_num/max(hm_den, H_DIV_EPS)
             h_SW = max(h_SW, CORIOLIS_H_MIN_PV)
             h_v = 0.5_wp*(h(i, j - 1, k) + h(i, j, k))
@@ -1267,7 +1267,7 @@ contains
             if (h_W < hh) p1 = q_W*(h_W/hh)
             if (h_NE < hh) p2 = q_NE*(h_NE/hh)
             if (h_E < hh) p3 = q_E*(h_E/hh)
-            a_NE = (p1 + p2 + p3)*C1_12
+            a_NE = ((p1 + p3) + p2)*C1_12
             hh = 0.5_wp*(max(h_v, hu_NW))
             p1 = q_W
             p2 = q_NW
@@ -1275,7 +1275,7 @@ contains
             if (h_W < hh) p1 = q_W*(h_W/hh)
             if (h_NW < hh) p2 = q_NW*(h_NW/hh)
             if (h_E < hh) p3 = q_E*(h_E/hh)
-            b_NW = (p1 + p2 + p3)*C1_12
+            b_NW = ((p1 + p3) + p2)*C1_12
             hh = 0.5_wp*(max(h_v, hu_SW))
             p1 = q_W
             p2 = q_SW
@@ -1283,7 +1283,7 @@ contains
             if (h_W < hh) p1 = q_W*(h_W/hh)
             if (h_SW < hh) p2 = q_SW*(h_SW/hh)
             if (h_E < hh) p3 = q_E*(h_E/hh)
-            c_SW = (p1 + p2 + p3)*C1_12
+            c_SW = ((p1 + p3) + p2)*C1_12
             hh = 0.5_wp*(max(h_v, hu_SE))
             p1 = q_W
             p2 = q_SE
@@ -1291,14 +1291,14 @@ contains
             if (h_W < hh) p1 = q_W*(h_W/hh)
             if (h_SE < hh) p2 = q_SE*(h_SE/hh)
             if (h_E < hh) p3 = q_E*(h_E/hh)
-            d_SE = (p1 + p2 + p3)*C1_12
+            d_SE = ((p1 + p3) + p2)*C1_12
             ke_grad_y = (ke_centre(i, j, k) - &
                          ke_centre(i, j - 1, k))*idyCv(i, j)
             pv_flux_y(i, j, k) = &
-               -(a_NE*mass_flux_u(i + 1, j, k) + &
-                 b_NW*mass_flux_u(i, j, k) + &
-                 c_SW*mass_flux_u(i, j - 1, k) + &
-                 d_SE*mass_flux_u(i + 1, j - 1, k))*idyCv(i, j) - ke_grad_y
+               -((a_NE*mass_flux_u(i + 1, j, k) + &
+                  c_SW*mass_flux_u(i, j - 1, k)) + &
+                 (b_NW*mass_flux_u(i, j, k) + &
+                  d_SE*mass_flux_u(i + 1, j - 1, k)))*idyCv(i, j) - ke_grad_y
          end do
       else
          ! ---- Pass 5: u-face HK tendency ----
@@ -1311,19 +1311,19 @@ contains
             q_NW = q_corner(i - 1, j + 1, k)
             q_SE = q_corner(i + 1, j, k)
             q_SW = q_corner(i - 1, j, k)
-            a_NE = (q_N + q_NE + q_S)*C1_12
-            b_NW = (q_N + q_NW + q_S)*C1_12
-            c_SW = (q_N + q_SW + q_S)*C1_12
-            d_SE = (q_N + q_SE + q_S)*C1_12
+            a_NE = ((q_N + q_S) + q_NE)*C1_12
+            b_NW = ((q_N + q_S) + q_NW)*C1_12
+            c_SW = ((q_N + q_S) + q_SW)*C1_12
+            d_SE = ((q_N + q_S) + q_SE)*C1_12
             ke_grad_x = (ke_centre(i, j, k) - &
                          ke_centre(i - 1, j, k))*idxCu(i, j)
             ! q·vh sum is a transport-weighted PV flux (m³/s); the u-face
             ! IdxCu closes it to a per-length acceleration (= /dx on uniform).
             pv_flux_x(i, j, k) = &
-               (a_NE*mass_flux_v(i, j + 1, k) + &
-                b_NW*mass_flux_v(i - 1, j + 1, k) + &
-                c_SW*mass_flux_v(i - 1, j, k) + &
-                d_SE*mass_flux_v(i, j, k))*idxCu(i, j) - ke_grad_x
+               ((a_NE*mass_flux_v(i, j + 1, k) + &
+                 c_SW*mass_flux_v(i - 1, j, k)) + &
+                (b_NW*mass_flux_v(i - 1, j + 1, k) + &
+                 d_SE*mass_flux_v(i, j, k)))*idxCu(i, j) - ke_grad_x
          end do
 
          ! ---- Pass 6: v-face HK tendency ----
@@ -1336,17 +1336,17 @@ contains
             q_NW = q_corner(i, j + 1, k)
             q_SE = q_corner(i + 1, j - 1, k)
             q_SW = q_corner(i, j - 1, k)
-            a_NE = (q_W + q_NE + q_E)*C1_12
-            b_NW = (q_W + q_NW + q_E)*C1_12
-            c_SW = (q_W + q_SW + q_E)*C1_12
-            d_SE = (q_W + q_SE + q_E)*C1_12
+            a_NE = ((q_W + q_E) + q_NE)*C1_12
+            b_NW = ((q_W + q_E) + q_NW)*C1_12
+            c_SW = ((q_W + q_E) + q_SW)*C1_12
+            d_SE = ((q_W + q_E) + q_SE)*C1_12
             ke_grad_y = (ke_centre(i, j, k) - &
                          ke_centre(i, j - 1, k))*idyCv(i, j)
             pv_flux_y(i, j, k) = &
-               -(a_NE*mass_flux_u(i + 1, j, k) + &
-                 b_NW*mass_flux_u(i, j, k) + &
-                 c_SW*mass_flux_u(i, j - 1, k) + &
-                 d_SE*mass_flux_u(i + 1, j - 1, k))*idyCv(i, j) - ke_grad_y
+               -((a_NE*mass_flux_u(i + 1, j, k) + &
+                  c_SW*mass_flux_u(i, j - 1, k)) + &
+                 (b_NW*mass_flux_u(i, j, k) + &
+                  d_SE*mass_flux_u(i + 1, j - 1, k)))*idyCv(i, j) - ke_grad_y
          end do
       end if
       ! Array-edge faces carry no tendency (both branches).
@@ -1513,9 +1513,9 @@ contains
          aSE = wet_T(ie, js)*areaT(ie, js)
          aNW = wet_T(iw, jn)*areaT(iw, jn)
          aNE = wet_T(ie, jn)*areaT(ie, jn)
-         hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                  aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-         hm_den = aSW + aSE + aNW + aNE
+         hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                  (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+         hm_den = (aSW + aNE) + (aSE + aNW)
          if (use_mom6_ch) then
             ! MOM6 area form: q = abs_vort·Area_q/(hArea_q + vol_neglect).
             ! No thickness cap — vol_neglect is pure 1/0 armor.
@@ -1607,10 +1607,10 @@ contains
       ! ---- Pass 4: KE at cell centres (area-weighted) ----
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
          ke_centre(i, j, k) = 0.25_wp*iareaT(i, j)*( &
-                              areaCu(i, j)*u(i, j, k)**2 + &
-                              areaCu(i + 1, j)*u(i + 1, j, k)**2 + &
-                              areaCv(i, j)*v(i, j, k)**2 + &
-                              areaCv(i, j + 1)*v(i, j + 1, k)**2)
+                              (areaCu(i, j)*u(i, j, k)**2 + &
+                               areaCu(i + 1, j)*u(i + 1, j, k)**2) + &
+                              (areaCv(i, j)*v(i, j, k)**2 + &
+                               areaCv(i, j + 1)*v(i, j + 1, k)**2))
       end do
 
       ! ---- Pass 5: u-face energy tendency (2-corner Sadourny, q·vh) ----
@@ -1643,9 +1643,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             if (use_mom6_ch) then
                h_corner = (hm_num + PV_VOL_NEGLECT)/max(hm_den, H_DIV_EPS)
             else
@@ -1661,9 +1661,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             if (use_mom6_ch) then
                h_corner = (hm_num + PV_VOL_NEGLECT)/max(hm_den, H_DIV_EPS)
             else
@@ -1721,9 +1721,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             if (use_mom6_ch) then
                h_corner = (hm_num + PV_VOL_NEGLECT)/max(hm_den, H_DIV_EPS)
             else
@@ -1739,9 +1739,9 @@ contains
             aSE = wet_T(ie, js)*areaT(ie, js)
             aNW = wet_T(iw, jn)*areaT(iw, jn)
             aNE = wet_T(ie, jn)*areaT(ie, jn)
-            hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
-                     aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
-            hm_den = aSW + aSE + aNW + aNE
+            hm_num = (aSW*h(iw, js, k) + aNE*h(ie, jn, k)) + &
+                     (aSE*h(ie, js, k) + aNW*h(iw, jn, k))
+            hm_den = (aSW + aNE) + (aSE + aNW)
             if (use_mom6_ch) then
                h_corner = (hm_num + PV_VOL_NEGLECT)/max(hm_den, H_DIV_EPS)
             else

@@ -295,8 +295,8 @@ contains
                acc, hv, wgt, usum, tb, fi, fj, il, ir, jl, jr)
          ustar_h(i, j) = 0.0_wp
          ke_loss(i, j) = 0.0_wp
-         f_abs(i, j) = 0.25_wp*(abs(f_corner(i, j)) + abs(f_corner(i + 1, j)) + &
-                                abs(f_corner(i, j + 1)) + abs(f_corner(i + 1, j + 1)))
+         f_abs(i, j) = 0.25_wp*((abs(f_corner(i, j)) + abs(f_corner(i + 1, j + 1))) + &
+                                (abs(f_corner(i + 1, j)) + abs(f_corner(i, j + 1))))
          if (wet(i, j) > 0.0_wp .and. sqcd > 0.0_wp) then
             ! Faces 1,2 = west/east u-faces; 3,4 = south/north v-faces.
             do iface = 1, 4
@@ -341,19 +341,14 @@ contains
                end if
             end do
 
-            p_sum = 0.0_wp
             if (area_t(i, j) > 0.0_wp) then
-               do iface = 1, 4
-                  p_sum = p_sum + aw(iface)*us(iface)**2
-               end do
+               p_sum = (aw(1)*us(1)**2 + aw(2)*us(2)**2) + (aw(3)*us(3)**2 + aw(4)*us(4)**2)
                ustar_h(i, j) = sqrt(0.5_wp*p_sum/area_t(i, j))
             end if
 
-            p_sum = 0.0_wp
             if (area_t(i, j) > 0.0_wp) then
-               do iface = 1, 4
-                  p_sum = p_sum + aw(iface)*us(iface)*ub(iface)**2
-               end do
+               p_sum = (aw(1)*us(1)*ub(1)**2 + aw(2)*us(2)*ub(2)**2) + &
+                       (aw(3)*us(3)*ub(3)**2 + aw(4)*us(4)*ub(4)**2)
                ke_loss(i, j) = sqcd*p_sum/area_t(i, j)
             end if
          end if

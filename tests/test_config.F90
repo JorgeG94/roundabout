@@ -90,6 +90,7 @@ contains
                   new_unittest("atm_forcing_prereq_codes", test_atm_forcing_prereq_codes), &
                   new_unittest("atm_forcing_wired_accepted", test_atm_forcing_wired_accepted), &
                   new_unittest("inhalo_march_refusals", test_inhalo_march_refusals), &
+                  new_unittest("first_direction", test_first_direction), &
                   new_unittest("rk3_envelope", test_rk3_envelope), &
                   new_unittest("ab3_envelope", test_ab3_envelope), &
                   new_unittest("freshwater_mass_envelope", test_freshwater_mass_envelope) &
@@ -1347,6 +1348,38 @@ contains
          if (allocated(error)) return
       end do
    end subroutine test_inhalo_march_refusals
+
+   subroutine test_first_direction(error)
+      !! `[ocean.bt] first_direction` defaults to x, takes y, and is refused (as is
+      !! `alternate_direction`) under a tripolar fold.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      integer :: ierr, k
+
+      call read_config_from_toml_string(SIM_GRID, cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK .and. trim(cfg%ocean%bt%first_direction) == "x" .and. &
+                 .not. cfg%ocean%bt%alternate_direction, "the defaults are not x first, every substep")
+      if (allocated(error)) return
+      call read_config_from_toml_string(SIM_GRID//"[ocean.bt]"//NL//'first_direction = "z"'//NL, cfg, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, 'first_direction = "z" was accepted')
+      if (allocated(error)) return
+      do k = 1, 2
+         call read_config_from_toml_string( &
+            SIM_GRID//"[ocean.bt]"//NL// &
+            trim(merge('first_direction = "y"      ', "alternate_direction = true ", k == 1))//NL, cfg, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "the sweep-order input must parse")
+         if (allocated(error)) return
+         call validate_config(cfg, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "the sweep order was refused without a fold")
+         if (allocated(error)) return
+         cfg%ocean%bc%west = "periodic"
+         cfg%ocean%bc%east = "periodic"
+         cfg%ocean%bc%north = "tripolar_fold"
+         call validate_config(cfg, ierr=ierr)
+         call check(error, ierr /= OCEAN_STATUS_OK, "the sweep order was accepted under a fold")
+         if (allocated(error)) return
+      end do
+   end subroutine test_first_direction
 
    function fw_mass_ierr(vcoord, scheme, vmix_keys, forcing_keys, thermo_on, extra, bt_keys) result(ierr)
       !! `validate_config` verdict of an otherwise-valid `freshwater = 'mass'` input; every table

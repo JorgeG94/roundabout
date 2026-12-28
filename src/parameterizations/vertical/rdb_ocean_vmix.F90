@@ -2242,11 +2242,11 @@ contains
             ! Dry centre or fully isolated cell: leave unchanged.
             fld(i, j, k) = scratch(i, j, k)
          else
-            fld(i, j, k) = (w_c*scratch(i, j, k) &
-                            + w_e*scratch(i + 1, j, k) + w_w*scratch(i - 1, j, k) &
-                            + w_n*scratch(i, j + 1, k) + w_s_pt*scratch(i, j - 1, k) &
-                            + w_ne*scratch(i + 1, j + 1, k) + w_nw*scratch(i - 1, j + 1, k) &
-                            + w_se*scratch(i + 1, j - 1, k) + w_sw*scratch(i - 1, j - 1, k)) &
+            fld(i, j, k) = ((w_c*scratch(i, j, k) &
+                             + ((w_e*scratch(i + 1, j, k) + w_w*scratch(i - 1, j, k)) &
+                                + (w_n*scratch(i, j + 1, k) + w_s_pt*scratch(i, j - 1, k)))) &
+                            + ((w_ne*scratch(i + 1, j + 1, k) + w_sw*scratch(i - 1, j - 1, k)) &
+                               + (w_nw*scratch(i - 1, j + 1, k) + w_se*scratch(i + 1, j - 1, k)))) &
                            /wsum
          end if
       end do

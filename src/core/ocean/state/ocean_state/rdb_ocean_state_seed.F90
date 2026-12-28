@@ -1090,8 +1090,8 @@ contains
       end do
       do j = 1, ny + 1
          do i = 1, nx + 1
-            gcorn(i, j) = 0.25_wp*(gcell(i - 1, j - 1) + gcell(i, j - 1) &
-                                   + gcell(i - 1, j) + gcell(i, j))
+            gcorn(i, j) = 0.25_wp*((gcell(i - 1, j - 1) + gcell(i, j)) + &
+                                   (gcell(i, j - 1) + gcell(i - 1, j)))
          end do
       end do
 

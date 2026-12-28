@@ -807,8 +807,8 @@ contains
       ! tau_x already lives on the u-face (i,j); tau_y on v-faces is
       ! averaged from the four neighbours straddling this u-face.
       tx = tau_x(i, j)
-      ty = 0.25_wp*(tau_y(i - 1, j) + tau_y(i, j) + &
-                    tau_y(i - 1, j + 1) + tau_y(i, j + 1))
+      ty = 0.25_wp*((tau_y(i - 1, j) + tau_y(i, j + 1)) + &
+                    (tau_y(i, j) + tau_y(i - 1, j + 1)))
       ustar = sqrt(sqrt(tx*tx + ty*ty)/rho0)
    end function mle_face_ustar_x
 
@@ -824,8 +824,8 @@ contains
       ! tau_y already lives on the v-face (i,j); tau_x on u-faces is
       ! averaged from the four neighbours straddling this v-face.
       ty = tau_y(i, j)
-      tx = 0.25_wp*(tau_x(i, j - 1) + tau_x(i + 1, j - 1) + &
-                    tau_x(i, j) + tau_x(i + 1, j))
+      tx = 0.25_wp*((tau_x(i, j - 1) + tau_x(i + 1, j)) + &
+                    (tau_x(i + 1, j - 1) + tau_x(i, j)))
       ustar = sqrt(sqrt(tx*tx + ty*ty)/rho0)
    end function mle_face_ustar_y
 

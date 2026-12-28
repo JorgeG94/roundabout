@@ -449,9 +449,12 @@ ROWS = [
          "that shows up as excess En. Geometry-specific (the closed-basin twin of the minimised "
          "witness is calm, 0.89x) and NOT split- or grid-specific (an ssp_rk2 twin stays hot at "
          "3.32x, a Cartesian twin at 3.47x) -- vcoord (sigma or lagrangian) and every other axis "
-         "drop freely in leave-one-out.",
+         "drop freely in leave-one-out. In c035 the noise passes the CFL panic at step 17 or stays "
+         "just under it, on round-off alone: the same source (314fbb66, gfortran) reports ENERGY "
+         "with -ffp-contract=off and CRASH with -ffp-contract=fast.",
          "NOT TRACKED (found by this matrix's cliff geometry, 2026-10-06)",
-         expect=("ENERGY",), message=r"x the cliff PASS-population reference", scope="any",
+         expect=("ENERGY", "CRASH"),
+         message=r"x the cliff PASS-population reference|CFL > panic threshold", scope="any",
          # minimised 2026-10-06 from c026 (leave-one-out, every other axis at base): En(24)
          # 2.773e-2 = 3.56x EN_REF[cliff]; the same cell on the closed geometry 6.97e-3 = 0.89x
          witness={"vcoord": "sigma", "vmix_extra": "kappa_shear_vertex", "geometry": "cliff",
