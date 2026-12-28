@@ -13,6 +13,7 @@
 !! on the COMPONENT arrays `ice%tau_ocn_x` and `ice%tau_ocn_y`, never the aggregate.
 module test_ocean_ice_restart
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t
    use rdb_grid, only: hgrid_t
@@ -321,7 +322,8 @@ contains
       type(decomp_t) :: decomp
       type(ice_evp_params_t) :: par
       character(len=*), parameter :: FN = "test_ocean_ice_restart_rt.nc"
-      real(wp) :: t_read, ci_pre, ci_post
+      real(wp) :: ci_pre, ci_post
+      real(dp) :: t_read
       integer :: step_read, s
       logical :: ok
       real(wp), allocatable :: tau_x_a(:, :), tau_y_a(:, :)
@@ -384,7 +386,7 @@ contains
       allocate (tau_ocn_x_a, source=A%ice%tau_ocn_x)
       allocate (tau_ocn_y_a, source=A%ice%tau_ocn_y)
 
-      call ocean_state_restart_write(A, gA, decomp, FN, real(N_STEPS, wp)*DT, N_STEPS)
+      call ocean_state_restart_write(A, gA, decomp, FN, real(N_STEPS, dp)*DT, N_STEPS)
 
       ! State B: cold seed (same static IC as A, INCLUDING the ice patch
       ! — the patch itself is not restart-carried, matching the wetdry
@@ -570,7 +572,7 @@ contains
       type(ocean_surface_flux_t) :: sfA, sfB
       type(decomp_t) :: decomp
       character(len=*), parameter :: FN = "test_ocean_ice_restart_old.nc"
-      real(wp) :: t_read
+      real(dp) :: t_read
       integer :: step_read
       real(wp), allocatable :: tau_x0(:, :), tau_y0(:, :)
 
@@ -583,7 +585,7 @@ contains
       ! tau_ocn_x/y/valid stay at their init value (0/0/0.0), exactly what
       ! a resume from a checkpoint written before this PR existed would
       ! look like once read back through the new optional=.true. fields.
-      call ocean_state_restart_write(A, gA, decomp, FN, 0.0_wp, 0)
+      call ocean_state_restart_write(A, gA, decomp, FN, 0.0_dp, 0)
       call teardown_ice(A, sfA)
 
       ! B: host-only cold build (mirrors case 1 — enter_data must run
@@ -637,7 +639,7 @@ contains
       type(decomp_t) :: decomp
       type(ice_evp_params_t) :: par
       character(len=*), parameter :: FN = "test_ocean_ice_restart_off.nc"
-      real(wp) :: t_read
+      real(dp) :: t_read
       integer :: step_read, s
       logical :: ok
 
@@ -667,7 +669,7 @@ contains
          return
       end if
 
-      call ocean_state_restart_write(A, gA, decomp, FN, real(N_STEPS, wp)*DT, N_STEPS)
+      call ocean_state_restart_write(A, gA, decomp, FN, real(N_STEPS, dp)*DT, N_STEPS)
 
       call build_state_ice_cold(cfg, gB, B, dynamics=.false.)
       call ocean_state_restart_read(B, gB, decomp, FN, t_read, step_read)

@@ -23,6 +23,7 @@ module test_cice_evp_c
    use, intrinsic :: iso_fortran_env, only: int32, int64, error_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed, skip_test
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use lcg_deterministic, only: lcg_next, lcg_unit
    use rdb_ice_errors, only: ICE_ERR_DYN_VEL

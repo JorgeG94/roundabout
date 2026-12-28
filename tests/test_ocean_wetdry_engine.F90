@@ -20,6 +20,7 @@
 module test_ocean_wetdry_engine
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -219,7 +220,8 @@ contains
       real(wp), parameter :: F_ROT = 1.0e-4_wp
       real(wp), parameter :: U0 = 0.01_wp
       integer :: ierr, n, ic, jc
-      real(wp) :: t, um, vm, angle, exact
+      real(wp) :: um, vm, angle, exact
+      real(dp) :: t
 
       nml = replace_text(shoal_nml(), 'west = "wall"', 'west = "periodic"')
       nml = replace_text(nml, 'east = "wall"', 'east = "periodic"')
@@ -315,7 +317,8 @@ contains
       integer, parameter :: N_HEAT = 12
       real(wp), parameter :: DEPTH = 0.5_wp, Q = 200.0_wp
       integer :: ierr, n, ic, jc, idx
-      real(wp) :: t, warm, want
+      real(wp) :: warm, want
+      real(dp) :: t
 
       call read_config_from_toml_string(heated_flat_nml(scheme, extra)//tail, cfg, ierr=ierr)
       if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
@@ -423,7 +426,8 @@ contains
       integer :: ilo(NBANDS), ihi(NBANDS), jlo(NBANDS), jhi(NBANDS)
       integer :: w2d(NBANDS), d2w(NBANDS)
       real(wp), allocatable :: prev(:, :)
-      real(wp) :: t, vol, vol0, mind, mincol, col, emin, emax, dxy, drift
+      real(wp) :: vol, vol0, mind, mincol, col, emin, emax, dxy, drift
+      real(dp) :: t
       logical :: finite_ok
 
       call ensure_comm()

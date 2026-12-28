@@ -12,10 +12,11 @@ module rdb_ocean_diag_netcdf
     !! After `open_stream`, the diag manager emits a slice on every cadence-fire via the
     !! `emit_post_fire` pointer bound here.
    use, intrinsic :: iso_fortran_env, only: int32, real32
-   use netcdf, only: nf90_put_var, nf90_unlimited, nf90_global, nf90_sync, &
+   use netcdf, only: nf90_put_var, nf90_double, nf90_unlimited, nf90_global, nf90_sync, &
                      nf90_open, nf90_close, nf90_nowrite, nf90_noerr, nf90_inquire, &
                      nf90_inquire_dimension, nf90_max_name
    use pic_logger, only: logger => global_logger
+   use pic_types, only: dp
    use rdb_calendar, only: date_to_string
    use rdb_constants, only: wp
    use rdb_io_netcdf, only: nc_check, nc_create_file, nc_close, &
@@ -225,7 +226,7 @@ contains
                             nf90_unlimited, v%nc_time_dimid, ierr=local_ierr)
             if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
             call rdb_def_var_1d(diag%nc_stream%ncid, trim(time_dim_name), &
-                                v%nc_time_dimid, v%nc_time_varid, ierr=local_ierr)
+                                v%nc_time_dimid, v%nc_time_varid, xtype=nf90_double, ierr=local_ierr)
             if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
             call nc_put_att(diag%nc_stream%ncid, v%nc_time_varid, &
                             "units", "seconds since simulation start", ierr=local_ierr)
@@ -365,7 +366,7 @@ contains
       !! `open_stream`.
       class(*), intent(inout) :: diag
       integer, intent(in) :: ivar
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer :: n1, n2, n3, ti
 
       select type (d => diag)

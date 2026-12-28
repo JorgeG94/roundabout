@@ -24,6 +24,7 @@ module test_ocean_cavity_load
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_double, c_null_ptr, c_f_pointer
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t

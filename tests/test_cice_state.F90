@@ -13,6 +13,7 @@ module test_cice_state
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use lcg_deterministic, only: lcg_next, lcg_unit
    use rdb_grid, only: hgrid_t
@@ -721,7 +722,7 @@ contains
       type(decomp_t) :: d
       type(ocean_restart_metadata_t) :: meta
       character(len=*), parameter :: FN = "test_cice_state_restart.nc"
-      real(wp) :: t
+      real(dp) :: t
       integer :: ierr, step, osc, i, j, n, k, lun
       integer(int64) :: s
 
@@ -758,7 +759,7 @@ contains
       meta%nghost = NG
       open (newunit=lun, file=FN, status="replace")
       close (lun, status="delete")
-      call ocean_restart_write_local(FN, ra, d, meta, 3.5_wp, 7, 2, ierr)
+      call ocean_restart_write_local(FN, ra, d, meta, 3.5_dp, 7, 2, ierr)
       call check(error, ierr, 0, "write ok")
       if (allocated(error)) return
       call ocean_restart_read_local(FN, rb, d, meta, t, step, osc, ierr)

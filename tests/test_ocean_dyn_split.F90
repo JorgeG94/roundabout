@@ -23,6 +23,7 @@
 !!     driver run at the same dt should diverge.
 module test_ocean_dyn_split
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, GRAVITY, VCOORD_LAGRANGIAN
    use rdb_ocean_vcoord, only: ocean_vcoord_t
    use rdb_grid, only: hgrid_t
@@ -1092,7 +1093,8 @@ contains
       real(wp), parameter :: AMP = 0.3_wp
       real(wp), parameter :: PERIOD = 44712.0_wp
       real(wp), parameter :: PI = acos(-1.0_wp)
-      real(wp) :: c, dt_outer, t_curr, max_eta_td, max_eta_ref
+      real(wp) :: c, dt_outer, max_eta_td, max_eta_ref
+      real(dp) :: t_curr
       integer :: i, j, step
 
       checks: block

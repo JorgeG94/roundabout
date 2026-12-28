@@ -28,6 +28,7 @@ module test_ocean_cavity_freshwater
    !! Engine cases read through the production reducers. Inert on the host build.
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use pic_types, only: dp
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -1332,7 +1333,7 @@ contains
       !! so a gate that skipped it would never see a source at all.
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(in) :: cfg
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer, intent(out) :: ierr
       call engine_step(engine, DT, t, ierr=ierr)
       if (ierr /= OCEAN_STATUS_OK) return
@@ -1420,7 +1421,8 @@ contains
       type(config_t) :: cfg
       logical :: ok
       integer :: n, ierr
-      real(wp) :: t, m0, s0_, h0_
+      real(wp) :: m0, s0_, h0_
+      real(dp) :: t
       real(wp) :: mt_, st_, ht_, src_s, src_h, out_s, out_h, m_out, m_src
       real(wp) :: r_m, r_s, r_h, worst_m, worst_s, worst_h, vol_acc, sgn
 
@@ -1550,7 +1552,7 @@ contains
       type(config_t) :: c_a, c_b
       logical :: ok_a, ok_b
       integer :: n, ierr
-      real(wp) :: t
+      real(dp) :: t
       real(wp), allocatable :: h_a(:, :, :), h_b(:, :, :)
       real(wp), allocatable :: s_a(:, :, :), s_b(:, :, :)
 
@@ -1608,10 +1610,10 @@ contains
       if (allocated(error)) return
 
       gate: block
-         call advance(e_v, c_v, 0.0_wp, ierr)
+         call advance(e_v, c_v, 0.0_dp, ierr)
          call check(error, ierr == OCEAN_STATUS_OK, "virtual run steps")
          if (allocated(error)) exit gate
-         call advance(e_m, c_m, 0.0_wp, ierr)
+         call advance(e_m, c_m, 0.0_dp, ierr)
          call check(error, ierr == OCEAN_STATUS_OK, "mass run steps")
          if (allocated(error)) exit gate
 

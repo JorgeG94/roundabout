@@ -210,7 +210,7 @@ contains
             do i = 2, NX
                ii = ng + i
                jj = ng + j
-               call face_blend(h, ii - 1, jj, ii, jj, .true., tx(i, j), tau, drag)
+               call face_blend(h, ii - 1, jj, ii, jj, .true., real(tx(i, j), wp), tau, drag)
                worst = max(worst, abs(ss%tau_x(ii, jj) - tau))
                worst_wind = max(worst_wind, abs(ice%tau_a_x(ii, jj) - tx(i, j)))
                dragmax = max(dragmax, abs(drag))
@@ -220,7 +220,7 @@ contains
             do i = 1, NX
                ii = ng + i
                jj = ng + j
-               call face_blend(h, ii, jj - 1, ii, jj, .false., ty(i, j), tau, drag)
+               call face_blend(h, ii, jj - 1, ii, jj, .false., real(ty(i, j), wp), tau, drag)
                worst = max(worst, abs(ss%tau_y(ii, jj) - tau))
                worst_wind = max(worst_wind, abs(ice%tau_a_y(ii, jj) - ty(i, j)))
             end do

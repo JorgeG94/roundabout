@@ -23,6 +23,7 @@ module test_wombatlite_sink
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_wombatlite_types, only: wl_params_t, wl_params_default, ocean_wombatlite_t, WL_NTRACER, WL_NAME, WL_NO3, WL_PHY, &
@@ -1170,7 +1171,7 @@ contains
       logical, intent(out) :: ok
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       integer :: ierr, n
       logical, save :: comm_inited = .false.
 

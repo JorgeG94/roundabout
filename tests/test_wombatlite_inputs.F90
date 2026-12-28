@@ -23,6 +23,7 @@ module test_wombatlite_inputs
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan, ieee_negative_inf
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_wombatlite_types, only: ocean_wombatlite_t, WL_NO3, WL_DET, WL_DIC, WL_ALK, WL_PHY, WL_ZOO, WL_CACO3, &
@@ -100,7 +101,7 @@ contains
    subroutine test_co2_interp(error)
       !! Exact at every record, linear between, the end values outside with the out-of-range flag, one record.
       type(error_type), allocatable, intent(out) :: error
-      real(wp), parameter :: T(4) = [0.0_wp, 100.0_wp, 250.0_wp, 1000.0_wp]
+      real(dp), parameter :: T(4) = [0.0_dp, 100.0_dp, 250.0_dp, 1000.0_dp]
       real(wp), parameter :: V(4) = [2.8e-4_wp, 3.0e-4_wp, 3.6e-4_wp, 4.2e-4_wp]
       real(wp) :: x
       integer :: oor, k
@@ -110,19 +111,19 @@ contains
          call check(error, x == V(k) .and. oor == 0, "exact at a record (the end records included)")
          if (allocated(error)) return
       end do
-      call wl_co2_interp(4, T, V, 50.0_wp, x, oor)
+      call wl_co2_interp(4, T, V, 50.0_dp, x, oor)
       call check(error, abs(x - 2.9e-4_wp) <= 1.0e-18_wp .and. oor == 0, "mid-interval is the mean of the two records")
       if (allocated(error)) return
-      call wl_co2_interp(4, T, V, 175.0_wp, x, oor)
+      call wl_co2_interp(4, T, V, 175.0_dp, x, oor)
       call check(error, abs(x - (3.0e-4_wp + (75.0_wp/150.0_wp)*6.0e-5_wp)) <= 1.0e-18_wp, "linear in time (unequal spacing)")
       if (allocated(error)) return
-      call wl_co2_interp(4, T, V, -5.0_wp, x, oor)
+      call wl_co2_interp(4, T, V, -5.0_dp, x, oor)
       call check(error, x == V(1) .and. oor == -1, "before the table: the first value, flagged")
       if (allocated(error)) return
-      call wl_co2_interp(4, T, V, 1.0e6_wp, x, oor)
+      call wl_co2_interp(4, T, V, 1.0e6_dp, x, oor)
       call check(error, x == V(4) .and. oor == 1, "after the table: the last value, flagged")
       if (allocated(error)) return
-      call wl_co2_interp(1, T(1:1), V(1:1), 3.0_wp, x, oor)
+      call wl_co2_interp(1, T(1:1), V(1:1), 3.0_dp, x, oor)
       call check(error, x == V(1) .and. oor == 1, "a one-record table is held")
    end subroutine test_co2_interp
 
@@ -130,56 +131,56 @@ contains
       !! The CF axis -> seconds since `start_date` through the calendar: the length of February in a leap year, the
       !! century that is not a leap year, a mid-year stamp, other units, and the refusal of bad units or dates.
       type(error_type), allocatable, intent(out) :: error
-      real(wp) :: t(3)
+      real(dp) :: t(3)
       logical :: ok
 
       ! 1999-01-01, 2000-01-01, 2001-01-01 as "days since 1999-01-01": the year 2000 has 366 days.
-      call wl_co2_axis_seconds(3, [0.0_wp, 365.0_wp, 731.0_wp], "days since 1999-01-01", "2000-01-01", t, ok)
+      call wl_co2_axis_seconds(3, real([0.0_wp, 365.0_wp, 731.0_wp], dp), "days since 1999-01-01", "2000-01-01", t, ok)
       call check(error, ok .and. t(1) == -365.0_wp*86400.0_wp .and. t(2) == 0.0_wp .and. t(3) == 366.0_wp*86400.0_wp, &
                  "leap year 2000 has 366 days")
       if (allocated(error)) return
       ! 2000-02-29 and 2000-03-01 from a start on 2000-02-28 (units hours since 1950-01-01 00:00:00).
-      call wl_co2_axis_seconds(3, [(18320.0_wp)*24.0_wp, (18321.0_wp)*24.0_wp, (18322.0_wp)*24.0_wp], &
+      call wl_co2_axis_seconds(3, real([(18320.0_wp)*24.0_wp, (18321.0_wp)*24.0_wp, (18322.0_wp)*24.0_wp], dp), &
                                "hours since 1950-01-01 00:00:00", "2000-02-28", t, ok)
       call check(error, ok .and. t(1) == 0.0_wp .and. t(2) == 86400.0_wp .and. t(3) == 2.0_wp*86400.0_wp, &
                  "2000-02-28 -> 02-29 -> 03-01: one day each (29 February exists)")
       if (allocated(error)) return
       ! 1900 is not a leap year: 59 days after 1900-01-01 is 1900-03-01.
-      call wl_co2_axis_seconds(3, [58.0_wp, 59.0_wp, 60.0_wp], "days since 1900-01-01", "1900-03-01", t, ok)
+      call wl_co2_axis_seconds(3, real([58.0_wp, 59.0_wp, 60.0_wp], dp), "days since 1900-01-01", "1900-03-01", t, ok)
       call check(error, ok .and. t(1) == -86400.0_wp .and. t(2) == 0.0_wp .and. t(3) == 86400.0_wp, &
                  "1900 is not a leap year")
       if (allocated(error)) return
       ! A mid-year stamp (1 July) against a 1 January start in the same leap year: 182 days = 31+29+31+30+31+30.
-      call wl_co2_axis_seconds(3, [0.0_wp, 1.0_wp, 2.0_wp], "days since 2000-07-01", "2000-01-01", t, ok)
+      call wl_co2_axis_seconds(3, real([0.0_wp, 1.0_wp, 2.0_wp], dp), "days since 2000-07-01", "2000-01-01", t, ok)
       call check(error, ok .and. t(1) == 182.0_wp*86400.0_wp .and. t(2) == 183.0_wp*86400.0_wp, &
                  "a mid-year stamp lands 182 days after 1 January of a leap year")
       if (allocated(error)) return
-      call wl_co2_axis_seconds(3, [0.0_wp, 1.0_wp, 2.0_wp], "furlongs since 2000-07-01", "2000-01-01", t, ok)
+      call wl_co2_axis_seconds(3, real([0.0_wp, 1.0_wp, 2.0_wp], dp), "furlongs since 2000-07-01", "2000-01-01", t, ok)
       call check(error,.not. ok, "an unknown unit is refused")
       if (allocated(error)) return
-      call wl_co2_axis_seconds(3, [0.0_wp, 1.0_wp, 2.0_wp], "days since 2000-07-01", "2000-13-01", t, ok)
+      call wl_co2_axis_seconds(3, real([0.0_wp, 1.0_wp, 2.0_wp], dp), "days since 2000-07-01", "2000-13-01", t, ok)
       call check(error,.not. ok, "an impossible start date is refused")
    end subroutine test_co2_axis
 
    subroutine test_co2_span(error)
       !! The configure-time span check: inside, before the start, after the end, both, empty.
       type(error_type), allocatable, intent(out) :: error
-      real(wp), parameter :: T(3) = [-100.0_wp, 50.0_wp, 900.0_wp]
+      real(dp), parameter :: T(3) = [-100.0_dp, 50.0_dp, 900.0_dp]
       integer :: st
 
-      call wl_co2_span_check(3, T, 900.0_wp, st)
+      call wl_co2_span_check(3, T, 900.0_dp, st)
       call check(error, st == 0, "the span ends exactly on the last record: inside")
       if (allocated(error)) return
-      call wl_co2_span_check(3, T, 901.0_wp, st)
+      call wl_co2_span_check(3, T, 901.0_dp, st)
       call check(error, st == 1, "the run ends after the table")
       if (allocated(error)) return
-      call wl_co2_span_check(2, T(2:3), 800.0_wp, st)
+      call wl_co2_span_check(2, T(2:3), 800.0_dp, st)
       call check(error, st == -1, "the table starts after the start date")
       if (allocated(error)) return
-      call wl_co2_span_check(2, T(2:3), 1.0e5_wp, st)
+      call wl_co2_span_check(2, T(2:3), 1.0e5_dp, st)
       call check(error, st == 2, "both ends outside")
       if (allocated(error)) return
-      call wl_co2_span_check(0, T(1:0), 10.0_wp, st)
+      call wl_co2_span_check(0, T(1:0), 10.0_dp, st)
       call check(error, st == -2, "an empty table")
    end subroutine test_co2_span
 
@@ -585,7 +586,7 @@ contains
       call check(error, wl%ld_acc_lr(3, 3) == 2.0e-5_wp .and. wl%ld_acc_lr(1, 1) == 0.0_wp, &
                  "the window mean is the constant on owned cells only")
       if (allocated(error)) return
-      call ocean_wombatlite_step_inputs(grid, sf, wl, 1800.0_wp, 600.0_wp)
+      call ocean_wombatlite_step_inputs(grid, sf, wl, 1800.0_dp, 600.0_wp)
       !$acc update self(wl%ld_acc_lr)
       call check(error, wl%t_step_end == 2400.0_wp .and. wl%ld_n_acc == 3.0_wp, "the step input call stamps the time and folds")
       if (allocated(error)) return
@@ -1136,7 +1137,7 @@ contains
       if (allocated(error)) return
       call check(error, abs(wl%co2_v(2) - 380.0e-6_wp) <= 1.0e-18_wp, "ppm scaled to mol mol-1")
       if (allocated(error)) return
-      call wl_co2_interp(3, wl%co2_t, wl%co2_v, 0.0_wp, x, oor)
+      call wl_co2_interp(3, wl%co2_t, wl%co2_v, 0.0_dp, x, oor)
       call check(error, oor == 0 .and. abs(x - (370.0e-6_wp + (184.0_wp/366.0_wp)*10.0e-6_wp)) <= 1.0e-15_wp, &
                  "linear in absolute time across the records on the start date")
       if (allocated(error)) return
@@ -1457,7 +1458,8 @@ contains
          !! The largest `|vf_restore|` over the owned cells seen at any source call (0 when it is never exported).
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: t, sdic, sabs, dsum
+      real(wp) :: sdic, sabs, dsum
+      real(dp) :: t
       integer :: ierr, n, nprev, ng, nx, ny, i, j, k
       logical, save :: comm_inited = .false.
 
@@ -1790,7 +1792,8 @@ contains
       type(hgrid_t) :: grid
       type(ocean_data_input_t) :: reader
       type(ocean_wombatlite_t) :: wl, wl2
-      real(wp) :: v(NX, NY, 12), t_axis(12), t1, t2, want, f1, f2
+      real(wp) :: v(NX, NY, 12), t_axis(12), want, f1, f2
+      real(dp) :: t1, t2
       real(wp), allocatable :: wet(:, :), openw(:, :)
       logical :: nanm(NX, NY)
       integer :: i, j, m, ierr
@@ -1948,7 +1951,7 @@ contains
       logical, intent(out) :: ok
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       integer :: ierr, n, nprev, ng, nx, ny, i, j, k
       logical, save :: comm_inited = .false.
 

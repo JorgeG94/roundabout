@@ -9,6 +9,7 @@ module rdb_restart_schedule
    !! boundary. The window's transport and carry are not in the restart file, and draining a
    !! partial window early changes the trajectory, so writing mid-window would make the answer
    !! depend on `restart_interval`.
+   use pic_types, only: dp
    use rdb_config, only: config_t
    use rdb_constants, only: wp
    use rdb_io_netcdf, only: output_rank_filename
@@ -28,7 +29,7 @@ module rdb_restart_schedule
          !! A restart interval was configured (`cfg%restart_interval > 0`).
       real(wp) :: interval = 0.0_wp
          !! Simulated seconds between restarts.
-      real(wp) :: next_time = 0.0_wp
+      real(dp) :: next_time = 0.0_dp
          !! Simulation time at which the next restart is due (s).
       character(len=:), allocatable :: filename
          !! This rank's restart file, `<output_dir>/restart_rank_NNNNNN.nc`.

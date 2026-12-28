@@ -26,7 +26,8 @@ module rdb_ocean_tides
    !! time-growing constituent phase is reduced with `modulo(., 2 pi)` first, so `eta_eq` does
    !! not depend on a cell's vector position, the tile width or the model time.
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp, TWO_PI
+   use pic_types, only: dp
+   use rdb_constants, only: wp, TWO_PI_DP
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
    use rdb_ocean_tide_astro, only: TIDE_SPECIES, TIDE_AMP, TIDE_LOVE, &
@@ -94,7 +95,7 @@ module rdb_ocean_tides
          !! Scalar SAL factor beta (~0.085-0.12).
 
       ! ---- Time tracker ----
-      real(wp) :: t_epoch = 0.0_wp
+      real(dp) :: t_epoch = 0.0_dp
          !! Seconds from ref_date to the model's t=0 (v1: 0).
    contains
       procedure, non_overridable :: init => ocean_tides_init
@@ -142,7 +143,7 @@ contains
       class(ocean_tides_t), intent(inout) :: this
       integer, intent(in) :: nconst
       integer, intent(in) :: cat_idx(nconst)
-      real(wp), intent(in) :: dref, dnodal
+      real(dp), intent(in) :: dref, dnodal
       logical, intent(in) :: add_nodal
       integer, intent(in) :: nx, ny
       real(wp) :: v_all(TIDES_CATALOG_SIZE)
@@ -218,8 +219,9 @@ contains
       !! `nconst` amplitude scalars and pushes them to the device, then a `do concurrent` fills
       !! `eta_eq`.  Held static across the inner barotropic substep loop.
       type(ocean_tides_t), intent(inout) :: this
-      real(wp), intent(in) :: t
-      real(wp) :: now, ang, pre
+      real(dp), intent(in) :: t
+      real(dp) :: now, ang
+      real(wp) :: pre
       integer :: c, nx, ny
 
       now = t + this%t_epoch
@@ -229,9 +231,9 @@ contains
          ! `ang` grows with model time: reduce to [0, 2 pi) before the position-independent trig
          ! (valid to 1.6e6 rad; M2 reaches that in ~120 model years).  `modulo` of a deterministic
          ! host scalar, so every rank gets the same value.
-         ang = modulo(ang, TWO_PI)
-         this%amp_cos(c) = pre*safe_cos(ang)
-         this%amp_sin(c) = pre*safe_sin(ang)
+         ang = modulo(ang, TWO_PI_DP)
+         this%amp_cos(c) = pre*safe_cos(real(ang, wp))
+         this%amp_sin(c) = pre*safe_sin(real(ang, wp))
       end do
       !$acc update device(this%amp_cos, this%amp_sin)
 

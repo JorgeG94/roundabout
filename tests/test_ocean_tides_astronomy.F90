@@ -6,6 +6,7 @@
 !! the module and cross-checked in `tools/prototype/tide_astro.py`.
 module test_ocean_tides_astronomy
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_ocean_tide_astro, only: gregorian_day_number, days_since_1900, &
                                    mean_longitudes, equilibrium_arguments, &
@@ -16,7 +17,7 @@ module test_ocean_tides_astronomy
 
    public :: collect_ocean_tides_astronomy_tests
 
-   real(wp), parameter :: TOL_DEG = 1.0e-5_wp
+   real(dp), parameter :: TOL_DEG = 1.0e-5_dp
    real(wp), parameter :: TOL_F = 1.0e-6_wp
 
 contains
@@ -44,51 +45,51 @@ contains
 
    subroutine test_day_number(error)
       type(error_type), allocatable, intent(out) :: error
-      call check(error, days_since_1900(1900, 1, 1), 0.0_wp, thr=1.0e-12_wp)
+      call check(error, days_since_1900(1900, 1, 1), 0.0_dp, thr=1.0e-12_dp)
       if (allocated(error)) return
       ! 100 yrs x 365 + 24 leap days (1900 is NOT a leap year) = 36524.
-      call check(error, days_since_1900(2000, 1, 1), 36524.0_wp, thr=1.0e-9_wp)
+      call check(error, days_since_1900(2000, 1, 1), 36524.0_dp, thr=1.0e-9_dp)
       if (allocated(error)) return
       ! One ordinary day forward.
-      call check(error, days_since_1900(1900, 1, 2), 1.0_wp, thr=1.0e-12_wp)
+      call check(error, days_since_1900(1900, 1, 2), 1.0_dp, thr=1.0e-12_dp)
       if (allocated(error)) return
       ! Known JDN: 2000-01-01 (proleptic Gregorian) = 2451545.
-      call check(error, real(gregorian_day_number(2000, 1, 1), wp), &
-                 2451545.0_wp, thr=1.0e-6_wp)
+      call check(error, real(gregorian_day_number(2000, 1, 1), dp), &
+                 2451545.0_dp, thr=1.0e-6_dp)
    end subroutine test_day_number
 
    subroutine test_mean_long_1900(error)
       type(error_type), allocatable, intent(out) :: error
-      real(wp) :: s, h, p, n
-      call mean_longitudes(0.0_wp, s, h, p, n)
-      call check(error, s, 277.0248_wp, thr=TOL_DEG)
+      real(dp) :: s, h, p, n
+      call mean_longitudes(0.0_dp, s, h, p, n)
+      call check(error, s, 277.0248_dp, thr=TOL_DEG)
       if (allocated(error)) return
-      call check(error, h, 280.1895_wp, thr=TOL_DEG)
+      call check(error, h, 280.1895_dp, thr=TOL_DEG)
       if (allocated(error)) return
-      call check(error, p, 334.3853_wp, thr=TOL_DEG)
+      call check(error, p, 334.3853_dp, thr=TOL_DEG)
       if (allocated(error)) return
-      call check(error, n, 259.1568_wp, thr=TOL_DEG)
+      call check(error, n, 259.1568_dp, thr=TOL_DEG)
    end subroutine test_mean_long_1900
 
    subroutine test_mean_long_2000(error)
       type(error_type), allocatable, intent(out) :: error
-      real(wp) :: s, h, p, n
+      real(dp) :: s, h, p, n
       ! D = 36524.  N raw is ≈ -1674.93°; the module folds to [0,360) so we
       ! assert the canonical residue directly (no bare-mod sign trap).
-      call mean_longitudes(36524.0_wp, s, h, p, n)
-      call check(error, s, 211.740103_wp, thr=1.0e-4_wp)
+      call mean_longitudes(36524.0_dp, s, h, p, n)
+      call check(error, s, 211.740103_dp, thr=1.0e-4_dp)
       if (allocated(error)) return
-      call check(error, h, 279.973056_wp, thr=1.0e-4_wp)
+      call check(error, h, 279.973056_dp, thr=1.0e-4_dp)
       if (allocated(error)) return
-      call check(error, p, 83.297596_wp, thr=1.0e-4_wp)
+      call check(error, p, 83.297596_dp, thr=1.0e-4_dp)
       if (allocated(error)) return
-      call check(error, n, 125.069854_wp, thr=1.0e-4_wp)
+      call check(error, n, 125.069854_dp, thr=1.0e-4_dp)
    end subroutine test_mean_long_2000
 
    subroutine test_v_1900(error)
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: v(TIDES_CATALOG_SIZE)
-      call equilibrium_arguments(0.0_wp, v)
+      call equilibrium_arguments(0.0_dp, v)
       call check(error, vdeg(v(1)), 6.32940_wp, thr=1.0e-4_wp)
       if (allocated(error)) return   ! M2
       call check(error, vdeg(v(2)), 0.0_wp, thr=1.0e-6_wp)
@@ -115,9 +116,10 @@ contains
       !! subtracting the longitude combination and reading the residual.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: v(TIDES_CATALOG_SIZE)
-      real(wp) :: s, h, p, n, srad, hrad, prad
-      call equilibrium_arguments(0.0_wp, v)
-      call mean_longitudes(0.0_wp, s, h, p, n)
+      real(wp) :: srad, hrad, prad
+      real(dp) :: s, h, p, n
+      call equilibrium_arguments(0.0_dp, v)
+      call mean_longitudes(0.0_dp, s, h, p, n)
       srad = s*TIDE_DEG2RAD
       hrad = h*TIDE_DEG2RAD
       prad = p*TIDE_DEG2RAD
@@ -133,7 +135,7 @@ contains
    subroutine test_nodal_m2(error)
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: f(TIDES_CATALOG_SIZE), u(TIDES_CATALOG_SIZE)
-      call nodal_fu(0.0_wp, .true., f, u)
+      call nodal_fu(0.0_dp, .true., f, u)
       ! M2 golden: f=1.00696051, u=+3.59975196e-2 rad (+2.06250595 deg).
       call check(error, f(1), 1.00696051_wp, thr=TOL_F)
       if (allocated(error)) return
@@ -155,7 +157,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: f(TIDES_CATALOG_SIZE), u(TIDES_CATALOG_SIZE)
       integer :: c
-      call nodal_fu(0.0_wp, .false., f, u)
+      call nodal_fu(0.0_dp, .false., f, u)
       do c = 1, TIDES_CATALOG_SIZE
          call check(error, f(c), 1.0_wp, thr=1.0e-12_wp)
          if (allocated(error)) return

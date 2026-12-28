@@ -24,6 +24,7 @@ module test_sis2_cavity
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -197,7 +198,7 @@ contains
       character(len=*), intent(in) :: nml
       logical, intent(out) :: ok
       character(len=*), intent(in), optional :: restart_file
-      real(wp), intent(out), optional :: t0
+      real(dp), intent(out), optional :: t0
       integer, intent(out), optional :: step0
       integer, intent(out), optional :: setup_status
          !! Status of `engine_setup`; -1 when the input was refused before it.
@@ -244,7 +245,7 @@ contains
    subroutine advance(engine, cfg, t, nsteps, ok)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       integer, intent(in) :: nsteps
       logical, intent(out) :: ok
       integer :: n, ierr
@@ -544,7 +545,8 @@ contains
       character(len=*), intent(in) :: dyn
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, vf0, vo0, vf, vo, speed, tau_a_max, dmax, expect, a_u
+      real(wp) :: vf0, vo0, vf, vo, speed, tau_a_max, dmax, expect, a_u
+      real(dp) :: t
       integer :: cells, i, j, ng
       logical :: ok
 
@@ -668,7 +670,8 @@ contains
       integer, parameter :: NSTEPS = 100
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, h0, s0, v0, w0, h1, s1, v1, w1, frazil, carried
+      real(wp) :: h0, s0, v0, w0, h1, s1, v1, w1, frazil, carried
+      real(dp) :: t
       real(wp) :: ice_h, ice_s, shelf_h, shelf_s, ap_ice_h, ap_ice_s, ap_shelf_h, ap_shelf_s
       real(wp) :: froze, melted, res_h, res_s, res_w, scl_h, scl_s, w, m_cell
       integer :: n, i, j, is, ie, js, je
@@ -836,7 +839,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, raw_snow, raw_sw, open_snow, open_sw
+      real(wp) :: raw_snow, raw_sw, open_snow, open_sw
+      real(dp) :: t
       real(wp), allocatable :: tsfc(:, :, :)
       integer :: i, j, ng, nbad, ntsfc
       logical :: ok
@@ -910,7 +914,8 @@ contains
       character(len=*), intent(in) :: ice_keys
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, t_f, t_cov, melt_max, heat_min, vice_open, booked
+      real(wp) :: t_f, t_cov, melt_max, heat_min, vice_open, booked
+      real(dp) :: t
       integer :: i, j, ng, nz
       logical :: ok
 
@@ -1050,7 +1055,7 @@ contains
       type(snapshot_t), intent(inout) :: s_file, s_end
       type(ocean_engine_t), target :: ea
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       integer :: ierr, k
       logical :: ok
 
@@ -1089,7 +1094,7 @@ contains
       type(snapshot_t), intent(inout) :: s_file, s_end
       type(ocean_engine_t), target :: eb
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       integer :: step
       logical :: ok
 
@@ -1167,7 +1172,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
-      real(wp) :: t
+      real(dp) :: t
       integer :: step, ierr, stat, ic, jc
       logical :: ok
 
@@ -1182,7 +1187,7 @@ contains
          ea%state%ice%part_size(ic, jc, 1) = 0.5_wp
          ea%state%ice%m_ice(ic, jc, 1) = 50.0_wp
          !$acc update device(ea%state%ice%part_size, ea%state%ice%m_ice)
-         call ocean_state_restart_write(ea%state, ea%grid, ea%decomp, checkpoint_name(""), 0.0_wp, 0, ierr=ierr)
+         call ocean_state_restart_write(ea%state, ea%grid, ea%decomp, checkpoint_name(""), 0.0_dp, 0, ierr=ierr)
          call check(error, ierr == OCEAN_STATUS_OK, "checkpoint written")
       end if
       call finish_engine(ea)

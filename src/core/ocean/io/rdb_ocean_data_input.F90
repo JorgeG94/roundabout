@@ -31,6 +31,7 @@ module rdb_ocean_data_input
    use pic_ascii, only: to_lower
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_calendar, only: date_t, parse_date, parse_time_units, seconds_to_date, calendar_noleap_clim365_time, &
                            date_to_seconds_since, date_to_string, calendar_ryf_wrap_time, calendar_clim365_time, &
                            calendar_name_is_implemented, CLIM365_YEAR_SECONDS
@@ -38,7 +39,7 @@ module rdb_ocean_data_input
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t
-   use rdb_io_netcdf, only: nc_check, nc_open_read, nc_close, nc_get_var_1d, &
+   use rdb_io_netcdf, only: nc_check, nc_open_read, nc_close, nc_get_time_axis, &
                             nc_get_var_slab_3d, nc_get_att_text
    use rdb_mem_report, only: arr_bytes
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
@@ -112,8 +113,8 @@ module rdb_ocean_data_input
 
       real(wp) :: scale = 1.0_wp
       real(wp) :: add_offset = 0.0_wp
-      real(wp) :: t_offset = 0.0_wp
-      real(wp) :: cycle_period = 0.0_wp
+      real(dp) :: t_offset = 0.0_dp
+      real(dp) :: cycle_period = 0.0_dp
 
       logical :: hold = .false.
          !! When `.true.`, `data_input_refresh_brackets` forces `w = 0` right after the bracket
@@ -123,7 +124,7 @@ module rdb_ocean_data_input
          !! by the consumer).
 
       integer :: nt = 0
-      real(wp), allocatable :: t_axis(:)
+      real(dp), allocatable :: t_axis(:)
          !! File time axis, converted to seconds (scale + t_offset NOT applied here; t_offset is
          !! applied to the QUERY time, see `data_input_refresh_brackets`).
 
@@ -135,7 +136,7 @@ module rdb_ocean_data_input
          !! Currently-loaded file record indices (1-based); -1 = nothing loaded yet.
       real(wp) :: w = 0.0_wp
          !! Current blend weight: `f = (1-w)*f0 + w*f1`.
-      real(wp) :: t_last = -huge(1.0_wp)
+      real(dp) :: t_last = -huge(1.0_dp)
          !! Model time `update_all` most recently refreshed this field at; `update_2d/_3d` asserts
          !! the caller's `t` matches.  Ignored for `DATA_TIME_STATIC`.
       integer :: nreads = 0
@@ -159,7 +160,7 @@ module rdb_ocean_data_input
          !! (then ordinary) CYCLIC bracket search; `time_mode`/`cycle_period` are set to
          !! `DATA_TIME_CYCLIC`/the RYF period at registration, so the window's wrap seam
          !! interpolates through the same machinery as a plain climatology.
-      real(wp) :: ryf_start_t = 0.0_wp
+      real(dp) :: ryf_start_t = 0.0_dp
       logical :: clim_cal = .false.
          !! Calendar-year cyclic mode (`clim_start_date` given at registration): the query time is
          !! mapped through `calendar_clim365_time` against `clim_epoch` before the cyclic search.
@@ -196,14 +197,14 @@ contains
       !! the caller applies `t_offset`/`t_scale`).  `nt == 1` is degenerate: always returns
       !! `n0 = n1 = 1`, `w = 0`, never out of range.
       integer, intent(in) :: nt, mode
-      real(wp), intent(in) :: t_axis(nt)
-      real(wp), intent(in) :: cycle_period, t
+      real(dp), intent(in) :: t_axis(nt)
+      real(dp), intent(in) :: cycle_period, t
       integer, intent(out) :: n0, n1
       real(wp), intent(out) :: w
       logical, intent(out) :: out_of_range
 
       integer :: k
-      real(wp) :: t_eff, gap
+      real(dp) :: t_eff, gap
 
       out_of_range = .false.
 
@@ -274,7 +275,7 @@ contains
       !! calendar, no reference date).  `ok = .false.` for an unrecognised leading word; the
       !! caller decides the fallback.
       character(len=*), intent(in) :: units
-      real(wp), intent(out) :: scale
+      real(dp), intent(out) :: scale
       logical, intent(out) :: ok
 
       character(len=:), allocatable :: u
@@ -282,15 +283,15 @@ contains
       u = to_lower(adjustl(units))
       ok = .true.
       if (index(u, "second") == 1 .or. index(u, "sec") == 1) then
-         scale = 1.0_wp
+         scale = 1.0_dp
       else if (index(u, "minute") == 1 .or. index(u, "min") == 1) then
-         scale = 60.0_wp
+         scale = 60.0_dp
       else if (index(u, "hour") == 1) then
-         scale = 3600.0_wp
+         scale = 3600.0_dp
       else if (index(u, "day") == 1) then
-         scale = 86400.0_wp
+         scale = 86400.0_dp
       else
-         scale = 1.0_wp
+         scale = 1.0_dp
          ok = .false.
       end if
    end subroutine data_input_time_scale_from_units
@@ -351,10 +352,10 @@ contains
    pure subroutine data_input_axis_append(axis, n, new_vals, nnew)
       !! Grow the concatenated multi-file time axis by one file's records (already absolute
       !! seconds since `start_date`).  Uses automatic reallocation on assignment, legal in `pure`.
-      real(wp), allocatable, intent(inout) :: axis(:)
+      real(dp), allocatable, intent(inout) :: axis(:)
       integer, intent(inout) :: n
       integer, intent(in) :: nnew
-      real(wp), intent(in) :: new_vals(nnew)
+      real(dp), intent(in) :: new_vals(nnew)
       if (.not. allocated(axis)) then
          axis = new_vals
       else
@@ -582,7 +583,8 @@ contains
       integer, intent(in) :: dest_n1, dest_n2, dest_i0, dest_j0
       integer, intent(out) :: id
       character(len=*), intent(in), optional :: time_mode
-      real(wp), intent(in), optional :: cycle_period, t_offset, t_scale, scale, add_offset
+      real(dp), intent(in), optional :: cycle_period, t_offset, t_scale
+      real(wp), intent(in), optional :: scale, add_offset
       integer, intent(in), optional :: oor
       integer, intent(in), optional :: nx_extra, ny_extra
       character(len=*), intent(in), optional :: clim_start_date
@@ -631,7 +633,8 @@ contains
       integer, intent(in) :: nz_src, dest_n1, dest_n2, dest_n3, dest_i0, dest_j0
       integer, intent(out) :: id
       character(len=*), intent(in), optional :: time_mode
-      real(wp), intent(in), optional :: cycle_period, t_offset, t_scale, scale, add_offset
+      real(dp), intent(in), optional :: cycle_period, t_offset, t_scale
+      real(wp), intent(in), optional :: scale, add_offset
       integer, intent(in), optional :: oor
       integer, intent(out), optional :: ierr
 
@@ -659,7 +662,8 @@ contains
       integer, intent(in) :: edge, dest_n1, dest_n2
       integer, intent(out) :: id
       character(len=*), intent(in), optional :: time_mode
-      real(wp), intent(in), optional :: cycle_period, t_offset, t_scale, scale, add_offset
+      real(dp), intent(in), optional :: cycle_period, t_offset, t_scale
+      real(wp), intent(in), optional :: scale, add_offset
       integer, intent(in), optional :: oor
       logical, intent(in), optional :: whole_line
       character(len=*), intent(in), optional :: start_date
@@ -689,7 +693,8 @@ contains
       integer, intent(in) :: edge, nz_src, dest_n1, dest_n2, dest_n3
       integer, intent(out) :: id
       character(len=*), intent(in), optional :: time_mode
-      real(wp), intent(in), optional :: cycle_period, t_offset, t_scale, scale, add_offset
+      real(dp), intent(in), optional :: cycle_period, t_offset, t_scale
+      real(wp), intent(in), optional :: scale, add_offset
       integer, intent(in), optional :: oor
       logical, intent(in), optional :: whole_line
       character(len=*), intent(in), optional :: start_date
@@ -758,7 +763,8 @@ contains
       character(len=*), intent(in), optional :: time_mode
       character(len=*), intent(in), optional :: ryf_start_date
       real(wp), intent(in), optional :: ryf_period_days
-      real(wp), intent(in), optional :: scale, add_offset, t_offset
+      real(dp), intent(in), optional :: t_offset
+      real(wp), intent(in), optional :: scale, add_offset
       integer, intent(in), optional :: win_i0, win_j0, win_nx, win_ny
       logical, intent(in), optional :: hold, quiet_clamp
       integer, intent(out), optional :: ierr
@@ -767,10 +773,10 @@ contains
       integer :: nfiles, ifile, ncid, varid, var_ndims
       integer :: var_dimids(4)
       integer :: d1, d2, dt, tvarid, tdimid, status, local_ierr, k, cum, oor_code
-      real(wp) :: t_scale_eff, ryf_start_t, rec_spacing
+      real(dp) :: t_scale_eff, ryf_start_t, rec_spacing
       character(len=:), allocatable :: units_str
       logical :: units_ok, date_ok, is_ryf
-      real(wp), allocatable :: raw_axis(:), abs_axis(:)
+      real(dp), allocatable :: raw_axis(:), abs_axis(:)
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
 
@@ -965,7 +971,7 @@ contains
 
             if (allocated(raw_axis)) deallocate (raw_axis)
             allocate (raw_axis(dt))
-            call nc_get_var_1d(ncid, tvarid, raw_axis)
+            call nc_get_time_axis(ncid, tvarid, raw_axis)
 
             if (allocated(abs_axis)) deallocate (abs_axis)
             allocate (abs_axis(dt))
@@ -1016,7 +1022,7 @@ contains
             fld%ryf_enabled = .true.
             fld%ryf_start_t = ryf_start_t
             fld%time_mode = DATA_TIME_CYCLIC
-            fld%cycle_period = ryf_period_days*86400.0_wp
+            fld%cycle_period = real(ryf_period_days, dp)*86400.0_dp
          else
             fld%time_mode = DATA_TIME_LINEAR
             fld%cycle_period = 0.0_wp
@@ -1099,7 +1105,8 @@ contains
       integer, intent(in) :: i0, j0, nx, ny, nz
       integer, intent(in) :: dest_i0, dest_j0, dest_n1, dest_n2, dest_n3
       character(len=*), intent(in), optional :: time_mode
-      real(wp), intent(in), optional :: cycle_period, t_offset, t_scale, scale, add_offset
+      real(dp), intent(in), optional :: cycle_period, t_offset, t_scale
+      real(wp), intent(in), optional :: scale, add_offset
       integer, intent(in), optional :: oor
       integer, intent(out) :: id
       integer, intent(in), optional :: edge
@@ -1124,14 +1131,14 @@ contains
       integer :: expect_nd, d1, d2, dz, dt, nt
       character(len=:), allocatable :: units_str
       logical :: units_ok
-      real(wp) :: t_scale_eff
+      real(dp) :: t_scale_eff
       integer :: k
       integer :: local_ierr
       logical :: clim_ok
-      real(wp) :: t_lo, t_hi
+      real(dp) :: t_lo, t_hi
       type(date_t) :: clim_epoch, file_epoch
       logical :: clim_axis_mode, have_epoch, noleap, cal_ok, dated
-      real(wp) :: t_map
+      real(dp) :: t_map
       integer :: shift
       character(len=:), allocatable :: cal_str, bad_msg
 
@@ -1342,7 +1349,7 @@ contains
          end if
 
          allocate (fld%t_axis(nt))
-         call nc_get_var_1d(ncid, tvarid, fld%t_axis)
+         call nc_get_time_axis(ncid, tvarid, fld%t_axis)
 
          clim_chk: block
             t_scale_eff = 1.0_wp
@@ -1521,7 +1528,7 @@ contains
       !! a new slab to the device only when the bracket advances).  No-op when `nfields == 0`.
       !! Writes into NO consumer array (see module docstring); call `update_2d/_3d` for that.
       class(ocean_data_input_t), intent(inout) :: this
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer :: i
       if (this%nfields == 0) return
       do i = 1, this%nfields
@@ -1533,9 +1540,10 @@ contains
       !! Host-side registry walk (outer shim) for field `id`.
       class(ocean_data_input_t), intent(inout) :: this
       integer, intent(in) :: id
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer :: n0, n1
-      real(wp) :: w, t_query, t_eff
+      real(dp) :: t_query, t_eff
+      real(wp) :: w
       logical :: oor
 
       associate (fld => this%fields(id))
@@ -1721,7 +1729,7 @@ contains
       !! `DATA_TIME_STATIC` fields.
       class(ocean_data_input_t), intent(in) :: this
       integer, intent(in) :: id, n1, n2
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       real(wp), intent(inout) :: dest(n1, n2)
 
       call check_registered(this, id, is_3d=.false., n1=n1, n2=n2)
@@ -1736,7 +1744,7 @@ contains
       !! 3-D twin of `update_2d`.
       class(ocean_data_input_t), intent(in) :: this
       integer, intent(in) :: id, n1, n2, n3
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       real(wp), intent(inout) :: dest(n1, n2, n3)
 
       call check_registered(this, id, is_3d=.true., n1=n1, n2=n2, n3=n3)
@@ -1889,7 +1897,7 @@ contains
       !! would silently blend a stale bracket.
       class(ocean_data_input_t), intent(in) :: this
       integer, intent(in) :: id
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       if (this%fields(id)%time_mode == DATA_TIME_STATIC) return
       if (t /= this%fields(id)%t_last) then
          call logger%error("ocean_data_input: field id "//to_string(id)// &

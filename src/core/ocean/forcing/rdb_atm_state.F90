@@ -24,6 +24,7 @@ module rdb_atm_state
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_calendar, only: date_t, parse_date, seconds_to_date, gregorian_day_number, &
                            calendar_ryf_start_slip, date_to_string
    use rdb_config, only: config_t
@@ -335,7 +336,8 @@ contains
       integer :: win_j0_flux, nsy_flux
       real(wp), allocatable :: lon_c(:), lat_c(:), lon_bnds(:, :), lat_bnds(:, :)
       real(wp), allocatable :: lon_e(:), lat_e(:)
-      real(wp) :: sw_offset_eff, wlen_cfg
+      real(dp) :: sw_offset_eff
+      real(wp) :: wlen_cfg
       logical :: epoch_ok
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
@@ -642,7 +644,7 @@ contains
       !! period of about a year; not refused, because a run may shift its forcing on purpose.
       type(date_t), intent(in) :: epoch
       logical, intent(in) :: ryf_enabled
-      real(wp), intent(in) :: ryf_start_t
+      real(dp), intent(in) :: ryf_start_t
          !! Start of the repeated year, seconds since `epoch`.
       real(wp), intent(in) :: period_days
       type(date_t) :: forcing_date
@@ -650,7 +652,7 @@ contains
       integer :: slip
 
       if (.not. ryf_enabled .or. abs(period_days - 365.0_wp) > 1.5_wp) return
-      call calendar_ryf_start_slip(epoch, ryf_start_t, period_days*86400.0_wp, forcing_date, slip)
+      call calendar_ryf_start_slip(epoch, ryf_start_t, real(period_days, dp)*86400.0_dp, forcing_date, slip)
       if (slip == 0) return
       model_str = date_to_string(epoch)
       forcing_str = date_to_string(forcing_date)
@@ -672,7 +674,7 @@ contains
       real(wp), intent(in) :: sw_offset_s
       integer, intent(out), optional :: ierr
 
-      real(wp) :: spacing, sod0, phase, r
+      real(dp) :: spacing, sod0, phase, r
       integer :: k, nt
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
@@ -760,7 +762,7 @@ contains
       real(wp), intent(in) :: ryf_period_days
       integer, intent(out) :: id
       logical, intent(in), optional :: hold, quiet_clamp
-      real(wp), intent(in), optional :: t_offset
+      real(dp), intent(in), optional :: t_offset
       integer, intent(out), optional :: ierr
 
       character(len=:), allocatable :: files(:)
@@ -863,7 +865,8 @@ contains
       class(atm_state_t), intent(inout) :: this
       type(ocean_data_input_t), intent(in) :: reader
       type(ocean_metrics_t), intent(in) :: metrics
-      real(wp), intent(in) :: t, dt
+      real(dp), intent(in) :: t
+      real(wp), intent(in) :: dt
       real(wp), intent(in), optional :: win_shift, win_len
       real(wp) :: shift, wlen
 
@@ -982,7 +985,8 @@ contains
       class(atm_state_t), intent(inout) :: this
       type(ocean_data_input_t), intent(in) :: reader
       type(ocean_metrics_t), intent(in) :: metrics
-      real(wp), intent(in) :: t, shift, wlen
+      real(dp), intent(in) :: t
+      real(wp), intent(in) :: shift, wlen
       real(wp), intent(inout) :: rsds_out(this%nx_total, this%ny_total)
          !! Receives the shortwave over the window (`this%rsds`, or `this%rsds_step`
          !! for the single-step window).  Only this array is written among the
@@ -990,7 +994,7 @@ contains
 
       type(date_t) :: d
       real(wp), parameter :: TOL_S = ATM_SW_TOL_S
-      real(wp) :: sod, sod_a, sod_a0, r, rb, t_off, t_rec, t_rec_e, t_cur, sod_edge
+      real(dp) :: sod, sod_a, sod_a0, r, rb, t_off, t_rec, t_rec_e, t_cur, sod_edge
       real(wp) :: hour_frac_rec, hour_frac_mid, hour_frac_e
       real(wp) :: decl_mid, eqtime_mid, decl_e, eqtime_e, decl_unused, eqtime_unused
       integer :: rel
@@ -1052,7 +1056,7 @@ contains
          call atm_coszen_apply_impl(this%nx_total, this%ny_total, this%nghost, &
                                     this%nx_phys, this%ny_phys, &
                                     hour_frac_rec, safe_sin(decl_mid), safe_cos(decl_mid), &
-                                    eqtime_mid, t_off, wlen, this%sw_bucket, &
+                                    eqtime_mid, real(t_off, wp), wlen, this%sw_bucket, &
                                     metrics%geolonT, metrics%geolatT, &
                                     this%rsds_rec, this%cosz, this%cosz_mean, rsds_out)
          return
@@ -1113,7 +1117,7 @@ contains
                                        this%nx_phys, this%ny_phys, &
                                        hour_frac_rec, safe_sin(decl_mid), safe_cos(decl_mid), &
                                        eqtime_mid, hour_frac_e, safe_sin(decl_e), &
-                                       safe_cos(decl_e), eqtime_e, t_off, wlen, this%sw_bucket, &
+                                       safe_cos(decl_e), eqtime_e, real(t_off, wp), wlen, this%sw_bucket, &
                                        metrics%geolonT, metrics%geolatT, &
                                        this%rsds_rec, this%rsds_alt, &
                                        this%cosz, this%cosz_mean, rsds_out)
@@ -1122,7 +1126,7 @@ contains
                                        this%nx_phys, this%ny_phys, &
                                        hour_frac_rec, safe_sin(decl_mid), safe_cos(decl_mid), &
                                        eqtime_mid, hour_frac_e, safe_sin(decl_e), &
-                                       safe_cos(decl_e), eqtime_e, t_off, wlen, this%sw_bucket, &
+                                       safe_cos(decl_e), eqtime_e, real(t_off, wp), wlen, this%sw_bucket, &
                                        metrics%geolonT, metrics%geolatT, &
                                        this%rsds_alt, this%rsds_rec, &
                                        this%cosz, this%cosz_mean, rsds_out)
@@ -1137,9 +1141,9 @@ contains
       !! record's stamp (centre of its interval), not inferred from the clock.
       class(atm_state_t), intent(in) :: this
       type(ocean_data_input_t), intent(in) :: reader
-      real(wp), intent(in) :: t_rec
+      real(dp), intent(in) :: t_rec
       integer :: rel
-      real(wp) :: dd, per
+      real(dp) :: dd, per
 
       dd = held_stamp(reader, this%id(IDX_RSDS)) - (t_rec + 0.5_wp*this%sw_bucket)
       if (reader%fields(this%id(IDX_RSDS))%ryf_enabled) then
@@ -1154,7 +1158,7 @@ contains
       !! Time stamp (s since `start_date`) of the record field `id` holds.
       type(ocean_data_input_t), intent(in) :: reader
       integer, intent(in) :: id
-      real(wp) :: stamp
+      real(dp) :: stamp
       stamp = reader%fields(id)%t_axis(max(reader%fields(id)%rec0, 1))
    end function held_stamp
 
@@ -1170,7 +1174,7 @@ contains
       type(ocean_data_input_t), intent(in) :: reader
       integer, intent(in) :: id_alt
       real(wp), intent(in) :: dir
-      real(wp) :: dd, per
+      real(dp) :: dd, per
       logical :: at_end
 
       dd = held_stamp(reader, id_alt) - held_stamp(reader, this%id(IDX_RSDS)) - dir*this%sw_bucket
@@ -1201,7 +1205,7 @@ contains
       class(atm_state_t), intent(inout) :: this
       type(ocean_data_input_t), intent(in) :: reader
       integer, intent(in) :: id
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
 
       if (this%fluxes_conservative) then
          call atm_apply_field(reader, id, t, &
@@ -1228,7 +1232,7 @@ contains
       !! (module docstring); called from `atm_sw_coszen_refresh`, never
       !! from inside a `do concurrent`.
       type(date_t), intent(in) :: epoch
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       real(wp), intent(out) :: hour_frac, decl, eqtime_min
 
       type(date_t) :: d
@@ -1381,7 +1385,8 @@ contains
       real(wp), intent(in), value :: x, a, b
       real(wp) :: c
 
-      real(wp) :: s0, w0, per, y, yc, n
+      real(wp) :: per
+      real(wp) :: s0, w0, y, yc, n
 
       if (a >= b) then
          c = a*x + b*rdb_sm_sin(x)
@@ -1421,7 +1426,7 @@ contains
       type(ocean_data_input_t), intent(in) :: reader
       integer, intent(in) :: id, nx_phys, ny_phys, nghost, nx_total, ny_total
       integer, intent(in) :: nmax, nsx, nsy
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer, intent(in) :: idx_i(nx_phys, ny_phys, nmax), idx_j(nx_phys, ny_phys, nmax)
       real(wp), intent(in) :: w(nx_phys, ny_phys, nmax)
       real(wp), intent(inout) :: win(nsx, nsy)

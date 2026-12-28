@@ -6,6 +6,7 @@
 !! barotropic eta-target sum.  Pure-helper tests — no solver handle needed.
 module test_ocean_obc_tide_nodal
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_ocean_tide_astro, only: days_since_1900, equilibrium_arguments, &
                                    nodal_fu, TIDE_OMEGA, TIDES_CATALOG_SIZE
@@ -62,7 +63,7 @@ contains
       type(ocean_bc_face_tag_t) :: face_a, face_b
       real(wp) :: va(TIDES_CATALOG_SIZE), fa(TIDES_CATALOG_SIZE), ua(TIDES_CATALOG_SIZE)
       real(wp) :: vb(TIDES_CATALOG_SIZE), fb(TIDES_CATALOG_SIZE), ub(TIDES_CATALOG_SIZE)
-      real(wp) :: da, db
+      real(dp) :: da, db
       integer :: ierr
 
       ! Date A: 1997-01-01 ; Date B: 2006-01-01  (~9.13 yr ≈ half nodal cycle).
@@ -111,8 +112,8 @@ contains
       real(wp) :: v(TIDES_CATALOG_SIZE), f(TIDES_CATALOG_SIZE), u(TIDES_CATALOG_SIZE)
       integer :: ierr
 
-      call equilibrium_arguments(0.0_wp, v)
-      call nodal_fu(0.0_wp, .true., f, u)
+      call equilibrium_arguments(0.0_dp, v)
+      call nodal_fu(0.0_dp, .true., f, u)
       face%n_tidal_constituents = 2
       face%tidal_omega(1) = TIDE_OMEGA(M2)   ! good
       face%tidal_omega(2) = 2.0e-4_wp        ! off-catalog

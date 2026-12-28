@@ -25,6 +25,7 @@
 module test_ocean_vgrid_om3
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_null_ptr, c_f_pointer
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
@@ -235,7 +236,7 @@ contains
                                   time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=2.0_wp, t=2.0_wp)
+         call state%diag%step(state, dt=2.0_wp, t=2.0_dp)
          call ocean_state_exit_data(state)
 
          it = 0

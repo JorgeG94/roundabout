@@ -13,6 +13,7 @@ module test_cice_step_plan
    use, intrinsic :: iso_fortran_env, only: int32, int64, output_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_decomp, only: decomp_t, decomp_init
@@ -1166,7 +1167,7 @@ contains
       type(ocean_restart_metadata_t) :: meta
       character(len=*), parameter :: FN = "test_cice_step_plan_restart.nc"
       real(wp), allocatable :: va(:), vb(:)
-      real(wp) :: t
+      real(dp) :: t
       integer :: s, ierr, step_r, osc, lun
 
       call make_world(wa, NG, .true., .true., error)
@@ -1193,7 +1194,7 @@ contains
       meta%nghost = NG
       open (newunit=lun, file=FN, status="replace")
       close (lun, status="delete")
-      call ocean_restart_write_local(FN, ra, d, meta, 3.0_wp*DT, 3, 0, ierr)
+      call ocean_restart_write_local(FN, ra, d, meta, real(3.0_wp*DT, dp), 3, 0, ierr)
       call check(error, ierr, 0, "restart write")
       if (allocated(error)) then
          call free_world(wa)

@@ -3,6 +3,7 @@ module test_ocean_diag_calendar
    !! The registry is stepped alone, without an ocean: the fill writes the mid-step time, so a
    !! correct window mean equals the window centre, which is also its time stamp. A recording emit
    !! hook collects (variable, stamp, value) of every fire.
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_calendar, only: date_t, parse_date, next_month_start, date_to_seconds_since, date_to_string
@@ -61,7 +62,7 @@ contains
    subroutine record_fire(diag, ivar, t)
       class(*), intent(inout) :: diag
       integer, intent(in) :: ivar
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       select type (diag)
       type is (ocean_diag_t)
          n_fires = n_fires + 1
@@ -96,7 +97,7 @@ contains
       real(wp), intent(in) :: dt
       integer, intent(in) :: first_step, last_step
       integer :: n
-      real(wp) :: t
+      real(dp) :: t
       do n = first_step, last_step
          t = real(n, wp)*dt
          t_mid = t - 0.5_wp*dt
@@ -116,15 +117,15 @@ contains
       type(date_t) :: epoch
       logical :: ok
       call parse_date("1900-02-10", epoch, ok)
-      call check(error, next_month_start(0.0_wp, epoch), 19.0_wp*DAY, thr=1.0e-6_wp)     ! 28 days in 1900
+      call check(error, next_month_start(0.0_dp, epoch), real(19.0_wp*DAY, dp), thr=1.0e-6_dp)     ! 28 days in 1900
       if (allocated(error)) return
       call parse_date("2000-02-10 06:00:00", epoch, ok)
-      call check(error, next_month_start(0.0_wp, epoch), 19.75_wp*DAY, thr=1.0e-6_wp)    ! 29 days in 2000
+      call check(error, next_month_start(0.0_dp, epoch), real(19.75_wp*DAY, dp), thr=1.0e-6_dp)    ! 29 days in 2000
       if (allocated(error)) return
       call parse_date("2023-12-01", epoch, ok)
-      call check(error, next_month_start(0.0_wp, epoch), 31.0_wp*DAY, thr=1.0e-6_wp)     ! into January
+      call check(error, next_month_start(0.0_dp, epoch), real(31.0_wp*DAY, dp), thr=1.0e-6_dp)     ! into January
       if (allocated(error)) return
-      call check(error, next_month_start(31.0_wp*DAY, epoch), 62.0_wp*DAY, thr=1.0e-6_wp, &
+      call check(error, next_month_start(real(31.0_wp*DAY, dp), epoch), real(62.0_wp*DAY, dp), thr=1.0e-6_dp, &
                  more="a time on a boundary belongs to the month it starts")
       if (allocated(error)) return
       call parse_date("0958-01-02 03:04:05", epoch, ok)

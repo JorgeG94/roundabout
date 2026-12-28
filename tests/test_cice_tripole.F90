@@ -22,6 +22,7 @@ module test_cice_tripole
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -200,7 +201,7 @@ contains
    subroutine one_step(engine, cfg, t, ok)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       logical, intent(out) :: ok
       integer :: ierr
 
@@ -284,7 +285,7 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(ice_ledger_mirror_t) :: led
-      real(wp) :: t
+      real(dp) :: t
       integer :: n
 
       if (present(ledger_res)) ledger_res = 0.0_wp
@@ -683,7 +684,7 @@ contains
       logical, intent(out) :: ok
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       integer :: n, jn, jv, nx, ny
 
       res = 0.0_wp
@@ -768,7 +769,7 @@ contains
       type(config_t) :: cfg
       type(ice_step_result_t) :: res
       logical :: ok
-      real(wp) :: t
+      real(dp) :: t
 
       call make_engine(engine, cfg, replace(tripole_nml(.true.), 'advection = "remap"', 'advection = "upwind"'), ok)
       call check(error, ok, "engine setup (validation skipped)")

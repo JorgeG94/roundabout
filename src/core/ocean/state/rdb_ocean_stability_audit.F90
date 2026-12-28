@@ -16,6 +16,7 @@ module rdb_ocean_stability_audit
    !! `rdb_ocean_horizontal_viscosity.F90` header).
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_config, only: config_t
    use rdb_constants, only: wp, PI, VCOORD_SIGMA, VCOORD_ZSIGMA, &
                             VCOORD_ZSTAR_SIGMA
@@ -190,7 +191,7 @@ contains
       !! worst cell, strictly more conservative than using the true
       !! per-axis pair). `dx_min<=0` returns 0.
       real(wp), intent(in) :: kappa_h, dt_therm, dx_min
-      real(wp) :: dnum
+      real(dp) :: dnum
       if (dx_min > 0.0_wp) then
          dnum = kappa_h*dt_therm*(2.0_wp/dx_min**2)
       else
@@ -527,7 +528,7 @@ contains
       ! Uses the real minimum cell, on any grid type.
       if (kappa_h > 0.0_wp) then
          block
-            real(wp) :: dnum
+            real(dp) :: dnum
             dt_therm = dt*real(cfg%ocean%vmix%dt_therm_ratio, wp)
             dnum = ocean_diffusive_number(kappa_h, dt_therm, dx_min)
             if (dnum > DIFFUSIVE_NUMBER_LIMIT) then

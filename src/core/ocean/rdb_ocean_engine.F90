@@ -11,6 +11,7 @@ module rdb_ocean_engine
    !! NetCDF support is optional. NetCDF-only paths are guarded and fail
    !! explicitly if requested in a build without NetCDF.
    use, intrinsic :: iso_fortran_env, only: int64
+   use pic_types, only: dp
    use rdb_barotropic_dtbt, only: bt_dtbt_dt_max, bt_dtbt_n_inner
    use rdb_barotropic_substep, only: chapman_setup_corner, chapman_workspace_cleanup, barotropic_rigid_ice_cleanup
    use rdb_calendar, only: parse_date
@@ -214,7 +215,7 @@ module rdb_ocean_engine
          !! Latched `[ocean.bt] dtbt_reset_period`.
       real(wp) :: dtbt_bebt = 0.0_wp
          !! Latched `[ocean.bt] bebt` for the `dt_max` formula.
-      real(wp) :: dtbt_next_t = -huge(1.0_wp)
+      real(dp) :: dtbt_next_t = -huge(1.0_dp)
          !! Simulation time at/after which `n_inner` is re-derived next
          !! (period > 0); unused for period 0.
       logical :: diag_enabled = .false.
@@ -331,7 +332,7 @@ contains
          !! Warm-restart source (file, or a run-directory — see
          !! `driver_run_ocean`'s `.nc`-suffix convention). Absent/blank
          !! => cold start (matches the API/bench callers today).
-      real(wp), intent(out), optional :: t_restart
+      real(dp), intent(out), optional :: t_restart
          !! Restored simulation time (0 on a cold start).
       integer, intent(out), optional :: step_restart
          !! Restored outer-step count (0 on a cold start).
@@ -347,7 +348,7 @@ contains
          !! Narrowest tile column (`decomp_split_min_width`): nx/px, or the smallest `[mpi] x_widths`.
       logical :: no_output
       character(len=512) :: restart_filename
-      real(wp) :: t_restart_local
+      real(dp) :: t_restart_local
       integer :: step_restart_local
       logical :: did_restart
       integer :: n_ice_shelf
@@ -2247,7 +2248,7 @@ contains
       !! independent.
       type(ocean_engine_t), intent(inout) :: engine
       real(wp), intent(in) :: dt
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer :: ng, n_new
       real(wp) :: dt_loc, dt_glob
 
@@ -2288,7 +2289,7 @@ contains
       !! advances diagnostics. The caller advances its own clock.
       type(ocean_engine_t), intent(inout) :: engine
       real(wp), intent(in) :: dt
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer, intent(out), optional :: ierr
          !! `OCEAN_STATUS_ERR_SETUP` for file runoff on land, returned before the ocean is stepped;
          !! absent: `error stop`.
@@ -2543,7 +2544,7 @@ contains
       type(ocean_engine_t), intent(inout), target :: engine
       type(config_t), intent(in) :: cfg
       real(wp), intent(in) :: dt
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
          !! Unused; present for signature symmetry.
       integer, intent(out), optional :: ierr
          !! Present for signature symmetry; no failure path in this
@@ -2838,7 +2839,7 @@ contains
       !! this is a separate call.
       type(ocean_engine_t), intent(inout) :: engine
       real(wp), intent(in) :: dt
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
          !! Simulation time at the START of the step this finalizes
          !! (the same `t` passed to the matching `engine_step` call) —
          !! `t + dt` is what reaches the diag manager, matching

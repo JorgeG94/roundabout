@@ -22,6 +22,7 @@ module test_wombatlite_diags
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_wombatlite_types, only: wl_params_t, wl_params_default, ocean_wombatlite_t, wl_dgmap_t, &
@@ -647,7 +648,7 @@ contains
       type(config_t), intent(in) :: cfg
       integer, intent(in) :: nsteps
       integer, intent(out) :: ierr
-      real(wp) :: t
+      real(dp) :: t
       integer :: n
       t = 0.0_wp
       ierr = OCEAN_STATUS_OK

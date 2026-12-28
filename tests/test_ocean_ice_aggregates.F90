@@ -16,6 +16,7 @@
 !! refresh point: after EVERY step of a `dt_therm_ratio > 1` run the
 !! aggregates equal a fresh recompute from the category state.
 module test_ocean_ice_aggregates
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
@@ -339,7 +340,8 @@ contains
       character(len=*), parameter :: NL = new_line("a")
       character(len=:), allocatable :: nml
       real(wp), allocatable :: ref_a(:, :), ref_v(:, :), ref_s(:, :)
-      real(wp) :: t, dtl, amax
+      real(wp) :: dtl, amax
+      real(dp) :: t
       integer :: n, ierr, nbad
       nml = "[sim]"//NL// &
             'sim_type = "ocean"'//NL// &

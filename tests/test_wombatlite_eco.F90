@@ -16,6 +16,7 @@ module test_wombatlite_eco
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan, ieee_value, ieee_quiet_nan
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_wombatlite_types, only: wl_params_t, wl_params_default, ocean_wombatlite_t, WL_NTRACER, WL_NO3, WL_PHY, &
@@ -1169,7 +1170,7 @@ contains
          !! Largest change of nitrate over the run (mol kg-1).
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       real(wp), allocatable :: no3_0(:, :, :), no3_1(:, :, :)
       integer :: ierr, n, itr
       logical, save :: comm_inited = .false.

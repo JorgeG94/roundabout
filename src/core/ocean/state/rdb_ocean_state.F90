@@ -7,6 +7,7 @@ module rdb_ocean_state
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_barotropic_state, only: barotropic_state_t
    use rdb_comm_env, only: comm_env_rank
    use rdb_constants, only: wp, LAND_DEPTH_THRESHOLD, GRAVITY, H_VANISHED, H_DIV_EPS, &
@@ -566,7 +567,7 @@ module rdb_ocean_state
          type(hgrid_t), intent(in) :: grid
          type(decomp_t), intent(in) :: decomp
          character(len=*), intent(in) :: filename
-         real(wp), intent(out) :: t
+         real(dp), intent(out) :: t
          integer, intent(out) :: step
          integer, intent(out), optional :: ierr
       end subroutine ocean_state_restart_read
@@ -1423,7 +1424,7 @@ contains
       type(hgrid_t), intent(in) :: grid
       type(decomp_t), intent(in) :: decomp
       character(len=*), intent(in) :: filename
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer, intent(in) :: step
       integer, intent(out), optional :: ierr
 #ifndef RDB_NO_NETCDF
@@ -1468,7 +1469,7 @@ contains
       type(hgrid_t), intent(in) :: grid
       type(decomp_t), intent(in) :: decomp
       character(len=*), intent(in) :: filename
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer, intent(in) :: step
       character(len=*), intent(in) :: drop_tag
       integer, intent(out), optional :: ierr

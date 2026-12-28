@@ -25,6 +25,7 @@
 !!     validity predicate (`rdb_config`, run by `validate_config` before any setup).
 module test_ocean_data_forcing
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_config, only: ocean_dataovr_config_t, dataovr_entry_config_t, &
@@ -221,7 +222,7 @@ contains
 
       ! `apply` on an inactive slot must not touch the seeded wind (and
       ! must not trip the reader's freshness check either).
-      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 0.0_wp)
+      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 0.0_dp)
       call check(error, all(abs(ss%tau_x - SEED) < TOL), &
                  "T0: apply must leave the configure-time wind untouched")
       if (allocated(error)) return
@@ -249,7 +250,7 @@ contains
       type(hgrid_t) :: grid
       character(len=256) :: fname
       real(wp) :: t_axis(NT), amp(NT)
-      real(wp) :: tq
+      real(dp) :: tq
       integer :: i, j
 
       t_axis = [0.0_wp, TEND]
@@ -341,8 +342,8 @@ contains
       call reader%enter_data()
       !$acc enter data copyin(ss%tau_x, ss%tau_y, ss%stress_mag)
       !$acc update device(ss%tau_x)
-      call ocean_data_input_update_all(reader, 0.0_wp)
-      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 0.0_wp)
+      call ocean_data_input_update_all(reader, 0.0_dp)
+      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 0.0_dp)
       !$acc update self(ss%tau_x)
       !$acc exit data delete(ss%tau_x, ss%tau_y, ss%stress_mag)
       call reader%exit_data()
@@ -376,8 +377,8 @@ contains
       call reader%enter_data()
       !$acc enter data copyin(ss%tau_x, ss%tau_y, ss%stress_mag)
       !$acc update device(ss%tau_x)
-      call ocean_data_input_update_all(reader, 0.0_wp)
-      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 0.0_wp)
+      call ocean_data_input_update_all(reader, 0.0_dp)
+      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 0.0_dp)
       !$acc update self(ss%tau_x)
       !$acc exit data delete(ss%tau_x, ss%tau_y, ss%stress_mag)
       call reader%exit_data()
@@ -442,8 +443,8 @@ contains
       call reader%enter_data()
       !$acc enter data copyin(ss%tau_x, ss%tau_y, ss%stress_mag)
 
-      call ocean_data_input_update_all(reader, 50.0_wp)
-      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 50.0_wp)
+      call ocean_data_input_update_all(reader, 50.0_dp)
+      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 50.0_dp)
       !$acc update self(ss%stress_mag)
       do j = NGHOST + 1, NGHOST + NYP
          do i = NGHOST + 1, NGHOST + NXP
@@ -453,8 +454,8 @@ contains
          end do
       end do
 
-      call ocean_data_input_update_all(reader, 150.0_wp)
-      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 150.0_wp)
+      call ocean_data_input_update_all(reader, 150.0_dp)
+      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 150.0_dp)
       !$acc update self(ss%stress_mag)
       do j = NGHOST + 1, NGHOST + NYP
          do i = NGHOST + 1, NGHOST + NXP
@@ -518,8 +519,8 @@ contains
       !$acc enter data copyin(reader)
       call reader%enter_data()
       !$acc enter data copyin(sf%Q_heat)
-      call ocean_data_input_update_all(reader, 500.0_wp)
-      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 500.0_wp)
+      call ocean_data_input_update_all(reader, 500.0_dp)
+      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 500.0_dp)
       !$acc update self(sf%Q_heat)
       !$acc exit data delete(sf%Q_heat)
       call reader%exit_data()
@@ -556,7 +557,8 @@ contains
       type(hgrid_t) :: grid
       character(len=256) :: fname
       real(wp) :: t_axis(NT), amp(NT)
-      real(wp) :: tq, expect
+      real(wp) :: expect
+      real(dp) :: tq
       integer :: i, j
 
       ! Records at 0 and 200 s, period 400 s.  A query at 300 s is on the
@@ -664,8 +666,8 @@ contains
       !$acc enter data copyin(reader)
       call reader%enter_data()
       !$acc enter data copyin(sf%heat_added, sf%evap, sf%lprec, sf%salt_flux, sf%Q_heat)
-      call ocean_data_input_update_all(reader, 500.0_wp)
-      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 500.0_wp)
+      call ocean_data_input_update_all(reader, 500.0_dp)
+      call ocean_data_forcing_apply(df, reader, grid, ss, sf, bc, 500.0_dp)
       !$acc update self(sf%heat_added, sf%evap, sf%lprec, sf%salt_flux, sf%Q_heat)
       !$acc exit data delete(sf%heat_added, sf%evap, sf%lprec, sf%salt_flux, sf%Q_heat)
       call reader%exit_data()
@@ -931,7 +933,8 @@ contains
       type(ocean_data_input_t) :: reader
       type(ocean_data_forcing_t) :: df
       type(ocean_bc_state_t) :: bc
-      real(wp) :: mass_ic, t
+      real(wp) :: mass_ic
+      real(dp) :: t
       integer :: step
 
       call ek_init(grid, ms, ct, cor, pgf, hv, bd, ss, sf, va, hd, vd, vmix, eos, dyn)

@@ -28,6 +28,7 @@ module test_ocean_cavity_grounded_budget
    !! Host reads of the land/wet class use `!$acc update self` on component arrays only.
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use pic_types, only: dp
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -381,7 +382,7 @@ contains
       !! skipped it would never see the melt source at all.
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(in) :: cfg
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer, intent(out) :: ierr
 
       call engine_step(engine, DT, t, ierr=ierr)
@@ -444,7 +445,7 @@ contains
       type(config_t) :: cfg
       logical :: ok
       integer :: n, ierr
-      real(wp) :: t
+      real(dp) :: t
       real(wp) :: m0, s0, h0
       real(wp) :: mt_, st_, ht_, src_s, src_h, out_s, out_h, m_out
       real(wp) :: r_m, r_s, r_h, worst_m, worst_s, worst_h
@@ -558,7 +559,7 @@ contains
       type(config_t) :: cfg
       logical :: ok
       integer :: n, ierr, i, j, k, n_land
-      real(wp) :: t
+      real(dp) :: t
       real(wp), allocatable :: h(:, :, :), hs(:, :, :), ht(:, :, :), wet(:, :)
       logical :: h_ok, tr_ok
 
@@ -682,7 +683,7 @@ contains
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
       integer :: n, ierr
-      real(wp) :: t
+      real(dp) :: t
 
       call start_engine(nml, engine, cfg, ok)
       if (.not. ok) return

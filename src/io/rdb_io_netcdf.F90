@@ -12,6 +12,7 @@ module rdb_io_netcdf
                      nf90_redef, nf90_sync
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    implicit none
@@ -38,6 +39,7 @@ module rdb_io_netcdf
    public :: nc_get_var_2d
    public :: nc_get_var_3d
    public :: nc_get_var_1d
+   public :: nc_get_time_axis
    public :: nc_get_dim_len
    public :: nc_get_varid
    public :: rdb_def_var_1d
@@ -152,18 +154,24 @@ contains
 
    end subroutine nc_def_dim
 
-   subroutine rdb_def_var_1d(ncid, name, dimid, varid, deflate_level, ierr)
-      !! Define a 1D variable with working precision type
+   subroutine rdb_def_var_1d(ncid, name, dimid, varid, deflate_level, xtype, ierr)
+      !! Define a 1D variable, in working precision unless `xtype` says otherwise
       integer, intent(in) :: ncid
       character(len=*), intent(in) :: name
       integer, intent(in) :: dimid
       integer, intent(out) :: varid
       integer, intent(in), optional :: deflate_level
          !! Compression level (0=none, 1-9=deflate). Enables shuffle when > 0.
+      integer, intent(in), optional :: xtype
+         !! NetCDF element type (default `NC_WP`); time coordinates pass `nf90_double`.
       integer, intent(out), optional :: ierr
          !! Non-zero on failure; absent => `error stop`.
 
-      call nc_check(nf90_def_var(ncid, name, NC_WP, [dimid], varid), &
+      integer :: xt
+
+      xt = NC_WP
+      if (present(xtype)) xt = xtype
+      call nc_check(nf90_def_var(ncid, name, xt, [dimid], varid), &
                     "defining variable "//trim(name), ierr)
       if (present(ierr)) then
          if (ierr /= nf90_noerr) return
@@ -477,6 +485,20 @@ contains
       call nc_check(nf90_get_var(ncid, varid, data), "reading 1D variable", ierr)
 
    end subroutine nc_get_var_1d
+
+   subroutine nc_get_time_axis(ncid, varid, data, ierr)
+      !! Read a full 1D time axis in double precision, whatever the working precision: a CF axis
+      !! such as "days since 1900-01-01" holds a 1.5 h offset on a number near 3e4, which 32 bits
+      !! round by minutes.
+      integer, intent(in) :: ncid
+      integer, intent(in) :: varid
+      real(dp), intent(inout) :: data(:)
+      integer, intent(out), optional :: ierr
+         !! Non-zero on failure; absent => `error stop`.
+
+      call nc_check(nf90_get_var(ncid, varid, data), "reading time axis", ierr)
+
+   end subroutine nc_get_time_axis
 
    subroutine nc_get_dim_len(ncid, name, length, ierr)
       !! Get the length of a named dimension

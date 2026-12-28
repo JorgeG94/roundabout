@@ -35,6 +35,7 @@ module test_cice_transport_pack
    use, intrinsic :: iso_fortran_env, only: int32, int64, real64, error_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan, ieee_positive_inf
    use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_efp, only: efp_t, efp_decompose, efp_to_real, EFP_DIGITS
    use rdb_ice_dims, only: ICE_NTRCR_MAX

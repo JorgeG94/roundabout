@@ -23,6 +23,7 @@
 module test_ocean_tracer_ratio_pc
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: iso_fortran_env, only: int64
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -175,7 +176,7 @@ contains
       character(len=*), intent(in) :: nml
       logical, intent(out) :: ok
       character(len=*), intent(in), optional :: restart_file
-      real(wp), intent(out), optional :: t0
+      real(dp), intent(out), optional :: t0
       integer, intent(out), optional :: step0
       integer :: ierr
       ok = .false.
@@ -198,7 +199,7 @@ contains
    subroutine advance(engine, cfg, t, nsteps, ok, dtv)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       integer, intent(in) :: nsteps
       logical, intent(out) :: ok
       real(wp), intent(in), optional :: dtv
@@ -243,7 +244,8 @@ contains
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
       real(wp), allocatable :: h(:, :, :), hs(:, :, :), ht(:, :, :), h0(:, :, :)
-      real(wp) :: t, err_s, err_t, dh
+      real(wp) :: err_s, err_t, dh
+      real(dp) :: t
       integer :: ng, i, j, k
       logical :: ok
       call make_engine(e, cfg, case_nml(4, .true.), ok)
@@ -319,7 +321,8 @@ contains
       integer, intent(in) :: ratio
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: s0, t0c, s1, t1c, t
+      real(wp) :: s0, t0c, s1, t1c
+      real(dp) :: t
       logical :: ok
       call make_engine(e, cfg, case_nml(ratio, .false.), ok)
       call check(error, ok, "engine setup failed")
@@ -355,7 +358,8 @@ contains
       type(config_t) :: c1, c4
       real(wp), allocatable :: h1(:, :, :), s1(:, :, :), t1(:, :, :)
       real(wp), allocatable :: h4(:, :, :), s4(:, :, :), t4(:, :, :), h0(:, :, :), s0(:, :, :), t0a(:, :, :)
-      real(wp) :: ta, tb, dmax, excur, c1v, c4v
+      real(wp) :: dmax, excur, c1v, c4v
+      real(dp) :: ta, tb
       integer :: ng, i, j, k
       logical :: ok
       call make_engine(e1, c1, case_nml(1, .false., 'sigma'), ok)
@@ -485,7 +489,8 @@ contains
       character(len=*), intent(in), optional :: extra
       type(ocean_engine_t), target :: ea, eb, ec
       type(config_t) :: ca, cb, cc
-      real(wp) :: ta, tb, tc
+      real(dp) :: ta, tc
+      real(dp) :: tb
       integer :: ierr, step_c
       logical :: ok
       call make_engine(ea, ca, case_nml(ratio, .false., dfirst=dfirst, extra=extra), ok)
@@ -578,7 +583,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       integer :: n
       logical :: ok
       call make_engine(e, cfg, case_nml(4, .false.), ok)
@@ -610,7 +615,8 @@ contains
       type(ocean_engine_t), target :: e4, e1
       type(config_t) :: c4, c1
       character(len=:), allocatable :: nml4, nml1
-      real(wp) :: t4, t1, s4, s1, ref
+      real(wp) :: s4, s1, ref
+      real(dp) :: t4, t1
       integer :: n
       logical :: ok
       nml4 = case_nml(4, .false.)//"[ocean.tracers]"//new_line("a")// &
@@ -698,7 +704,8 @@ contains
       type(ocean_engine_t), target :: e, ed
       type(config_t) :: c, cd
       character(len=:), allocatable :: nml
-      real(wp) :: t, td, s, a(8), ad1
+      real(wp) :: s, a(8), ad1
+      real(dp) :: t, td
       integer :: n
       logical :: ok
       nml = case_nml(4, .false., dfirst=.false.)//"[ocean.tracers]"//new_line("a")// &
@@ -825,7 +832,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: ea, eb, ec
       type(config_t) :: ca, cb, cc
-      real(wp) :: ta, tb, tc
+      real(dp) :: ta, tc
+      real(dp) :: tb
       integer :: ierr, step_c
       logical :: ok
       call make_engine(ea, ca, polar_ice_nml(4, .false.), ok)
@@ -870,7 +878,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: ca, cb
-      real(wp) :: ta, tb
+      real(dp) :: ta, tb
       logical :: ok
       call make_engine(ea, ca, case_nml(1, .false., therm=1), ok)
       call check(error, ok, "engine (default) setup failed")
@@ -1003,7 +1011,7 @@ contains
          !! Layer thickness after the run.
       type(ocean_engine_t), target :: e
       type(config_t) :: c
-      real(wp) :: t
+      real(dp) :: t
       integer :: ia
       call make_engine(e, c, nml, ok)
       if (.not. ok) return
@@ -1087,7 +1095,7 @@ contains
       logical, intent(out) :: ok
       type(ocean_engine_t), target :: e
       type(config_t) :: c
-      real(wp) :: t
+      real(dp) :: t
       call make_engine(e, c, nml, ok)
       n_itt = -1
       if (.not. ok) return
@@ -1165,7 +1173,8 @@ contains
       type(config_t) :: c, cd
       real(wp), allocatable :: kt(:, :, :), kb(:, :, :), kv(:, :, :)
       real(wp), allocatable :: kt4(:, :, :), kb4(:, :, :), kv4(:, :, :)
-      real(wp) :: t, dkv(8), dkt(8), dkb(8), kvmax4
+      real(wp) :: dkv(8), dkt(8), dkb(8), kvmax4
+      real(dp) :: t
       integer :: n
       logical :: ok
       call make_engine(e, c, case_nml(4, .false., dfirst=.false., extra=KD_NML), ok)

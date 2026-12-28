@@ -20,6 +20,7 @@ module test_ice_obc
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use netcdf, only: nf90_create, nf90_def_dim, nf90_def_var, nf90_enddef, nf90_put_var, nf90_close, nf90_clobber, &
                      nf90_double, nf90_noerr, nf90_put_att
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, engine_step, engine_step_ice, &
@@ -171,7 +172,7 @@ contains
       character(len=*), intent(in) :: nml
       logical, intent(out) :: ok
       character(len=*), intent(in), optional :: restart_file
-      real(wp), intent(out), optional :: t0
+      real(dp), intent(out), optional :: t0
       integer :: ierr, step0
 
       ok = .false.
@@ -201,7 +202,7 @@ contains
    subroutine advance(engine, cfg, t, nsteps, ok)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       integer, intent(in) :: nsteps
       logical, intent(out) :: ok
       integer :: n, ierr
@@ -226,7 +227,7 @@ contains
       type(case_t), intent(in) :: c
       integer, intent(in) :: nsteps
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
 
       call make_engine(engine, cfg, nml_of(c), ok)
@@ -704,7 +705,8 @@ contains
       type(ocean_engine_t), target :: e(7)
       type(config_t) :: cfg
       type(case_t) :: c
-      real(wp) :: umax(7), t
+      real(wp) :: umax(7)
+      real(dp) :: t
       integer :: k, ng
       logical :: ok
 
@@ -812,7 +814,7 @@ contains
       type(config_t) :: cfg
       type(case_t) :: c
       type(field_t), allocatable :: sa(:), sb(:)
-      real(wp) :: t
+      real(dp) :: t
       integer :: ierr
       logical :: ok
 

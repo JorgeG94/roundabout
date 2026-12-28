@@ -26,6 +26,7 @@
 module test_ocean_surface_flux_interval_mean
    use, intrinsic :: iso_fortran_env, only: output_unit
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_grid, only: hgrid_t
@@ -585,7 +586,7 @@ contains
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
       logical, intent(out) :: ok
-      real(wp), intent(out) :: t0
+      real(dp), intent(out) :: t0
       integer, intent(out) :: step0
       integer :: ierr
 
@@ -672,7 +673,8 @@ contains
       logical :: ok, fires
       integer, parameter :: NSTEPS_RUN = 14
       integer :: n, ierr, i, j, s0, nas, ng, nxp, nyp, k, n_expect
-      real(wp) :: t, hq, fq, sq, wq, worst_h, worst_f, worst_s, worst_w
+      real(wp) :: hq, fq, sq, wq, worst_h, worst_f, worst_s, worst_w
+      real(dp) :: t
       real(wp), allocatable :: sw_seen(:, :)
 
       call start_engine(engine_nml(ratio, deferred), engine, cfg, ok)
@@ -790,7 +792,8 @@ contains
       logical :: ok
       integer, parameter :: NSTEPS_RUN = 14
       integer :: n, ierr, s0, nas, ng, i, j, k, m
-      real(wp) :: t, hm, pm, worst_h, worst_f, worst_s
+      real(wp) :: hm, pm, worst_h, worst_f, worst_s
+      real(dp) :: t
 
       call write_ramp_file(HEAT_FILE, 100.0_wp, 1100.0_wp)
       call write_ramp_file(LPREC_FILE, 1.0e-5_wp, 3.0e-5_wp)
@@ -886,7 +889,8 @@ contains
       character(len=*), parameter :: OUT_DIR = "test_ifm_water_diag"
       logical :: ok
       integer :: n, ierr, k_out, i, j, at
-      real(wp) :: t, area, net, want, mass, mass_prev, wfo_prev, gained
+      real(wp) :: area, net, want, mass, mass_prev, wfo_prev, gained
+      real(dp) :: t
 
       call write_ramp_file(HEAT_FILE, 100.0_wp, 1100.0_wp)
       ! Steep: the rain grows by a quarter of its first value each step.
@@ -1017,7 +1021,7 @@ contains
    subroutine run_steps(engine, cfg, t, n_lo, n_hi, ok)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       integer, intent(in) :: n_lo, n_hi
       logical, intent(out) :: ok
       integer :: n, ierr
@@ -1044,7 +1048,8 @@ contains
       character(len=*), parameter :: FN = "test_ifm_restart.nc"
       type(ocean_engine_t) :: ea, eb, ec
       type(config_t) :: cfg_a, cfg_b, cfg_c
-      real(wp) :: t_a, t_b, t_c
+      real(dp) :: t_b, t_c
+      real(dp) :: t_a
       real(wp), allocatable :: qh7(:, :), qs7(:, :), fw7(:, :), sw7(:, :)
       real(wp), allocatable :: qh11(:, :), qs11(:, :), fw11(:, :), sw11(:, :)
       integer :: step_b, step_c, ierr

@@ -25,6 +25,7 @@
 !!   7. `validate_config_p_top_in_bc`: fv_mom6 accepted (with/without reconstruction), rest refused.
 module test_ocean_pgf_p_top_bc
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t

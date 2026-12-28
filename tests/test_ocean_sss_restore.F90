@@ -21,6 +21,7 @@
 !! NetCDF I/O runs with OMP_NUM_THREADS=1. GPU: every array the kernels touch is mapped.
 module test_ocean_sss_restore
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_decomp, only: decomp_t, decomp_init
@@ -409,7 +410,8 @@ contains
       type(ocean_data_input_t) :: reader
       type(ocean_data_forcing_t) :: df
       type(ocean_restore_config_t) :: rc
-      real(wp) :: v0(NXP, NYP), v1(NXP, NYP), tq(2), wt(2), tgt, s_before, expect
+      real(wp) :: v0(NXP, NYP), v1(NXP, NYP), wt(2), tgt, s_before, expect
+      real(dp) :: tq(2)
       integer :: ip, jp, i, j, k, ierr
       character(len=*), parameter :: FN = "test_sss_restore_two_records.nc"
 

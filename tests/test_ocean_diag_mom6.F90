@@ -5,6 +5,7 @@ module test_ocean_diag_mom6
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_quiet_nan, ieee_value
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
+   use pic_types, only: dp
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_ocean_diag_derived, only: apply_diag_selection, derived_catalog_requires, DERIVED_REQ_MEKE, &
@@ -129,7 +130,7 @@ contains
       call ocean_state_enter_data(state)
       ! The transports are created, not copied in, by the enter.
       !$acc update device(state%multilayer%mass_flux_x_layer, state%multilayer%mass_flux_y_layer)
-      call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+      call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
       call ocean_state_exit_data(state)
    end subroutine run_case
 

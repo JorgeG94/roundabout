@@ -25,6 +25,7 @@
 !! GPU: map and update COMPONENT arrays (`!$acc update`), never the aggregate.
 module test_ocean_eos_p_top
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t

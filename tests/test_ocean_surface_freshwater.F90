@@ -27,6 +27,7 @@ module test_ocean_surface_freshwater
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: output_unit
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_grid, only: hgrid_t
@@ -896,7 +897,7 @@ contains
       real(wp), allocatable, intent(out) :: frain(:, :), aice_init(:, :), sss_ocn(:, :), aice0_open(:, :)
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       integer :: ierr
 
       ok = .false.
@@ -1039,7 +1040,8 @@ contains
       real(wp), intent(out) :: dcontent, budget, scale
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, c0, c1
+      real(wp) :: c0, c1
+      real(dp) :: t
       integer :: ierr, n
 
       ok = .false.

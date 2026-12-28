@@ -819,7 +819,7 @@ contains
       type(hgrid_t), intent(in) :: grid
       type(decomp_t), intent(in) :: decomp
       character(len=*), intent(in) :: filename
-      real(wp), intent(out) :: t
+      real(dp), intent(out) :: t
       integer, intent(out) :: step
       integer, intent(out), optional :: ierr
 #ifndef RDB_NO_NETCDF
@@ -947,7 +947,8 @@ contains
       type(ice_legacy_t), target :: legacy
       type(restart_registry_t) :: reg_legacy
       type(ice_convert_report_t) :: rep
-      real(wp) :: t2, tf
+      real(dp) :: t2
+      real(wp) :: tf
       integer :: step2, osc2, e2, status
 
       ierr = 0

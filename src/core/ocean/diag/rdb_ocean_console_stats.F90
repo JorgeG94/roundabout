@@ -14,6 +14,7 @@ module rdb_ocean_console_stats
    !! values are captured on the first call; later calls report relative drift.
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use pic_logger, only: logger => global_logger
+   use pic_types, only: dp
    use rdb_console_stats, only: console_stats_t, console_stats_report, &
                                 console_snapshot_t
    use rdb_constants, only: wp, RHO_WATER
@@ -95,7 +96,8 @@ contains
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(multilayer_state_t), intent(in) :: ms
-      real(wp), intent(in) :: t, dt
+      real(dp), intent(in) :: t
+      real(wp), intent(in) :: dt
       integer, intent(in) :: step
       real(wp), intent(in), optional :: cfl_vanish_tol
           !! When present and > 0: vanish-gated MaxCFL. Absent or `<= 0` ⇒ un-gated.
@@ -338,7 +340,7 @@ contains
       !! Conserved totals, means and closed-budget terms from the GLOBAL sums `g`, with the
       !! per-stage weight and sign/density scaling applied by the `ocean_budget_*` helpers.
       type(console_sums_t), intent(in) :: g
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer, intent(in) :: step
       real(wp), intent(in) :: stage_weight
          !! Per-outer-step weight of the salt/heat budget accumulators.

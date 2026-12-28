@@ -16,6 +16,7 @@ module rdb_ocean_ideal_age
    !!
    !! Divergences from MOM6 `ideal_age_example.F90`: units are SECONDS, not years; the reset
    !! runs after the ALE remap (a hard Dirichlet, not a relaxation).
+   use pic_types, only: dp
    use rdb_constants, only: H_VANISHED, H_DIV_EPS, wp
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -121,13 +122,13 @@ contains
       !! Call once per outer step on the host, never inside a `do concurrent` body.
       real(wp), intent(in) :: young_val
       real(wp), intent(in) :: sfc_growth_rate
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       real(wp) :: young
 
       if (sfc_growth_rate == 0.0_wp) then
          young = young_val
       else
-         young = young_val*safe_exp(sfc_growth_rate*t)
+         young = young_val*safe_exp(real(sfc_growth_rate*t, wp))
       end if
    end function ocean_ideal_age_young_val
 

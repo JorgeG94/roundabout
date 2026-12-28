@@ -25,6 +25,7 @@ module rdb_wombatlite_inputs
    !! Owned cells only; a layer at or below `H_VANISHED` refuses the deposit (`rdb_conc_add_source`), and a column
    !! with no live water is skipped by `rdb_vl_first_live`. Dust iron (`dust_file`): `rdb_wombatlite_dust`.
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite
+   use pic_types, only: dp
    use rdb_calendar, only: date_t, parse_date, parse_time_units, date_to_seconds_since
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS
    implicit none
@@ -118,7 +119,8 @@ contains
       !! zeroed mean the result is `f` itself. A non-finite wet-cell value propagates.
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), intent(in) :: w, factor
-      real(wp), intent(in) :: raw(nx, ny), wet(nx, ny)
+      real(wp), intent(in) :: raw(nx, ny)
+      real(wp), intent(in) :: wet(nx, ny)
       real(wp), intent(inout) :: acc(nx, ny)
       integer :: i, j
       real(wp) :: f
@@ -135,7 +137,8 @@ contains
       !! (`dust_under_ice = "open_water"`): `f = factor raw openw` on a wet cell.
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), intent(in) :: w, factor
-      real(wp), intent(in) :: raw(nx, ny), wet(nx, ny), openw(nx, ny)
+      real(wp), intent(in) :: raw(nx, ny)
+      real(wp), intent(in) :: wet(nx, ny), openw(nx, ny)
       real(wp), intent(inout) :: acc(nx, ny)
       integer :: i, j
       real(wp) :: f
@@ -186,8 +189,9 @@ contains
       !! records, exactly `v(k)` at `t(k)`, the end value outside. `oor` is -1 before the first record, +1 after the
       !! last, else 0 (the caller decides whether that is an error). `n < 1`: quiet NaN.
       integer, intent(in) :: n
-      real(wp), intent(in) :: t(n), v(n)
-      real(wp), intent(in) :: tq
+      real(dp), intent(in) :: t(n)
+      real(wp), intent(in) :: v(n)
+      real(dp), intent(in) :: tq
       real(wp), intent(out) :: x
       integer, intent(out) :: oor
       integer :: lo, hi, mid
@@ -229,12 +233,12 @@ contains
       !! `rdb_calendar`, so month lengths and leap years are exact and the stamps (1 January, mid-year, mid-month)
       !! do not matter. `ok = .false.` (and `t` zero) on an unparsable unit or date.
       integer, intent(in) :: n
-      real(wp), intent(in) :: raw(n)
+      real(dp), intent(in) :: raw(n)
       character(len=*), intent(in) :: units, start_date
-      real(wp), intent(out) :: t(n)
+      real(dp), intent(out) :: t(n)
       logical, intent(out) :: ok
       type(date_t) :: epoch, file_epoch
-      real(wp) :: unit_s, off
+      real(dp) :: unit_s, off
       logical :: ok_u, ok_s
 
       t = 0.0_wp
@@ -251,8 +255,8 @@ contains
       !! table? `status` 0 yes, -1 the first record is after the start, +1 the last record is before the end,
       !! 2 both, -2 the table is empty.
       integer, intent(in) :: n
-      real(wp), intent(in) :: t(n)
-      real(wp), intent(in) :: t_end
+      real(dp), intent(in) :: t(n)
+      real(dp), intent(in) :: t_end
       integer, intent(out) :: status
 
       status = 0

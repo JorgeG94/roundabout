@@ -27,6 +27,7 @@ module test_ocean_surface_fw_mass
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: output_unit, int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_grid, only: hgrid_t
@@ -982,7 +983,7 @@ contains
    subroutine advance(engine, cfg, t, ierr)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(in) :: cfg
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer, intent(out) :: ierr
       real(wp), parameter :: DTE = 300.0_wp
       call engine_step(engine, DTE, t, ierr=ierr)
@@ -1051,7 +1052,8 @@ contains
       type(config_t) :: cfg
       logical :: ok
       integer :: n, ierr
-      real(wp) :: t, m0, h0_, s0_, mt_, ht_, st_, src_h, out_h, m_out, m_src, src_s, out_s
+      real(wp) :: m0, h0_, s0_, mt_, ht_, st_, src_h, out_h, m_out, m_src, src_s, out_s
+      real(dp) :: t
       real(wp) :: worst_m, worst_h, worst_s, src_h_last, src_m_last
 
       call start_engine(mass_nml(scheme, ratio, deferred, "zstar", 6.0_wp, ""), engine, cfg, ok)
@@ -1135,7 +1137,8 @@ contains
       type(config_t) :: cfg
       logical :: ok
       integer :: n, ierr
-      real(wp) :: t, m0, mt, dummy(8), expect, area_tot, rho0
+      real(wp) :: m0, mt, dummy(8), expect, area_tot, rho0
+      real(dp) :: t
       integer, parameter :: NSTEPS = 12
       real(wp), parameter :: P = 5.0e-3_wp, DTE = 300.0_wp
 
@@ -1184,7 +1187,8 @@ contains
       type(config_t) :: cfg
       logical :: ok
       integer :: n, ierr, i, j, nsteps
-      real(wp) :: t, umax, vmax, dh, eta_expect, eta_min, eta_max, h400
+      real(wp) :: umax, vmax, dh, eta_expect, eta_min, eta_max, h400
+      real(dp) :: t
       real(wp), parameter :: P = 5.0e-3_wp
 
       call start_engine(mass_nml(scheme, 1, .false., "sigma", 6.0_wp, ""), engine, cfg, ok)
@@ -1243,7 +1247,8 @@ contains
       type(config_t) :: cfg
       logical :: ok
       integer :: n, ierr, i, j, k
-      real(wp) :: t, worst, sum_h, expect
+      real(wp) :: worst, sum_h, expect
+      real(dp) :: t
       real(wp), parameter :: DZ(4) = [20.0_wp, 60.0_wp, 120.0_wp, 200.0_wp]
 
       ! DZ is surface first; the layer index k = 1 is the bed
@@ -1307,7 +1312,7 @@ contains
       type(config_t) :: cfg
       logical :: ok
       integer :: n, ierr, k, kk, ip, ngot
-      real(wp) :: t
+      real(dp) :: t
       real(wp), allocatable :: buf(:, :, :)
 
       call start_engine(mass_nml("pred_corr", 1, .false., "zstar", 6.0_wp, "", diag_dir="tmp_fwm_diag", &

@@ -13,6 +13,7 @@ module rdb_ocean_restart_io
                      nf90_nowrite, nf90_global, nf90_strerror
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_decomp, only: decomp_t
    use rdb_error_ring, only: error_ring_push
@@ -65,7 +66,7 @@ contains
       type(restart_registry_t), intent(in) :: reg
       type(decomp_t), intent(in) :: decomp
       type(ocean_restart_metadata_t), intent(in) :: meta
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer, intent(in) :: step
       integer, intent(in) :: outer_step_count
       integer, intent(out), optional :: ierr
@@ -400,7 +401,7 @@ contains
       type(restart_registry_t), intent(inout) :: reg
       type(decomp_t), intent(in) :: decomp
       type(ocean_restart_metadata_t), intent(in) :: meta
-      real(wp), intent(out) :: t
+      real(dp), intent(out) :: t
       integer, intent(out) :: step
       integer, intent(out) :: outer_step_count
       integer, intent(out), optional :: ierr

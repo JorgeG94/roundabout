@@ -19,6 +19,7 @@ module rdb_ice_obc_input
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_config, only: config_t
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
@@ -114,7 +115,7 @@ contains
          if (bad /= 0 .or. len(var) == 0) return
          call ocean_data_input_register_segment_2d(reader, path, var, grid, tag, n1, n2, id, &
                                                    time_mode=trim(cfg%ocean%ice_obc%time_mode), &
-                                                   cycle_period=cfg%ocean%ice_obc%cycle_period, oor=DATA_OOR_ERROR, &
+                                                   cycle_period=real(cfg%ocean%ice_obc%cycle_period, dp), oor=DATA_OOR_ERROR, &
                                                    whole_line=.true., start_date=trim(cfg%start_date), ierr=e)
          if (e /= OCEAN_STATUS_OK) then
             bad = BAD_REGISTER
@@ -155,7 +156,7 @@ contains
       real(wp), intent(in) :: hm(grid%nx_total, grid%ny_total)
          !! Open mask of the T cells, `ice_cgrid_metrics_t%hm`.
       type(ocean_sea_ice_t), intent(inout) :: ice
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer(int64) :: nloc, nbad
       integer :: k
 
@@ -180,7 +181,7 @@ contains
       !! The values of one line at time `t`, on the device.
       type(ocean_data_input_t), intent(in) :: reader
       integer, intent(in) :: tag
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       type(ice_obc_line_t), intent(inout) :: line
       integer :: n1, n2
 

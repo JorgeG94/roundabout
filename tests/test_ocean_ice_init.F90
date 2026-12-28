@@ -24,6 +24,7 @@
 !!  10  ic_nansen_free_drift_from_ic - IC -> `ice_evp_step` -> Nansen golden.
 module test_ocean_ice_init
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -581,7 +582,7 @@ contains
       type(ice_ic_params_t) :: par
       real(wp), allocatable :: ps_a(:, :, :), mi_a(:, :, :), msn_a(:, :, :)
       real(wp), allocatable :: ei_a(:, :, :, :), es_a(:, :, :, :), si_a(:, :, :, :)
-      real(wp) :: t_read
+      real(dp) :: t_read
       integer :: step_read
 
       call grid%init(NX_PHYS, NY_PHYS, NGH, DX, DX)
@@ -613,7 +614,7 @@ contains
          if (allocated(error)) exit checks
 
          call ocean_state_enter_data(a_state)
-         call ocean_state_restart_write(a_state, grid, decomp, FN, 0.0_wp, 0)
+         call ocean_state_restart_write(a_state, grid, decomp, FN, 0.0_dp, 0)
          call ocean_state_exit_data(a_state)
          call a_state%destroy()
 

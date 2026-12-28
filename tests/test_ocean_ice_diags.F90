@@ -7,6 +7,7 @@
 !! `ice_cell_concentration_impl` (`rdb_ice_state`), plus the registry-level
 !! bit-identity guarantee (ice off ⇒ no ice vars registered).
 module test_ocean_ice_diags
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
@@ -122,7 +123,7 @@ contains
          if (allocated(error)) exit checks
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          call check(error, maxval(abs(state%diag%vars(iconc)%output_buffer - 0.7_wp)) < TOL, &
@@ -153,7 +154,7 @@ contains
          if (allocated(error)) exit checks
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          do j = 1, NY
@@ -190,7 +191,7 @@ contains
          if (allocated(error)) exit checks
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          call check(error, maxval(abs(state%diag%vars(iconc)%output_buffer - 1.0_wp)) < TOL, &
@@ -218,7 +219,7 @@ contains
          if (allocated(error)) exit checks
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          call check(error, maxval(abs(state%diag%vars(ithick)%output_buffer - 0.5_wp)) < TOL, &
@@ -238,7 +239,7 @@ contains
          if (allocated(error)) exit checks2
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          call check(error, maxval(abs(state%diag%vars(ithick)%output_buffer - 0.5_wp)) < TOL, &
@@ -284,7 +285,7 @@ contains
          if (allocated(error)) exit checks
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          call check(error, abs(state%diag%vars(iu)%output_buffer(3, 2, 1) - EXP_U) < TOL, &
@@ -328,7 +329,7 @@ contains
          if (allocated(error)) exit checks
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          call check(error, ieee_is_nan(state%diag%vars(iconc)%output_buffer(2, 2, 1)), &
@@ -376,7 +377,7 @@ contains
          if (allocated(error)) exit checks
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          allocate (m_snow(nx, ny, ncat), source=0.0_wp)
@@ -516,7 +517,7 @@ contains
          if (allocated(error)) exit checks
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          call check(error, maxval(abs(state%diag%vars(ispd)%output_buffer)) < TOL, &
@@ -560,7 +561,7 @@ contains
          if (allocated(error)) exit checks
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          ! Corner ghost cell (1,1) is never physical (nghost=1 here) -- must
@@ -610,7 +611,7 @@ contains
       !! = 1), pull the host outputs back. Mirrors the existing read-outs.
       type(ocean_state_t), intent(inout) :: state
       call ocean_state_enter_data(state)
-      call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+      call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
       call ocean_state_exit_data(state)
    end subroutine run_one_step
 

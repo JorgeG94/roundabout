@@ -19,6 +19,7 @@
 !!      check would pass gate 2.
 module test_ocean_diag_precision
    use, intrinsic :: iso_fortran_env, only: int8, real32, real64
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
@@ -183,7 +184,7 @@ contains
       end if
       state%diag%vars(1)%output_buffer(:, :, :) = buf
       if (present(stage_allocated)) stage_allocated = allocated(state%diag%nc_stream%stage)
-      call state%diag%emit_post_fire(state%diag, 1, 0.0_wp)
+      call state%diag%emit_post_fire(state%diag, 1, 0.0_dp)
       call close_stream(state%diag)
       call state%destroy()
    end subroutine write_one_frame
@@ -249,7 +250,7 @@ contains
       end if
       call ocean_state_enter_data(state)
       do step = 1, 4
-         call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+         call state%diag%step(state, dt=1.0_wp, t=real(step, dp))
       end do
       call ocean_state_exit_data(state)
       call close_stream(state%diag)

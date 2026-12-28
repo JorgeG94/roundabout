@@ -129,7 +129,7 @@ contains
             block
                integer :: yr, mo, dy
                logical :: date_ok
-               real(wp) :: dref, dnodal
+               real(dp) :: dref, dnodal
                real(wp) :: v_all(TIDES_CATALOG_SIZE)
                real(wp) :: f_all(TIDES_CATALOG_SIZE), u_all(TIDES_CATALOG_SIZE)
                character(len=16) :: nodal_str

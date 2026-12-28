@@ -24,6 +24,7 @@ module rdb_ocean_sw_chl
    !! (negative) and zeros are defined.
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_config, only: ocean_thermo_config_t, MAX_SW_BANDS
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
@@ -46,7 +47,7 @@ module rdb_ocean_sw_chl
 
    real(wp), parameter :: SW_CHL_FLOOR = 1.0e-4_wp
       !! Lower bound on chlorophyll (mg m-3) before `chl**p`.
-   real(wp), parameter :: SW_CHL_YEAR_SECONDS = 365.0_wp*86400.0_wp
+   real(dp), parameter :: SW_CHL_YEAR_SECONDS = 365.0_dp*86400.0_dp
       !! Cycle period of the monthly climatology (noleap year).
 
    type :: ocean_sw_chl_t
@@ -135,7 +136,7 @@ contains
       type(ocean_surface_flux_t), intent(inout) :: sf
       type(ocean_bc_state_t), intent(in) :: bc
          !! Periodic / north-fold topology for the seam-ghost exchange.
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
 
       if (.not. this%active) return
       call ocean_data_input_update_2d(reader, this%id_chl, t, grid%nx_total, grid%ny_total, &

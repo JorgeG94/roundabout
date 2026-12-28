@@ -16,6 +16,7 @@
 module test_ocean_redi_obc_budget
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use pic_types, only: dp
    use rdb_constants, only: wp, RHO_WATER
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -141,7 +142,8 @@ contains
       type(console_stats_t) :: cstats
       type(console_snapshot_t) :: csnap
       integer :: ierr, n
-      real(wp) :: t, salt0, heat0, heat1
+      real(wp) :: salt0, heat0, heat1
+      real(dp) :: t
 
       ok = .false.
       salt_res = huge(1.0_wp)
