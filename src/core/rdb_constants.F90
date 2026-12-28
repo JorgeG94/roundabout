@@ -9,7 +9,7 @@ module rdb_constants
    public :: GRAVITY, RHO_WATER, OMEGA_EARTH
    public :: CP_WATER, SEAWATER_CP_DEFAULT
    public :: LATENT_HEAT_VAPORIZATION
-   public :: DRY_TOLERANCE
+   public :: DRY_TOLERANCE, SAME_VALUE_RTOL
    public :: NH_MIN_DEPTH
    public :: THIN_LAYER_THRESHOLD
    public :: H_VANISHED, H_DIV_EPS
@@ -75,6 +75,10 @@ module rdb_constants
       !! Pure division-safety epsilon (m), far below any physical thickness: `1/(h+H_DIV_EPS)`
       !! only prevents a 1/0. Use where a divisor is ALREADY guaranteed positive (MOM6
       !! `H_subroundoff` role).
+   real(wp), parameter :: SAME_VALUE_RTOL = max(1.0e-9_wp, 64.0_wp*epsilon(1.0_wp))
+      !! Relative tolerance for "these two reals are the same number" (a step against a
+      !! step, a seam column against its partner). 1e-9 in fp64; 7.6e-6 in fp32, where a
+      !! bare 1e-9 is below round-off and refuses equal values.
    real(wp), parameter :: LAND_DEPTH_THRESHOLD = 2.0_wp
       !! Cell bathymetry depth (m, positive-down) below which an ocean cell
       !! is treated as LAND for surface-forcing masking.  Consumed by

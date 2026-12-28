@@ -27,7 +27,7 @@ module rdb_ice_config
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use pic_logger, only: logger => global_logger
    use rdb_config, only: config_t, ocean_ice_atm_config_t, ocean_ice_obc_edge_config_t
-   use rdb_constants, only: wp
+   use rdb_constants, only: wp, SAME_VALUE_RTOL
    use rdb_eos, only: parse_eos_variant, EOS_VARIANT_LINEAR
    use rdb_error_ring, only: error_ring_push
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX
@@ -199,7 +199,7 @@ contains
          if (.not. ieee_is_finite(cfg%ocean%ice%dt_ice)) then
             call add_msg(msgs, n, "[ocean.ice] dt_ice must be finite (<= 0 selects the outer step)")
          else if (cfg%ocean%ice%dt_ice > 0.0_wp) then
-            if (.not. (abs(cfg%ocean%ice%dt_ice - cfg%dt_fixed) <= 1.0e-9_wp*cfg%dt_fixed)) then
+            if (.not. (abs(cfg%ocean%ice%dt_ice - cfg%dt_fixed) <= SAME_VALUE_RTOL*cfg%dt_fixed)) then
                call add_msg(msgs, n, "[ocean.ice] dt_ice must equal the outer step "// &
                             "[time] dt_fixed (the ice step is the outer step under "// &
                             "scheme='cice'; leave dt_ice unset)")

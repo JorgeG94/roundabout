@@ -25,7 +25,7 @@ module rdb_ocean_metrics
    !!
    !! References: MOM6 grid architecture (`MOM_dyn_horgrid` / `MOM_grid`)
    !! and the Adcroft reciprocal.
-   use rdb_constants, only: wp
+   use rdb_constants, only: wp, SAME_VALUE_RTOL
    use rdb_grid, only: hgrid_t
    use rdb_safe_math, only: safe_sin, safe_cos, safe_tan, safe_atan, safe_atan2
 #ifndef RDB_NO_NETCDF
@@ -1194,7 +1194,7 @@ contains
       if (per_x) then
          y_scale = max(maxval(abs(sg_y)), 1.0_wp)
          y_seam_err = maxval(abs(sg_y(1, :) - sg_y(sg_nxp, :)))
-         if (y_seam_err > 1.0e-9_wp*y_scale) then
+         if (y_seam_err > SAME_VALUE_RTOL*y_scale) then
             call fail("[ocean.bc] west/east = 'periodic' but the west and east node "// &
                       "columns of "//trim(supergrid_file)//" are not the same line "// &
                       "(max |y(1,:) - y(nxp,:)| = "//to_string(y_seam_err)//")", &
@@ -1916,11 +1916,12 @@ contains
       real(wp), intent(in) :: phi_join, lat_top, lon_pole
       real(wp), intent(out) :: lat, lon
       real(wp) :: lon0, lat0, lam, s, dpole
-      real(wp), parameter :: POLE_SNAP_DEG = 1.0e-9_wp
+      real(wp), parameter :: POLE_SNAP_DEG = max(1.0e-9_wp, 1024.0_wp*epsilon(1.0_wp))
          !! A node column within this many degrees of a cap pole meridian
          !! IS the pole column (its pseudo-longitude only misses the pole
          !! by the round-off of `lon_west + (m-1)*dlam`, ~1e-14 deg while
          !! that sum stays O(360); the tolerance is absolute, not relative).
+         !! In fp32 the miss is ~2e-5 deg, hence the epsilon floor (1.2e-4 deg).
 
       lon0 = lon_west + real(m - 1, wp)*dlam
       lat0 = lat_south + real(n - 1, wp)*dlat_sg

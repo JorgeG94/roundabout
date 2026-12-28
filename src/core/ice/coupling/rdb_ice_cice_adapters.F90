@@ -25,7 +25,7 @@ module rdb_ice_cice_adapters
    !! only for `freshwater="none"`. Snow on open water differs from snow on ice. Stress is
    !! blended by `rdb_ice_cice_hooks`. The ocean's `tau` is the post-ice hand-off blend, not the
    !! top-of-step blend used by ocean dynamics.
-   use rdb_constants, only: wp
+   use rdb_constants, only: wp, SAME_VALUE_RTOL
    use rdb_grid, only: hgrid_t
    use rdb_ice_flux_avg, only: ice_flux_avg_t, ice_flux_avg_reset, ice_flux_avg_scale
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
@@ -137,11 +137,11 @@ contains
       end if
       if (present(t_window)) t_window = avg%t_acc
       if (present(window_expected)) then
-         if (.not. (abs(avg%t_acc - window_expected) <= 1.0e-9_wp*abs(window_expected))) then
+         if (.not. (abs(avg%t_acc - window_expected) <= SAME_VALUE_RTOL*abs(window_expected))) then
             ierr = ICE_ADAPT_ERR_WINDOW
             if (present(t_first_window)) then
                if (t_first_window > 0.0_wp .and. t_first_window < window_expected .and. &
-                   abs(avg%t_acc - t_first_window) <= 1.0e-9_wp*abs(window_expected)) then
+                   abs(avg%t_acc - t_first_window) <= SAME_VALUE_RTOL*abs(window_expected)) then
                   ierr = ICE_ADAPT_OK
                   scale_f = avg%t_acc/window_expected
                end if

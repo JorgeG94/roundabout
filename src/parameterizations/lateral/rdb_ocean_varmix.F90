@@ -32,9 +32,10 @@ module rdb_ocean_varmix
    real(wp), parameter :: VERY_SMALL_FREQUENCY = 1.0e-17_wp
       !! Floor on f (1/s) inside `f2_dx2` so the resolution function stays
       !! finite at the equator (where f = 0; the beta term then dominates).
-   real(wp), parameter :: H_SUBROUNDOFF4 = 1.0e-40_wp
+   real(wp), parameter :: H_SUBROUNDOFF4 = max(1.0e-40_wp, tiny(1.0_wp))
       !! Tiny denominator armour for the 4-corner slope_y weighted average
-      !! (mirrors the MOM6 `H_subroundoff^4` guard).
+      !! (mirrors the MOM6 `H_subroundoff^4` guard). Floored at the smallest normal real: 1e-40 is subnormal in
+      !! fp32 and flushes to zero on a GPU.
 
    type :: ocean_varmix_t
       !! Spatially-varying lateral-diffusivity-coefficient state.  All

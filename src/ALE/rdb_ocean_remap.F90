@@ -58,7 +58,7 @@ module rdb_ocean_remap
    ! (see `rdb_vcoord :: vcoord_h_min_role`).
    real(wp), parameter :: H_FLOOR = H_VANISHED
 
-   real(wp), parameter, public :: OCEAN_REMAP_PRECOND_RTOL = 1.0e-9_wp
+   real(wp), parameter, public :: OCEAN_REMAP_PRECOND_RTOL = max(1.0e-9_wp, 128.0_wp*epsilon(1.0_wp))
       !! Relative tolerance on `sum(h_old) == sum(target_h)` for the
       !! precondition assertion.  The target builders reach the sum by a
       !! different arithmetic route than the continuity update does, so a
