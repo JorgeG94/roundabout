@@ -66,7 +66,8 @@ module rdb_ice_remap_geom
       !! Largest `|x|, |y|` a triangle vertex may have in its source cell's frame (cell units).
 
    real(wp), parameter :: EPS16 = 1.0e-16_wp
-   real(wp), parameter :: EPS13 = 1.0e-13_wp
+   real(wp), parameter :: EDGE_AREA_RTOL = merge(1.0e-13_wp, 1.0e-6_wp, digits(1.0_wp) > 24)
+      !! Accepted mismatch of an edge's triangle areas and its swept area (cell areas; second value: fp32).
 
    ! Cell labels: 1 TL, 2 TR, 3 BL, 4 BR, 5 TC, 6 BC; offsets of the cell from the edge's own cell.
    integer, parameter :: LTL = 1, LTR = 2, LBL = 3, LBR = 4, LTC = 5, LBC = 6
@@ -837,7 +838,7 @@ contains
          end if
       end do
       if (efa /= 0) then
-         if (abs(areasum - edgearea) > EPS13*fc) bits = ior(bits, ICE_ERR_TRANSPORT_CONSERV)
+         if (abs(areasum - edgearea) > EDGE_AREA_RTOL*fc) bits = ior(bits, ICE_ERR_TRANSPORT_CONSERV)
       end if
 
       ! ---- vertices into the source cell's own frame ----
