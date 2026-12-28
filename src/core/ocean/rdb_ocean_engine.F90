@@ -11,13 +11,13 @@ module rdb_ocean_engine
    !! NetCDF support is optional. NetCDF-only paths are guarded and fail
    !! explicitly if requested in a build without NetCDF.
    use, intrinsic :: iso_fortran_env, only: int64
+   use pic_types, only: dp
    use rdb_barotropic_dtbt, only: bt_dtbt_dt_max, bt_dtbt_n_inner
    use rdb_barotropic_substep, only: chapman_setup_corner, chapman_workspace_cleanup, barotropic_rigid_ice_cleanup
    use rdb_calendar, only: parse_date
    use rdb_column_pool, only: column_pool_cleanup
    use rdb_config, only: config_t, ocean_ice_config_t, bt_dtbt_is_set, resolve_bt_halo, bt_halo_auto_exclusion, &
                          BT_HALO_AUTO_SENTINEL, BT_N_INNER_UNSET, bt_split_derived, diag_monthly_ok
-   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_decomp, only: decomp_t, decomp_init_from_config, decomp_log_summary, &
                          decomp_auto_factor

@@ -26,8 +26,8 @@ module rdb_wombatlite
    !! refused at configure). Adapted from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers,
    !! CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_config, only: ocean_wombatlite_config_t
    use pic_types, only: dp
+   use rdb_config, only: ocean_wombatlite_config_t
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t

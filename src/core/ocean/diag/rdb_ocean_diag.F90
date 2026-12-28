@@ -24,8 +24,8 @@ module rdb_ocean_diag
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_quiet_nan, ieee_value
    use, intrinsic :: iso_fortran_env, only: int64, real32
    use pic_logger, only: logger => global_logger
-   use rdb_calendar, only: date_t, next_month_start
    use pic_types, only: dp
+   use rdb_calendar, only: date_t, next_month_start
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes

@@ -31,11 +31,11 @@ module rdb_ocean_data_input
    use pic_ascii, only: to_lower
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_calendar, only: date_t, parse_date, parse_time_units, seconds_to_date, calendar_noleap_clim365_time, &
                            date_to_seconds_since, date_to_string, calendar_ryf_wrap_time, calendar_clim365_time, &
                            calendar_name_is_implemented, CLIM365_YEAR_SECONDS
    use rdb_config, only: ocean_data_config_t
-   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t

@@ -348,7 +348,7 @@ contains
       if (allocated(error)) return
       ! 29 February 12:00: 28.5 days into a 29-day month, stretched onto 28 days.
       tc = clim_at(2000, 2000, 2, 29, 12, 0)
-      call check(error, abs(tc - (31.0_wp + 28.5_wp*28.0_wp/29.0_wp)*DAY) <= 1.0e-6_wp, &
+      call check(error, abs(tc - (31.0_dp + 28.5_dp*28.0_dp/29.0_dp)*real(DAY, dp)) <= 1.0e-6_dp, &
                  "29 February 12:00 sits 28.5 * 28/29 days into February")
       if (allocated(error)) return
       ! mid-month: 16 June 00:00 -> 151 + 15 days; 15 June 12:00 -> 151 + 14.5; the middle of a leap February

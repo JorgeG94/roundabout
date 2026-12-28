@@ -19,8 +19,8 @@ module rdb_ice_obc_input
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
-   use rdb_config, only: config_t
    use pic_types, only: dp
+   use rdb_config, only: config_t
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t

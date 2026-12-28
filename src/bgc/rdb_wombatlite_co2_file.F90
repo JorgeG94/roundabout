@@ -14,9 +14,9 @@ module rdb_wombatlite_co2_file
    use netcdf, only: nf90_noerr, nf90_inq_varid, nf90_inquire_variable, nf90_inquire_dimension
    use pic_logger, only: global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_calendar, only: calendar_name_is_implemented
    use rdb_config, only: config_t
-   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    use rdb_io_netcdf, only: nc_open_read, nc_close, nc_get_var_1d, nc_get_time_axis, nc_get_att_text

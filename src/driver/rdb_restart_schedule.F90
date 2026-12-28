@@ -9,8 +9,8 @@ module rdb_restart_schedule
    !! boundary. The window's transport and carry are not in the restart file, and draining a
    !! partial window early changes the trajectory, so writing mid-window would make the answer
    !! depend on `restart_interval`.
-   use rdb_config, only: config_t
    use pic_types, only: dp
+   use rdb_config, only: config_t
    use rdb_constants, only: wp
    use rdb_io_netcdf, only: output_rank_filename
    use rdb_ocean_dyn, only: ocean_dyn_flush_tracer_window

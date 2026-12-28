@@ -23,9 +23,9 @@ module rdb_ocean_bt_wide
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
+   use pic_types, only: dp
    use rdb_barotropic_substep, only: barotropic_substep_nonlinear, bt_wide_cycle_len
    use rdb_barotropic_workstate, only: barotropic_workstate_t
-   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes

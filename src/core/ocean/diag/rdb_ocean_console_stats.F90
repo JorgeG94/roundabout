@@ -14,9 +14,9 @@ module rdb_ocean_console_stats
    !! values are captured on the first call; later calls report relative drift.
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use pic_logger, only: logger => global_logger
+   use pic_types, only: dp
    use rdb_console_stats, only: console_stats_t, console_stats_report, &
                                 console_snapshot_t
-   use pic_types, only: dp
    use rdb_constants, only: wp, RHO_WATER
    use rdb_efp, only: efp_t, EFP_DIGITS, &
                       efp_carry, efp_to_real, efp_from_real, efp_plus, &

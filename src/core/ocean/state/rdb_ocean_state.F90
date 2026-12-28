@@ -7,9 +7,9 @@ module rdb_ocean_state
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_barotropic_state, only: barotropic_state_t
    use rdb_comm_env, only: comm_env_rank
-   use pic_types, only: dp
    use rdb_constants, only: wp, LAND_DEPTH_THRESHOLD, GRAVITY, H_VANISHED, H_DIV_EPS, &
                             DEG2RAD, TWO_PI, VCOORD_Z_FIXED, VCOORD_ZSTAR_FULL, &
                             VCOORD_ZSTAR

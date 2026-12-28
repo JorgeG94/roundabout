@@ -8,6 +8,7 @@ module rdb_ocean_dyn
    use, intrinsic :: iso_fortran_env, only: output_unit, int64, real64
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_barotropic_coupling, only: derive_bt_from_layers, &
                                       compute_h_face_upstream, &
                                       sum_slow_tendencies_into_F_slow, &
@@ -29,7 +30,6 @@ module rdb_ocean_dyn
    use rdb_barotropic_workstate, only: barotropic_workstate_t, &
                                        barotropic_workstate_enter_data_impl, &
                                        barotropic_workstate_exit_data_impl
-   use pic_types, only: dp
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED, H_DIV_EPS, GRAVITY
    use rdb_continuity, only: continuity_t, &
                              continuity_compute_fluxes_barotropic, &

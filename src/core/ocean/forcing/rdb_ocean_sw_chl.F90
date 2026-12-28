@@ -24,8 +24,8 @@ module rdb_ocean_sw_chl
    !! (negative) and zeros are defined.
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
-   use rdb_config, only: ocean_thermo_config_t, MAX_SW_BANDS
    use pic_types, only: dp
+   use rdb_config, only: ocean_thermo_config_t, MAX_SW_BANDS
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t

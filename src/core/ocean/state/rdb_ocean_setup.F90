@@ -11,11 +11,11 @@ module rdb_ocean_setup
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_barotropic_dtbt, only: bt_dtbt_dt_max, bt_dtbt_n_inner
    use rdb_config, only: config_t, ocean_ice_obc_edge_config_t, bt_dtbt_is_set, ocean_bt_forcing_visc_rem_on, &
                          ocean_bt_renorm_visc_rem_on, ocean_bt_rem_from_visc_rem_on, &
                          ocean_bt_visc_rem_producer_on
-   use pic_types, only: dp
    use rdb_constants, only: wp, GRAVITY, LAND_DEPTH_THRESHOLD
    use rdb_constants, only: H_VANISHED, VCOORD_ZSTAR_FULL, VCOORD_ZSTAR
    use rdb_constants, only: FRHAT_ARITHMETIC, FRHAT_HYBRID, parse_frhat_scheme

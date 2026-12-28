@@ -25,9 +25,9 @@ module rdb_barotropic_substep
    !! The eta update uses distinct `local()` face-thickness variables per direction: reusing one
    !! miscompiled the flux divergence with gfortran 15.1 at `-O3 -funroll-loops`.
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+   use pic_types, only: dp
    use rdb_barotropic_workstate, only: barotropic_workstate_t, local_BT_cont_u_type, local_BT_cont_v_type
    use rdb_bt_cont_type, only: find_uhbt, find_vhbt
-   use pic_types, only: dp
    use rdb_constants, only: wp, FROUDE_CAP, H_DIV_EPS, TWO_PI_DP
    use rdb_grid, only: hgrid_t
    use rdb_halo, only: halo_allreduce_sum_vec

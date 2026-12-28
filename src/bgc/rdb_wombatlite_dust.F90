@@ -27,9 +27,9 @@ module rdb_wombatlite_dust
    !! seam exchange is needed. NetCDF builds only.
    use pic_logger, only: global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_calendar, only: CLIM365_YEAR_SECONDS
    use rdb_config, only: config_t
-   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t

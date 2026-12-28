@@ -16,8 +16,8 @@ module rdb_ocean_stability_audit
    !! `rdb_ocean_horizontal_viscosity.F90` header).
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
-   use rdb_config, only: config_t
    use pic_types, only: dp
+   use rdb_config, only: config_t
    use rdb_constants, only: wp, PI, VCOORD_SIGMA, VCOORD_ZSIGMA, &
                             VCOORD_ZSTAR_SIGMA
    use rdb_error_ring, only: fail

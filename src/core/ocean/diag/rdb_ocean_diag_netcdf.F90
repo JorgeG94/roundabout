@@ -16,8 +16,8 @@ module rdb_ocean_diag_netcdf
                      nf90_open, nf90_close, nf90_nowrite, nf90_noerr, nf90_inquire, &
                      nf90_inquire_dimension, nf90_max_name
    use pic_logger, only: logger => global_logger
-   use rdb_calendar, only: date_to_string
    use pic_types, only: dp
+   use rdb_calendar, only: date_to_string
    use rdb_constants, only: wp
    use rdb_io_netcdf, only: nc_check, nc_create_file, nc_close, &
                             nc_def_dim, nc_def_var_3d, nc_def_var_4d, &

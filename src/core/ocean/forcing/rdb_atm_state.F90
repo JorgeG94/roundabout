@@ -24,10 +24,10 @@ module rdb_atm_state
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_calendar, only: date_t, parse_date, seconds_to_date, gregorian_day_number, &
                            calendar_ryf_start_slip, date_to_string
    use rdb_config, only: config_t
-   use pic_types, only: dp
    use rdb_constants, only: wp, TWO_PI, DEG2RAD
    use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t

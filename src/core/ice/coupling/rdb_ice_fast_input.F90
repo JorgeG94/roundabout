@@ -13,8 +13,8 @@ module rdb_ice_fast_input
    !! date in its units is not read.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use pic_logger, only: logger => global_logger
-   use rdb_config, only: config_t
    use pic_types, only: dp
+   use rdb_config, only: config_t
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t

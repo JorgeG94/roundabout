@@ -28,9 +28,9 @@ module rdb_ocean_data_forcing
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_config, only: ocean_dataovr_config_t, dataovr_entry_config_t, &
                          ocean_restore_config_t
-   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t
