@@ -161,18 +161,22 @@ contains
    end subroutine test_pressure
 
    subroutine test_viscosity(error)
-      !! `smag_ah` and the Leith closures take the grid scale of the cell east or north of the face,
-      !! so they turn on square cells only.
+      !! The backgrounds are small, so that the closures and not their floors set the viscosity.
       type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: LAP = '[ocean.hvisc]; nu_h = 1.0e-3; lateral_closure = '
+      character(len=*), parameter :: BIH = '[ocean.hvisc]; nu_h = 200.0; '
       call check_all(error, [ &
                      case_t(extra=toml('[ocean.hvisc]; nu_h = 500.0; nu_4 = 1.0e10; no_slip = true')), &
-                     case_t(extra=toml('[ocean.hvisc]; nu_h = 200.0; lateral_closure = "smagorinsky"; bound_kh = true')), &
-                     case_t(nghost=4, extra=toml('[ocean.hvisc]; nu_h = 200.0; lateral_closure = "smagorinsky"; '// &
+                     case_t(extra=toml(LAP//'"smagorinsky"; bound_kh = true')), &
+                     case_t(extra=toml(LAP//'"leith"')), &
+                     case_t(extra=toml(LAP//'"none"; kh_vel_scale_live = 0.01')), &
+                     case_t(extra=toml(BIH//'smag_ah = true')), &
+                     case_t(extra=toml(BIH//'smag_ah = true; bound_coriolis_biharm = true; bound_coriolis_vel = 0.1')), &
+                     case_t(extra=toml(BIH//'smag_ah = true; ah_vel_scale = 0.01')), &
+                     case_t(extra=toml(BIH//'lateral_closure = "leith_biharm"; c_leith_bi = 100.0')), &
+                     case_t(nghost=4, extra=toml(BIH//'lateral_closure = "smagorinsky"; '// &
                                                  'nu_4 = 1.0e10; stress_tensor = true; biharm_stress = true; '// &
-                                                 'bound_thin_layer = true')), &
-                     case_t(uniform=.true., extra=toml('[ocean.hvisc]; nu_h = 200.0; lateral_closure = "smagorinsky"; '// &
-                                                       'smag_ah = true; bound_coriolis_biharm = true')), &
-                     case_t(uniform=.true., extra=toml('[ocean.hvisc]; nu_h = 200.0; lateral_closure = "leith"'))])
+                                                 'bound_thin_layer = true'))])
    end subroutine test_viscosity
 
    subroutine test_drag(error)
