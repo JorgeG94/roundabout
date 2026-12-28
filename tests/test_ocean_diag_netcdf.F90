@@ -5,6 +5,7 @@
 !! that the time dim grew and the data slices round-trip.  Skipped
 !! when the build does not include NetCDF.
 module test_ocean_diag_netcdf
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
@@ -96,7 +97,7 @@ contains
       call open_stream(state%diag, FN, output_precision="single")
       call ocean_state_enter_data(state)
       do step = 1, 8
-         call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+         call state%diag%step(state, dt=1.0_wp, t=real(step, dp))
       end do
       call ocean_state_exit_data(state)
       call close_stream(state%diag)
@@ -155,7 +156,7 @@ contains
          call ocean_state_enter_data(state)
          ! 8 steps × dt=1 → 2 fires (at steps 4 and 8).
          do step = 1, 8
-            call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+            call state%diag%step(state, dt=1.0_wp, t=real(step, dp))
          end do
          call ocean_state_exit_data(state)
          call close_stream(state%diag)
@@ -213,7 +214,7 @@ contains
       call open_stream(state%diag, FN)
       call ocean_state_enter_data(state)
       do step = 1, 4
-         call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+         call state%diag%step(state, dt=1.0_wp, t=real(step, dp))
       end do
       call ocean_state_exit_data(state)
       call close_stream(state%diag)
@@ -351,7 +352,7 @@ contains
             state%multilayer%mass_flux_y_layer(:, :, k) = real(k*step, wp)
          end do
          !$acc update device(state%multilayer%tracers(it)%c, state%multilayer%mass_flux_y_layer)
-         call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+         call state%diag%step(state, dt=1.0_wp, t=real(step, dp))
       end do
       call ocean_state_exit_data(state)
       if (present(filename)) call close_stream(state%diag)

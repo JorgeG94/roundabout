@@ -29,6 +29,7 @@ module rdb_wombatlite_dust
    use pic_strings, only: to_string
    use rdb_calendar, only: CLIM365_YEAR_SECONDS
    use rdb_config, only: config_t
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t
@@ -101,7 +102,8 @@ contains
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: wet_mask(grid%nx_total, grid%ny_total)
       real(wp), intent(in), optional :: open_water(grid%nx_total, grid%ny_total)
-      real(wp), intent(in) :: t, dt
+      real(dp), intent(in) :: t
+      real(wp), intent(in) :: dt
       integer :: nx, ny, ng
       real(wp) :: w
 

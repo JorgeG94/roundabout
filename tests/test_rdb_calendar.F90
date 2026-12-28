@@ -20,9 +20,12 @@
 !!     leap years, and 2000, which is), 29 February lies inside the February-March bracket, the 31 December ->
 !!     1 January seam, a mid-month value exact, a non-leap year is the identity bitwise, and over a whole leap
 !!     year the map is monotone inside [0, 365 d).
+!!   * `model_clock_multi_year`: five years of `t = t + dt` at 450 s land on the exact time and date.
 module test_rdb_calendar
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
+   use rdb_sim_clock, only: sim_clock_t
    use rdb_calendar, only: date_t, gregorian_day_number, day_number_to_date, &
                            date_to_seconds_since, seconds_to_date, &
                            parse_date, parse_time_units, &
@@ -46,7 +49,8 @@ contains
                   new_unittest("calendar_name_implemented", test_name_implemented), &
                   new_unittest("calendar_ryf_wrap", test_ryf_wrap), &
                   new_unittest("calendar_ryf_start_slip", test_ryf_start_slip), &
-                  new_unittest("calendar_clim365_map", test_clim365_map) &
+                  new_unittest("calendar_clim365_map", test_clim365_map), &
+                  new_unittest("model_clock_multi_year", test_clock_multi_year) &
                   ]
    end subroutine collect_rdb_calendar_tests
 
@@ -136,7 +140,7 @@ contains
    subroutine test_parse_time_units(error)
       type(error_type), allocatable, intent(out) :: error
       type(date_t) :: epoch
-      real(wp) :: scale
+      real(dp) :: scale
       logical :: ok
 
       call parse_time_units("days since 1958-01-01 00:00:00", scale, epoch, ok)
@@ -180,7 +184,8 @@ contains
    subroutine test_seconds_date_roundtrip(error)
       type(error_type), allocatable, intent(out) :: error
       type(date_t) :: epoch, mid_date, date_out
-      real(wp) :: t, t_out
+      real(wp) :: t_out
+      real(dp) :: t
       integer :: k
       real(wp) :: offsets(5)
       logical :: ok_discard
@@ -230,8 +235,8 @@ contains
 
    subroutine test_ryf_wrap(error)
       type(error_type), allocatable, intent(out) :: error
-      real(wp), parameter :: RYF_START = 1000.0_wp, PERIOD = 400.0_wp*86400.0_wp
-      real(wp) :: t_in, t_wrapped
+      real(dp), parameter :: RYF_START = 1000.0_dp, PERIOD = 400.0_dp*86400.0_dp
+      real(dp) :: t_in, t_wrapped
 
       ! Inside the window: unchanged.
       t_in = RYF_START + 50.0_wp*86400.0_wp
@@ -240,21 +245,21 @@ contains
       if (allocated(error)) return
 
       ! Exactly one period later -> wraps back to the same in-window value.
-      call calendar_ryf_wrap_time(t_in + PERIOD, RYF_START, PERIOD, t_wrapped)
+      call calendar_ryf_wrap_time(real(t_in + PERIOD, dp), RYF_START, PERIOD, t_wrapped)
       call check(error, abs(t_wrapped - t_in) < 1.0e-6_wp, &
                  "ryf_wrap: one period later must wrap to the same value")
       if (allocated(error)) return
 
       ! Several periods later, and a negative multiple-of-period offset,
       ! both land in [RYF_START, RYF_START + PERIOD).
-      call calendar_ryf_wrap_time(t_in + 7.0_wp*PERIOD, RYF_START, PERIOD, t_wrapped)
+      call calendar_ryf_wrap_time(real(t_in + 7.0_wp*PERIOD, dp), RYF_START, PERIOD, t_wrapped)
       call check(error, abs(t_wrapped - t_in) < 1.0e-6_wp, "ryf_wrap: 7 periods later must wrap identically")
       if (allocated(error)) return
       call check(error, t_wrapped >= RYF_START .and. t_wrapped < RYF_START + PERIOD, &
                  "ryf_wrap: result must land inside the window")
       if (allocated(error)) return
 
-      call calendar_ryf_wrap_time(t_in - 3.0_wp*PERIOD, RYF_START, PERIOD, t_wrapped)
+      call calendar_ryf_wrap_time(real(t_in - 3.0_wp*PERIOD, dp), RYF_START, PERIOD, t_wrapped)
       call check(error, abs(t_wrapped - t_in) < 1.0e-6_wp, &
                  "ryf_wrap: negative multiple-of-period offset must wrap identically")
       if (allocated(error)) return
@@ -264,7 +269,7 @@ contains
       !! Eight leap days lie between 1958 and 1991: the forcing starts on 24 December. The same year,
       !! or a window that starts in the previous May, gives no slip.
       type(error_type), allocatable, intent(out) :: error
-      real(wp), parameter :: YEAR = 365.0_wp*86400.0_wp
+      real(dp), parameter :: YEAR = 365.0_dp*86400.0_dp
       type(date_t) :: epoch, ryf, forcing
       integer :: slip
 
@@ -279,7 +284,7 @@ contains
       call check(error, slip == 8 .and. forcing%m == 1 .and. forcing%d == 9, "1991 against 1958: 8 days ahead")
       if (allocated(error)) return
 
-      call calendar_ryf_start_slip(epoch, 0.0_wp, YEAR, forcing, slip)
+      call calendar_ryf_start_slip(epoch, 0.0_dp, YEAR, forcing, slip)
       call check(error, slip == 0 .and. forcing%y == 1958, "the same date must not slip")
       if (allocated(error)) return
 
@@ -306,9 +311,9 @@ contains
    function clim_at(y0, y, m, d, h, mi) result(tc)
       !! The 365-day climatology time of the date `y-m-d h:mi` for a model clock that starts on 1 January `y0`.
       integer, intent(in) :: y0, y, m, d, h, mi
-      real(wp) :: tc
+      real(dp) :: tc
       type(date_t) :: epoch, dt
-      real(wp) :: t
+      real(dp) :: t
 
       epoch = mk_date(y0, 1, 1, 0, 0, 0.0_wp)
       dt = mk_date(y, m, d, h, mi, 0.0_wp)
@@ -319,7 +324,8 @@ contains
    subroutine test_clim365_map(error)
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: DAY = 86400.0_wp
-      real(wp) :: tc, prev, t, t_hi
+      real(wp) :: prev, t_hi
+      real(dp) :: tc, t
       type(date_t) :: epoch
       integer :: k, ys(5), n
       logical :: mono, in_range, ident
@@ -388,5 +394,25 @@ contains
       if (allocated(error)) return
       call check(error, t_hi > 364.9_wp*DAY, "the last hour of the leap year is at the end of the 365-day year")
    end subroutine test_clim365_map
+
+   subroutine test_clock_multi_year(error)
+      !! The model clock adds the step to a growing time. In single precision a 450 s step is lost
+      !! to rounding within two years (6 days behind after five), so the clock is double precision.
+      type(error_type), allocatable, intent(out) :: error
+      type(sim_clock_t) :: clock
+      type(date_t) :: now
+      integer, parameter :: NSTEP = 1826*192   ! 2001-01-01 to 2006-01-01, one leap day
+      integer :: k
+
+      clock%dt = 450.0_wp
+      do k = 1, NSTEP
+         clock%t = clock%t + clock%dt
+      end do
+      call check(error, clock%t == 450.0_dp*real(NSTEP, dp), "five years of 450 s steps must add up exactly")
+      if (allocated(error)) return
+      call seconds_to_date(clock%t, date_t(2001, 1, 1, 0, 0, 0.0_dp), now)
+      call check(error, now%y == 2006 .and. now%m == 1 .and. now%d == 1 .and. now%h == 0, &
+                 "five years from 2001-01-01 must be 2006-01-01")
+   end subroutine test_clock_multi_year
 
 end module test_rdb_calendar

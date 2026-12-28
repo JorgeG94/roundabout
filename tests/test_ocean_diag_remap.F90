@@ -17,6 +17,7 @@
 !! ⇒ the surface (k=NZ) layer is the lightest, matching the lightest→surface
 !! density-bin convention.
 module test_ocean_diag_remap
+   use pic_types, only: dp
    use rdb_constants, only: wp, REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, H_VANISHED
    use rdb_eos, only: eos_density_point
    use rdb_grid, only: hgrid_t
@@ -933,7 +934,7 @@ contains
                                   time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=2.0_wp, t=2.0_wp)
+         call state%diag%step(state, dt=2.0_wp, t=2.0_dp)
          call ocean_state_exit_data(state)
 
          iz = 0
@@ -999,7 +1000,7 @@ contains
                                   remap=remap_layer_to_z, is_extensive=.true., &
                                   time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=2.0_wp, t=2.0_wp)
+         call state%diag%step(state, dt=2.0_wp, t=2.0_dp)
          call ocean_state_exit_data(state)
          i_int = 0
          i_ext = 0

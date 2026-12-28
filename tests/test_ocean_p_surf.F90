@@ -16,6 +16,7 @@
 !! exchange of `eta_seam` is a no-op here, so a multi-rank-only missing exchange is invisible.
 module test_ocean_p_surf
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t

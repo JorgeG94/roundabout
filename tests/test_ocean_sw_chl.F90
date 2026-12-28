@@ -18,6 +18,7 @@
 !!   7 configure_refusals      missing file / variable, conflicting sw_pen_frac
 module test_ocean_sw_chl
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_config, only: config_t, ocean_thermo_config_t, read_config_from_toml_string, &
@@ -387,10 +388,11 @@ contains
       type(ocean_bc_state_t) :: bc
       type(hgrid_t) :: grid
       real(wp), allocatable :: wet(:, :)
-      real(wp) :: t_axis(NT), tq(3), mid, want
+      real(wp) :: t_axis(NT), mid, want
+      real(dp) :: tq(3)
       integer :: ierr, iq, i, j, n
 
-      t_axis = [0.0_wp, 0.5_wp*SW_CHL_YEAR_SECONDS]
+      t_axis = [0.0_wp, real(0.5_dp*SW_CHL_YEAR_SECONDS, wp)]
       call write_chl_file(FNAME, NXP, NYP, NT, t_axis, [C0, C1], "CHL")
 
       call grid%init(NXP, NYP, NGHOST, 1.0_wp, 1.0_wp)

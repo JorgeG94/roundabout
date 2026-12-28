@@ -17,7 +17,7 @@ module rdb_calendar
    !! syntax parsed by `parse_time_units`).
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_ascii, only: to_lower
-   use rdb_constants, only: wp
+   use pic_types, only: dp
    implicit none
    private
 
@@ -30,13 +30,13 @@ module rdb_calendar
    public :: calendar_ryf_wrap_time, calendar_ryf_start_slip
    public :: calendar_clim365_time, calendar_noleap_clim365_time, CLIM365_YEAR_SECONDS
 
-   real(wp), parameter :: SEC_PER_DAY = 86400.0_wp
+   real(dp), parameter :: SEC_PER_DAY = 86400.0_dp
       !! Seconds per day (s day-1), for the climatology maps.
-   real(wp), parameter :: SEC_PER_HOUR = 3600.0_wp
+   real(dp), parameter :: SEC_PER_HOUR = 3600.0_dp
       !! Seconds per hour (s h-1).
-   real(wp), parameter :: SEC_PER_MIN = 60.0_wp
+   real(dp), parameter :: SEC_PER_MIN = 60.0_dp
       !! Seconds per minute (s min-1).
-   real(wp), parameter :: CLIM365_YEAR_SECONDS = 365.0_wp*SEC_PER_DAY
+   real(dp), parameter :: CLIM365_YEAR_SECONDS = 365.0_dp*SEC_PER_DAY
       !! Length of the climatological year `calendar_clim365_time` maps onto (a 365-day, no-leap year, s).
 
    integer, parameter :: N_MONTHS = 12
@@ -47,7 +47,7 @@ module rdb_calendar
       !! Proleptic-Gregorian calendar timestamp. `s` carries fractional
       !! seconds so a CF "seconds since ..." axis round-trips exactly.
       integer :: y = 1970, m = 1, d = 1, h = 0, mi = 0
-      real(wp) :: s = 0.0_wp
+      real(dp) :: s = 0.0_dp
    end type date_t
 
 contains
@@ -86,9 +86,9 @@ contains
    pure function days_since_1900(y, m, d) result(dnum)
       !! Days since the astronomical origin 1900-01-01 00:00 UT.
       integer, intent(in) :: y, m, d
-      real(wp) :: dnum
+      real(dp) :: dnum
       dnum = real(gregorian_day_number(y, m, d) &
-                  - gregorian_day_number(1900, 1, 1), wp)
+                  - gregorian_day_number(1900, 1, 1), dp)
    end function days_since_1900
 
    pure function date_to_seconds_since(date, epoch) result(t)
@@ -96,42 +96,42 @@ contains
       !! `epoch`). Pure calendar-day arithmetic -- no leap seconds,
       !! matching every CF/UDUNITS clock this tree reads.
       type(date_t), intent(in) :: date, epoch
-      real(wp) :: t
+      real(dp) :: t
       integer(int64) :: ddiff
       ddiff = gregorian_day_number(date%y, date%m, date%d) &
               - gregorian_day_number(epoch%y, epoch%m, epoch%d)
-      t = real(ddiff, wp)*86400.0_wp &
-          + real(date%h - epoch%h, wp)*3600.0_wp &
-          + real(date%mi - epoch%mi, wp)*60.0_wp &
+      t = real(ddiff, dp)*86400.0_dp &
+          + real(date%h - epoch%h, dp)*3600.0_dp &
+          + real(date%mi - epoch%mi, dp)*60.0_dp &
           + (date%s - epoch%s)
    end function date_to_seconds_since
 
    pure subroutine seconds_to_date(t, epoch, date)
       !! Inverse of `date_to_seconds_since`: `epoch + t` seconds -> date.
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       type(date_t), intent(in) :: epoch
       type(date_t), intent(out) :: date
       integer(int64) :: epoch_jdn, day_offset, jdn
-      real(wp) :: epoch_sec_of_day, total_sec, sec_of_day
+      real(dp) :: epoch_sec_of_day, total_sec, sec_of_day
 
       epoch_jdn = gregorian_day_number(epoch%y, epoch%m, epoch%d)
-      epoch_sec_of_day = real(epoch%h, wp)*3600.0_wp + real(epoch%mi, wp)*60.0_wp + epoch%s
+      epoch_sec_of_day = real(epoch%h, dp)*3600.0_dp + real(epoch%mi, dp)*60.0_dp + epoch%s
       total_sec = epoch_sec_of_day + t
-      day_offset = int(floor(total_sec/86400.0_wp), int64)
-      sec_of_day = total_sec - real(day_offset, wp)*86400.0_wp
+      day_offset = int(floor(total_sec/86400.0_dp), int64)
+      sec_of_day = total_sec - real(day_offset, dp)*86400.0_dp
       jdn = epoch_jdn + day_offset
 
       call day_number_to_date(jdn, date%y, date%m, date%d)
-      date%h = int(sec_of_day/3600.0_wp)
-      date%mi = int((sec_of_day - real(date%h, wp)*3600.0_wp)/60.0_wp)
-      date%s = sec_of_day - real(date%h, wp)*3600.0_wp - real(date%mi, wp)*60.0_wp
+      date%h = int(sec_of_day/3600.0_dp)
+      date%mi = int((sec_of_day - real(date%h, dp)*3600.0_dp)/60.0_dp)
+      date%s = sec_of_day - real(date%h, dp)*3600.0_dp - real(date%mi, dp)*60.0_dp
    end subroutine seconds_to_date
 
    pure function next_month_start(t, epoch) result(t_next)
       !! Seconds from `epoch` to the first calendar-month boundary (day 1, 00:00:00) strictly after `t`.
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       type(date_t), intent(in) :: epoch
-      real(wp) :: t_next
+      real(dp) :: t_next
       type(date_t) :: now, first
 
       call seconds_to_date(t, epoch, now)
@@ -165,7 +165,7 @@ contains
       date%d = 1
       date%h = 0
       date%mi = 0
-      date%s = 0.0_wp
+      date%s = 0.0_dp
       ok = .false.
       t = trim(adjustl(str))
       if (len(t) == 0) return
@@ -215,13 +215,13 @@ contains
       !! "hh:mm:ss[.sss]" -> (h, mi, s). Helper for `parse_date`.
       character(len=*), intent(in) :: str
       integer, intent(out) :: h, mi
-      real(wp), intent(out) :: s
+      real(dp), intent(out) :: s
       logical, intent(out) :: ok
       integer :: p1, p2, ios
       character(len=256) :: emsg
       h = 0
       mi = 0
-      s = 0.0_wp
+      s = 0.0_dp
       ok = .false.
       p1 = index(str, ":")
       if (p1 <= 1) return
@@ -234,7 +234,7 @@ contains
       if (ios /= 0) return
       read (str(p2 + 1:), *, iostat=ios, iomsg=emsg) s
       if (ios /= 0) return
-      if (h < 0 .or. h > 23 .or. mi < 0 .or. mi > 59 .or. s < 0.0_wp .or. s >= 60.0_wp) return
+      if (h < 0 .or. h > 23 .or. mi < 0 .or. mi > 59 .or. s < 0.0_dp .or. s >= 60.0_dp) return
       ok = .true.
    end subroutine parse_time_of_day
 
@@ -246,19 +246,19 @@ contains
       !! unparsable reference date; `scale = 1`, `epoch` left at its
       !! 1970-01-01 default in that case.
       character(len=*), intent(in) :: units
-      real(wp), intent(out) :: scale
+      real(dp), intent(out) :: scale
       type(date_t), intent(out) :: epoch
       logical, intent(out) :: ok
       character(len=:), allocatable :: s, u
       integer :: p, n
 
-      scale = 1.0_wp
+      scale = 1.0_dp
       epoch%y = 1970
       epoch%m = 1
       epoch%d = 1
       epoch%h = 0
       epoch%mi = 0
-      epoch%s = 0.0_wp
+      epoch%s = 0.0_dp
       ok = .true.
 
       ! A text attribute read through the C library can carry a trailing NUL
@@ -272,13 +272,13 @@ contains
       s = trim(adjustl(units(1:n)))
       u = to_lower(s)
       if (index(u, "second") == 1 .or. index(u, "sec") == 1) then
-         scale = 1.0_wp
+         scale = 1.0_dp
       else if (index(u, "minute") == 1 .or. index(u, "min") == 1) then
-         scale = 60.0_wp
+         scale = 60.0_dp
       else if (index(u, "hour") == 1) then
-         scale = 3600.0_wp
+         scale = 3600.0_dp
       else if (index(u, "day") == 1) then
-         scale = 86400.0_wp
+         scale = 86400.0_dp
       else
          ok = .false.
          return
@@ -312,8 +312,8 @@ contains
       !! `ryf_start_t` comes from `date_to_seconds_since` on the RYF start date. The cyclic
       !! bracket search across the seam between the last and first record is the reader's job
       !! (`rdb_ocean_data_input`), not this helper's.
-      real(wp), intent(in) :: t_query, ryf_start_t, period_seconds
-      real(wp), intent(out) :: t_wrapped
+      real(dp), intent(in) :: t_query, ryf_start_t, period_seconds
+      real(dp), intent(out) :: t_wrapped
       t_wrapped = ryf_start_t + modulo(t_query - ryf_start_t, period_seconds)
    end subroutine calendar_ryf_wrap_time
 
@@ -322,13 +322,13 @@ contains
       !! `epoch` (negative: behind). The wrap counts whole periods, so with a 365-day period every leap day
       !! between `epoch` and the RYF start shifts the forcing by one day.
       type(date_t), intent(in) :: epoch
-      real(wp), intent(in) :: ryf_start_t, period_seconds
+      real(dp), intent(in) :: ryf_start_t, period_seconds
       type(date_t), intent(out) :: forcing_date
       integer, intent(out) :: slip_days
          !! In [-182, 182], counted in a 365-day year.
-      real(wp) :: t_forcing
+      real(dp) :: t_forcing
 
-      call calendar_ryf_wrap_time(0.0_wp, ryf_start_t, period_seconds, t_forcing)
+      call calendar_ryf_wrap_time(0.0_dp, ryf_start_t, period_seconds, t_forcing)
       call seconds_to_date(t_forcing, epoch, forcing_date)
       slip_days = sum(MDAYS_365(1:forcing_date%m - 1)) + forcing_date%d &
                   - sum(MDAYS_365(1:epoch%m - 1)) - epoch%d
@@ -345,33 +345,33 @@ contains
       !! mid-month keeps its months aligned with the calendar across leap years. The result lies in
       !! `[0, CLIM365_YEAR_SECONDS)`, and the cyclic bracket search of the data-input reader (period
       !! `CLIM365_YEAR_SECONDS`) takes it from there. Months other than a leap February map exactly (the ratio is 1).
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       type(date_t), intent(in) :: epoch
-      real(wp), intent(out) :: t_clim
+      real(dp), intent(out) :: t_clim
       type(date_t) :: dt
       integer :: m, start_days
-      real(wp) :: into, len_model, len365
+      real(dp) :: into, len_model, len365
 
       call seconds_to_date(t, epoch, dt)
       m = dt%m
       start_days = sum(MDAYS_365(1:m - 1))
-      into = real(dt%d - 1, wp)*SEC_PER_DAY + real(dt%h, wp)*SEC_PER_HOUR + real(dt%mi, wp)*SEC_PER_MIN + dt%s
-      len_model = real(days_in_month(dt%y, m), wp)*SEC_PER_DAY
-      len365 = real(MDAYS_365(m), wp)*SEC_PER_DAY
-      t_clim = real(start_days, wp)*SEC_PER_DAY + into*(len365/len_model)
+      into = real(dt%d - 1, dp)*SEC_PER_DAY + real(dt%h, dp)*SEC_PER_HOUR + real(dt%mi, dp)*SEC_PER_MIN + dt%s
+      len_model = real(days_in_month(dt%y, m), dp)*SEC_PER_DAY
+      len365 = real(MDAYS_365(m), dp)*SEC_PER_DAY
+      t_clim = real(start_days, dp)*SEC_PER_DAY + into*(len365/len_model)
    end subroutine calendar_clim365_time
 
    pure subroutine calendar_noleap_clim365_time(t, epoch, t_clim)
       !! The `noleap` / `365_day` twin of `calendar_clim365_time`: a file stamped in a calendar with no leap years
       !! needs no month stretching, only the day of the 365-day year `epoch` falls on added to `t` and the result
       !! folded into `[0, CLIM365_YEAR_SECONDS)` (`modulo`, so a stamp before `epoch` lands in the previous year).
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       type(date_t), intent(in) :: epoch
-      real(wp), intent(out) :: t_clim
-      real(wp) :: start
+      real(dp), intent(out) :: t_clim
+      real(dp) :: start
 
-      start = real(sum(MDAYS_365(1:epoch%m - 1)) + epoch%d - 1, wp)*SEC_PER_DAY &
-              + real(epoch%h, wp)*SEC_PER_HOUR + real(epoch%mi, wp)*SEC_PER_MIN + epoch%s
+      start = real(sum(MDAYS_365(1:epoch%m - 1)) + epoch%d - 1, dp)*SEC_PER_DAY &
+              + real(epoch%h, dp)*SEC_PER_HOUR + real(epoch%mi, dp)*SEC_PER_MIN + epoch%s
       t_clim = modulo(start + t, CLIM365_YEAR_SECONDS)
    end subroutine calendar_noleap_clim365_time
 

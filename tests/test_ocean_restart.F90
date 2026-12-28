@@ -16,6 +16,7 @@
 module test_ocean_restart
    use, intrinsic :: iso_c_binding, only: c_f_pointer, c_int, c_null_ptr, c_ptr
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: config_t
    use rdb_error_ring, only: error_ring_clear, error_ring_get
@@ -346,7 +347,7 @@ contains
       type(ocean_surface_flux_t) :: sfA, sfB
       type(decomp_t) :: decomp
       character(len=*), parameter :: FN = "test_ocean_restart_rt.nc"
-      real(wp) :: t_read
+      real(dp) :: t_read
       integer :: step_read, s, it
       logical :: ok, phys, do_wd, visc
       real(wp), allocatable :: bld_A(:, :), rho_A(:, :, :)
@@ -405,7 +406,7 @@ contains
          !$acc update device(A%dyn%bt_work%wd_wet_dyn)
          wd_A = A%dyn%bt_work%wd_wet_dyn
       end if
-      call ocean_state_restart_write(A, gA, decomp, FN, real(N_STEPS, wp)*DT, N_STEPS)
+      call ocean_state_restart_write(A, gA, decomp, FN, real(N_STEPS, dp)*DT, N_STEPS)
 
       ! Snapshot A's checkpointed transients at write time (the write
       ! already pulled them host-ward via update self).  These are the
@@ -596,7 +597,8 @@ contains
       type(decomp_t) :: decomp
       character(len=*), parameter :: FN = "test_ocean_restart_legacy.nc"
       integer, parameter :: IV = NGHOST + 2, JV = NGHOST + 3
-      real(wp) :: t_read, cexp, cdon
+      real(wp) :: cexp, cdon
+      real(dp) :: t_read
       real(wp), allocatable :: hr(:, :, :), content(:, :, :)
       integer :: step_read, s, it, i, j, k, ncid, varid, st, nt
       character(len=16) :: tag, newtag
@@ -613,7 +615,7 @@ contains
       !$acc update self(A%multilayer%h_layer)
       A%multilayer%h_layer(IV, JV, 1) = 0.5_wp*H_VANISHED
       !$acc update device(A%multilayer%h_layer)
-      call ocean_state_restart_write(A, gA, decomp, FN, 2.0_wp*DT, 2)
+      call ocean_state_restart_write(A, gA, decomp, FN, real(2.0_wp*DT, dp), 2)
       nt = size(A%multilayer%tracers)
 
       ! Rewrite the file into the legacy content form.
@@ -737,7 +739,7 @@ contains
       call cleanup_file(FN)
 
       call setup_state(cfg, g, A, sf, periodic_x=.false.)
-      call ocean_state_restart_write(A, g, d_write, FN, 0.0_wp, 0)
+      call ocean_state_restart_write(A, g, d_write, FN, 0.0_dp, 0)
       call teardown(A, sf)
 
       call ocean_restart_check_decomp(FN, d_other, ierr)
@@ -850,7 +852,7 @@ contains
       type(ocean_surface_flux_t) :: sfA
       type(decomp_t) :: d_write, d_other
       character(len=*), parameter :: FN = "test_ocean_restart_mismatch_rd.nc"
-      real(wp) :: t_read
+      real(dp) :: t_read
       integer :: step_read, ierr
 
       call make_cfg(cfg)
@@ -860,7 +862,7 @@ contains
 
       ! Write with a 1x1 decomp.
       call setup_state(cfg, gA, A, sfA, periodic_x=.false.)
-      call ocean_state_restart_write(A, gA, d_write, FN, 0.0_wp, 0)
+      call ocean_state_restart_write(A, gA, d_write, FN, 0.0_dp, 0)
       call teardown(A, sfA)
 
       ! Fresh host state, read with the mismatching 2x1 decomp + ierr.

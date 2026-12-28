@@ -30,6 +30,7 @@ module rdb_ocean_data_forcing
    use pic_strings, only: to_string
    use rdb_config, only: ocean_dataovr_config_t, dataovr_entry_config_t, &
                          ocean_restore_config_t
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t
@@ -248,7 +249,7 @@ contains
                                         grid, grid%nx_total, grid%ny_total, &
                                         grid%nghost + 1, grid%nghost + 1, this%id_sss, &
                                         time_mode=trim(tmode), &
-                                        cycle_period=rcfg%sss_cycle_period, &
+                                        cycle_period=real(rcfg%sss_cycle_period, dp), &
                                         oor=DATA_OOR_ERROR, ierr=ierr)
       if (present(ierr)) then
          if (ierr /= OCEAN_STATUS_OK) return
@@ -329,8 +330,8 @@ contains
       call ocean_data_input_register_2d(reader, trim(e%file), trim(e%var), grid, &
                                         dn1, dn2, di0, dj0, id, &
                                         time_mode=trim(cfg%time_mode), &
-                                        cycle_period=cfg%cycle_period, &
-                                        t_offset=cfg%t_offset, &
+                                        cycle_period=real(cfg%cycle_period, dp), &
+                                        t_offset=real(cfg%t_offset, dp), &
                                         scale=e%scale, add_offset=e%add_offset, &
                                         oor=oor, nx_extra=nx_extra, ny_extra=ny_extra, ierr=ierr)
       if (present(ierr)) then
@@ -363,7 +364,7 @@ contains
       type(ocean_surface_flux_t), intent(inout) :: sf
       type(ocean_bc_state_t), intent(in) :: bc
          !! Supplies the periodic / north-fold topology to the seam refresh.
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       real(wp), intent(in), optional :: wet_mask(grid%nx_total, grid%ny_total)
          !! `multilayer_state_t%wet_mask`.  Present, with a runoff tag registered, it
          !! arms the land-cell check (see below); the engine always passes it.

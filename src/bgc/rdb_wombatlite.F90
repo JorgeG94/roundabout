@@ -27,6 +27,7 @@ module rdb_wombatlite
    !! CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_config, only: ocean_wombatlite_config_t
+   use pic_types, only: dp
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -231,7 +232,8 @@ contains
       integer(int64) :: ncap_glob
       character(len=160) :: cap_msg
       logical :: have_sw, have_hbl_epbl, have_hbl_kpp
-      real(wp) :: dtsb, xco2_now, t_mid
+      real(dp) :: t_mid
+      real(wp) :: dtsb, xco2_now
       integer :: co2_oor
       type(wl_dgmap_t) :: dgm
 
@@ -540,7 +542,8 @@ contains
       type(hgrid_t), intent(in) :: grid
       type(ocean_surface_flux_t), intent(in) :: sf
       type(ocean_wombatlite_t), intent(inout) :: wl
-      real(wp), intent(in) :: t, dt
+      real(dp), intent(in) :: t
+      real(wp), intent(in) :: dt
 
       wl%t_step_end = t + dt
       call ocean_wombatlite_loads_accumulate(grid, sf, wl, dt)

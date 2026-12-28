@@ -12,6 +12,7 @@
 !!  (c) OFF ⇒ `eta_forcing` bit-identical to `eta_eq` (absent-SAL path).
 module test_ocean_tides_sal
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -77,7 +78,7 @@ contains
 
       cat_idx(1) = 1     ! M2
       tides%enable = .true.
-      call tides_configure_astronomy(tides, cat_idx, 1, 0.0_wp, 0.0_wp, .false., nx, ny)
+      call tides_configure_astronomy(tides, cat_idx, 1, 0.0_dp, 0.0_dp, .false., nx, ny)
       call tides_build_struct(tides, metrics%geolatT, metrics%geolonT, nx, ny)
 
       ! A known, spatially varying lagged SSH.
@@ -94,7 +95,7 @@ contains
       call tides%enter_data()
       !$acc enter data copyin(eta_ssh)
 
-      call tides_update_eta_eq(tides, 0.0_wp)
+      call tides_update_eta_eq(tides, 0.0_dp)
 
       ! --- (c) OFF: eta_forcing must be bit-identical to eta_eq. ---
       tides%use_sal = .false.
@@ -188,7 +189,8 @@ contains
       integer :: cat_idx(1)
       integer :: i, j, k, ip, jp, step, n_steps
       integer :: nx, ny
-      real(wp) :: t, t_end, period_m2, ssh_probe, sumsq
+      real(wp) :: t_end, period_m2, ssh_probe, sumsq
+      real(dp) :: t
       integer :: nsamp
 
       period_m2 = 2.0_wp*acos(-1.0_wp)/TIDE_OMEGA(1)
@@ -232,7 +234,7 @@ contains
       tides%enable = .true.
       tides%use_sal = use_sal
       tides%beta_sal = beta
-      call tides_configure_astronomy(tides, cat_idx, 1, 0.0_wp, 0.0_wp, .false., nx, ny)
+      call tides_configure_astronomy(tides, cat_idx, 1, 0.0_dp, 0.0_dp, .false., nx, ny)
       call tides_build_struct(tides, metrics%geolatT, metrics%geolonT, nx, ny)
 
       !$acc enter data copyin(ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn)

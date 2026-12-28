@@ -14,6 +14,7 @@ module rdb_ice_fast_input
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use pic_logger, only: logger => global_logger
    use rdb_config, only: config_t
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t
@@ -50,7 +51,7 @@ contains
                                            trim(cfg%ocean%ice_fast%map_var), grid, grid%nx_total, grid%ny_total, &
                                            grid%nghost + 1, grid%nghost + 1, fast%map_id, &
                                            time_mode=trim(cfg%ocean%ice_fast%map_time_mode), &
-                                           cycle_period=cfg%ocean%ice_fast%map_cycle_period, oor=DATA_OOR_ERROR, &
+                                           cycle_period=real(cfg%ocean%ice_fast%map_cycle_period, dp), oor=DATA_OOR_ERROR, &
                                            whole_grid=.true., ierr=ierr_l)
          if (any_rank(grid, ierr_l /= OCEAN_STATUS_OK)) then
             call fail("ice_fast_input_configure: [ocean.ice_fast] map_file could not be registered", ierr, &
@@ -114,7 +115,7 @@ contains
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       type(ice_cgrid_metrics_t), intent(in) :: cm
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
 
       if (.not. fast%is_init .or. .not. fast%map) return
       call ocean_data_input_update_2d(reader, fast%map_id, t, fast%nx, fast%ny, fast%map_frac)

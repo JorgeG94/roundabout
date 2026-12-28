@@ -21,6 +21,7 @@ module test_ocean_console_stats_efp
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_value, ieee_quiet_nan
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
@@ -269,9 +270,9 @@ contains
       call ocean_state_enter_data(state)
 
       call ocean_console_stats_report(stats_absent, grid, state%metrics, state%multilayer, &
-                                      t=0.0_wp, dt=1.0_wp, step=0, compute_rank=0, snapshot=snap)
+                                      t=0.0_dp, dt=1.0_wp, step=0, compute_rank=0, snapshot=snap)
       call ocean_console_stats_report(stats_false, grid, state%metrics, state%multilayer, &
-                                      t=0.0_wp, dt=1.0_wp, step=0, compute_rank=0, &
+                                      t=0.0_dp, dt=1.0_wp, step=0, compute_rank=0, &
                                       reproducing_sums=.false.)
 
       call ocean_state_exit_data(state)
@@ -316,10 +317,10 @@ contains
       call ocean_state_enter_data(state)
 
       call ocean_console_stats_report(stats_fp, grid, state%metrics, state%multilayer, &
-                                      t=0.0_wp, dt=1.0_wp, step=0, compute_rank=0, &
+                                      t=0.0_dp, dt=1.0_wp, step=0, compute_rank=0, &
                                       reproducing_sums=.false.)
       call ocean_console_stats_report(stats_efp, grid, state%metrics, state%multilayer, &
-                                      t=0.0_wp, dt=1.0_wp, step=0, compute_rank=0, &
+                                      t=0.0_dp, dt=1.0_wp, step=0, compute_rank=0, &
                                       reproducing_sums=.true.)
 
       call ocean_state_exit_data(state)

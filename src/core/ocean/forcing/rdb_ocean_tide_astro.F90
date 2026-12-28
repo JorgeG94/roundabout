@@ -17,6 +17,7 @@ module rdb_ocean_tide_astro
    !!   * Kowalik & Luick (2019), "Modern Theory and Practice of Tide
    !!     Analysis and Prediction" (Tables I.4 argument, I.6 nodal).
    use rdb_calendar, only: gregorian_day_number, days_since_1900
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_safe_math, only: safe_cos, safe_sin
    implicit none
@@ -65,24 +66,24 @@ contains
       !! Returned in DEGREES, folded to [0,360).  T = dnum/36525 (Julian
       !! centuries, Schureman's 36525-day century).  Multiply by
       !! TIDE_DEG2RAD to get radians for the equilibrium arguments.
-      real(wp), intent(in) :: dnum
-      real(wp), intent(out) :: s_deg, h_deg, p_deg, n_deg
-      real(wp) :: t
-      t = dnum/36525.0_wp
-      s_deg = wrap360(277.0248_wp + 481267.8906_wp*t + 0.0011_wp*t**2)
-      h_deg = wrap360(280.1895_wp + 36000.7689_wp*t + 3.0310e-4_wp*t**2)
-      p_deg = wrap360(334.3853_wp + 4069.0340_wp*t - 0.0103_wp*t**2)
-      n_deg = wrap360(259.1568_wp - 1934.142_wp*t + 0.0021_wp*t**2)
+      real(dp), intent(in) :: dnum
+      real(dp), intent(out) :: s_deg, h_deg, p_deg, n_deg
+      real(dp) :: t
+      t = dnum/36525.0_dp
+      s_deg = wrap360(277.0248_dp + 481267.8906_dp*t + 0.0011_dp*t**2)
+      h_deg = wrap360(280.1895_dp + 36000.7689_dp*t + 3.0310e-4_dp*t**2)
+      p_deg = wrap360(334.3853_dp + 4069.0340_dp*t - 0.0103_dp*t**2)
+      n_deg = wrap360(259.1568_dp - 1934.142_dp*t + 0.0021_dp*t**2)
    end subroutine mean_longitudes
 
    pure function wrap360(x) result(y)
       !! Fold an angle in degrees to the canonical residue [0,360).
       !! (Fortran `mod` returns the sign of the argument, so a negative
       !! polynomial value needs the +360 canonicalisation.)
-      real(wp), intent(in) :: x
-      real(wp) :: y
-      y = mod(x, 360.0_wp)
-      if (y < 0.0_wp) y = y + 360.0_wp
+      real(dp), intent(in) :: x
+      real(dp) :: y
+      y = mod(x, 360.0_dp)
+      if (y < 0.0_dp) y = y + 360.0_dp
    end function wrap360
 
    pure subroutine equilibrium_arguments(dnum, v_arg)
@@ -90,15 +91,15 @@ contains
       !! constituent at day number `dnum`.  s,h,p,N are taken in radians
       !! (deg-mod-360 -> rad); the result is left un-modded (cos/sin are
       !! periodic).  The ±pi/2 diurnal signs are load-bearing.
-      real(wp), intent(in) :: dnum
+      real(dp), intent(in) :: dnum
       real(wp), intent(out) :: v_arg(TIDES_CATALOG_SIZE)
-      real(wp) :: s_deg, h_deg, p_deg, n_deg
+      real(dp) :: s_deg, h_deg, p_deg, n_deg
       real(wp) :: s, h, p
       real(wp) :: half_pi
       call mean_longitudes(dnum, s_deg, h_deg, p_deg, n_deg)
-      s = s_deg*TIDE_DEG2RAD
-      h = h_deg*TIDE_DEG2RAD
-      p = p_deg*TIDE_DEG2RAD
+      s = real(s_deg, wp)*TIDE_DEG2RAD
+      h = real(h_deg, wp)*TIDE_DEG2RAD
+      p = real(p_deg, wp)*TIDE_DEG2RAD
       half_pi = 0.5_wp*TIDE_PI
       v_arg(1) = 2.0_wp*(h - s)                    ! M2
       v_arg(2) = 0.0_wp                            ! S2
@@ -116,11 +117,11 @@ contains
       !! Nodal amplitude factor `f_c(N)` (nondim) and phase `u_c(N)`
       !! (radians), fixed at the nodal reference date's `N`.
       !! `add_nodal = .false.` returns f=1, u=0 for every constituent.
-      real(wp), intent(in) :: dnum
+      real(dp), intent(in) :: dnum
       logical, intent(in) :: add_nodal
       real(wp), intent(out) :: f_nodal(TIDES_CATALOG_SIZE)
       real(wp), intent(out) :: u_nodal(TIDES_CATALOG_SIZE)
-      real(wp) :: s_deg, h_deg, p_deg, n_deg
+      real(dp) :: s_deg, h_deg, p_deg, n_deg
       real(wp) :: cos_n, sin_n
       integer :: c
       if (.not. add_nodal) then
@@ -133,8 +134,8 @@ contains
       call mean_longitudes(dnum, s_deg, h_deg, p_deg, n_deg)
       ! Position-independent trig (rdb_safe_math); the lunar-node longitude is
       ! reduced to one turn first so the argument stays inside its valid range.
-      cos_n = safe_cos(modulo(n_deg, 360.0_wp)*TIDE_DEG2RAD)
-      sin_n = safe_sin(modulo(n_deg, 360.0_wp)*TIDE_DEG2RAD)
+      cos_n = safe_cos(real(modulo(n_deg, 360.0_dp), wp)*TIDE_DEG2RAD)
+      sin_n = safe_sin(real(modulo(n_deg, 360.0_dp), wp)*TIDE_DEG2RAD)
       ! M2, N2
       f_nodal(1) = 1.0_wp - 0.037_wp*cos_n
       u_nodal(1) = (-2.1_wp)*TIDE_DEG2RAD*sin_n

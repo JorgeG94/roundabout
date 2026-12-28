@@ -24,6 +24,7 @@
 module test_ocean_cavity_file_forcing
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ice_enthalpy, only: ICE_LAT_FUS
@@ -337,7 +338,7 @@ contains
    subroutine advance(engine, cfg, t, nsteps, ok)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       integer, intent(in) :: nsteps
       logical, intent(out) :: ok
       integer :: n, ierr
@@ -419,7 +420,8 @@ contains
          !! The open-water stress must be the file's: the last step has read its third record.
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, a, b, first
+      real(wp) :: a, b, first
+      real(dp) :: t
       integer :: n, ierr
       logical :: ok
 
@@ -619,7 +621,8 @@ contains
       logical, intent(in) :: runoff
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, q, s, rof, err_h, err_s, open_h, open_s
+      real(wp) :: q, s, rof, err_h, err_s, open_h, open_s
+      real(dp) :: t
       integer :: i, j, ip, jp, ng
       logical :: ok
 
@@ -689,7 +692,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, under, err_open
+      real(wp) :: under, err_open
+      real(dp) :: t
       integer :: i, j, n, ng, ierr
       logical :: ok
 
@@ -772,7 +776,8 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       integer, parameter :: NWIN = 20
-      real(wp) :: t, h0, s0, v0, h1, s1, v1, w, lat_term, water
+      real(wp) :: h0, s0, v0, h1, s1, v1, w, lat_term, water
+      real(dp) :: t
       real(wp) :: shelf_h, shelf_s, rof_h, rof_s, ap_shelf_h, ap_shelf_s, ap_rof_h, ap_rof_s
       real(wp) :: res_h, res_s, scl_h, scl_s, s_last, vol, ap_vol, m
       integer :: n, i, j, ng, is
@@ -906,7 +911,7 @@ contains
       real(wp), allocatable, intent(out) :: qh(:, :), qs(:, :), runoff(:, :)
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
 
       ng = 0
@@ -973,7 +978,7 @@ contains
       real(wp), intent(out) :: s_live, h_live, rho0
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       integer :: i, j, kt, is
       logical :: ok
 
@@ -1055,7 +1060,7 @@ contains
                        "the frozen runoff is in a grounded cell, the island is outside the shelf")
          end associate
          if (allocated(error)) exit run
-         call engine_step(engine, DT, 0.0_wp, ierr=ierr)
+         call engine_step(engine, DT, 0.0_dp, ierr=ierr)
          call check(error, ierr == OCEAN_STATUS_ERR_SETUP, "the run stops")
          if (allocated(error)) exit run
          msg = error_ring_get(0)

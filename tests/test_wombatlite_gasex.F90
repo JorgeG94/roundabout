@@ -25,6 +25,7 @@ module test_wombatlite_gasex
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use pic_logger, only: global_logger
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_wombatlite_types, only: wl_params_t, wl_params_default, ocean_wombatlite_t, WL_NTRACER, WL_NAME, WL_NO3, &
@@ -1278,7 +1279,8 @@ contains
       logical, intent(out) :: ok
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: t, o20, o21
+      real(wp) :: o20, o21
+      real(dp) :: t
       integer :: ierr, n, nprev, ng, nx, ny, i, j
       logical, save :: comm_inited = .false.
 

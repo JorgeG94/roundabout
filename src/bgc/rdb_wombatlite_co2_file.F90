@@ -16,9 +16,10 @@ module rdb_wombatlite_co2_file
    use pic_strings, only: to_string
    use rdb_calendar, only: calendar_name_is_implemented
    use rdb_config, only: config_t
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
-   use rdb_io_netcdf, only: nc_open_read, nc_close, nc_get_var_1d, nc_get_att_text
+   use rdb_io_netcdf, only: nc_open_read, nc_close, nc_get_var_1d, nc_get_time_axis, nc_get_att_text
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
    use rdb_wombatlite_inputs, only: wl_co2_axis_seconds, wl_co2_span_check
    use rdb_wombatlite_types, only: ocean_wombatlite_t
@@ -51,7 +52,8 @@ contains
       integer :: ncid, varid, tvarid, nd, tnd, n, st, k, nerr
       character(len=64) :: dname
       character(len=:), allocatable :: units, calname
-      real(wp), allocatable :: raw(:), tt(:), vv(:)
+      real(dp), allocatable :: raw(:), tt(:)
+      real(wp), allocatable :: vv(:)
       logical :: ok, ok_cal
       integer :: span
 
@@ -118,7 +120,7 @@ contains
          end if
       end if
       allocate (raw(n), tt(n), vv(n))
-      call nc_get_var_1d(ncid, tvarid, raw, nerr)
+      call nc_get_time_axis(ncid, tvarid, raw, nerr)
       if (nerr == 0) call nc_get_var_1d(ncid, varid, vv, nerr)
       call nc_close(ncid)
       if (nerr /= 0) then
@@ -154,7 +156,7 @@ contains
 
       wl%co2_hold = trim(cfg%ocean%wombatlite%co2_oor) == "hold"
       if (.not. wl%co2_hold) then
-         call wl_co2_span_check(n, tt, cfg%t_end, span)
+         call wl_co2_span_check(n, tt, real(cfg%t_end, dp), span)
          if (span /= 0) then
             call fail("wombatlite_co2_configure: the run span [start_date, start_date + t_end] = [0, "// &
                       to_string(cfg%t_end)//"] s leaves the co2_file table ["//to_string(tt(1))//", "// &

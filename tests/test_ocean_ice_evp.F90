@@ -18,6 +18,7 @@
 !! cells unless testing interior land.
 module test_ocean_ice_evp
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -1635,7 +1636,7 @@ contains
       type(ocean_state_t) :: a_state, b_state
       type(decomp_t) :: decomp
       integer :: nx, ny, i, j
-      real(wp) :: t_read
+      real(dp) :: t_read
       integer :: step_read
       real(wp), allocatable :: u_ice_a(:, :), v_ice_a(:, :)
       real(wp), allocatable :: str_d_a(:, :), str_t_a(:, :), str_s_a(:, :)
@@ -1688,7 +1689,7 @@ contains
          !$acc update device(a_state%ice%str_d, a_state%ice%str_t, a_state%ice%str_s)
          !$acc update device(a_state%ice%fxoc, a_state%ice%fyoc)
 
-         call ocean_state_restart_write(a_state, grid, decomp, FN, 0.0_wp, 0)
+         call ocean_state_restart_write(a_state, grid, decomp, FN, 0.0_dp, 0)
          call ocean_state_exit_data(a_state)
          call a_state%destroy()
 

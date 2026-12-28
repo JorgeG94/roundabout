@@ -19,6 +19,7 @@
 !! boundaries, out of scope for v1.
 module test_ocean_tidal_forcing
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -85,7 +86,8 @@ contains
       integer :: cat_idx(1)
       integer :: i, j, k, ip, jp, step, n_steps
       integer :: nx, ny, i0, i1, j0, j1
-      real(wp) :: t, t_end, period_m2, hcol, ssh_probe, ssh_mean, area_n
+      real(wp) :: t_end, period_m2, hcol, ssh_probe, ssh_mean, area_n
+      real(dp) :: t
       real(wp) :: max_abs, min_probe, max_probe, mean_abs
       real(wp), allocatable :: ssh_t(:), t_t(:)
       real(wp) :: env_amp, tcross1, tcross2, period_obs
@@ -137,7 +139,7 @@ contains
       ! Configure the M2 tide slot from the real spherical lat/lon.
       cat_idx(1) = 1     ! M2
       tides%enable = .true.
-      call tides_configure_astronomy(tides, cat_idx, 1, 0.0_wp, 0.0_wp, .false., nx, ny)
+      call tides_configure_astronomy(tides, cat_idx, 1, 0.0_dp, 0.0_dp, .false., nx, ny)
       call tides_build_struct(tides, metrics%geolatT, metrics%geolonT, nx, ny)
 
       allocate (ssh_t(n_steps), t_t(n_steps))

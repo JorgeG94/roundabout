@@ -42,7 +42,7 @@ module rdb_ocean_console
          !! Vanished-layer tolerance for the max-CFL reduction.
       real(wp) :: status_interval = 0.0_wp
          !! Simulated seconds between reports; `<= 0` selects every 100 steps.
-      real(wp) :: next_status_time = 0.0_wp
+      real(dp) :: next_status_time = 0.0_dp
          !! Simulation time of the next report in the interval mode.
       logical :: is_root = .false.
          !! This rank prints.
@@ -652,7 +652,8 @@ contains
    subroutine print_status_line(step, t, dt, wall, t_end)
       !! Print status and estimated remaining time, under `print_status_heading`'s columns.
       integer, intent(in) :: step
-      real(wp), intent(in) :: t, dt, wall, t_end
+      real(dp), intent(in) :: t, t_end
+      real(wp), intent(in) :: dt, wall
 
       real(wp) :: remaining
       character(len=256) :: line

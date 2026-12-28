@@ -21,6 +21,7 @@
 !!     1035 must differ resolvably, so the tolerance discriminates the two.
 module test_ocean_pgf_rho_ref
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, GRAVITY
    use rdb_config, only: config_t
    use rdb_grid, only: hgrid_t

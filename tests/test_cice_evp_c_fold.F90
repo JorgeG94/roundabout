@@ -26,6 +26,7 @@ module test_cice_evp_c_fold
    use, intrinsic :: iso_fortran_env, only: int32, int64, error_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_ice_params, only: ice_params_t, ice_params_default, ICE_CONSTANTS_ICEPACK, ICE_VISC_AVG_STRENGTH
    use rdb_ice_evp_c_prep, only: ice_evp_c_const_t, ice_evp_c_work_t, ice_evp_c_constants, ice_evp_c_prep

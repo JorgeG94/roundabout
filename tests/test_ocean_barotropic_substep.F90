@@ -19,6 +19,7 @@
 !!     the IC within FE truncation tolerance.
 module test_ocean_barotropic_substep
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_coriolis_adv, only: coriolis_adv_t
@@ -964,7 +965,7 @@ contains
                                         bt_vbt_end=dyn_a%bt_work%bt_vbt_end, &
                                         bt_zeta_corner=dyn_a%bt_work%bt_zeta_corner, &
                                         f_corner=cor%f_corner, &
-                                        bc=bc, t=0.0_wp, &
+                                        bc=bc, t=0.0_dp, &
                                         area_cu=metrics%areaCu, area_cv=metrics%areaCv, dx_cu=metrics%dxCu, dx_cv=metrics%dx_cv, &
                                         dy_cu=metrics%dy_cu, dy_cv=metrics%dyCv, iarea_bu=metrics%iareaBu, iarea_t=metrics%iareaT, &
                                         idx_cu=metrics%idxCu, idy_cv=metrics%idyCv)
@@ -991,7 +992,7 @@ contains
                                         bt_vbt_end=dyn_b%bt_work%bt_vbt_end, &
                                         bt_zeta_corner=dyn_b%bt_work%bt_zeta_corner, &
                                         f_corner=cor%f_corner, &
-                                        bc=bc, t=0.25_wp*PERIOD, &
+                                        bc=bc, t=real(0.25_wp*PERIOD, dp), &
                                         area_cu=metrics%areaCu, area_cv=metrics%areaCv, dx_cu=metrics%dxCu, dx_cv=metrics%dx_cv, &
                                         dy_cu=metrics%dy_cu, dy_cv=metrics%dyCv, iarea_bu=metrics%iareaBu, iarea_t=metrics%iareaT, &
                                         idx_cu=metrics%idxCu, idy_cv=metrics%idyCv)

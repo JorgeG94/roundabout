@@ -20,6 +20,7 @@
 module test_ocean_wombatlite_registry
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: ocean_wombatlite_config_t
    use rdb_grid, only: hgrid_t
@@ -517,7 +518,7 @@ contains
       type(ocean_surface_flux_t) :: sfA, sfB
       type(decomp_t) :: decomp
       character(len=*), parameter :: FN = "test_ocean_wombatlite_rt.nc"
-      real(wp) :: t_read
+      real(dp) :: t_read
       integer :: step_read, s, n, it, u, ios
       logical :: exists, b_mapped
 
@@ -534,7 +535,7 @@ contains
       do s = 1, N_STEPS
          call advance(gA, A, sfA)
       end do
-      call ocean_state_restart_write(A, gA, decomp, FN, real(N_STEPS, wp)*DT, N_STEPS)
+      call ocean_state_restart_write(A, gA, decomp, FN, real(N_STEPS, dp)*DT, N_STEPS)
 
       call build_state(cfg, gB, B)
       ! The cold seed must differ from A's written state, else the read proves nothing.

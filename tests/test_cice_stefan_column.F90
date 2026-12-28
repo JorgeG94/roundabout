@@ -26,6 +26,7 @@ module test_cice_stefan_column
    use, intrinsic :: iso_fortran_env, only: int32, output_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -550,7 +551,8 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       integer :: ierr, n, i, j, k, ng, is, ie, js, je, nz, spd
-      real(wp) :: t, hmean, hprev, atot, rho0, h0o, so0o, h1o, so1o, m0, si0, e0, m1, si1, e1, a_dt
+      real(wp) :: hmean, hprev, atot, rho0, h0o, so0o, h1o, so1o, m0, si0, e0, m1, si1, e1, a_dt
+      real(dp) :: t
       real(wp) :: icefl_all, ice_app, ice_pend, ice_asm, ice_asm_last, open_app, open_pend, open_forc, icefl
       real(wp) :: sum_ext, w_in, fresh_all, dil_app, dil_pend, dil_n, fsalt_last, fresh_n, sst, tfz, rain_in
       real(wp) :: fsalt_n, atm_sum, expected

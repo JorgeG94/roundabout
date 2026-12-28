@@ -27,6 +27,7 @@ module test_cice_forcing
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -355,7 +356,7 @@ contains
       character(len=*), intent(in) :: nml
       logical, intent(out) :: ok
       character(len=*), intent(in), optional :: restart_file
-      real(wp), intent(out), optional :: t0
+      real(dp), intent(out), optional :: t0
       integer, intent(out), optional :: step0
       integer :: ierr
 
@@ -382,7 +383,7 @@ contains
    subroutine one_step(engine, cfg, t, ok)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       logical, intent(out) :: ok
       integer :: ierr
 
@@ -400,7 +401,7 @@ contains
    subroutine advance(engine, cfg, t, nsteps, ok)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       integer, intent(in) :: nsteps
       logical, intent(out) :: ok
       integer :: n
@@ -485,7 +486,7 @@ contains
       character(len=512) :: dumpdir
       character(len=:), allocatable :: nml
       integer :: with, ierr, ilen, nsteps
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
 
       nsteps = 6
@@ -589,7 +590,8 @@ contains
       logical, intent(in) :: cdyn, a_face
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, a, tl, tr, tw, drag, e, worst, worst_a, worst_m, sc, dragmax
+      real(wp) :: a, tl, tr, tw, drag, e, worst, worst_a, worst_m, sc, dragmax
+      real(dp) :: t
       real(wp), allocatable :: sst0(:, :)
       integer :: n, i, j, ierr, ng, is, ie, js, je
       logical :: ok, req_x, req_y, found
@@ -766,7 +768,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
-      real(wp) :: t_a, t_b, drag_file, lam_file, drag, lam, sc, worst
+      real(wp) :: drag_file, lam_file, drag, lam, sc, worst
+      real(dp) :: t_a, t_b
       integer :: step_b, ierr, ng, is, ie, js, je
       integer, parameter :: NW = 3
       logical :: ok
@@ -848,7 +851,8 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       real(wp), allocatable :: tau_top(:, :)
-      real(wp) :: t, tl, tr, e, worst, sc
+      real(wp) :: tl, tr, e, worst, sc
+      real(dp) :: t
       real(wp), allocatable :: sst0(:, :)
       integer :: n, i, j, ierr, ng, is, ie, js, je
       logical :: ok
@@ -912,7 +916,7 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       real(wp), allocatable :: tx(:, :), ty(:, :), tm(:, :), u(:, :, :)
-      real(wp) :: t
+      real(dp) :: t
       integer :: k
       logical :: ok
 
@@ -960,7 +964,8 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       real(wp), allocatable :: tx(:, :), ty(:, :), tm(:, :)
-      real(wp) :: t, cx, cy, worst, cx_ref
+      real(wp) :: cx, cy, worst, cx_ref
+      real(dp) :: t
       integer :: k, i, j, ng, is, ie, js, je
       logical :: ok
 
@@ -1152,7 +1157,8 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       real(wp), allocatable :: prev(:, :)
-      real(wp) :: t, tx, ty, e, worst, moved
+      real(wp) :: tx, ty, e, worst, moved
+      real(dp) :: t
       integer :: n, i, j, ng, is, ie, js, je, ierr
       logical :: ok
 
@@ -1283,7 +1289,8 @@ contains
       type(ocean_engine_t), target :: engine, ef
       type(config_t) :: cfg, cff
       real(wp), allocatable :: wind_prev_x(:, :), wind_prev_y(:, :)
-      real(wp) :: t, tf, wx, wy, sc, wx_old, wy_old, sc_old, dmax, amax
+      real(wp) :: wx, wy, sc, wx_old, wy_old, sc_old, dmax, amax
+      real(dp) :: t, tf
       integer :: n, ierr, ng, is, ie, js, je, i, j
       logical :: ok
 
@@ -1403,7 +1410,8 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       real(wp), allocatable :: ai_dyn(:, :)
-      real(wp) :: t, ax, ay, worst, comp, lag
+      real(wp) :: ax, ay, worst, comp, lag
+      real(dp) :: t
       integer :: n, i, j, ierr, ng, is, ie, js, je
       logical :: ok
 
@@ -1472,7 +1480,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, ax, tl, tr, e, worst, sc, wy_worst
+      real(wp) :: ax, tl, tr, e, worst, sc, wy_worst
+      real(dp) :: t
       integer :: n, i, j, ierr, ng, is, ie, js, je
       logical :: ok
 
@@ -1544,7 +1553,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, ca, sa, e_u, e_v, e_pt, e_rho, worst, sw_err
+      real(wp) :: ca, sa, e_u, e_v, e_pt, e_rho, worst, sw_err
+      real(dp) :: t
       integer :: n, i, j, ierr, ng, is, ie, js, je
       logical :: ok
 
@@ -1614,7 +1624,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, ow, rsds, sst, ca, sa, ug, vg, tx, ty, sens, lat, evp, cd, ch, ce, ustar, lw_up
+      real(wp) :: ow, rsds, sst, ca, sa, ug, vg, tx, ty, sens, lat, evp, cd, ch, ce, ustar, lw_up
+      real(dp) :: t
       real(wp) :: e_sw, e_lw, e_sens, e_lat, e_evap, e_lp, e_fp, e_ice_salt, esw_ice
       real(wp) :: w_sw, w_lw, w_sens, w_lat, w_evap, w_lp, w_fp, w_part, w_salt, w_h, w_isw
       real(wp) :: a0(2), albedo
@@ -1758,7 +1769,7 @@ contains
       !! content, and the ice share of those against the ice's hand-over.
       type(ocean_engine_t), intent(inout), target :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       integer, intent(in) :: nsteps
       logical, intent(out) :: ok
       type(closure_t), intent(out) :: cl
@@ -1876,7 +1887,7 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(closure_t) :: cl
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
 
       call write_atm_files("cold")
@@ -2006,7 +2017,9 @@ contains
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
       type(snapshot_t) :: sa, sb, sa0, sb0
-      real(wp) :: t_a, t_b, umax, wmax
+      real(wp) :: umax, wmax
+      real(dp) :: t_b
+      real(dp) :: t_a
       integer :: step_b, ierr, nw, na, n_face
       logical :: ok
       character(len=:), allocatable :: nml_pen

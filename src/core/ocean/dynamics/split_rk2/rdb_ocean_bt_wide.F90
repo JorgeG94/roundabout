@@ -25,6 +25,7 @@ module rdb_ocean_bt_wide
    use pic_logger, only: logger => global_logger
    use rdb_barotropic_substep, only: barotropic_substep_nonlinear, bt_wide_cycle_len
    use rdb_barotropic_workstate, only: barotropic_workstate_t
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
@@ -919,7 +920,7 @@ contains
       integer, intent(in) :: n_steps
       real(wp), intent(in) :: dt_inner
       type(ocean_bc_state_t), intent(inout), optional :: bc
-      real(wp), intent(in), optional :: t
+      real(dp), intent(in), optional :: t
       logical, intent(in), optional :: tide
 
       logical :: tide_on

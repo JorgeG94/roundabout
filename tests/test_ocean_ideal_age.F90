@@ -23,6 +23,7 @@
 !!     with the expected metadata; default init leaves idx_age=0.
 module test_ocean_ideal_age
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -300,10 +301,10 @@ contains
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: YOUNG_VAL = 1.0e-20_wp
       real(wp), parameter :: RATE = 1.057e-9_wp
-      real(wp), parameter :: YEAR_S = 30.0_wp*365.0_wp*86400.0_wp
+      real(dp), parameter :: YEAR_S = 30.0_dp*365.0_dp*86400.0_dp
       real(wp) :: y1, y2, ratio, expected
 
-      y1 = ocean_ideal_age_young_val(YOUNG_VAL, RATE, 0.0_wp)
+      y1 = ocean_ideal_age_young_val(YOUNG_VAL, RATE, 0.0_dp)
       y2 = ocean_ideal_age_young_val(YOUNG_VAL, RATE, YEAR_S)
       ratio = y2/y1
       expected = exp(RATE*YEAR_S)
@@ -319,7 +320,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: young
 
-      young = ocean_ideal_age_young_val(0.0_wp, 0.0_wp, 1.0e9_wp)
+      young = ocean_ideal_age_young_val(0.0_wp, 0.0_wp, 1.0e9_dp)
       call check(error, young == 0.0_wp, &
                  "default knobs (0,0) must give bitwise-zero young_eff")
    end subroutine test_default_knobs_short_circuit

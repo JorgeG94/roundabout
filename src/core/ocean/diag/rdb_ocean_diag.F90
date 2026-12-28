@@ -25,6 +25,7 @@ module rdb_ocean_diag
    use, intrinsic :: iso_fortran_env, only: int64, real32
    use pic_logger, only: logger => global_logger
    use rdb_calendar, only: date_t, next_month_start
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
@@ -59,11 +60,11 @@ module rdb_ocean_diag
           !! Optional post-fire emit hook. Called by `step` once per cadence-fire AFTER the log
           !! line; the NetCDF writer uses it to append a slice. Abstract so this module stays free
           !! of NetCDF deps; `rdb_ocean_diag_netcdf` provides the implementation.
-         import :: wp
+         import :: dp
          implicit none
          class(*), intent(inout) :: diag
          integer, intent(in) :: ivar
-         real(wp), intent(in) :: t
+         real(dp), intent(in) :: t
       end subroutine diag_emit_proc
 
       subroutine diag_remap_proc(state_handle, z_out, layer_buf, output_buf, is_extensive)
@@ -334,7 +335,7 @@ module rdb_ocean_diag
       ! ---- Triggering scalars ----
       logical :: enabled = .true.
           !! Master switch.
-      real(wp) :: dt_last_eval = 0.0_wp
+      real(dp) :: dt_last_eval = 0.0_dp
          !! Wall time at last evaluation pass (s).
 
       ! ---- Calendar ----
@@ -342,7 +343,7 @@ module rdb_ocean_diag
          !! `start_date` is set. Required by `DIAG_DT_MONTHLY`.
       type(date_t) :: start_date
          !! Proleptic-Gregorian date of model time 0 (`[time] start_date`).
-      real(wp) :: t_month_end = -huge(1.0_wp)
+      real(dp) :: t_month_end = -huge(1.0_dp)
          !! Model time (s) at which the open calendar-month window ends. Derived from the absolute
          !! time of the first step after a start or resume, so it needs no checkpoint.
 
@@ -1009,9 +1010,10 @@ contains
       class(ocean_diag_t), intent(inout) :: this
       class(*), intent(in) :: state_handle
       real(wp), intent(in) :: dt
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer :: i, n_valid, n_total
-      real(wp) :: vmin, vmax, vmean, t_emit
+      real(dp) :: t_emit
+      real(wp) :: vmin, vmax, vmean
       logical :: fire, month_end
       character(len=256) :: line
       character(len=64) :: missing_tag

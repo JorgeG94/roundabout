@@ -16,6 +16,7 @@ module test_cice_coupling
    use openacc, only: acc_present_dump
 #endif
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, RHO_WATER
    use lcg_deterministic, only: lcg_next, lcg_unit
    use rdb_grid, only: hgrid_t
@@ -511,7 +512,7 @@ contains
       type(ocean_restart_metadata_t) :: meta
       character(len=*), parameter :: FN = "test_cice_coupling_restart.nc"
       real(wp), allocatable :: base(:, :, :)
-      real(wp) :: t
+      real(dp) :: t
       integer :: ierr, step, osc, lun, rstep
       real(wp) :: dts(3)
 
@@ -536,7 +537,7 @@ contains
       meta%nghost = NG
       open (newunit=lun, file=FN, status="replace")
       close (lun, status="delete")
-      call ocean_restart_write_local(FN, ra, d, meta, 3.5_wp, 7, 2, ierr)
+      call ocean_restart_write_local(FN, ra, d, meta, 3.5_dp, 7, 2, ierr)
       call check(error, ierr, 0, "write ok")
       call ocean_restart_read_local(FN, rb, d, meta, t, rstep, osc, ierr)
       if (allocated(error)) goto 900

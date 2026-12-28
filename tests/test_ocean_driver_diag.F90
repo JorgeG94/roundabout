@@ -15,6 +15,7 @@
 !! `resume_keeps_earlier_segment` runs the production engine path instead: a warm restart in the
 !! same `output_dir` must leave the first segment's file alone.
 module test_ocean_driver_diag
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
@@ -95,7 +96,7 @@ contains
       type(ocean_surface_flux_t), intent(inout) :: sf
 
       type(hgrid_t) :: grid
-      real(wp) :: t
+      real(dp) :: t
       integer :: step
 
       call grid%init(NX, NY, 1, DX, DX)
@@ -224,7 +225,7 @@ contains
       integer, intent(out) :: ierr
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       integer :: step
 
       call read_config_from_toml_string(nml, cfg, ierr=ierr)

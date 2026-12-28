@@ -24,6 +24,7 @@
 !! return in `ocean_data_input_update_all`).
 module test_ocean_data_input
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
@@ -154,7 +155,8 @@ contains
       character(len=256) :: fname
       real(wp) :: t_axis(NT), f(NX, NY, NT), dest(NX, NY)
       integer :: i, j, k, id
-      real(wp) :: tq, expect
+      real(wp) :: expect
+      real(dp) :: tq
 
       do k = 1, NT
          t_axis(k) = real(k - 1, wp)*100.0_wp
@@ -213,7 +215,8 @@ contains
       character(len=256) :: fname
       real(wp) :: t_axis(NT), f(NX, NY, NZ, NT), dest(NX, NY, NZ)
       integer :: i, j, k, m, id
-      real(wp) :: tq, expect
+      real(wp) :: expect
+      real(dp) :: tq
 
       do m = 1, NT
          t_axis(m) = real(m - 1, wp)*150.0_wp
@@ -270,7 +273,7 @@ contains
    subroutine test_on_grid_exact(error)
       type(error_type), allocatable, intent(out) :: error
 
-      real(wp) :: t_axis(4)
+      real(dp) :: t_axis(4)
       integer :: n0, n1
       real(wp) :: w
       logical :: oor
@@ -282,7 +285,7 @@ contains
       ! side), but the bracket indices must be the (3,4)/w=0 pairing —
       ! that is the actual invariant `data_input_locate` promises.
       t_axis = [0.0_wp, 100.0_wp, 200.0_wp, 300.0_wp]
-      call data_input_locate(t_axis, 4, DATA_TIME_LINEAR, 0.0_wp, 200.0_wp, n0, n1, w, oor)
+      call data_input_locate(t_axis, 4, DATA_TIME_LINEAR, 0.0_dp, 200.0_dp, n0, n1, w, oor)
 
       call check(error, n0 == 3, "T2: on-grid query bracket n0 wrong (off-by-one)")
       if (allocated(error)) return
@@ -302,7 +305,7 @@ contains
 
       integer, parameter :: NX = 2, NY = 2, NT = 4
       real(wp), parameter :: PI = 4.0_wp*atan(1.0_wp)
-      real(wp), parameter :: PERIOD = 360.0_wp
+      real(dp), parameter :: PERIOD = 360.0_dp
       real(wp), parameter :: BX = 0.01_wp, BY = 0.02_wp
       type(ocean_data_input_t) :: reader
       type(hgrid_t) :: grid
@@ -333,8 +336,8 @@ contains
       !$acc enter data copyin(reader)
       call reader%enter_data()
       !$acc enter data copyin(dest1)
-      call ocean_data_input_update_all(reader, 315.0_wp)
-      call ocean_data_input_update_2d(reader, id, 315.0_wp, NX, NY, dest1)
+      call ocean_data_input_update_all(reader, 315.0_dp)
+      call ocean_data_input_update_2d(reader, id, 315.0_dp, NX, NY, dest1)
       !$acc update self(dest1)
       !$acc exit data delete(dest1)
       call reader%exit_data()
@@ -361,8 +364,8 @@ contains
       !$acc enter data copyin(reader)
       call reader%enter_data()
       !$acc enter data copyin(dest2)
-      call ocean_data_input_update_all(reader, 675.0_wp)
-      call ocean_data_input_update_2d(reader, id, 675.0_wp, NX, NY, dest2)
+      call ocean_data_input_update_all(reader, 675.0_dp)
+      call ocean_data_input_update_2d(reader, id, 675.0_dp, NX, NY, dest2)
       !$acc update self(dest2)
       !$acc exit data delete(dest2)
       call reader%exit_data()
@@ -421,8 +424,8 @@ contains
       !$acc enter data copyin(dest)
 
       dest = -999.0_wp
-      call ocean_data_input_update_all(reader, 0.0_wp)
-      call ocean_data_input_update_2d(reader, id, 0.0_wp, NX, NY, dest)
+      call ocean_data_input_update_all(reader, 0.0_dp)
+      call ocean_data_input_update_2d(reader, id, 0.0_dp, NX, NY, dest)
       !$acc update self(dest)
       do j = 1, NY
          do i = 1, NX
@@ -434,8 +437,8 @@ contains
       end do
 
       dest = -999.0_wp
-      call ocean_data_input_update_all(reader, 1.0e9_wp)
-      call ocean_data_input_update_2d(reader, id, 1.0e9_wp, NX, NY, dest)
+      call ocean_data_input_update_all(reader, 1.0e9_dp)
+      call ocean_data_input_update_2d(reader, id, 1.0e9_dp, NX, NY, dest)
       !$acc update self(dest)
       do j = 1, NY
          do i = 1, NX
@@ -471,7 +474,8 @@ contains
       character(len=256) :: fname
       real(wp) :: t_axis(NT), f_raw(NX, NY, NT), dest(NX, NY)
       integer :: i, j, k, id
-      real(wp) :: tq, expect_raw
+      real(wp) :: expect_raw
+      real(dp) :: tq
 
       do k = 1, NT
          t_axis(k) = real(k - 1, wp)*10.0_wp
@@ -544,7 +548,8 @@ contains
       type(ocean_data_input_t) :: reader
       type(hgrid_t) :: grid
       character(len=256) :: fname
-      real(wp) :: t_axis(NT), f(NX, NY, NT), dest(NX, NY)
+      real(wp) :: f(NX, NY, NT), dest(NX, NY)
+      real(dp) :: t_axis(NT)
       integer :: i, j, k, id
       real(wp) :: expect
       real(wp) :: w
@@ -553,7 +558,7 @@ contains
 
       ! -- Pure-helper half: an out-of-domain query IS flagged. --
       t_axis = [0.0_wp, 10.0_wp, 20.0_wp]
-      call data_input_locate(t_axis, 3, DATA_TIME_LINEAR, 0.0_wp, 25.0_wp, n0, n1, w, oor)
+      call data_input_locate(t_axis, 3, DATA_TIME_LINEAR, 0.0_dp, 25.0_dp, n0, n1, w, oor)
       call check(error, oor, "T6: a query past t_axis(nt) must be flagged out_of_range")
       if (allocated(error)) return
       call check(error, n0 == 3 .and. n1 == 3, &
@@ -569,7 +574,7 @@ contains
          end do
       end do
       fname = "test_data_input_oor.nc"
-      call write_2d_time_file(trim(fname), NX, NY, NT, t_axis, f)
+      call write_2d_time_file(trim(fname), NX, NY, NT, real(t_axis, wp), f)
       grid = make_grid(NX, NY)
 
       call reader%init()
@@ -580,8 +585,8 @@ contains
       call reader%enter_data()
       !$acc enter data copyin(dest)
       dest = -999.0_wp
-      call ocean_data_input_update_all(reader, 999.0_wp)
-      call ocean_data_input_update_2d(reader, id, 999.0_wp, NX, NY, dest)
+      call ocean_data_input_update_all(reader, 999.0_dp)
+      call ocean_data_input_update_2d(reader, id, 999.0_dp, NX, NY, dest)
       !$acc update self(dest)
       !$acc exit data delete(dest)
       call reader%exit_data()
@@ -659,7 +664,7 @@ contains
    subroutine test_locate_pure(error)
       type(error_type), allocatable, intent(out) :: error
 
-      real(wp) :: t_axis(4), t_one(1)
+      real(dp) :: t_axis(4), t_one(1)
       integer :: n0, n1
       real(wp) :: w
       logical :: oor
@@ -667,43 +672,43 @@ contains
       t_axis = [0.0_wp, 100.0_wp, 200.0_wp, 300.0_wp]
 
       ! Interior, LINEAR.
-      call data_input_locate(t_axis, 4, DATA_TIME_LINEAR, 0.0_wp, 150.0_wp, n0, n1, w, oor)
+      call data_input_locate(t_axis, 4, DATA_TIME_LINEAR, 0.0_dp, 150.0_dp, n0, n1, w, oor)
       call check(error, n0 == 2 .and. n1 == 3 .and. abs(w - 0.5_wp) < 1.0e-14_wp .and. .not. oor, &
                  "T9: LINEAR interior bracket/weight wrong")
       if (allocated(error)) return
 
       ! Below-range, LINEAR (clamped low + flagged).
-      call data_input_locate(t_axis, 4, DATA_TIME_LINEAR, 0.0_wp, -50.0_wp, n0, n1, w, oor)
+      call data_input_locate(t_axis, 4, DATA_TIME_LINEAR, 0.0_dp, -50.0_dp, n0, n1, w, oor)
       call check(error, n0 == 1 .and. n1 == 1 .and. oor, &
                  "T9: LINEAR below-range must clamp to record 1 and flag out_of_range")
       if (allocated(error)) return
 
       ! Above-range, LINEAR (clamped high + flagged).
-      call data_input_locate(t_axis, 4, DATA_TIME_LINEAR, 0.0_wp, 999.0_wp, n0, n1, w, oor)
+      call data_input_locate(t_axis, 4, DATA_TIME_LINEAR, 0.0_dp, 999.0_dp, n0, n1, w, oor)
       call check(error, n0 == 4 .and. n1 == 4 .and. oor, &
                  "T9: LINEAR above-range must clamp to record nt and flag out_of_range")
       if (allocated(error)) return
 
       ! CYCLIC interior (first period).
-      call data_input_locate(t_axis, 4, DATA_TIME_CYCLIC, 400.0_wp, 250.0_wp, n0, n1, w, oor)
+      call data_input_locate(t_axis, 4, DATA_TIME_CYCLIC, 400.0_dp, 250.0_dp, n0, n1, w, oor)
       call check(error, n0 == 3 .and. n1 == 4 .and. abs(w - 0.5_wp) < 1.0e-14_wp .and. .not. oor, &
                  "T9: CYCLIC interior bracket/weight wrong")
       if (allocated(error)) return
 
       ! CYCLIC seam bracket (nt, 1).
-      call data_input_locate(t_axis, 4, DATA_TIME_CYCLIC, 400.0_wp, 350.0_wp, n0, n1, w, oor)
+      call data_input_locate(t_axis, 4, DATA_TIME_CYCLIC, 400.0_dp, 350.0_dp, n0, n1, w, oor)
       call check(error, n0 == 4 .and. n1 == 1 .and. .not. oor, &
                  "T9: CYCLIC seam bracket wrong")
       if (allocated(error)) return
 
       ! CYCLIC never out-of-range, even far beyond the axis.
-      call data_input_locate(t_axis, 4, DATA_TIME_CYCLIC, 400.0_wp, 1.0e6_wp, n0, n1, w, oor)
+      call data_input_locate(t_axis, 4, DATA_TIME_CYCLIC, 400.0_dp, 1.0e6_dp, n0, n1, w, oor)
       call check(error,.not. oor, "T9: CYCLIC must never flag out_of_range")
       if (allocated(error)) return
 
       ! Degenerate nt == 1: never divides, never out of range.
       t_one = [42.0_wp]
-      call data_input_locate(t_one, 1, DATA_TIME_LINEAR, 0.0_wp, -1.0e6_wp, n0, n1, w, oor)
+      call data_input_locate(t_one, 1, DATA_TIME_LINEAR, 0.0_dp, -1.0e6_dp, n0, n1, w, oor)
       call check(error, n0 == 1 .and. n1 == 1 .and. abs(w) < 1.0e-14_wp .and. .not. oor, &
                  "T9: nt==1 must be a degenerate always-record-1 case")
    end subroutine test_locate_pure
@@ -725,7 +730,8 @@ contains
       character(len=256) :: fname
       real(wp) :: t_axis(NT), f(NX, NY, NT), dest(NX, NY)
       integer :: i, j, k, id
-      real(wp) :: tq, expect
+      real(wp) :: expect
+      real(dp) :: tq
 
       do k = 1, NT
          t_axis(k) = real(k - 1, wp)*100.0_wp
@@ -829,8 +835,8 @@ contains
       !$acc enter data copyin(reader)
       call reader%enter_data()
       !$acc enter data copyin(dest_dev)
-      call ocean_data_input_update_all(reader, 0.0_wp)
-      call ocean_data_input_update_2d(reader, id, 0.0_wp, NX, NY, dest_dev)
+      call ocean_data_input_update_all(reader, 0.0_dp)
+      call ocean_data_input_update_2d(reader, id, 0.0_dp, NX, NY, dest_dev)
       !$acc update self(dest_dev)
       !$acc exit data delete(dest_dev)
       call reader%exit_data()
@@ -868,7 +874,8 @@ contains
       character(len=256) :: f1, f2
       character(len=256) :: files(2)
       real(wp) :: t1(NT1), t2(NT2), field1(NX, NY, NT1), field2(NX, NY, NT2)
-      real(wp) :: dest(NX, NY), tq, expect
+      real(wp) :: dest(NX, NY), expect
+      real(dp) :: tq
       integer :: k, id
 
       t1 = [0.0_wp, 1.0_wp, 2.0_wp]
@@ -931,7 +938,8 @@ contains
       character(len=256) :: fname
       character(len=256) :: files(1)
       real(wp) :: t_axis(NT), field(NX, NY, NT), dest(NX, NY)
-      real(wp) :: tq, expect
+      real(wp) :: expect
+      real(dp) :: tq
       integer :: k, id
 
       t_axis = [0.0_wp, 100.0_wp, 200.0_wp, 300.0_wp]
@@ -1081,8 +1089,8 @@ contains
       !$acc enter data copyin(reader)
       call reader%enter_data()
       !$acc enter data copyin(dest)
-      call ocean_data_input_update_all(reader, 5.0_wp*86400.0_wp)
-      call ocean_data_input_update_2d(reader, id, 5.0_wp*86400.0_wp, WNX, WNY, dest)
+      call ocean_data_input_update_all(reader, real(5.0_wp*86400.0_wp, dp))
+      call ocean_data_input_update_2d(reader, id, real(5.0_wp*86400.0_wp, dp), WNX, WNY, dest)
       !$acc update self(dest)
       !$acc exit data delete(dest)
       call reader%exit_data()
@@ -1159,7 +1167,7 @@ contains
       character(len=256) :: fname
       character(len=256) :: files(1)
       real(wp) :: t_axis(NT), field(NX, NY, NT), dest(NX, NY)
-      real(wp) :: tq
+      real(dp) :: tq
       integer :: id_hold, id_blend
 
       t_axis = [0.0_wp, 100.0_wp]
@@ -1257,7 +1265,7 @@ contains
       !! One mapped read of field `id` of `reader` at model time `t` into `dest`.
       type(ocean_data_input_t), intent(inout) :: reader
       integer, intent(in) :: id, nx, ny
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       real(wp), intent(inout) :: dest(nx, ny)
 
       dest = -999.0_wp
@@ -1275,7 +1283,8 @@ contains
       type(ocean_data_input_t) :: rl, rn, rp
       type(hgrid_t) :: grid
       character(len=*), parameter :: FN = "test_data_input_climcal.nc"
-      real(wp) :: f(NX, NY, 12), t_axis(12), dest(NX, NY), dest2(NX, NY), t, expect, w, tclim
+      real(wp) :: f(NX, NY, 12), t_axis(12), dest(NX, NY), dest2(NX, NY), expect, w, tclim
+      real(dp) :: t
       type(date_t) :: e0, e1, d
       integer :: m, i, j, id_l, id_n, id_p, ierr, ylen
       real(wp), parameter :: DAY = 86400.0_wp
@@ -1414,14 +1423,14 @@ contains
       if (allocated(error)) return
       ! ... unless the caller states the scale: then the axis must lie in [0, 365 d) after it
       call ocean_data_input_register_2d(reader, FN, "field", grid, NX, NY, 1, 1, id, clim_start_date="2000-01-01", &
-                                        t_scale=86400.0_wp, ierr=ierr)
+                                        t_scale=86400.0_dp, ierr=ierr)
       call check(error, ierr == 0 .and. reader%nfields == 1, "an explicit t_scale replaces the unit")
       if (allocated(error)) return
       call reader%destroy()
       call reader%init()
       call write_2d_time_file(FN, NX, NY, 2, [10.0_wp, 400.0_wp], fb)
       call ocean_data_input_register_2d(reader, FN, "field", grid, NX, NY, 1, 1, id, clim_start_date="2000-01-01", &
-                                        t_scale=86400.0_wp, ierr=ierr)
+                                        t_scale=86400.0_dp, ierr=ierr)
       call check(error, ierr /= 0 .and. reader%nfields == 0, "with t_scale an axis outside [0, 365 d) is refused")
       if (allocated(error)) return
       ! the plain-cyclic twin (clim_axis) refuses a two-year file too, and a missing unit
@@ -1438,7 +1447,7 @@ contains
       call check(error, ierr /= 0 .and. reader%nfields == 0, "calendar mode needs the cyclic time mode")
       if (allocated(error)) return
       call ocean_data_input_register_2d(reader, FOK, "field", grid, NX, NY, 1, 1, id, time_mode="cyclic", &
-                                        cycle_period=1.0e7_wp, clim_start_date="2000-01-01", ierr=ierr)
+                                        cycle_period=1.0e7_dp, clim_start_date="2000-01-01", ierr=ierr)
       call check(error, ierr /= 0 .and. reader%nfields == 0, "calendar mode fixes the period at 365 days")
       if (allocated(error)) return
       ! clim_axis folds the axis onto ONE 365-day year: only with the cyclic mode and the 365-day period
@@ -1447,7 +1456,7 @@ contains
       call check(error, ierr /= 0 .and. reader%nfields == 0, "clim_axis needs the cyclic time mode")
       if (allocated(error)) return
       call ocean_data_input_register_2d(reader, FOK, "field", grid, NX, NY, 1, 1, id, time_mode="cyclic", &
-                                        cycle_period=366.0_wp*86400.0_wp, clim_axis=.true., ierr=ierr)
+                                        cycle_period=real(366.0_wp*86400.0_wp, dp), clim_axis=.true., ierr=ierr)
       call check(error, ierr /= 0 .and. reader%nfields == 0, "clim_axis needs the 365-day period")
       if (allocated(error)) return
       ! after the refusals a good registration still gets slot 1
@@ -1464,12 +1473,13 @@ contains
       type(error_type), allocatable, intent(out) :: error
       character(len=*), intent(in) :: fx, label, start_a, start_b
       integer, intent(in) :: nreg_expect
-      real(wp), intent(in), optional :: t_off_x
+      real(dp), intent(in), optional :: t_off_x
       integer, parameter :: NX = 3, NY = 2
       character(len=*), parameter :: FR = "test_data_input_climcal_ref.nc"
       type(ocean_data_input_t) :: rr, rx
       type(hgrid_t) :: grid
-      real(wp) :: f(NX, NY, 12), t_axis(12), d_ref(NX, NY), d_x(NX, NY), t
+      real(wp) :: f(NX, NY, 12), t_axis(12), d_ref(NX, NY), d_x(NX, NY)
+      real(dp) :: t
       integer :: ir, ix, ierr, k
 
       grid = make_grid(NX, NY)
@@ -1627,7 +1637,7 @@ contains
 
       call clim_month_file("test_data_input_climcal_scratch.nc", NX, NY, f, tref)
       call write_2d_time_file(FX, NX, NY, 12, tref + 10.0_wp*DAY, f, tunits="seconds since 0001-01-01 00:00:00")
-      call compare_clim_files(error, FX, "t_offset = 10 d", "2000-01-01", "2000-01-01", 0, t_off_x=10.0_wp*DAY)
+      call compare_clim_files(error, FX, "t_offset = 10 d", "2000-01-01", "2000-01-01", 0, t_off_x=real(10.0_wp*DAY, dp))
       if (allocated(error)) return
       grid = make_grid(NX, NY)
       call r%init()
@@ -1638,8 +1648,8 @@ contains
       !$acc enter data copyin(r)
       call r%enter_data()
       ! 2001 starts on a non-leap clock: -20 d is 12 December 2000 (a leap December), 345 d is 12 December 2001
-      call read_clim(r, id, -20.0_wp*DAY, NX, NY, d1)
-      call read_clim(r, id, 345.0_wp*DAY, NX, NY, d2)
+      call read_clim(r, id, real(-20.0_wp*DAY, dp), NX, NY, d1)
+      call read_clim(r, id, real(345.0_wp*DAY, dp), NX, NY, d2)
       call check(error, maxval(abs(d1 - d2)) < 1.0e-12_wp .and. all(d1 > 0.0_wp), &
                  "a negative model time maps into the previous year")
       call r%exit_data()

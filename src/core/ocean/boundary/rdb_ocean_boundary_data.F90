@@ -4,6 +4,7 @@ module rdb_ocean_boundary_data
    !! `data_*` buffers each outer step via a single `update(t, bc)` entry
    !! point. Concrete backends (file, callback, tidal table, constant)
    !! handle the data plumbing; the driver invokes `update` once per step.
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
    implicit none
@@ -24,10 +25,10 @@ module rdb_ocean_boundary_data
       subroutine boundary_data_update_iface(this, t, bc)
          !! Refresh `bc%data_*` (and any other time-varying fields)
          !! for the current outer-step wall time `t` (s).
-         import :: wp, ocean_boundary_data_source_t, ocean_bc_state_t
+         import :: dp, ocean_boundary_data_source_t, ocean_bc_state_t
          implicit none
          class(ocean_boundary_data_source_t), intent(inout) :: this
-         real(wp), intent(in) :: t
+         real(dp), intent(in) :: t
          type(ocean_bc_state_t), intent(inout) :: bc
       end subroutine boundary_data_update_iface
 
@@ -55,7 +56,7 @@ contains
 
    subroutine constant_update(this, t, bc)
       class(ocean_boundary_data_constant_t), intent(inout) :: this
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       type(ocean_bc_state_t), intent(inout) :: bc
       bc%west%clamped_u = this%u_west
       bc%east%clamped_u = this%u_east

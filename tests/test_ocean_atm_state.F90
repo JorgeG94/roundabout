@@ -14,11 +14,12 @@
 !! Southern Ocean sunset geometry, polar night and day, record alignment, axis checks, quadrature
 !! shape, analytic equinox, straddling windows).
 !!
-!! Scope: only fp64 is exercised. Every synthetic file here is `NC_WP` (working precision), so the
-!! fp32 tolerance path is not tested.
+!! Scope: the tolerances are for fp64. The time axes are written in double precision, the other
+!! variables in working precision (`NC_WP`).
 module test_ocean_atm_state
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check, skip_test
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_config, only: config_t
@@ -27,13 +28,13 @@ module test_ocean_atm_state
    use rdb_ocean_data_input, only: ocean_data_input_t, ocean_data_input_update_all
    use rdb_atm_state, only: atm_state_t, atm_state_configure, atm_state_update, atm_sw_window, &
                             atm_coszen_apply_impl, atm_spencer_sun
-   use rdb_calendar, only: date_t, seconds_to_date
+   use rdb_calendar, only: date_t, seconds_to_date, parse_date, days_since_1900
    use rdb_safe_math, only: safe_sin, safe_cos
    use rdb_ocean_status, only: OCEAN_STATUS_OK
    use rdb_io_netcdf, only: nc_create_file, nc_close, nc_def_dim, nc_def_var_3d, &
                             nc_def_var_2d, rdb_def_var_1d, nc_enddef, rdb_put_var_1d, &
                             nc_put_att
-   use netcdf, only: nf90_put_var
+   use netcdf, only: nf90_put_var, nf90_double
    implicit none
    private
 
@@ -71,6 +72,7 @@ contains
                   new_unittest("atm_sw_polar", test_sw_polar), &
                   new_unittest("atm_sw_record_alignment", test_sw_record_alignment), &
                   new_unittest("atm_sw_axis_checks", test_sw_axis_checks), &
+                  new_unittest("atm_sw_axis_days_since_1900", test_sw_axis_days_since_1900), &
                   new_unittest("atm_sw_shape", test_sw_shape), &
                   new_unittest("atm_sw_coszen_analytic", test_sw_coszen_analytic), &
                   new_unittest("atm_sw_ice_step_shortwave", test_sw_ice_step_shortwave), &
@@ -106,7 +108,7 @@ contains
    end subroutine uniform_axis
 
    subroutine write_atm_grid_file(filename, nlon, nlat, lon_c, lat_c, lon_bnds, lat_bnds, &
-                                  nt, t_axis, tunits, varnames, coefs, t_data)
+                                  nt, t_axis, tunits, varnames, coefs, t_data, t_file)
       !! One NetCDF file carrying lon/lat/lon_bnds/lat_bnds/time plus
       !! `size(varnames)` field variables, each
       !! `f(lon,lat,t) = coefs(1,v) + coefs(2,v)*lon + coefs(3,v)*lat +
@@ -125,6 +127,8 @@ contains
       character(len=*), intent(in) :: varnames(:)
       real(wp), intent(in) :: coefs(4, size(varnames))
       real(wp), intent(in), optional :: t_data(nt)
+      real(dp), intent(in), optional :: t_file(nt)
+         !! Written as the time axis, in double precision, instead of `t_axis`.
 
       integer :: ncid, dim_lon, dim_lat, dim_time, dim_bnds
       integer :: vid_lon, vid_lat, vid_lonb, vid_latb, vid_time
@@ -151,7 +155,7 @@ contains
       call rdb_def_var_1d(ncid, "lat", dim_lat, vid_lat)
       call nc_def_var_2d(ncid, "lon_bnds", [dim_bnds, dim_lon], vid_lonb)
       call nc_def_var_2d(ncid, "lat_bnds", [dim_bnds, dim_lat], vid_latb)
-      call rdb_def_var_1d(ncid, "time", dim_time, vid_time)
+      call rdb_def_var_1d(ncid, "time", dim_time, vid_time, xtype=nf90_double)
       call nc_put_att(ncid, vid_time, "units", tunits)
       do v = 1, nv
          call nc_def_var_3d(ncid, trim(varnames(v)), [dim_lon, dim_lat, dim_time], vid_f(v))
@@ -162,7 +166,11 @@ contains
       call rdb_put_var_1d(ncid, vid_lat, lat_c)
       ierr = nf90_put_var(ncid, vid_lonb, lon_bnds)
       ierr = nf90_put_var(ncid, vid_latb, lat_bnds)
-      call rdb_put_var_1d(ncid, vid_time, t_axis)
+      if (present(t_file)) then
+         ierr = nf90_put_var(ncid, vid_time, t_file)
+      else
+         call rdb_put_var_1d(ncid, vid_time, t_axis)
+      end if
 
       do v = 1, nv
          do k = 1, nt
@@ -255,7 +263,8 @@ contains
       real(wp) :: lon_c(NLON_SRC), lat_c(NLAT_SRC)
       real(wp) :: lon_bnds(2, NLON_SRC), lat_bnds(2, NLAT_SRC)
       real(wp) :: t_axis(3), coefs(4, 9)
-      real(wp) :: tq, ll(2), expect
+      real(wp) :: ll(2), expect
+      real(dp) :: tq
       integer :: v, i, j, ierr
 
       call uniform_axis(NLON_SRC, 0.0_wp, 360.0_wp, lon_c, lon_bnds)
@@ -376,7 +385,8 @@ contains
       real(wp) :: lon_c(NLON_SRC), lat_c(NLAT_SRC)
       real(wp) :: lon_bnds(2, NLON_SRC), lat_bnds(2, NLAT_SRC)
       real(wp) :: t_axis1(2), t_axis2(2), coefs(4, 9)
-      real(wp) :: tq, ll(2), expect
+      real(wp) :: ll(2), expect
+      real(dp) :: tq
       integer :: v, ierr
 
       call uniform_axis(NLON_SRC, 0.0_wp, 360.0_wp, lon_c, lon_bnds)
@@ -449,7 +459,8 @@ contains
       real(wp) :: lon_c(NLON_SRC), lat_c(NLAT_SRC)
       real(wp) :: lon_bnds(2, NLON_SRC), lat_bnds(2, NLAT_SRC)
       real(wp) :: t_axis(4), coefs(4, 9)
-      real(wp) :: tq, v1, v2
+      real(wp) :: v1, v2
+      real(dp) :: tq
       integer :: v, ierr
 
       call uniform_axis(NLON_SRC, 0.0_wp, 360.0_wp, lon_c, lon_bnds)
@@ -526,7 +537,8 @@ contains
       real(wp) :: lon_c(NLON_SRC), lat_c(NLAT_SRC)
       real(wp) :: lon_bnds(2, NLON_SRC), lat_bnds(2, NLAT_SRC)
       real(wp) :: t_state(5), t_flux(5), coefs_s(4, 5), coefs_f(4, 4)
-      real(wp) :: tq_hours, tq, expect
+      real(wp) :: tq_hours, expect
+      real(dp) :: tq
       integer :: v, ierr
 
       call uniform_axis(NLON_SRC, 0.0_wp, 360.0_wp, lon_c, lon_bnds)
@@ -620,7 +632,8 @@ contains
       real(wp) :: lon_c(NLON_SRC), lat_c(NLAT_SRC)
       real(wp) :: lon_bnds(2, NLON_SRC), lat_bnds(2, NLAT_SRC)
       real(wp) :: t_axis(3), coefs(4, 9)
-      real(wp) :: tq, ll(2), expect
+      real(wp) :: ll(2), expect
+      real(dp) :: tq
       integer(int64) :: measured, reported
       integer :: v, ierr
 
@@ -723,8 +736,8 @@ contains
       if (allocated(error)) return
 
       ! A no-op update must not touch (or crash on) the unallocated state.
-      call ocean_data_input_update_all(reader, 123.0_wp)
-      call atm_state_update(atm, reader, metrics, 123.0_wp, TEST_DT)
+      call ocean_data_input_update_all(reader, 123.0_dp)
+      call atm_state_update(atm, reader, metrics, 123.0_dp, TEST_DT)
 
       call destroy_cartesian_metrics(metrics)
       call atm%destroy()
@@ -759,7 +772,8 @@ contains
       real(wp) :: lon_c(NLON_SRC), lat_c(NLAT_SRC)
       real(wp) :: lon_bnds(2, NLON_SRC), lat_bnds(2, NLAT_SRC)
       real(wp) :: t_axis_other(4), t_axis_rsds(3), coefs_other(4, 8), coefs_rsds(4, 1)
-      real(wp) :: tq, rsds_rec_val
+      real(wp) :: rsds_rec_val
+      real(dp) :: tq
       integer :: v, ierr, k
       real(wp), parameter :: TQ_SAMPLES(6) = [0.0_wp, 3600.0_wp, 10799.0_wp, &
                                               10800.0_wp, 14400.0_wp, 21599.0_wp]
@@ -836,7 +850,7 @@ contains
    ! =====================================================================
 
    subroutine sw_run(lon, lat, start_date, rec, dt, nsteps, rsds_t, cosz_t, mean_t, wlen_t, &
-                     used, ierr, bucket, ratio, dfirst, offset, step_t)
+                     used, ierr, bucket, ratio, dfirst, offset, step_t, days_1900)
       !! Run `nsteps` model steps of length `dt` from t = 0 (UTC 00:00 of
       !! `start_date`) on a 1x1 grid centred at (`lon`, `lat`) whose `rsds`
       !! file holds `size(rec)` records stamped at the averaging-interval
@@ -845,8 +859,8 @@ contains
       !! each step's window comes from `atm_sw_window` exactly as the engine
       !! calls it.  Returns the per-step `rsds`, window-mean `cosz`,
       !! interval-mean `cosz_mean`, window length and whether the step is a
-      !! thermo step (the only ones whose flux is applied).  Maps every
-      !! device array the kernel touches (`map_atm`).
+      !! thermo step (the only ones whose flux is applied).  `days_1900`: stamps in days since
+      !! 1900-01-01 (JRA55-do).  Maps every device array the kernel touches (`map_atm`).
       real(wp), intent(in) :: lon, lat, rec(:), dt
       character(len=*), intent(in) :: start_date
       integer, intent(in) :: nsteps
@@ -857,6 +871,7 @@ contains
       integer, intent(in), optional :: ratio
       logical, intent(in), optional :: dfirst
       real(wp), intent(out), optional :: step_t(nsteps)
+      logical, intent(in), optional :: days_1900
 
       character(len=*), parameter :: OTHER8(8) = &
                                      [character(len=4) :: "tas", "huss", "uas", "vas", "psl", &
@@ -869,12 +884,15 @@ contains
       type(atm_state_t) :: atm
       real(wp) :: lon_c(NLON_SRC), lat_c(NLAT_SRC)
       real(wp) :: lon_bnds(2, NLON_SRC), lat_bnds(2, NLAT_SRC)
-      real(wp) :: t_axis_other(2), coefs_other(4, 8), coefs_rsds(4, 1), tq
+      real(wp) :: t_axis_other(2), coefs_other(4, 8), coefs_rsds(4, 1)
+      type(date_t) :: start
+      real(dp) :: tq
+      real(dp), allocatable :: t_file(:)
       real(wp) :: bk, shift, wl
       real(wp), allocatable :: t_axis_rsds(:)
-      character(len=64) :: units
+      character(len=64) :: units, units_rsds
       integer :: v, k, nrec, nr
-      logical :: df, thermo
+      logical :: df, thermo, ok
 
       bk = BUCKET_S
       if (present(bucket)) bk = bucket
@@ -890,6 +908,15 @@ contains
       do k = 1, nrec
          t_axis_rsds(k) = (real(k, wp) - 0.5_wp)*bk
       end do
+      t_file = real(t_axis_rsds, dp)
+      units_rsds = units
+      if (present(days_1900)) then
+         if (days_1900) then
+            call parse_date(start_date, start, ok)
+            t_file = days_since_1900(start%y, start%m, start%d) + t_file/86400.0_dp
+            units_rsds = "days since 1900-01-01 00:00:00"
+         end if
+      end if
       do v = 1, 8
          coefs_other(:, v) = [1.0_wp, 0.0_wp, 0.0_wp, 0.0_wp]
       end do
@@ -903,7 +930,7 @@ contains
       coefs_rsds(:, 1) = [0.0_wp, 0.0_wp, 0.0_wp, 1.0_wp]
       call write_atm_grid_file("tmp_local_artifacts/atm_sw_rsds.nc", NLON_SRC, NLAT_SRC, &
                                lon_c, lat_c, lon_bnds, lat_bnds, nrec, t_axis_rsds, &
-                               trim(units), RSDS1, coefs_rsds, t_data=rec)
+                               trim(units_rsds), RSDS1, coefs_rsds, t_data=rec, t_file=t_file)
       call write_filelist_txt("tmp_local_artifacts/atm_sw_rsds_filelist.txt", &
                               ["tmp_local_artifacts/atm_sw_rsds.nc"])
 
@@ -1207,6 +1234,31 @@ contains
                  "6-hourly records: per-interval energy must be exact and bounded")
    end subroutine test_sw_axis_checks
 
+   subroutine test_sw_axis_days_since_1900(error)
+      !! A file stamped in days since 1900-01-01 (JRA55-do) gives the same shortwave as one stamped
+      !! in seconds since the start. Read in single precision its stamps move by minutes, so an
+      !! fp32 build refused the file; the axis is held in double precision.
+      type(error_type), allocatable, intent(out) :: error
+
+      integer, parameter :: NS = 48
+      real(wp), parameter :: DT = 1800.0_wp
+      real(wp) :: rec(8), r1(NS), r2(NS), c(NS), m(NS), w(NS)
+      logical :: u(NS)
+      integer :: ierr, k
+
+      rec = [(100.0_wp + 20.0_wp*real(k, wp), k=1, 8)]
+      call sw_run(285.5_wp, -34.7_wp, "2019-07-03", rec, DT, NS, r1, c, m, w, u, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "seconds since the start: must run")
+      if (allocated(error)) return
+      call sw_run(285.5_wp, -34.7_wp, "2019-07-03", rec, DT, NS, r2, c, m, w, u, ierr, days_1900=.true.)
+      call check(error, ierr == OCEAN_STATUS_OK, "days since 1900-01-01: must run")
+      if (allocated(error)) return
+      call check(error, maxval(r1) > 100.0_wp, "the test cell must see daylight")
+      if (allocated(error)) return
+      call check(error, maxval(abs(r2 - r1)) <= 1.0e-5_wp*maxval(r1), &
+                 "the time unit of the file must not change the shortwave")
+   end subroutine test_sw_axis_days_since_1900
+
    pure function ref_step_mean(lon, lat, doy, t0, t1, bucket) result(cz)
       !! Independent reference: mean of max(0, sin(phi) sin(dec) + cos(phi)
       !! cos(dec) cos(omega)) over [t0, t1) seconds after UTC midnight by
@@ -1484,8 +1536,10 @@ contains
       type(atm_state_t) :: atm
       real(wp) :: lon_c(NLON_SRC), lat_c(NLAT_SRC)
       real(wp) :: lon_bnds(2, NLON_SRC), lat_bnds(2, NLAT_SRC)
-      real(wp) :: t_axis_other(2), coefs_other(4, 8), coefs_rsds(4, 1), tq, shift, wl
-      real(wp) :: sh_stamp, sod_ref, toff_ref, trec_ref, hfr, hfm, dec_u, eq_u, dec_m, eq_m
+      real(wp) :: t_axis_other(2), coefs_other(4, 8), coefs_rsds(4, 1), shift, wl
+      real(dp) :: tq
+      real(wp) :: sh_stamp, sod_ref, toff_ref, hfr, hfm, dec_u, eq_u, dec_m, eq_m
+      real(dp) :: trec_ref
       real(wp), allocatable :: cz_ref(:, :), cm_ref(:, :), rs_ref(:, :)
       type(date_t) :: dref
       real(wp), allocatable :: t_axis_rsds(:)
@@ -1578,7 +1632,7 @@ contains
             if (toff_ref + wl <= BUCKET_S + 1.0e-3_wp) then
                trec_ref = tq + shift - toff_ref
                call atm_spencer_sun(atm%epoch, trec_ref, hfr, dec_u, eq_u)
-               call atm_spencer_sun(atm%epoch, trec_ref + 0.5_wp*BUCKET_S, hfm, dec_m, eq_m)
+               call atm_spencer_sun(atm%epoch, real(trec_ref + 0.5_wp*BUCKET_S, dp), hfm, dec_m, eq_m)
                call atm_coszen_apply_impl(atm%nx_total, atm%ny_total, atm%nghost, atm%nx_phys, &
                                           atm%ny_phys, hfr, safe_sin(dec_m), safe_cos(dec_m), &
                                           eq_m, toff_ref, wl, BUCKET_S, &
@@ -1929,7 +1983,8 @@ contains
       real(wp) :: lon_c(NLON_SRC), lat_c(NLAT_SRC)
       real(wp) :: lon_bnds(2, NLON_SRC), lat_bnds(2, NLAT_SRC)
       real(wp) :: t_axis(3), coefs(4, 9)
-      real(wp) :: tq, cosz_val
+      real(wp) :: cosz_val
+      real(dp) :: tq
       integer :: v, ierr
 
       call uniform_axis(NLON_SRC, 0.0_wp, 360.0_wp, lon_c, lon_bnds)

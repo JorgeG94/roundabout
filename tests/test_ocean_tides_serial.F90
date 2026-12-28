@@ -25,6 +25,7 @@
 module test_ocean_tides_serial
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -228,7 +229,7 @@ contains
       type(config_t) :: cfg
       type(console_stats_t) :: cstats
       integer :: ierr, n
-      real(wp) :: t
+      real(dp) :: t
 
       ok = .false.
       call ensure_comm()

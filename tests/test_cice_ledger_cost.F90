@@ -7,6 +7,7 @@ module test_cice_ledger_cost
    use, intrinsic :: iso_fortran_env, only: int64, output_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, engine_step, engine_step_ice, &
@@ -121,7 +122,8 @@ contains
       type(config_t) :: cfg
       integer :: ierr, n
       real(wp) :: c0, c1
-      real(wp) :: t, tice
+      real(wp) :: tice
+      real(dp) :: t
 
       ok = .false.
       finite = .true.

@@ -150,7 +150,7 @@ contains
 
       type(timer_type) :: setup_timer, enter_data_timer
       integer(int64) :: rss0, rss1
-      real(wp) :: t_restart
+      real(dp) :: t_restart
       integer :: step_restart, ierr
 
       call setup_timer%start()
@@ -202,7 +202,7 @@ contains
 
       integer :: ierr
 
-      clock%dt = min(cfg%dt_fixed, clock%t_end - clock%t)
+      clock%dt = real(min(real(cfg%dt_fixed, dp), clock%t_end - clock%t), wp)
 
       call engine_step(engine, clock%dt, clock%t, ierr=ierr)
       call abort_unless_ok(ierr)

@@ -18,6 +18,7 @@
 module test_cice_ice_ocean_flip
    use, intrinsic :: iso_fortran_env, only: int32
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -131,7 +132,8 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       real(wp), allocatable :: eta_m1(:, :), eta_0(:, :), eta_1(:, :)
-      real(wp) :: t, acc
+      real(wp) :: acc
+      real(dp) :: t
       integer :: ierr, n, i, j, ng, is, ie, js, je, cnt
 
       ok = .false.

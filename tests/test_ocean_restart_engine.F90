@@ -24,6 +24,7 @@
 module test_ocean_restart_engine
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -1315,7 +1316,7 @@ contains
       character(len=*), intent(in) :: nml
       logical, intent(out) :: ok
       character(len=*), intent(in), optional :: restart_file
-      real(wp), intent(out), optional :: t0
+      real(dp), intent(out), optional :: t0
       integer, intent(out), optional :: step0
       integer :: ierr
 
@@ -1341,7 +1342,7 @@ contains
       !! `[ocean.ice] enable`).
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       integer, intent(in) :: nsteps
       logical, intent(out) :: ok
       integer :: n, ierr
@@ -1509,7 +1510,8 @@ contains
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
       type(snapshot_t) :: sa, sb, sa0, sb0
-      real(wp) :: t_a, t_b
+      real(dp) :: t_b
+      real(dp) :: t_a
       integer :: step_b, ierr
       logical :: ok, point_only
 
@@ -1682,7 +1684,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
-      real(wp) :: t_a, t_b
+      real(dp) :: t_b
+      real(dp) :: t_a
       integer :: step_b, ierr
       logical :: ok
       integer :: ip, jp
@@ -1738,7 +1741,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
-      real(wp) :: t_a, t_b
+      real(dp) :: t_b
+      real(dp) :: t_a
       integer :: step_b, ierr
       logical :: ok
       real(wp) :: kv_interior, kv_bed, expect_bg
@@ -1805,7 +1809,8 @@ contains
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
       type(snapshot_t) :: sb
-      real(wp) :: t_a, t_b
+      real(dp) :: t_b
+      real(dp) :: t_a
       integer :: step_b, ierr, f
       logical :: ok, ea_live, eb_live
 
@@ -2009,7 +2014,8 @@ contains
       integer, intent(in) :: n_write
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: t, q_liq, q_frz
+      real(wp) :: q_liq, q_frz
+      real(dp) :: t
       integer :: n_ice, ng
       logical :: ok
 
@@ -2070,7 +2076,8 @@ contains
       type(ocean_engine_t), target :: ea, ec
       type(config_t) :: cfg_a, cfg_c
       type(snapshot_t) :: sa, sc
-      real(wp) :: t_a, t_c, ratio, smax
+      real(wp) :: ratio, smax
+      real(dp) :: t_a, t_c
       integer :: i, j, e
       logical :: ok, differs
 
@@ -2349,7 +2356,7 @@ contains
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
       type(snapshot_t) :: sa, sb
-      real(wp) :: t_a, t_b
+      real(dp) :: t_a, t_b
       integer :: n_ice
       logical :: ok
 
@@ -2393,7 +2400,8 @@ contains
       type(config_t) :: cfg_v, cfg_n
       real(wp), allocatable :: qs_v(:, :), qs_n(:, :), si_v(:, :), si_n(:, :), fw_v(:, :), lp(:, :), fp(:, :), ev_(:, :)
       real(wp), allocatable :: st(:, :)
-      real(wp) :: t, e_fw, e_sum, e_ice, term, n_nz
+      real(wp) :: e_fw, e_sum, e_ice, term, n_nz
+      real(dp) :: t
       integer :: ierr, i, j, ng
       logical :: ok
 
@@ -2504,7 +2512,8 @@ contains
       type(ocean_engine_t), target :: es, ea, eb
       type(config_t) :: cfg_s, cfg_a, cfg_b
       type(snapshot_t) :: ss0, ss, sb0, sb
-      real(wp) :: t_s, t_a, t_b
+      real(dp) :: t_s, t_b
+      real(dp) :: t_a
       integer :: step_b, ierr, ng, n_ice
       logical :: ok
       integer, parameter :: NW = 4, NA = 4
@@ -2636,7 +2645,7 @@ contains
       logical, intent(out) :: ok
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       integer :: nz, it
 
       call make_engine(e, cfg, probe_nml(ratio, ice_on, list), ok)

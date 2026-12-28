@@ -21,6 +21,7 @@ module rdb_console_stats
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_efp, only: efp_t, efp_real_diff
    implicit none
@@ -95,7 +96,7 @@ module rdb_console_stats
    type :: console_snapshot_t
       !! Globally reduced, derived console quantities for one report: everything the formatter
       !! prints, with no reference to the model state that produced it.
-      real(wp) :: t = 0.0_wp
+      real(dp) :: t = 0.0_dp
          !! Simulation time (s).
       integer :: step = 0
       real(wp) :: total_mass = 0.0_wp, total_ke = 0.0_wp

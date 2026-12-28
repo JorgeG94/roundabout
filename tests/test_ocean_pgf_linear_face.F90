@@ -11,6 +11,7 @@
 !! Round-off bound as in `test_ocean_pgf_sigma_rest`: C * eps * g * H / dx.
 module test_ocean_pgf_linear_face
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t

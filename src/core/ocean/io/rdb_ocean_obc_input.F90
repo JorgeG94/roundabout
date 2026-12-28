@@ -16,6 +16,7 @@ module rdb_ocean_obc_input
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
    use rdb_config, only: config_t
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t
@@ -54,7 +55,7 @@ contains
       type(multilayer_state_t), intent(in) :: ms
       type(ocean_bc_state_t), intent(inout) :: bc
       type(ocean_obc_t), intent(inout) :: obc
-      real(wp), intent(in) :: t_start
+      real(dp), intent(in) :: t_start
          !! Model time the run starts at, 0 or that of the restart [s].
       integer, intent(out), optional :: ierr
       character(len=len(cfg%ocean%obc_data%west_file)) :: path(4)
@@ -148,7 +149,7 @@ contains
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: tag
       character(len=*), intent(in) :: path
-      real(wp), intent(in) :: t_start
+      real(dp), intent(in) :: t_start
       type(ocean_obc_line_t), intent(inout) :: line
       integer, intent(out) :: bad
       real(wp), allocatable :: z(:)
@@ -185,13 +186,13 @@ contains
          if (on_levels) then
             call ocean_data_input_register_segment_3d(reader, path, var, grid, tag, nz, n1, n2, nz, id, &
                                                       time_mode=trim(cfg%ocean%obc_data%time_mode), &
-                                                      cycle_period=cfg%ocean%obc_data%cycle_period, &
+                                                      cycle_period=real(cfg%ocean%obc_data%cycle_period, dp), &
                                                       oor=DATA_OOR_ERROR, whole_line=.true., &
                                                       start_date=trim(cfg%start_date), ierr=e)
          else
             call ocean_data_input_register_segment_2d(reader, path, var, grid, tag, n1, n2, id, &
                                                       time_mode=trim(cfg%ocean%obc_data%time_mode), &
-                                                      cycle_period=cfg%ocean%obc_data%cycle_period, &
+                                                      cycle_period=real(cfg%ocean%obc_data%cycle_period, dp), &
                                                       oor=DATA_OOR_ERROR, whole_line=.true., &
                                                       start_date=trim(cfg%start_date), ierr=e)
          end if
@@ -272,7 +273,7 @@ contains
          !! Depth of the bed below the resting sea level [m].
       real(wp), intent(in) :: wet(grid%nx_total, grid%ny_total)
       type(ocean_bc_state_t), intent(inout) :: bc
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       integer(int64) :: nloc, nbad
       integer :: k
 
@@ -295,7 +296,7 @@ contains
       !! The values of one line at time `t`, on the device.
       type(ocean_data_input_t), intent(in) :: reader
       integer, intent(in) :: tag
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       type(ocean_obc_line_t), intent(inout) :: line
       integer :: n1, n2
 

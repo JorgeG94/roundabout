@@ -14,6 +14,7 @@ module test_ocean_surface_flux_diags
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
    use, intrinsic :: iso_fortran_env, only: output_unit
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -120,7 +121,8 @@ contains
       real(wp), intent(in), optional :: amplitude
          !! Factor on the prescribed components. Default 1.
       integer :: i, j, ierr
-      real(wp) :: a, amp, t
+      real(wp) :: a, amp
+      real(dp) :: t
 
       amp = 1.0_wp
       if (present(amplitude)) amp = amplitude

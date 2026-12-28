@@ -37,6 +37,7 @@ module test_cice_remap_geom
    use, intrinsic :: iso_fortran_env, only: int8, int32, int64, error_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_TRANSPORT_CFL, ICE_ERR_TRANSPORT_CONSERV
    use rdb_ice_remap_geom, only: remap_geom_workspace_t, remap_corner_velocity, remap_departure_points, &

@@ -12,6 +12,7 @@ module test_cice_restart_convert
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use lcg_deterministic, only: lcg_next, lcg_unit
    use rdb_grid, only: hgrid_t
@@ -783,7 +784,7 @@ contains
 
       open (newunit=lun, file=fn, status="replace")
       close (lun, status="delete")
-      call ocean_restart_write_local(fn, reg, d, meta, 1.0_wp, 1, 1, ierr)
+      call ocean_restart_write_local(fn, reg, d, meta, 1.0_dp, 1, 1, ierr)
    end subroutine write_reg
 
    subroutine read_start(fn, st, lg, d, meta, Tf_in, status, rep)
@@ -797,7 +798,7 @@ contains
       integer, intent(out) :: status
       type(ice_convert_report_t), intent(out) :: rep
       type(restart_registry_t) :: rn, rl
-      real(wp) :: t
+      real(dp) :: t
       integer :: step, osc, ierr
 
       call ice_cice_register_restart(st, rn)

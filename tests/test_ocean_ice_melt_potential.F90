@@ -22,6 +22,7 @@ module test_ocean_ice_melt_potential
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -663,9 +664,9 @@ contains
 
       changed = .false.
       do istep = 1, 3
-         call engine_step(engine, DTE, real(istep - 1, wp)*DTE, ierr=ierr)
-         if (ierr == OCEAN_STATUS_OK) call engine_step_ice(engine, cfg, DTE, real(istep - 1, wp)*DTE, ierr=ierr)
-         if (ierr == OCEAN_STATUS_OK) call engine_step_finalize(engine, DTE, real(istep - 1, wp)*DTE, ierr=ierr)
+         call engine_step(engine, DTE, real(istep - 1, dp)*DTE, ierr=ierr)
+         if (ierr == OCEAN_STATUS_OK) call engine_step_ice(engine, cfg, DTE, real(istep - 1, dp)*DTE, ierr=ierr)
+         if (ierr == OCEAN_STATUS_OK) call engine_step_finalize(engine, DTE, real(istep - 1, dp)*DTE, ierr=ierr)
          call check(error, ierr == OCEAN_STATUS_OK, name//": outer step")
          if (allocated(error)) return
          associate (fm => engine%state%ice%frzmlt)
@@ -684,9 +685,9 @@ contains
 
       ! Bank spent by the uptake; three more steps, warm water, no bank.
       do istep = 4, 6
-         call engine_step(engine, DTE, real(istep - 1, wp)*DTE, ierr=ierr)
-         if (ierr == OCEAN_STATUS_OK) call engine_step_ice(engine, cfg, DTE, real(istep - 1, wp)*DTE, ierr=ierr)
-         if (ierr == OCEAN_STATUS_OK) call engine_step_finalize(engine, DTE, real(istep - 1, wp)*DTE, ierr=ierr)
+         call engine_step(engine, DTE, real(istep - 1, dp)*DTE, ierr=ierr)
+         if (ierr == OCEAN_STATUS_OK) call engine_step_ice(engine, cfg, DTE, real(istep - 1, dp)*DTE, ierr=ierr)
+         if (ierr == OCEAN_STATUS_OK) call engine_step_finalize(engine, DTE, real(istep - 1, dp)*DTE, ierr=ierr)
          call check(error, ierr == OCEAN_STATUS_OK, name//": outer step (window 2)")
          if (allocated(error)) return
       end do

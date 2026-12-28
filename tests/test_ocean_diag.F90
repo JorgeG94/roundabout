@@ -12,6 +12,7 @@
 !!   * KE fill matches `0.5 * (u² + v²)` on uniform flow.
 module test_ocean_diag
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_quiet_nan, ieee_value
+   use pic_types, only: dp
    use rdb_constants, only: wp, REMAP_PCM, REMAP_PPM, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
@@ -273,7 +274,7 @@ contains
                                   n1=NX, n2=NY, n3=1, &
                                   time_op=DIAG_OP_INSTANT, dt_out=10.0_wp)
 
-         call state%diag%step(state, dt=4.0_wp, t=4.0_wp)
+         call state%diag%step(state, dt=4.0_wp, t=4.0_dp)
          call check(error, abs(state%diag%vars(1)%dt_accum - 4.0_wp) < 1.0e-12_wp, &
                     "dt_accum should accumulate but not fire")
          if (allocated(error)) exit checks
@@ -298,7 +299,7 @@ contains
                                   n1=NX, n2=NY, n3=1, &
                                   time_op=DIAG_OP_INSTANT, dt_out=10.0_wp)
 
-         call state%diag%step(state, dt=12.0_wp, t=12.0_wp)
+         call state%diag%step(state, dt=12.0_wp, t=12.0_dp)
          call check(error, abs(state%diag%vars(1)%dt_accum) < 1.0e-12_wp, &
                     "dt_accum should reset on fire")
          if (allocated(error)) exit checks
@@ -929,7 +930,7 @@ contains
                                   n1=NX, n2=NY, n3=1, &
                                   time_op=DIAG_OP_INSTANT, dt_out=10.0_wp)
          call state%diag%disable("foo")
-         call state%diag%step(state, dt=12.0_wp, t=12.0_wp)
+         call state%diag%step(state, dt=12.0_wp, t=12.0_dp)
          call check(error, abs(state%diag%vars(1)%output_buffer(2, 2, 1)) < 1.0e-12_wp, &
                     "disabled var must NOT be filled (buffer stays 0, not 42)")
       end block checks
@@ -994,7 +995,7 @@ contains
          if (allocated(error)) exit checks
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=2.0_wp, t=2.0_wp)
+         call state%diag%step(state, dt=2.0_wp, t=2.0_dp)
          call ocean_state_exit_data(state)
 
          call check(error, abs(state%diag%vars(iage)%output_buffer(3, 2, 2) - AGE_S) < 1.0e-9_wp, &
@@ -1123,7 +1124,7 @@ contains
                                   time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=2.0_wp, t=2.0_wp)
+         call state%diag%step(state, dt=2.0_wp, t=2.0_dp)
          call ocean_state_exit_data(state)
 
          ! SSH = h - b = 10 everywhere.
@@ -1158,7 +1159,7 @@ contains
                                time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
 
       call ocean_state_enter_data(state)
-      call state%diag%step(state, dt=2.0_wp, t=2.0_wp)
+      call state%diag%step(state, dt=2.0_wp, t=2.0_dp)
       call ocean_state_exit_data(state)
 
       expected_ke = 0.5_wp*(U0*U0 + V0*V0)
@@ -1340,7 +1341,7 @@ contains
                                   time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
 
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=2.0_wp, t=2.0_wp)
+         call state%diag%step(state, dt=2.0_wp, t=2.0_dp)
          call ocean_state_exit_data(state)
 
          call check(error, size(state%diag%vars(1)%output_buffer, 3) == 2, &
@@ -1376,7 +1377,7 @@ contains
                                   time_op=DIAG_OP_MEAN, dt_out=4.0_wp)
 
          do step = 1, 4
-            call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+            call state%diag%step(state, dt=1.0_wp, t=real(step, dp))
          end do
 
          ! After 4 steps: dt_accum reaches 4.0 (== dt_out) on the 4th call.
@@ -1410,7 +1411,7 @@ contains
                                time_op=DIAG_OP_MEAN, dt_out=4.0_wp)
 
       do step = 1, 8
-         call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+         call state%diag%step(state, dt=1.0_wp, t=real(step, dp))
       end do
 
       call check(error, abs(state%diag%vars(1)%output_buffer(2, 2, 1) - 6.5_wp) < 1.0e-10_wp, &
@@ -1433,7 +1434,7 @@ contains
                                time_op=DIAG_OP_MAX, dt_out=4.0_wp)
 
       do step = 1, 4
-         call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+         call state%diag%step(state, dt=1.0_wp, t=real(step, dp))
       end do
 
       call check(error, abs(state%diag%vars(1)%output_buffer(2, 2, 1) - 4.0_wp) < 1.0e-10_wp, &
@@ -1455,7 +1456,7 @@ contains
                                time_op=DIAG_OP_MIN, dt_out=4.0_wp)
 
       do step = 1, 4
-         call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+         call state%diag%step(state, dt=1.0_wp, t=real(step, dp))
       end do
 
       call check(error, abs(state%diag%vars(1)%output_buffer(2, 2, 1) - 1.0_wp) < 1.0e-10_wp, &
@@ -1512,7 +1513,7 @@ contains
             end if
             call ocean_state_enter_data(state)
             do step = 1, 8
-               call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+               call state%diag%step(state, dt=1.0_wp, t=real(step, dp))
                if (step == 4) got(:, 1) = state%diag%vars(1)%output_buffer(2:4, 2, 1)
                if (step == 8) got(:, 2) = state%diag%vars(1)%output_buffer(2:4, 2, 1)
             end do
@@ -1547,7 +1548,7 @@ contains
                                   time_op=DIAG_OP_INSTANT, dt_out=10.0_wp)
 
          do step = 1, 3
-            call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+            call state%diag%step(state, dt=1.0_wp, t=real(step, dp))
          end do
          call check(error, counting_fill_count == 0, &
                     "INSTANT fill should NOT run below cadence")
@@ -1555,7 +1556,7 @@ contains
 
          ! One more step crosses dt=10 → fire, counter = 1.
          do step = 4, 10
-            call state%diag%step(state, dt=1.0_wp, t=real(step, wp))
+            call state%diag%step(state, dt=1.0_wp, t=real(step, dp))
          end do
          call check(error, counting_fill_count == 1, &
                     "INSTANT fill should run exactly once at cadence")
@@ -1575,7 +1576,8 @@ contains
       type(ocean_state_t) :: state
       real(wp), parameter :: DT_OUT = 31.0_wp
       real(wp), parameter :: EXPECTED = 129.0_wp/31.0_wp
-      real(wp) :: dt_schedule(5), t_running
+      real(wp) :: dt_schedule(5)
+      real(dp) :: t_running
       integer :: step
       checks: block
 
@@ -1615,7 +1617,8 @@ contains
       type(ocean_state_t) :: state
       real(wp), parameter :: DT_OUT = 31.0_wp
       real(wp), parameter :: EXPECTED = 42.0_wp*31.0_wp
-      real(wp) :: dt_schedule(5), t_running
+      real(wp) :: dt_schedule(5)
+      real(dp) :: t_running
       integer :: step
       checks: block
 
@@ -1675,7 +1678,7 @@ contains
          end do
          call register_derived(state, "h_layer", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          diff = maxval(abs(state%diag%vars(1)%output_buffer &
@@ -1724,7 +1727,7 @@ contains
          call register_derived(state, "temperature_pt", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call register_derived(state, "salinity_sp", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
          worst_t = 0.0_wp
          worst_s = 0.0_wp
@@ -1764,7 +1767,7 @@ contains
          call register_derived(state, "temperature_pt", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call register_derived(state, "salinity_sp", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
          worst = 0.0_wp
          do k = 1, NZ
@@ -1808,7 +1811,7 @@ contains
          state%multilayer%h_layer(3, 2, 1) = H_VANISHED
          call register_derived(state, "rho_layer", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          call check(error, ieee_is_nan(state%diag%vars(1)%output_buffer(3, 2, 1)), &
@@ -1864,7 +1867,7 @@ contains
 
          call register_derived(state, "vorticity_z", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          expected = 2.0_wp*OMEGA
@@ -2027,7 +2030,7 @@ contains
 
          call register_derived(state, "ke_total", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          expected = 0.5_wp*H_LAYER*real(NZ, wp)*(U0*U0 + V0*V0)
@@ -2053,7 +2056,7 @@ contains
 
          call register_derived(state, "transport_x", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          expected = U0*H_LAYER*real(NZ, wp)
@@ -2078,7 +2081,7 @@ contains
 
          call register_derived(state, "transport_y", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          expected = V0*H_LAYER*real(NZ, wp)
@@ -2110,7 +2113,7 @@ contains
          call register_derived(state, "umo", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
          !$acc update device(state%multilayer%mass_flux_x_layer)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          expected = state%eos%rho0*U0*H_LAYER*DX
@@ -2143,7 +2146,7 @@ contains
          call register_derived(state, "vmo", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
          !$acc update device(state%multilayer%mass_flux_y_layer)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          expected = state%eos%rho0*V0*H_LAYER*DX
@@ -2184,7 +2187,7 @@ contains
                                coord=DIAG_VGRID_DENSITY)
          call ocean_state_enter_data(state)
          !$acc update device(state%multilayer%mass_flux_x_layer)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          call check(error, size(state%diag%vars(1)%output_buffer, 3) == size(RHO_OUT), &
@@ -2207,7 +2210,7 @@ contains
          state%surface_stress%tau_x = TAUX0
          call register_derived(state, "tauuo", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          err = abs(state%diag%vars(1)%output_buffer(3, 2, 1) - TAUX0)
@@ -2229,7 +2232,7 @@ contains
          state%surface_stress%tau_y = TAUY0
          call register_derived(state, "tauvo", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          err = abs(state%diag%vars(1)%output_buffer(3, 2, 1) - TAUY0)
@@ -2255,7 +2258,7 @@ contains
          end do
          call register_derived(state, "Kd_interface", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          expected = 1.0e-4_wp*real(2, wp)
@@ -2288,7 +2291,7 @@ contains
 
          call register_derived(state, "mld_density", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          expected = H_TOP + H_MID
@@ -2324,7 +2327,7 @@ contains
 
          call register_derived(state, "mld_density", time_op=DIAG_OP_INSTANT, dt_out=1.0_wp)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          expected = H_TOP + H_MID + H_VANISHED
@@ -2468,7 +2471,7 @@ contains
                                   n1=grid%nx_total, n2=grid%ny_total, n3=NZ, &
                                   time_op=DIAG_OP_INTEGRAL, dt_out=1.0_wp, mask=m)
          call ocean_state_enter_data(state)
-         call state%diag%step(state, dt=1.0_wp, t=1.0_wp)
+         call state%diag%step(state, dt=1.0_wp, t=1.0_dp)
          call ocean_state_exit_data(state)
 
          err_inside = maxval(abs(state%diag%vars(1)%output_buffer(i0:i1, j0:j1, :) - H_LAYER))

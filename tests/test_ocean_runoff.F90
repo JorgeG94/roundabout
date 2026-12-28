@@ -24,6 +24,7 @@ module test_ocean_runoff
    use, intrinsic :: iso_c_binding, only: c_double, c_f_pointer, c_int, c_null_ptr, c_ptr
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp, RHO_WATER
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config, &
                          ocean_dataovr_config_t, atm_forcing_prereq_code, &
@@ -215,7 +216,7 @@ contains
       real(wp), intent(in) :: at(grid%nx_total, grid%ny_total)
       type(ocean_data_input_t), intent(inout) :: reader
       type(ocean_data_forcing_t), intent(inout) :: df
-      real(wp), intent(in) :: t
+      real(dp), intent(in) :: t
       type(ocean_bc_state_t) :: bc
 
       call ocean_data_input_update_all(reader, t)
@@ -270,7 +271,7 @@ contains
       t_ini = ms%tracers(ms%idx_temperature)%c(ip, jp, :)
       s_ini = ms%tracers(ms%idx_salinity)%c(ip, jp, :)
       call map_all(ms, sf, at, reader)
-      call one_step(grid, ms, sf, ss, at, reader, df, 0.0_wp)
+      call one_step(grid, ms, sf, ss, at, reader, df, 0.0_dp)
       call pull_state(ms, sf)
       call unmap_all(ms, sf, at, reader)
 
@@ -348,7 +349,7 @@ contains
       jp = NGHOST + PJ_FILE
       t_ini = ms%tracers(ms%idx_temperature)%c(ip, jp, :)
       call map_all(ms, sf, at, reader)
-      call one_step(grid, ms, sf, ss, at, reader, df, 0.0_wp)
+      call one_step(grid, ms, sf, ss, at, reader, df, 0.0_dp)
       call pull_state(ms, sf)
       call unmap_all(ms, sf, at, reader)
 
@@ -452,7 +453,8 @@ contains
       type(ocean_dataovr_config_t) :: cfg
       type(ocean_bc_state_t) :: bc
       real(wp), allocatable :: at(:, :)
-      real(wp) :: f(NXP, NYP, 3), tq(4), want(4)
+      real(wp) :: f(NXP, NYP, 3), want(4)
+      real(dp) :: tq(4)
       integer :: n, ierr
 
       do n = 1, 3
@@ -759,7 +761,8 @@ contains
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
       type(efp_t) :: e
-      real(wp) :: m0, m1, expect, src, resid, t
+      real(wp) :: m0, m1, expect, src, resid
+      real(dp) :: t
       integer :: n, ierr
 
       call ensure_comm()

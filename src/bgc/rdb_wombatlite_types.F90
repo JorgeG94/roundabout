@@ -26,6 +26,7 @@ module rdb_wombatlite_types
    !! The sinking, sediment and burial parts and the parameter values are adapted from WOMBAT-lite (Buchanan
    !! et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use, intrinsic :: iso_fortran_env, only: int64
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
@@ -331,18 +332,18 @@ module rdb_wombatlite_types
          !! Seconds in the open runoff averaging window (steps folded since the last source call). Restart state.
       real(wp) :: ld_n_acc = 0.0_wp
          !! Steps in the open runoff averaging window. Restart state.
-      real(wp) :: t_step_end = 0.0_wp
+      real(dp) :: t_step_end = 0.0_dp
          !! Model time (s) at the end of the latest outer step, set by `ocean_wombatlite_step_inputs`: the CO2 series
          !! is read at `t_step_end - gx_t_acc/2`, the middle of the forcing window the source call consumes (the same
          !! window as the gas inputs, on both thermo paths). Not restart state.
-      real(wp) :: co2_t_read = 0.0_wp
+      real(dp) :: co2_t_read = 0.0_dp
          !! The time (s since `start_date`) the CO2 series was last read at, and `xco2_applied` the value used (host
          !! scalars, set only with `co2_file`; for tests and logs). Not restart state.
       real(wp) :: xco2_applied = 0.0_wp
          !! The CO2 mole fraction applied by the latest source call with `co2_file`. See `co2_t_read`.
       logical :: co2_hold = .false.
          !! `co2_oor = "hold"`: the CO2 series is held at its end values outside the table.
-      real(wp), allocatable :: co2_t(:)
+      real(dp), allocatable :: co2_t(:)
          !! CO2 series record times (s since `[time] start_date`), host only; unallocated without `co2_file`.
       real(wp), allocatable :: co2_v(:)
          !! CO2 series values (mol mol-1) at `co2_t`, host only.
@@ -874,7 +875,8 @@ contains
                + arr_bytes(this%ld_acc_lr) + arr_bytes(this%vf_restore) + arr_bytes(this%ld_no3) &
                + arr_bytes(this%ld_det) + arr_bytes(this%ld_dic) + arr_bytes(this%ld_alk) &
                + arr_bytes(this%dust_raw) + arr_bytes(this%dust_acc) + arr_bytes(this%ld_fe) &
-               + arr_bytes(this%co2_t) + arr_bytes(this%co2_v)
+               + arr_bytes(this%co2_v)
+      if (allocated(this%co2_t)) nbytes = nbytes + size(this%co2_t, kind=int64)*(storage_size(this%co2_t)/8)
    end function wombatlite_bytes
 
 end module rdb_wombatlite_types

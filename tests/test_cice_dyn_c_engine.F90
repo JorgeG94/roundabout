@@ -23,6 +23,7 @@ module test_cice_dyn_c_engine
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -306,7 +307,7 @@ contains
       character(len=*), intent(in) :: nml
       logical, intent(out) :: ok
       character(len=*), intent(in), optional :: restart_file
-      real(wp), intent(out), optional :: t0
+      real(dp), intent(out), optional :: t0
       integer, intent(out), optional :: step0
       integer :: ierr
 
@@ -327,7 +328,7 @@ contains
    subroutine advance(engine, cfg, t, nsteps, ok)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       integer, intent(in) :: nsteps
       logical, intent(out) :: ok
       integer :: n, ierr
@@ -634,7 +635,8 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       logical :: ok
-      real(wp) :: t, worst, scale, umax, usum, tsum, fsum
+      real(wp) :: worst, scale, umax, usum, tsum, fsum
+      real(dp) :: t
       integer :: i, j, nx, ny, ng, is, ie, js, je, nwall
       real(wp) :: a_u, resid
 
@@ -837,7 +839,8 @@ contains
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
       type(snapshot_t) :: sa, sb, sa0, sb0
-      real(wp) :: t_a, t_b
+      real(dp) :: t_b
+      real(dp) :: t_a
       integer :: step_b, ierr, n_dync, nw, na
       logical :: ok
       real(wp) :: umax
@@ -915,7 +918,8 @@ contains
       logical, intent(out) :: ok
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, nsum
+      real(wp) :: nsum
+      real(dp) :: t
       integer :: i, j, ng, is, ie, js, je
 
       uavg = 0.0_wp
@@ -1242,7 +1246,7 @@ contains
       character(len=*), intent(in) :: lab_w, lab_r
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
-      real(wp) :: t_a, t_b
+      real(dp) :: t_a, t_b
       integer :: ierr, step_b
       logical :: ok
 
@@ -1322,7 +1326,8 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       logical :: ok
-      real(wp) :: t, dv, du, dvg, vmax, umax
+      real(wp) :: dv, du, dvg, vmax, umax
+      real(dp) :: t
       integer :: i, j, ni, nj, ng, nx, ny, jf, ip, jp
 
       call make_engine(engine, cfg, tripolar_nml(), ok)

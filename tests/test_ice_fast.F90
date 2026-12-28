@@ -25,6 +25,7 @@ module test_ice_fast
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use netcdf, only: nf90_create, nf90_def_dim, nf90_def_var, nf90_enddef, nf90_put_var, nf90_close, nf90_clobber, &
                      nf90_double, nf90_noerr
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_grid, only: hgrid_t
@@ -201,7 +202,7 @@ contains
       character(len=*), intent(in) :: nml
       logical, intent(out) :: ok
       character(len=*), intent(in), optional :: restart_file
-      real(wp), intent(out), optional :: t0
+      real(dp), intent(out), optional :: t0
       integer :: ierr, step0
 
       ok = .false.
@@ -231,7 +232,7 @@ contains
    subroutine advance(engine, cfg, t, nsteps, ok)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       integer, intent(in) :: nsteps
       logical, intent(out) :: ok
       integer :: n, ierr
@@ -468,7 +469,7 @@ contains
       type(config_t) :: cfg
       type(case_t) :: c
       type(field_t), allocatable :: sa(:), sb(:)
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
 
       call make_engine(ea, cfg, nml_of(c), ok)
@@ -574,7 +575,8 @@ contains
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
       type(case_t) :: c
-      real(wp) :: t, a, want, worst, rhow, cw
+      real(wp) :: a, want, worst, rhow, cw
+      real(dp) :: t
       integer :: i, j, ng
       logical :: ok
       real(wp), parameter :: UO = 0.2_wp
@@ -711,7 +713,8 @@ contains
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
       type(case_t) :: c
-      real(wp) :: t, d
+      real(wp) :: d
+      real(dp) :: t
       integer :: n, i, j, ng
       logical :: ok
 
@@ -1080,7 +1083,7 @@ contains
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
       type(case_t) :: c
-      real(wp) :: t
+      real(dp) :: t
       integer :: ng, n, n1, n2, n3, want1, want2
       logical :: ok
 
@@ -1253,7 +1256,7 @@ contains
       type(case_t) :: c
       integer, parameter :: NSTEP = 8
       real(wp), allocatable :: ms(:, :), ma(:, :), mg(:, :)
-      real(wp) :: t
+      real(dp) :: t
       integer :: i, j, n, i0, i1, j0, j1
       logical :: ok
 
@@ -1320,7 +1323,8 @@ contains
       type(config_t) :: cfg
       type(case_t) :: c
       real(wp), allocatable :: b(:, :, :)
-      real(wp) :: t, sx, sy, fx, fy
+      real(wp) :: sx, sy, fx, fy
+      real(dp) :: t
       integer :: i0, i1, j0, j1, p0, p1, q0, q1
       logical :: ok
 
@@ -1415,7 +1419,8 @@ contains
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: ca, cb
       type(field_t), allocatable :: sa(:), sb(:)
-      real(wp) :: t, tb
+      real(dp) :: tb
+      real(dp) :: t
       integer :: ierr, k, n
       logical :: ok
 

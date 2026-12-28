@@ -29,6 +29,7 @@ module rdb_ocean_dyn
    use rdb_barotropic_workstate, only: barotropic_workstate_t, &
                                        barotropic_workstate_enter_data_impl, &
                                        barotropic_workstate_exit_data_impl
+   use pic_types, only: dp
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED, H_DIV_EPS, GRAVITY
    use rdb_continuity, only: continuity_t, &
                              continuity_compute_fluxes_barotropic, &
@@ -949,7 +950,7 @@ contains
          !! Boundary state: periodic edges, the north fold and the rank seams
          !! (`has_*`), through `unsplit_edges`.  Open, clamped and sponge edges
          !! are walls on this path.  Absent ⇒ a closed single-rank domain.
-      real(wp), intent(in), optional :: t
+      real(dp), intent(in), optional :: t
          !! Model time (s) since run start, used to evaluate the ideal-age
          !! vintage-mode surface value (PR-7).  Mirrors the split driver's
          !! `t` dummy (`ocean_dyn_step_split`).  Absent ⇒ `t = 0`.
@@ -957,7 +958,7 @@ contains
       type(ocean_bc_state_t) :: edges
          !! What the stages see of `bc`; see `unsplit_edges`.
       integer :: it
-      real(wp) :: t_now
+      real(dp) :: t_now
 
       call unsplit_edges(edges, bc)
 
@@ -3034,7 +3035,7 @@ contains
          !! (default) preserves the legacy `bc`-band sponge path bit-
          !! identically; `enable=.true.` supersedes it (exactly one of the
          !! two runs — see `run_stage_split`'s dispatch).
-      real(wp), intent(in), optional :: t
+      real(dp), intent(in), optional :: t
          !! Wall-clock time at the start of this outer step (s),
          !! used to evaluate the OBC_TIDAL constituent table.
       type(ocean_lateral_mix_t), intent(inout), optional :: lateral_mix
@@ -3115,7 +3116,7 @@ contains
       integer :: nx_ptop, ny_ptop
          !! Extents for the E3 `ms%p_top` refresh below.
       logical :: tide_on, psurf_on, p_top_live
-      real(wp) :: t_now
+      real(dp) :: t_now
          !! Model time (s) for `ocean_ideal_age_young_val`; `t` fallback (PR-7).
       integer :: nan_i, nan_j, nan_k
       logical :: nan_is_u
@@ -3152,7 +3153,7 @@ contains
          if (present(t)) then
             call tides_update_eta_eq(tides, t)
          else
-            call tides_update_eta_eq(tides, 0.0_wp)
+            call tides_update_eta_eq(tides, 0.0_dp)
          end if
          ! Scalar SAL (C2): fold `beta_sal*eta` into the combined seam field.
          ! Uses the LAGGED barotropic surface elevation `bt_work%bt_eta`
@@ -4546,7 +4547,7 @@ contains
          !! Absent / all-OBC_WALL keeps the closed-wall path.
       type(ocean_sponge_t), intent(in), optional :: sp
          !! Map-driven sponge slot (PR-23).  See `ocean_dyn_step_split`.
-      real(wp), intent(in), optional :: t
+      real(dp), intent(in), optional :: t
          !! Wall-clock time for OBC_TIDAL constituent evaluation.
       type(ocean_lateral_mix_t), intent(inout), optional :: lateral_mix
          !! Flow-aware lateral closure.  See the matching arg on

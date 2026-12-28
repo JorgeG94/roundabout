@@ -1,5 +1,6 @@
 !! Unit tests for the ocean OBC type layer (PR 3 foundation).
 module test_ocean_boundary
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, &
@@ -124,7 +125,7 @@ contains
          src%u_west = 0.1_wp
          src%v_north = -0.2_wp
          src%eta_east = 0.5_wp
-         call src%update(t=100.0_wp, bc=bc)
+         call src%update(t=100.0_dp, bc=bc)
          call check(error, abs(bc%west%clamped_u - 0.1_wp) < 1.0e-12_wp, &
                     "constant source should set bc%west%clamped_u")
          if (allocated(error)) exit checks

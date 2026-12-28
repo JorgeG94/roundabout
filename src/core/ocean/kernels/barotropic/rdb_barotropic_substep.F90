@@ -27,7 +27,8 @@ module rdb_barotropic_substep
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_barotropic_workstate, only: barotropic_workstate_t, local_BT_cont_u_type, local_BT_cont_v_type
    use rdb_bt_cont_type, only: find_uhbt, find_vhbt
-   use rdb_constants, only: wp, FROUDE_CAP, H_DIV_EPS, TWO_PI
+   use pic_types, only: dp
+   use rdb_constants, only: wp, FROUDE_CAP, H_DIV_EPS, TWO_PI_DP
    use rdb_grid, only: hgrid_t
    use rdb_halo, only: halo_allreduce_sum_vec
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, OBC_OPEN, OBC_CLAMPED, &
@@ -104,9 +105,9 @@ contains
       !! every rank gets the same value) and then passed to the position-
       !! independent `safe_cos` (valid to 1.6e6 rad; an M2 phase reaches that in
       !! ~120 model years).  Cody & Waite (1980), ch. 8.
-      real(wp), intent(in) :: phase
+      real(dp), intent(in) :: phase
       real(wp) :: c
-      c = safe_cos(modulo(phase, TWO_PI))
+      c = safe_cos(real(modulo(phase, TWO_PI_DP), wp))
    end function tidal_cos
 
    pure function bc_fuse_mode(tag, has_edge, is_north) result(m)
@@ -718,7 +719,7 @@ contains
          !! radiation BC.  Other BC types (WALL/OPEN/CLAMPED/TIDAL)
          !! treat `bc` as read-only — the inout intent is for the
          !! Chapman state lifecycle.
-      real(wp), intent(in), optional :: t
+      real(dp), intent(in), optional :: t
          !! Outer-step wall time (s) used to evaluate the per-edge
          !! tidal constituent table for OBC_TIDAL.  Treated as a
          !! constant across the barotropic substeps (tidal periods are
@@ -784,7 +785,7 @@ contains
       integer :: i_w_int, i_e_int, j_s_int, j_n_int
       real(wp) :: clamped_u_w, clamped_u_e, clamped_v_s, clamped_v_n
       real(wp) :: eta_target_w, eta_target_e, eta_target_s, eta_target_n
-      real(wp) :: t_now
+      real(dp) :: t_now
       integer :: nc
       real(wp) :: eta_int_mean_w, eta_int_mean_e, eta_int_mean_s, eta_int_mean_n
       real(wp) :: chapman_alpha, h_corner, idx_corner
@@ -2813,7 +2814,7 @@ contains
       integer, intent(in) :: n_steps
       real(wp), intent(in) :: dt_inner
       type(ocean_bc_state_t), intent(inout), optional :: bc
-      real(wp), intent(in), optional :: t
+      real(dp), intent(in), optional :: t
       real(wp), intent(in), optional :: eta_forcing(grid%nx_total, grid%ny_total)
       logical :: inhalo
          !! In-halo march active on a decomposed run (entry/exit exchanges).

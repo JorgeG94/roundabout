@@ -15,7 +15,7 @@ module rdb_constants
    public :: H_VANISHED, H_DIV_EPS
    public :: LAND_DEPTH_THRESHOLD
    public :: FROUDE_CAP
-   public :: PI, TWO_PI, DEG2RAD, RAD2DEG
+   public :: PI, TWO_PI, TWO_PI_DP, DEG2RAD, RAD2DEG
    public :: WS_LANES
    public :: VCOORD_LAGRANGIAN, VCOORD_EULERIAN_Z, &
              VCOORD_SIGMA, VCOORD_ZSIGMA, VCOORD_ZSTAR, &
@@ -83,6 +83,8 @@ module rdb_constants
       !! Pi
    real(wp), parameter :: TWO_PI = 8.0_wp*atan(1.0_wp)
       !! 2*Pi
+   real(dp), parameter :: TWO_PI_DP = 8.0_dp*atan(1.0_dp)
+      !! 2*pi in double precision, to reduce a phase that grows with model time.
    real(wp), parameter :: DEG2RAD = PI/180.0_wp
       !! Degrees → radians conversion factor.
    real(wp), parameter :: RAD2DEG = 180.0_wp/PI

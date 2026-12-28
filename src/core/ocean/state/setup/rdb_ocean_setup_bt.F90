@@ -20,7 +20,7 @@ contains
          !! absent behaves as today (`error stop`).
       integer :: cat_idx(TIDES_CATALOG_SIZE)
       integer :: nconst, y, m, d, nx, ny, local_ierr
-      real(wp) :: dref, dnodal
+      real(dp) :: dref, dnodal
       logical :: ok
       character(len=16) :: nodal_str
 

@@ -23,6 +23,7 @@ module test_cice_engine
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use pic_types, only: dp
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
@@ -287,7 +288,7 @@ contains
       character(len=*), intent(in) :: nml
       logical, intent(out) :: ok
       character(len=*), intent(in), optional :: restart_file
-      real(wp), intent(out), optional :: t0
+      real(dp), intent(out), optional :: t0
       integer, intent(out), optional :: step0
       integer :: ierr
 
@@ -314,7 +315,7 @@ contains
    subroutine one_step(engine, cfg, t, ok)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       logical, intent(out) :: ok
       integer :: ierr
 
@@ -332,7 +333,7 @@ contains
    subroutine advance(engine, cfg, t, nsteps, ok)
       type(ocean_engine_t), intent(inout) :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       integer, intent(in) :: nsteps
       logical, intent(out) :: ok
       integer :: n
@@ -386,7 +387,7 @@ contains
       !! surface salinity of the hand-off step (`oin%sss_ocn`).  `nsteps` is a multiple of `ratio`.
       type(ocean_engine_t), intent(inout), target :: engine
       type(config_t), intent(inout) :: cfg
-      real(wp), intent(inout) :: t
+      real(dp), intent(inout) :: t
       integer, intent(in) :: nsteps
       logical, intent(out) :: ok
       type(closure_t), intent(out) :: cl
@@ -681,7 +682,7 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(closure_t) :: cl
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
       character(len=:), allocatable :: nml
 
@@ -709,7 +710,7 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(closure_t) :: cl
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
       character(len=:), allocatable :: nml
 
@@ -738,7 +739,7 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(closure_t) :: cl
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
       character(len=:), allocatable :: nml
 
@@ -764,7 +765,7 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(closure_t) :: cl
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
 
       call make_engine(engine, cfg, case_nml("basin"), ok)
@@ -793,7 +794,7 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       character(len=ICE_CONFIG_MSG_LEN) :: msgs(ICE_CONFIG_MAX_MSGS)
-      real(wp) :: t
+      real(dp) :: t
       integer :: n, ierr
       logical :: ok
 
@@ -840,7 +841,7 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(closure_t) :: cl
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
 
       call make_engine(engine, cfg, replace(case_nml("basin"), 'advection = "upwind"', 'advection = "remap"'), ok)
@@ -871,7 +872,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: eu, er
       type(config_t) :: cu, cr
-      real(wp) :: tu, tr, vu, vr, varu, varr, mu, mr
+      real(wp) :: vu, vr, varu, varr, mu, mr
+      real(dp) :: tu, tr
       integer :: ng, is, ie, js, je
       logical :: ok
 
@@ -926,7 +928,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(closure_t) :: cl
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
 
       call make_engine(engine, cfg, channel_flat_nml("remap"), ok)
@@ -1024,7 +1026,8 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
       type(snapshot_t) :: sa, sb
-      real(wp) :: t_a, t_b, umax
+      real(wp) :: umax
+      real(dp) :: t_a, t_b
       logical :: ok
       character(len=64) :: label
 
@@ -1080,7 +1083,8 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, taken, mp, area_sum
+      real(wp) :: taken, mp, area_sum
+      real(dp) :: t
       logical :: ok
       character(len=:), allocatable :: nml
       integer :: n, i, j, ng
@@ -1125,7 +1129,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(closure_t) :: cl
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
       character(len=:), allocatable :: nml
 
@@ -1171,7 +1175,8 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(closure_t) :: cl
-      real(wp) :: t, in_suspension
+      real(wp) :: in_suspension
+      real(dp) :: t
       logical :: ok
       integer :: ratio
 
@@ -1278,7 +1283,8 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t, dev(2), lift
+      real(wp) :: dev(2), lift
+      real(dp) :: t
       real(wp), allocatable :: u(:, :, :), water(:, :, :)
       character(len=:), allocatable :: nml
       character(len=*), parameter :: NL = new_line("a")
@@ -1345,7 +1351,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: a, b
       type(config_t) :: cfg_a, cfg_b
-      real(wp) :: t
+      real(dp) :: t
       real(wp), allocatable :: t_a(:, :, :)
       integer :: arm, step, ierr
       logical :: ok
@@ -1393,7 +1399,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(closure_t) :: cl
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
       character(len=:), allocatable :: nml
       integer :: i, j, nland, nbad, ng, nwet
@@ -1456,7 +1462,8 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg
       character(len=:), allocatable :: nml
-      real(wp) :: t, dmax, dx, dy, expect
+      real(wp) :: dmax, dx, dy, expect
+      real(dp) :: t
       logical :: ok
       integer :: i, j, ng
 
@@ -1537,7 +1544,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       real(wp), intent(out) :: mass
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       integer :: ierr, i, j, c, ng
 
       mass = 0.0_wp
@@ -1566,7 +1573,9 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: m_sis2, m_new, t, t0
+      real(wp) :: m_sis2, m_new
+      real(dp) :: t
+      real(dp) :: t0
       integer :: i, j, ng, step0
       logical :: ok
 
@@ -1602,7 +1611,8 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: m, t0
+      real(wp) :: m
+      real(dp) :: t0
       integer :: step0
       logical :: ok
 
@@ -1707,7 +1717,9 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg_a, cfg_b
       type(snapshot_t) :: sa, sb, sa0, sb0
-      real(wp) :: t_a, t_b, umax
+      real(wp) :: umax
+      real(dp) :: t_b
+      real(dp) :: t_a
       integer :: step_b, ierr, nw, na, n_new
       logical :: ok
 
@@ -1765,7 +1777,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
-      real(wp) :: t
+      real(dp) :: t
       logical :: ok
       integer :: i, j
       real(wp) :: dmax
