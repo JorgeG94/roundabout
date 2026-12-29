@@ -16,7 +16,7 @@ module rdb_ocean_tide_astro
    !!   * Cartwright & Tayler (1971) / Cartwright & Edden (1973) (amplitudes).
    !!   * Kowalik & Luick (2019), "Modern Theory and Practice of Tide
    !!     Analysis and Prediction" (Tables I.4 argument, I.6 nodal).
-   use rdb_calendar, only: gregorian_day_number, days_since_1900
+   use rdb_calendar, only: gregorian_day_number, days_since_1900, date_t, parse_date
    use rdb_constants, only: wp
    use rdb_safe_math, only: safe_cos, safe_sin
    implicit none
@@ -171,8 +171,10 @@ contains
       integer :: idx
       integer :: c
       character(len=2) :: up
-      up = upcase2(adjustl(name))
       idx = -1
+      ! Every catalog name has two characters: "MFM" is not MF, nor "M2X" M2.
+      if (len_trim(adjustl(name)) /= 2) return
+      up = upcase2(adjustl(name))
       do c = 1, TIDES_CATALOG_SIZE
          if (up == TIDE_NAME(c)) then
             idx = c
@@ -195,32 +197,27 @@ contains
    end function upcase2
 
    pure subroutine parse_date_string(str, y, m, d, ok)
-      !! Parse a "YYYY-MM-DD" calendar date.  `ok = .false.` on any
-      !! malformed field (caller decides fail-loud policy).
+      !! Parse a "YYYY-MM-DD" calendar date with the rules of
+      !! `rdb_calendar::parse_date` (2023-02-31 is refused).  The tide reference
+      !! is midnight, so a time of day other than 00:00:00 is refused too.
+      !! `ok = .false.` on any malformed field (caller decides fail-loud policy).
       character(len=*), intent(in) :: str
       integer, intent(out) :: y, m, d
       logical, intent(out) :: ok
       character(len=:), allocatable :: t
-      character(len=128) :: emsg
-      integer :: p1, p2, ios
+      type(date_t) :: date
+      integer :: n
       y = 0
       m = 0
       d = 0
-      ok = .false.
       t = trim(adjustl(str))
-      p1 = index(t, "-")
-      if (p1 <= 1) return
-      p2 = index(t(p1 + 1:), "-")
-      if (p2 <= 1) return
-      p2 = p1 + p2
-      read (t(1:p1 - 1), *, iostat=ios, iomsg=emsg) y
-      if (ios /= 0) return
-      read (t(p1 + 1:p2 - 1), *, iostat=ios, iomsg=emsg) m
-      if (ios /= 0) return
-      read (t(p2 + 1:), *, iostat=ios, iomsg=emsg) d
-      if (ios /= 0) return
-      if (m < 1 .or. m > 12 .or. d < 1 .or. d > 31) return
-      ok = .true.
+      n = index(t//" ", " ") - 1
+      call parse_date(t(1:n), date, ok)
+      if (ok) ok = verify(t(n + 1:), " 0:.") == 0
+      if (.not. ok) return
+      y = date%y
+      m = date%m
+      d = date%d
    end subroutine parse_date_string
 
 end module rdb_ocean_tide_astro

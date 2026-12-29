@@ -60,7 +60,8 @@ contains
                   new_unittest("body_tide_spherical_completes_finite", &
                                test_body_tide_spherical), &
                   new_unittest("obc_tidal_orlanski_completes_finite", &
-                               test_obc_tidal_orlanski) &
+                               test_obc_tidal_orlanski), &
+                  new_unittest("tide_constituent_list_refusals", test_list_refusals) &
                   ]
    end subroutine collect_ocean_tides_serial_tests
 
@@ -214,6 +215,35 @@ contains
             "[output]"//NL// &
             "output_to_file = false"//NL
    end function obc_tidal_nml
+
+   subroutine test_list_refusals(error)
+      !! A repeated constituent would count twice in the forcing, and a list longer
+      !! than the catalog would run off the end of its array. Both are refused, as
+      !! is an unknown name that starts like a known one.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: GOOD = '"M2, S2, K1"'
+      character(len=60), parameter :: BAD(3) = [character(len=60) :: '"M2, S2, m2"', '"M2, MFM"', &
+                                                '"M2 M2 M2 M2 M2 M2 M2 M2 M2 M2 M2 M2"']
+      type(ocean_engine_t) :: engine
+      type(config_t) :: cfg
+      character(len=:), allocatable :: nml
+      integer :: n, at, ierr
+
+      call ensure_comm()
+      do n = 1, size(BAD)
+         nml = body_tide_nml()
+         at = index(nml, GOOD)
+         nml = nml(1:at - 1)//trim(BAD(n))//nml(at + len(GOOD):)
+         call read_config_from_toml_string(nml, cfg, ierr=ierr)
+         if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
+         call check(error, at > 0 .and. ierr == OCEAN_STATUS_OK, "refused before the list is read")
+         if (allocated(error)) return
+         call engine_setup(engine, cfg, ierr)
+         call check(error, ierr /= OCEAN_STATUS_OK, "accepted: "//trim(BAD(n)))
+         call engine_teardown(engine)
+         if (allocated(error)) return
+      end do
+   end subroutine test_list_refusals
 
    subroutine run_case(nml, ok, snap)
       !! Configure a real single-rank engine from a TOML case, step

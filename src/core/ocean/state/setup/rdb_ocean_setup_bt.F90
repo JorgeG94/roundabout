@@ -261,7 +261,7 @@ contains
 
    module subroutine parse_constituent_list(list, cat_idx, nconst, ierr)
       !! Tokenize a whitespace/comma-separated constituent list into catalog indices
-      !! (case-insensitive). Unknown tokens fail loud; `nconst` is the count of recognised
+      !! (case-insensitive). Unknown and repeated tokens fail loud; `nconst` is the count of recognised
       !! entries.
       character(len=*), intent(in) :: list
       integer, intent(out) :: cat_idx(:)
@@ -296,6 +296,11 @@ contains
                if (idx < 1) then
                   call fail("[ocean.tides]: unknown constituent '"// &
                             trim(buf(i0:i - 1))//"'", ierr, OCEAN_STATUS_ERR_SETUP)
+                  return
+               end if
+               if (any(cat_idx(1:nconst) == idx)) then
+                  call fail("[ocean.tides]: constituent '"// &
+                            trim(buf(i0:i - 1))//"' is listed twice", ierr, OCEAN_STATUS_ERR_SETUP)
                   return
                end if
                nconst = nconst + 1
