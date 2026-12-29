@@ -339,6 +339,15 @@ contains
             else
                call ocean_bc_validate_periodic(bc)
             end if
+            ! The wrap copies `nghost` interior cells; a narrower axis has fewer to give. Judged on
+            ! the global size, so every rank refuses together.
+            if ((bc%periodic_x .and. cfg%nx < cfg%nghost) .or. &
+                (bc%periodic_y .and. cfg%ny < cfg%nghost)) then
+               call fail("[ocean.bc]: a periodic axis needs at least nghost = "//to_string(cfg%nghost)// &
+                         " cells (nx = "//to_string(cfg%nx)//", ny = "//to_string(cfg%ny)//")", &
+                         ierr, OCEAN_STATUS_ERR_SETUP)
+               return
+            end if
          else
             ! Derive periodic flags from final tags even for non-periodic runs.
             bc%periodic_x = .false.
