@@ -119,6 +119,11 @@ contains
       total_sec = epoch_sec_of_day + t
       day_offset = int(floor(total_sec/86400.0_wp), int64)
       sec_of_day = total_sec - real(day_offset, wp)*86400.0_wp
+      ! A total a round-off below midnight leaves exactly 86400 s: that is the next day.
+      if (sec_of_day >= 86400.0_wp) then
+         day_offset = day_offset + 1_int64
+         sec_of_day = 0.0_wp
+      end if
       jdn = epoch_jdn + day_offset
 
       call day_number_to_date(jdn, date%y, date%m, date%d)
@@ -150,15 +155,17 @@ contains
    end function date_to_string
 
    pure subroutine parse_date(str, date, ok)
-      !! Parse "YYYY-MM-DD" or "YYYY-MM-DD hh:mm:ss" (CF reference-date
-      !! syntax). `ok = .false.` on any malformed field; `date` is left
-      !! at the `date_t` default (1970-01-01 00:00:00) in that case.
+      !! Parse "YYYY-MM-DD" or "YYYY-MM-DD hh:mm:ss[.sss]" (CF reference-date
+      !! syntax), the time optionally followed by a zone that means UTC ("UTC",
+      !! "GMT", "Z", "+00:00"). Every other zone is refused: the model clock has
+      !! none, so an offset would be lost. `ok = .false.` on any malformed field;
+      !! `date` is left at the `date_t` default (1970-01-01 00:00:00) in that case.
       character(len=*), intent(in) :: str
       type(date_t), intent(out) :: date
       logical, intent(out) :: ok
       character(len=:), allocatable :: t, time_part
-      integer :: p1, p2, psp, ios
-      character(len=256) :: emsg
+      type(date_t) :: got
+      integer :: p1, p2, psp
 
       date%y = 1970
       date%m = 1
@@ -166,6 +173,7 @@ contains
       date%h = 0
       date%mi = 0
       date%s = 0.0_wp
+      got = date
       ok = .false.
       t = trim(adjustl(str))
       if (len(t) == 0) return
@@ -183,21 +191,48 @@ contains
       p2 = index(t(p1 + 1:), "-")
       if (p2 <= 1) return
       p2 = p1 + p2
-      read (t(1:p1 - 1), *, iostat=ios, iomsg=emsg) date%y
-      if (ios /= 0) return
-      read (t(p1 + 1:p2 - 1), *, iostat=ios, iomsg=emsg) date%m
-      if (ios /= 0) return
-      read (t(p2 + 1:), *, iostat=ios, iomsg=emsg) date%d
-      if (ios /= 0) return
-      if (date%m < 1 .or. date%m > 12) return
-      if (date%d < 1 .or. date%d > days_in_month(date%y, date%m)) return
+      call parse_digits(t(1:p1 - 1), got%y, ok)
+      if (ok) call parse_digits(t(p1 + 1:p2 - 1), got%m, ok)
+      if (ok) call parse_digits(t(p2 + 1:), got%d, ok)
+      if (ok) ok = got%m >= 1 .and. got%m <= 12
+      if (ok) ok = got%d >= 1 .and. got%d <= days_in_month(got%y, got%m)
 
-      if (len(time_part) > 0) then
-         call parse_time_of_day(time_part, date%h, date%mi, date%s, ok)
-         if (.not. ok) return
+      if (ok .and. len(time_part) > 0) then
+         psp = index(time_part, " ")
+         if (psp > 0) then
+            ok = zone_is_utc(trim(adjustl(time_part(psp + 1:))))
+            time_part = time_part(1:psp - 1)
+         end if
+         if (ok) call parse_time_of_day(time_part, got%h, got%mi, got%s, ok)
       end if
-      ok = .true.
+      if (ok) date = got
    end subroutine parse_date
+
+   pure subroutine parse_digits(str, val, ok)
+      !! Read an unsigned integer of 1 to 9 digits and nothing else. A
+      !! list-directed read alone would also take "2*3", "5,9" and ",".
+      character(len=*), intent(in) :: str
+      integer, intent(out) :: val
+      logical, intent(out) :: ok
+      integer :: ios
+      character(len=256) :: emsg
+      val = 0
+      ok = len(str) >= 1 .and. len(str) <= 9 .and. verify(str, "0123456789") == 0
+      if (.not. ok) return
+      read (str, *, iostat=ios, iomsg=emsg) val
+      ok = ios == 0
+   end subroutine parse_digits
+
+   pure logical function zone_is_utc(zone) result(utc)
+      !! `.true.` for a zone that shifts nothing: a UTC name or a zero offset.
+      character(len=*), intent(in) :: zone
+      select case (to_lower(zone))
+      case ("utc", "gmt", "z")
+         utc = .true.
+      case default
+         utc = verify(zone, "+-0:") == 0 .and. index(zone, "0") > 0
+      end select
+   end function zone_is_utc
 
    pure integer function days_in_month(y, m) result(nd)
       !! Days in month `m` of proleptic-Gregorian year `y` (leap year:
@@ -228,13 +263,14 @@ contains
       p2 = index(str(p1 + 1:), ":")
       if (p2 <= 1) return
       p2 = p1 + p2
-      read (str(1:p1 - 1), *, iostat=ios, iomsg=emsg) h
-      if (ios /= 0) return
-      read (str(p1 + 1:p2 - 1), *, iostat=ios, iomsg=emsg) mi
-      if (ios /= 0) return
+      call parse_digits(str(1:p1 - 1), h, ok)
+      if (ok) call parse_digits(str(p1 + 1:p2 - 1), mi, ok)
+      if (.not. ok) return
+      ok = .false.
+      if (verify(str(p2 + 1:), "0123456789.") > 0 .or. scan(str(p2 + 1:), "0123456789") == 0) return
       read (str(p2 + 1:), *, iostat=ios, iomsg=emsg) s
       if (ios /= 0) return
-      if (h < 0 .or. h > 23 .or. mi < 0 .or. mi > 59 .or. s < 0.0_wp .or. s >= 60.0_wp) return
+      if (h > 23 .or. mi > 59 .or. s >= 60.0_wp) return
       ok = .true.
    end subroutine parse_time_of_day
 
@@ -373,6 +409,8 @@ contains
       start = real(sum(MDAYS_365(1:epoch%m - 1)) + epoch%d - 1, wp)*SEC_PER_DAY &
               + real(epoch%h, wp)*SEC_PER_HOUR + real(epoch%mi, wp)*SEC_PER_MIN + epoch%s
       t_clim = modulo(start + t, CLIM365_YEAR_SECONDS)
+      ! `modulo` of a tiny negative number rounds to the period itself.
+      if (t_clim >= CLIM365_YEAR_SECONDS) t_clim = 0.0_wp
    end subroutine calendar_noleap_clim365_time
 
 end module rdb_calendar
