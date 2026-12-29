@@ -13,11 +13,12 @@
 !!   regrid_bilinear_pole_clamp                                -- test 4
 !!   regrid_conservative_global_integral                       -- test 5
 !!   regrid_conservative_nmax_cap                               -- test 6
+!!   regrid_conservative_pole_inside_cell   -- either pole inside a cell
 !!   regrid_tile_bitid_serial                                   -- test 7
 !!   regrid_apply_device                                        -- test 8
 module test_regrid_latlon
    use testdrive, only: new_unittest, unittest_type, error_type, check
-   use rdb_constants, only: wp, DEG2RAD
+   use rdb_constants, only: wp, DEG2RAD, PI
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use ocean_test_metrics, only: make_spherical_metrics, make_tripolar_metrics, &
@@ -44,6 +45,7 @@ contains
                                test_conservative_global_integral), &
                   new_unittest("regrid_conservative_nmax_cap", test_conservative_nmax_cap), &
                   new_unittest("regrid_conservative_wide_cap_cell", test_conservative_wide_cap_cell), &
+                  new_unittest("regrid_conservative_pole_inside_cell", test_conservative_pole_inside), &
                   new_unittest("regrid_tile_bitid_serial", test_tile_bitid_serial), &
                   new_unittest("regrid_apply_device", test_apply_device) &
                   ]
@@ -610,6 +612,64 @@ contains
       end if
       call destroy_cartesian_metrics(metrics)
    end subroutine test_conservative_wide_cap_cell
+
+   subroutine test_conservative_pole_inside(error)
+      !! A 3x3 polar box whose centre cell holds the pole, at each pole in turn.
+      !! The source field is latitude, so the cell must read the last source row,
+      !! and the nine areas must come out the same at both poles.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NLON = 36, NLAT = 18, N = 3
+      real(wp), parameter :: BOX = 5.0_wp   ! cell width, degrees of arc
+      type(regrid_weights_t) :: wts
+      real(wp) :: lon_e(NLON + 1), lat_e(NLAT + 1), area(N, N, 2)
+      real(wp) :: lon_b(N + 1, N + 1), lat_b(N + 1, N + 1), lon_t(N, N), lat_t(N, N)
+      real(wp) :: x, y, hemi, val, cap
+      integer :: i, j, k, pole, ierr
+
+      call edges_from_span(NLON, 0.0_wp, 360.0_wp, lon_e)
+      call edges_from_span(NLAT, -90.0_wp, 90.0_wp, lat_e)
+      do pole = 1, 2
+         hemi = merge(1.0_wp, -1.0_wp, pole == 1)
+         do j = 1, N + 1
+            do i = 1, N + 1
+               x = (real(i, wp) - 2.5_wp)*BOX
+               y = (real(j, wp) - 2.5_wp)*BOX*hemi
+               lat_b(i, j) = hemi*(90.0_wp - sqrt(x*x + y*y))
+               lon_b(i, j) = atan2(y, x)/DEG2RAD
+            end do
+         end do
+         do j = 1, N
+            do i = 1, N
+               x = (real(i, wp) - 2.0_wp)*BOX
+               y = (real(j, wp) - 2.0_wp)*BOX*hemi
+               lat_t(i, j) = hemi*(90.0_wp - sqrt(x*x + y*y))
+               lon_t(i, j) = 0.0_wp
+               if (abs(x) + abs(y) > 0.0_wp) lon_t(i, j) = atan2(y, x)/DEG2RAD
+            end do
+         end do
+         call regrid_weights_conservative(wts, NLON, NLAT, lon_e, lat_e, N, N, 0, N, N, &
+                                          lon_b, lat_b, lon_t, lat_t, ierr)
+         call check(error, ierr, 0, "the pole cell overflows the stencil")
+         if (allocated(error)) return
+         area(:, :, pole) = wts%area_t(1:N, 1:N)
+         val = 0.0_wp
+         do k = 1, wts%nmax
+            if (abs(wts%w(2, 2, k)) > 0.0_wp) then
+               val = val + wts%w(2, 2, k)*(10.0_wp*real(wts%idx_j(2, 2, k) + wts%j_lo - 1, wp) - 95.0_wp)
+            end if
+         end do
+         call check(error, abs(val - hemi*85.0_wp) < 1.0e-3_wp, "the pole cell reads the wrong latitude")
+         if (allocated(error)) return
+      end do
+      call check(error, maxval(abs(area(:, :, 1) - area(:, :, 2))) <= 1.0e4_wp*epsilon(1.0_wp), &
+                 "the two poles give different cell areas")
+      if (allocated(error)) return
+      ! Edges are straight in longitude, so the centre cell is the cap through its
+      ! four corners, 2.5*sqrt(2) degrees from the pole: area 2*pi*(1 - cos).
+      cap = 2.0_wp*PI*(1.0_wp - cos(2.5_wp*sqrt(2.0_wp)*DEG2RAD))
+      call check(error, abs(area(2, 2, 1)/cap - 1.0_wp) < 1.0e7_wp*epsilon(1.0_wp), &
+                 "the pole cell does not have the area of its cap")
+   end subroutine test_conservative_pole_inside
 
    ! =====================================================================
    ! Test 7: one tile vs 2x2 tiles, bit-identical, on the tripolar grid.

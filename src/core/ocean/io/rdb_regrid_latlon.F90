@@ -538,7 +538,7 @@ contains
       real(wp) :: px(REGRID_POLY_MAXV), py(REGRID_POLY_MAXV)
       real(wp) :: qx(REGRID_POLY_MAXV), qy(REGRID_POLY_MAXV)
       integer :: npoly
-      real(wp) :: span, lam1, mu1
+      real(wp) :: span, lam1, mu1, mu_pole
       real(wp) :: lam_min, lam_max, mu_min, mu_max
       real(wp) :: cand_area(LOCAL_MAXCAND)
       integer :: cand_i(LOCAL_MAXCAND), cand_j(LOCAL_MAXCAND)
@@ -656,6 +656,8 @@ contains
                lam1 = sorted_lon(1)*DEG2RAD
                mu1 = sorted_mu(1)
                npoly = 7
+               ! The cell encloses the pole of its own hemisphere.
+               mu_pole = sign(1.0_wp, sum(mu))
                do k = 1, 4
                   px(k) = sorted_lon(k)*DEG2RAD
                   py(k) = sorted_mu(k)
@@ -663,9 +665,9 @@ contains
                px(5) = lam1 + TWO_PI
                py(5) = mu1
                px(6) = lam1 + TWO_PI
-               py(6) = 1.0_wp
+               py(6) = mu_pole
                px(7) = lam1
-               py(7) = 1.0_wp
+               py(7) = mu_pole
             end if
 
             lon_t = geolonT(ip, jp)
