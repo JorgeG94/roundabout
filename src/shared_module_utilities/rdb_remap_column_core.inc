@@ -837,6 +837,9 @@
       cc = (m11*(m22*q_old(1, 3) - q_old(1, 2)*m32) - m12*(m21*q_old(1, 3) - q_old(1, 2)*m31) &
             + q_old(1, 1)*(m21*m32 - m22*m31))/det
       edge_val = ca*z1*z1 + cb*z1 + cc   ! evaluate at 1|2 interface
+      ! Two layers lost to round-off beside a thick one make the fit singular (0/0).
+      ! Then take the thickness-weighted mean of the two cells at the interface.
+      if (abs(det) <= 0.0_wp) edge_val = (q_old(1, 1)*h2 + q_old(1, 2)*h1)/(h1 + h2)
       q_R(1, 1) = edge_val
       q_L(1, 2) = edge_val
 
@@ -872,6 +875,8 @@
       cc = (m11*(m22*q_old(1, nz) - q_old(1, nz - 1)*m32) - m12*(m21*q_old(1, nz) - q_old(1, nz - 1)*m31) &
             + q_old(1, nz - 2)*(m21*m32 - m22*m31))/det
       edge_val = ca*z2*z2 + cb*z2 + cc   ! evaluate at (nz-1)|nz interface
+      ! Singular fit: see the bed side.
+      if (abs(det) <= 0.0_wp) edge_val = (q_old(1, nz - 1)*h3 + q_old(1, nz)*h2)/(h2 + h3)
       q_R(1, nz - 1) = edge_val
       q_L(1, nz) = edge_val
 
