@@ -93,6 +93,7 @@ contains
 
    subroutine validate_run_grid_time(cfg, has_error)
       !! Tile widths, run regime, grid extents and time parameters.
+      use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
       use rdb_calendar, only: date_t, parse_date, calendar_name_is_implemented
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
@@ -152,12 +153,12 @@ contains
          call report_error("Invalid nghost = "//to_string(cfg%nghost)//": must be >= 1")
          has_error = .true.
       end if
-      if (cfg%dx <= 0.0_wp) then
-         call report_error("Invalid dx = "//to_string(cfg%dx)//": must be > 0")
+      if (.not. ieee_is_finite(cfg%dx) .or. cfg%dx <= 0.0_wp) then
+         call report_error("Invalid dx = "//to_string(cfg%dx)//": must be finite and > 0")
          has_error = .true.
       end if
-      if (cfg%dy <= 0.0_wp) then
-         call report_error("Invalid dy = "//to_string(cfg%dy)//": must be > 0")
+      if (.not. ieee_is_finite(cfg%dy) .or. cfg%dy <= 0.0_wp) then
+         call report_error("Invalid dy = "//to_string(cfg%dy)//": must be finite and > 0")
          has_error = .true.
       end if
 
@@ -166,8 +167,8 @@ contains
          call report_error("Invalid cfl = "//to_string(cfg%cfl)//": must be in (0, 1]")
          has_error = .true.
       end if
-      if (cfg%t_end <= 0.0_wp) then
-         call report_error("Invalid t_end = "//to_string(cfg%t_end)//": must be > 0")
+      if (.not. ieee_is_finite(cfg%t_end) .or. cfg%t_end <= 0.0_wp) then
+         call report_error("Invalid t_end = "//to_string(cfg%t_end)//": must be finite and > 0")
          has_error = .true.
       end if
       if (.not. calendar_name_is_implemented(cfg%calendar)) then
