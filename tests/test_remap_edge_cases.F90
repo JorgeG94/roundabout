@@ -95,7 +95,7 @@ contains
                call check(error, ok, trim(tag)//": not finite")
                if (allocated(error)) return
                ok = abs(sum(q_new(1:nz)*dz_new(1:nz)) - sum(q_old(1:nz)*dz_old(1:nz))) <= &
-                    CONS_RTOL*Q_HIGH*sum(dz_old(1:nz))
+                  CONS_RTOL*Q_HIGH*sum(dz_old(1:nz))
                call check(error, ok, trim(tag)//": not conservative")
                if (allocated(error)) return
                do k = 1, nz
