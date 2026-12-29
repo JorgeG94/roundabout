@@ -326,6 +326,7 @@ program rdb_tests
    use test_array_utils, only: array_utils_collect => collect_array_utils_tests
    use test_remap, only: remap_collect => collect_remap_tests
    use test_remap_pqm, only: remap_pqm_collect => collect_remap_pqm_tests
+   use test_remap_edge_cases, only: remap_edge_cases_collect => collect_remap_edge_cases_tests
    use test_vcoord, only: vcoord_collect => collect_vcoord_tests
    use test_profiler, only: profiler_collect => collect_profiler_tests
    use test_vcoord_target, only: vcoord_target_collect => collect_vcoord_target_tests
@@ -446,6 +447,7 @@ program rdb_tests
    use test_ocean_wetdry, only: ocean_wetdry_collect => collect_ocean_wetdry_tests
    use test_ocean_wetdry_driver, only: ocean_wetdry_driver_collect => collect_ocean_wetdry_driver_tests
    use test_ocean_wetdry_engine, only: ocean_wetdry_engine_collect => collect_ocean_wetdry_engine_tests
+   use test_ocean_degenerate_domains, only: ocean_degenerate_domains_collect => collect_ocean_degenerate_domains_tests
    use test_ocean_chksum, only: ocean_chksum_collect => collect_ocean_chksum_tests
    use test_dc_reduce, only: dc_reduce_collect => collect_dc_reduce_tests
    use test_dc_transfer_sentinel, only: dc_transfer_sentinel_collect => collect_dc_transfer_sentinel_tests
@@ -738,6 +740,7 @@ program rdb_tests
                 new_testsuite("array_utils", array_utils_collect), &
                 new_testsuite("remap", remap_collect), &
                 new_testsuite("remap_pqm", remap_pqm_collect), &
+                new_testsuite("remap_edge_cases", remap_edge_cases_collect), &
                 new_testsuite("vcoord", vcoord_collect), &
                 new_testsuite("profiler", profiler_collect), &
                 new_testsuite("vcoord_target", vcoord_target_collect), &
@@ -854,6 +857,7 @@ program rdb_tests
                 new_testsuite("ocean_wetdry", ocean_wetdry_collect), &
                 new_testsuite("ocean_wetdry_driver", ocean_wetdry_driver_collect), &
                 new_testsuite("ocean_wetdry_engine", ocean_wetdry_engine_collect), &
+                new_testsuite("ocean_degenerate_domains", ocean_degenerate_domains_collect), &
                 new_testsuite("ocean_chksum", ocean_chksum_collect), &
                 new_testsuite("dc_reduce", dc_reduce_collect), &
                 new_testsuite("dc_transfer_sentinel", dc_transfer_sentinel_collect), &

@@ -69,6 +69,7 @@ contains
                   new_unittest("data_input_bad_mode_aborts", test_bad_mode), &
                   new_unittest("data_input_dim_mismatch", test_dim_mismatch), &
                   new_unittest("data_input_locate_pure", test_locate_pure), &
+                  new_unittest("data_input_locate_seams", test_locate_seams), &
                   new_unittest("data_input_gpu_resident", test_gpu_resident), &
                   new_unittest("data_input_fill_static_host", test_fill_static_host), &
                   new_unittest("data_input_filelist_year_boundary", test_filelist_year_boundary), &
@@ -707,6 +708,59 @@ contains
       call check(error, n0 == 1 .and. n1 == 1 .and. abs(w) < 1.0e-14_wp .and. .not. oor, &
                  "T9: nt==1 must be a degenerate always-record-1 case")
    end subroutine test_locate_pure
+
+   subroutine test_locate_seams(error)
+      !! Queries exactly on a record, on a repeated record and either side of the
+      !! cyclic seam: the bracket stays in range and the weight in [0, 1].
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: PERIOD = 365.0_wp
+      real(wp), parameter :: REPEATED(4) = [0.0_wp, 1.0_wp, 1.0_wp, 2.0_wp]
+      real(wp), parameter :: MONTHS(3) = [15.0_wp, 45.0_wp, 345.0_wp]
+      real(wp) :: queries(9), w, value, expected
+      real(wp) :: tol
+      integer :: n, n0, n1
+      logical :: oor
+
+      ! Two records at the same time: no division by zero, and just past the
+      ! pair the SECOND record is the one in force.
+      do n = -1, 1
+         call data_input_locate(REPEATED, 4, DATA_TIME_LINEAR, 0.0_wp, &
+                                1.0_wp + real(n, wp)*epsilon(1.0_wp), n0, n1, w, oor)
+         call check(error, w >= 0.0_wp .and. w <= 1.0_wp .and. .not. oor, &
+                    "repeated record: weight outside [0, 1] or flagged out of range")
+         if (allocated(error)) return
+      end do
+      call data_input_locate(REPEATED, 4, DATA_TIME_LINEAR, 0.0_wp, 1.5_wp, n0, n1, w, oor)
+      call check(error, n0 == 3 .and. n1 == 4 .and. abs(w - 0.5_wp) < 1.0e-6_wp, &
+                 "repeated record: wrong bracket after the pair")
+      if (allocated(error)) return
+
+      ! Around the seam, many periods away and before time zero. The records hold
+      ! their own time measured from the seam, so the interpolated value is known.
+      queries = [15.0_wp, 15.0_wp*(1.0_wp - epsilon(1.0_wp)), 345.0_wp, &
+                 345.0_wp*(1.0_wp + epsilon(1.0_wp)), 0.0_wp, 365.0_wp, &
+                 -epsilon(1.0_wp), -3.0_wp*PERIOD, 40.0_wp*PERIOD + 15.0_wp]
+      tol = 1.0e5_wp*epsilon(1.0_wp)
+      do n = 1, size(queries)
+         call data_input_locate(MONTHS, 3, DATA_TIME_CYCLIC, PERIOD, queries(n), n0, n1, w, oor)
+         call check(error, min(n0, n1) >= 1 .and. max(n0, n1) <= 3 .and. &
+                    w >= 0.0_wp .and. w <= 1.0_wp .and. .not. oor, "cyclic seam: bracket or weight out of range")
+         if (allocated(error)) return
+         ! A sawtooth that is linear across the seam: -20, 15, 45 at 345, 15, 45.
+         value = (1.0_wp - w)*seam_value(n0) + w*seam_value(n1)
+         expected = modulo(queries(n) + 20.0_wp, PERIOD) - 20.0_wp
+         ! 345 minus round-off is the far end of the sawtooth; both ends hold there.
+         call check(error, abs(value - expected) < tol .or. abs(expected - 345.0_wp) < tol, &
+                    "cyclic seam: wrong interpolated value")
+         if (allocated(error)) return
+      end do
+   contains
+      pure real(wp) function seam_value(rec)
+         integer, intent(in) :: rec
+         seam_value = MONTHS(rec)
+         if (rec == 3) seam_value = MONTHS(3) - PERIOD
+      end function seam_value
+   end subroutine test_locate_seams
 
    ! =================================================================
    ! T10 — GPU residency: a bracket ADVANCE must push new data to the
