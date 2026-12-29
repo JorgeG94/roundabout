@@ -18,6 +18,11 @@ module test_ocean_periodic
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
+   use rdb_config, only: config_t, read_config_from_toml_string, validate_config
+   use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_teardown
+   use rdb_ocean_status, only: OCEAN_STATUS_OK
+   use rdb_error_ring, only: error_ring_get
+   use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_ocean_metrics, only: ocean_metrics_t
    use ocean_test_metrics, only: make_cartesian_metrics, destroy_cartesian_metrics
    use rdb_multilayer_state, only: multilayer_state_t
@@ -65,6 +70,7 @@ contains
                   new_unittest("periodic_conservation", test_conservation), &
                   new_unittest("periodic_geostrophic_jet", test_geostrophic_jet), &
                   new_unittest("periodic_validation_rejections", test_validation_rejections), &
+                  new_unittest("periodic_axis_narrower_than_ghosts", test_narrow_axis), &
                   new_unittest("periodic_bathy_seam", test_bathy_seam) &
                   ]
    end subroutine collect_ocean_periodic_tests
@@ -956,6 +962,55 @@ contains
 
       end block checks
    end subroutine test_validation_rejections
+
+   subroutine test_narrow_axis(error)
+      !! A periodic axis with fewer cells than ghosts has nothing to wrap: refused
+      !! at setup, on either axis. Exactly `nghost` cells, or the same width behind
+      !! walls, are accepted.
+      type(error_type), allocatable, intent(out) :: error
+
+      call comm_env_init()
+      call comm_env_setup_roles(.false.)
+      call check(error,.not. setup_accepts(2, 6, "periodic", "wall"), "periodic x with nx = 2, nghost = 3 accepted")
+      if (allocated(error)) return
+      call check(error,.not. setup_accepts(6, 1, "wall", "periodic"), "periodic y with ny = 1, nghost = 3 accepted")
+      if (allocated(error)) return
+      call check(error, index(error_ring_get(0), "a periodic axis needs at least nghost = 3") > 0, &
+                 "refused for another reason: "//trim(error_ring_get(0)))
+      if (allocated(error)) return
+      call check(error, setup_accepts(3, 6, "periodic", "wall"), "periodic x with nx = nghost refused")
+      if (allocated(error)) return
+      call check(error, setup_accepts(2, 6, "wall", "periodic"), "closed x with nx = 2 refused")
+   end subroutine test_narrow_axis
+
+   function setup_accepts(nx, ny, edge_x, edge_y) result(accepted)
+      !! `.true.` when an engine sets up on this grid with these edges.
+      integer, intent(in) :: nx, ny
+      character(len=*), intent(in) :: edge_x, edge_y
+      logical :: accepted
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=8) :: snx, sny
+      type(ocean_engine_t) :: engine
+      type(config_t) :: cfg
+      integer :: ierr
+
+      write (snx, '(i0)') nx
+      write (sny, '(i0)') ny
+      call read_config_from_toml_string( &
+         "[grid]"//NL//"nx = "//trim(snx)//NL//"ny = "//trim(sny)//NL//"nghost = 3"//NL// &
+         "dx = 5000.0"//NL//"dy = 5000.0"//NL// &
+         "[time]"//NL//"t_end = 7200.0"//NL//"dt_fixed = 600.0"//NL// &
+         "[ocean.topo]"//NL//'topo_config = "flat"'//NL//"max_depth = 100.0"//NL// &
+         "[ocean.bt]"//NL//"auto_n_inner = true"//NL// &
+         "[ocean.diag]"//NL//"enabled = false"//NL// &
+         "[ocean.bc]"//NL//'west = "'//edge_x//'"'//NL//'east = "'//edge_x//'"'//NL// &
+         'south = "'//edge_y//'"'//NL//'north = "'//edge_y//'"'//NL// &
+         "[output]"//NL//"output_to_file = false"//NL, cfg, ierr=ierr)
+      if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
+      if (ierr == OCEAN_STATUS_OK) call engine_setup(engine, cfg, ierr)
+      accepted = ierr == OCEAN_STATUS_OK
+      call engine_teardown(engine)
+   end function setup_accepts
 
    ! -----------------------------------------------------------------
    ! Test bathy-seam: non-uniform bathymetry init-wrap

@@ -27,7 +27,7 @@ module test_rdb_calendar
                            date_to_seconds_since, seconds_to_date, &
                            parse_date, parse_time_units, &
                            calendar_name_is_implemented, calendar_ryf_wrap_time, calendar_ryf_start_slip, &
-                           calendar_clim365_time, CLIM365_YEAR_SECONDS
+                           calendar_clim365_time, calendar_noleap_clim365_time, CLIM365_YEAR_SECONDS
    implicit none
    private
 
@@ -46,7 +46,10 @@ contains
                   new_unittest("calendar_name_implemented", test_name_implemented), &
                   new_unittest("calendar_ryf_wrap", test_ryf_wrap), &
                   new_unittest("calendar_ryf_start_slip", test_ryf_start_slip), &
-                  new_unittest("calendar_clim365_map", test_clim365_map) &
+                  new_unittest("calendar_clim365_map", test_clim365_map), &
+                  new_unittest("calendar_parse_date_zone", test_parse_date_zone), &
+                  new_unittest("calendar_parse_date_junk", test_parse_date_junk), &
+                  new_unittest("calendar_just_before_midnight", test_just_before_midnight) &
                   ]
    end subroutine collect_rdb_calendar_tests
 
@@ -132,6 +135,83 @@ contains
       call check(error, ok, "parse_date: 2000-02-29 (divisible by 400) must be accepted")
       if (allocated(error)) return
    end subroutine test_parse_date
+
+   subroutine test_parse_date_zone(error)
+      !! The clock has no time zone: a zone that means UTC is accepted, an offset
+      !! is refused instead of dropped.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=8), parameter :: UTC(7) = [character(len=8) :: "UTC", "utc", "GMT", "Z", "+00:00", "-0:00", "+0"]
+      character(len=8), parameter :: SHIFTED(5) = [character(len=8) :: "+10:00", "-05:30", "+1", "AEST", "+"]
+      type(date_t) :: date
+      real(wp) :: scale
+      logical :: ok
+      integer :: n
+
+      do n = 1, size(UTC)
+         call parse_date("2000-01-02 03:04:05 "//trim(UTC(n)), date, ok)
+         call check(error, ok .and. date%d == 2 .and. date%h == 3 .and. abs(date%s - 5.0_wp) < 1.0e-6_wp, &
+                    "zone refused or misread: "//trim(UTC(n)))
+         if (allocated(error)) return
+      end do
+      do n = 1, size(SHIFTED)
+         call parse_date("2000-01-02 03:04:05 "//trim(SHIFTED(n)), date, ok)
+         call check(error,.not. ok, "zone silently dropped: "//trim(SHIFTED(n)))
+         if (allocated(error)) return
+      end do
+      call parse_time_units("hours since 1990-01-01 00:00:00 +10:00", scale, date, ok)
+      call check(error,.not. ok, "parse_time_units dropped a +10:00 offset")
+   end subroutine test_parse_date_zone
+
+   subroutine test_parse_date_junk(error)
+      !! Strings a list-directed read takes for numbers are refused, and a refused
+      !! date is left at the default. Single digits are fine.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=24), parameter :: JUNK(12) = [character(len=24) :: &
+                                                  "2000-,-5", "2000-2*3-5", "2000-01-01,99", "2000-01-01/9", &
+                                                  "2000-01-01 1,5:00:00", "2000-01-01 01:00:0/", "2000-13-01", &
+                                                  "2000-01-00", "2000-01-01 24:00:00", "2000-01-01 00:60:00", &
+                                                  "2000-01-01 00:00:60", "2000--1-01"]
+      type(date_t) :: date
+      logical :: ok
+      integer :: n
+
+      do n = 1, size(JUNK)
+         call parse_date(trim(JUNK(n)), date, ok)
+         call check(error,.not. ok, "accepted: "//trim(JUNK(n)))
+         if (allocated(error)) return
+         call check(error, date%y == 1970 .and. date%m == 1 .and. date%d == 1 .and. date%h == 0 .and. &
+                    date%mi == 0 .and. abs(date%s) < tiny(1.0_wp), "refused but not left at the default: "//trim(JUNK(n)))
+         if (allocated(error)) return
+      end do
+      call parse_date("  800-1-2 3:4:5.25  ", date, ok)
+      call check(error, ok .and. date%y == 800 .and. date%m == 1 .and. date%d == 2 .and. date%h == 3 .and. &
+                 date%mi == 4 .and. abs(date%s - 5.25_wp) < 1.0e-6_wp, "single digits and a fraction misread")
+   end subroutine test_parse_date_junk
+
+   subroutine test_just_before_midnight(error)
+      !! A time a round-off before midnight is that midnight, not hour 24 of the
+      !! day before, and both climatology maps stay inside [0, year).
+      type(error_type), allocatable, intent(out) :: error
+      type(date_t) :: epoch, date
+      real(wp) :: t, t_clim
+
+      epoch = date_t(y=2000, m=1, d=1)
+      t = -epsilon(1.0_wp)
+      call seconds_to_date(t, epoch, date)
+      call check(error, date%y == 2000 .and. date%m == 1 .and. date%d == 1 .and. date%h == 0, &
+                 "a round-off before midnight gives hour 24")
+      if (allocated(error)) return
+      call calendar_clim365_time(t, epoch, t_clim)
+      call check(error, t_clim >= 0.0_wp .and. t_clim < CLIM365_YEAR_SECONDS, "clim365 map left [0, year)")
+      if (allocated(error)) return
+      call calendar_noleap_clim365_time(t, epoch, t_clim)
+      call check(error, t_clim >= 0.0_wp .and. t_clim < CLIM365_YEAR_SECONDS, "noleap map left [0, year)")
+      if (allocated(error)) return
+      ! A whole second before midnight still belongs to the day before.
+      call seconds_to_date(-1.0_wp, epoch, date)
+      call check(error, date%y == 1999 .and. date%m == 12 .and. date%d == 31 .and. date%h == 23 .and. &
+                 date%mi == 59 .and. abs(date%s - 59.0_wp) < 1.0e-2_wp, "one second before midnight is wrong")
+   end subroutine test_just_before_midnight
 
    subroutine test_parse_time_units(error)
       type(error_type), allocatable, intent(out) :: error

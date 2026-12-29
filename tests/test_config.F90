@@ -67,6 +67,7 @@ contains
                   new_unittest("ocean_diag_dt_out_time_unit", test_ocean_diag_time_unit), &
                   new_unittest("cartesian_degrees_extent", test_cartesian_degrees), &
                   new_unittest("post_parse_cascade_refusals", test_post_parse_refusals), &
+                  new_unittest("non_finite_grid_and_end_time_refused", test_non_finite_refused), &
                   new_unittest("cartesian_meters_default_bitident", test_cartesian_meters_default), &
                   new_unittest("bt_halo_default_is_auto_sentinel", test_bt_halo_default_sentinel), &
                   new_unittest("resolve_bt_halo", test_resolve_bt_halo), &
@@ -352,6 +353,32 @@ contains
       if (allocated(error)) return
       call check(error, abs(cfg%dy - 7421.14_wp) < 0.1_wp, "dy ~ 7421.1 m")
    end subroutine test_cartesian_degrees
+
+   subroutine test_non_finite_refused(error)
+      !! TOML spells `nan` and `inf` as numbers, and a NaN passes a `<= 0` test.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=12), parameter :: GRID_BAD(4) = [character(len=12) :: "dx = nan", "dy = nan", "dx = inf", "dy = -inf"]
+      character(len=12), parameter :: TIME_BAD(2) = [character(len=12) :: "t_end = nan", "t_end = inf"]
+      type(config_t) :: cfg
+      integer :: ierr, n
+
+      do n = 1, size(GRID_BAD)
+         call read_config_from_toml_string("[grid]"//NL//"nx = 8"//NL//"ny = 8"//NL//trim(GRID_BAD(n))//NL, cfg, ierr=ierr)
+         if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr=ierr)
+         call check(error, ierr /= OCEAN_STATUS_OK, "accepted: "//trim(GRID_BAD(n)))
+         if (allocated(error)) return
+      end do
+      do n = 1, size(TIME_BAD)
+         call read_config_from_toml_string("[grid]"//NL//"nx = 8"//NL//"ny = 8"//NL// &
+                                           "[time]"//NL//trim(TIME_BAD(n))//NL, cfg, ierr=ierr)
+         if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr=ierr)
+         call check(error, ierr /= OCEAN_STATUS_OK, "accepted: "//trim(TIME_BAD(n)))
+         if (allocated(error)) return
+      end do
+      call read_config_from_toml_string("[grid]"//NL//"nx = 8"//NL//"ny = 8"//NL, cfg, ierr=ierr)
+      if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "the same grid without the bad value is refused")
+   end subroutine test_non_finite_refused
 
    subroutine test_post_parse_refusals(error)
       !! A bad `time_unit` and a misused `len_lon`/`len_lat` are REFUSED at read time

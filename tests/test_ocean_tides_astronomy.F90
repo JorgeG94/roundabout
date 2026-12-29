@@ -9,7 +9,7 @@ module test_ocean_tides_astronomy
    use rdb_constants, only: wp
    use rdb_ocean_tide_astro, only: gregorian_day_number, days_since_1900, &
                                    mean_longitudes, equilibrium_arguments, &
-                                   nodal_fu, tide_name_index, TIDE_DEG2RAD, &
+                                   nodal_fu, tide_name_index, parse_date_string, TIDE_DEG2RAD, &
                                    TIDES_CATALOG_SIZE
    implicit none
    private
@@ -31,7 +31,9 @@ contains
                   new_unittest("diurnal_pm_half_pi_signs", test_diurnal_signs), &
                   new_unittest("nodal_fu_m2_1900", test_nodal_m2), &
                   new_unittest("nodal_off_is_identity", test_nodal_off), &
-                  new_unittest("name_index_lookup", test_name_index)]
+                  new_unittest("name_index_lookup", test_name_index), &
+                  new_unittest("name_index_needs_the_whole_name", test_name_whole), &
+                  new_unittest("tide_reference_date", test_reference_date)]
    end subroutine collect_ocean_tides_astronomy_tests
 
    pure function vdeg(v_rad) result(d)
@@ -176,5 +178,35 @@ contains
       if (allocated(error)) return
       call check(error, tide_name_index("ZZ"), -1)
    end subroutine test_name_index
+
+   subroutine test_name_whole(error)
+      !! A longer name that starts like a catalog one is a different constituent.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=4), parameter :: UNKNOWN(6) = [character(len=4) :: "MFM", "M2X", "K10", "MSF", "M", ""]
+      integer :: n
+
+      do n = 1, size(UNKNOWN)
+         call check(error, tide_name_index(trim(UNKNOWN(n))), -1, "taken for a catalog name: "//UNKNOWN(n))
+         if (allocated(error)) return
+      end do
+      call check(error, tide_name_index("  m2 "), 1, "blanks around a name matter")
+   end subroutine test_name_whole
+
+   subroutine test_reference_date(error)
+      !! The reference is a real date at midnight.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=20), parameter :: BAD(4) = [character(len=20) :: &
+                                                "2023-02-31", "2000-01-01 12:00:00", "2000-01-01,5", "2000-01"]
+      integer :: n, y, m, d
+      logical :: ok
+
+      do n = 1, size(BAD)
+         call parse_date_string(BAD(n), y, m, d, ok)
+         call check(error,.not. ok, "accepted: "//trim(BAD(n)))
+         if (allocated(error)) return
+      end do
+      call parse_date_string("2024-02-29 00:00:00", y, m, d, ok)
+      call check(error, ok .and. y == 2024 .and. m == 2 .and. d == 29, "midnight on a leap day refused or misread")
+   end subroutine test_reference_date
 
 end module test_ocean_tides_astronomy
