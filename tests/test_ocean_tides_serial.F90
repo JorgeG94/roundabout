@@ -222,8 +222,8 @@ contains
       !! is an unknown name that starts like a known one.
       type(error_type), allocatable, intent(out) :: error
       character(len=*), parameter :: GOOD = '"M2, S2, K1"'
-      character(len=60), parameter :: BAD(3) = [character(len=60) :: '"M2, S2, m2"', '"M2, MFM"', &
-                                                '"M2 M2 M2 M2 M2 M2 M2 M2 M2 M2 M2 M2"']
+      character(len=40), parameter :: BAD(3) = [character(len=40) :: &
+                                                "M2, S2, m2", "M2, MFM", "M2 M2 M2 M2 M2 M2 M2 M2 M2 M2 M2 M2"]
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
       character(len=:), allocatable :: nml
@@ -233,7 +233,7 @@ contains
       do n = 1, size(BAD)
          nml = body_tide_nml()
          at = index(nml, GOOD)
-         nml = nml(1:at - 1)//trim(BAD(n))//nml(at + len(GOOD):)
+         nml = nml(1:at - 1)//'"'//trim(BAD(n))//'"'//nml(at + len(GOOD):)
          call read_config_from_toml_string(nml, cfg, ierr=ierr)
          if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
          call check(error, at > 0 .and. ierr == OCEAN_STATUS_OK, "refused before the list is read")
