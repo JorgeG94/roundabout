@@ -62,12 +62,11 @@ contains
       !! threshold.
       !!
       !! PQM skips source layers under 1e-10 m: two adjacent ones overflow its edge
-      !! slopes. PPM_H4 skips those from 1e-20 to 1e-10 m: two of them beside a thick
-      !! boundary layer make its edge 0/0, which gfortran clips away and flang keeps.
+      !! slopes.
       logical, intent(in) :: thin_source, thin_target
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: THIN(6) = [0.0_wp, 1.0e-20_wp, 1.0e-12_wp, 1.0e-10_wp, 1.0e-6_wp, H_VANISHED]
-      integer, parameter :: FIRST_THIN_PQM = 4, FIRST_THIN_H4 = 5
+      integer, parameter :: FIRST_THIN_PQM = 4
       real(wp) :: dz_old(NZ_MAX), dz_new(NZ_MAX), q_old(NZ_MAX), q_new(NZ_MAX)
       integer(int64) :: seed
       integer :: m, it, n, nz, k
@@ -88,7 +87,6 @@ contains
             end do
             do m = 1, size(METHODS)
                if (METHODS(m) == REMAP_PQM .and. thin_source .and. it < FIRST_THIN_PQM) cycle
-               if (METHODS(m) == REMAP_PPM_H4 .and. thin_source .and. it > 1 .and. it < FIRST_THIN_H4) cycle
                call remap_column(METHODS(m), nz, dz_old, dz_new, q_old, q_new)
                write (tag, '(a,a,es8.1,a,i0)') trim(METHOD_NAME(m)), ", thin layers of ", THIN(it), " m, column ", n
                ok = all(ieee_is_finite(q_new(1:nz)))
