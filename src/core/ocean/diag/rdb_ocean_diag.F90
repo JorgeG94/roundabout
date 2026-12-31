@@ -15,8 +15,9 @@ module rdb_ocean_diag
    !!
    !!   2. **Compute-side remap.**  Vertical remap and time accumulation
    !!      happen on the compute rank before the write, so the writer only
-   !!      does compression and NetCDF (`rdb_ocean_diag_netcdf`, one file per
-   !!      rank; merge offline with `tools/merge_output.py`).
+   !!      does compression and NetCDF (`rdb_ocean_diag_netcdf`: one file per
+   !!      rank, merged offline with `tools/merge_output.py`, or one file for
+   !!      the run through the I/O server).
    !!
    !!   3. **Vanished layers are missing, not zero** (NaN in the buffer,
    !!      excluded from console min/max/mean, zero weight in a remap); see
@@ -27,6 +28,7 @@ module rdb_ocean_diag
    use rdb_calendar, only: date_t, next_month_start
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
+   use rdb_io_schema, only: io_stream_t
    use rdb_mem_report, only: arr_bytes
    use rdb_ocean_diag_mask, only: diag_mask_t, diag_mask_destroy
    use rdb_ocean_status, only: OCEAN_STATUS_OK
@@ -174,8 +176,11 @@ module rdb_ocean_diag
       logical :: is_open = .false.
       integer :: ncid = -1
       character(len=256) :: filename = ""
-      integer :: x_dimid = -1
-      integer :: y_dimid = -1
+      type(io_stream_t) :: server
+         !! The file as the I/O server's client sees it; open only with `[output] use_io_server`,
+         !! when `ncid` is unused.
+      integer :: nghost = 0
+         !! Ghost width of the buffers, which a file of the I/O server does not have.
       integer :: xtype = -1
           !! Resolved NetCDF element type for the DATA variables of this stream (`NC_WP` / `NC_R4`,
           !! see `rdb_io_netcdf`). `-1` = unset; `open_stream` resolves it from `[ocean.diag]
@@ -270,10 +275,7 @@ module rdb_ocean_diag
       ! Populated by `rdb_ocean_diag_netcdf` when the stream is
       ! opened; consumed by the NetCDF emit hook on each fire.
       integer :: nc_varid = -1
-      integer :: nc_time_dimid = -1
       integer :: nc_time_varid = -1
-      integer :: nc_z_dimid = -1
-         !! -1 for 2D vars; set for 3D vars when the stream is opened.
       integer :: nc_time_index = 0
          !! Number of slices already written for this var (1-indexed
          !! position of the NEXT write).

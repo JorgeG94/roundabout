@@ -78,7 +78,8 @@ rdb/
 │   │                                    (shared whole-field call scratch)
 │   ├── driver/                         rdb_driver — full compute-rank lifecycle
 │   ├── api/                            rdb_ocean_api, rdb_handle: the C interface of include/rdb_ocean.h
-│   ├── io/                             rdb_io_netcdf (+ output_rank_filename), rdb_banner,
+│   ├── io/                             rdb_io_netcdf (+ output_rank_filename), rdb_io_schema (what a
+│   │                                    file holds), rdb_io_server (one file per run), rdb_banner,
 │   │                                    rdb_bathymetry
 │   └── comm/                           MPI facade — single source of truth for MPI
 │       ├── mpi/                          Multi-rank backend (talks to pic_mpi_lib only — see no-mpi lint)

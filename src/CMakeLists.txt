@@ -26,6 +26,8 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/ALE/rdb_vcoord.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_decomp_split.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_decomp.F90
+    # Description of an output file (NetCDF-free); rdb_ocean_diag holds one.
+    ${CMAKE_CURRENT_SOURCE_DIR}/io/rdb_io_schema.F90
     # TOML front end on the strict schema (toml-f); used by rdb_config_read.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/config/rdb_toml_read.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_config.F90
@@ -409,6 +411,7 @@ if(RDB_ENABLE_NETCDF)
     APPEND
     IO_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/io/rdb_io_netcdf.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/io/rdb_io_server.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/io/rdb_bathymetry.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/diag/rdb_ocean_diag_netcdf.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/io/rdb_ocean_restart_io.F90)

@@ -237,7 +237,8 @@ single file you can open directly:
    ncdump -h out_double_gyre_mom6/double_gyre_rank_000000.nc
 
 For a multi-rank run, ``tools/merge_output.py`` stitches the per-rank files
-into one offline.
+into one offline, or the run writes one file itself with
+``[output] use_io_server`` (:ref:`one-file-per-run`).
 
 Rank 0 also writes two parameter dumps into the same directory —
 ``rdb_parameter_doc.all`` and ``rdb_parameter_doc.short`` — recording every

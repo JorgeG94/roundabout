@@ -108,11 +108,6 @@ contains
       real(dp) :: setup_seconds, enter_data_seconds
 
       call mpi_info%init()
-      if (cfg%use_io_server .and. mpi_info%is_coordinator()) then
-         call logger%warning("I/O server is not supported on the ocean path; "// &
-                             "diag manager writes serial NetCDF per rank.")
-      end if
-
       call setup_engine(engine, cfg, mpi_info, clock, setup_seconds, enter_data_seconds)
       call console%init(cfg, engine, mpi_info%compute_rank)
       call console%print_header(cfg, engine, setup_seconds, enter_data_seconds)

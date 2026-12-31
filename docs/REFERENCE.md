@@ -965,15 +965,17 @@ regenerated from the live schema and is the authority for them.
 | `restart_interval` | 0.0 | Restart file interval (s; 0 = none) |
 | `compress_output` | `false` | Enable deflate compression |
 | `compress_level` | 1 | Deflate level (1–9) |
-| `use_io_server` | `false` | Dedicated I/O rank per node. **Not supported on the ocean path** — the driver warns and the diag manager writes serial per-rank NetCDF. |
+| `use_io_server` | `false` | One output file per run instead of one per rank: the last rank of every node leaves the solver and writes `<filename>.nc` and `restart.nc`. Start one rank more per node than `px*py` needs |
+| `io_buffer_mb` | 1024 | With `use_io_server`: most host memory one compute rank keeps in output on its way to the server (MiB); the solver waits when it is full |
 | `bathymetry_file` | `""` | NetCDF bathymetry file (empty = formula / flat) |
-| `restart_file` | `""` | Warm start from restart file. The resumed run writes its diagnostics to new files, `<filename>_from_step<step>_rank_NNNNNN.nc`; mean, max and min windows restart empty |
+| `restart_file` | `""` | Warm start from restart file. The resumed run writes its diagnostics to new files, `<filename>_from_step<step>_rank_NNNNNN.nc` (no `_rank_NNNNNN` with `use_io_server`); mean, max and min windows restart empty |
 
 Snapshot output itself is driven by the diagnostics manager
 (`[ocean.diag]`: `enabled`, `filename`, `dt_out`, `default_cadence`
 (`"dt_out"` or calendar `"monthly"`), the `diags` selection knob
 (`name[:off][:<int>s/m/h/d or :monthly][:op]`), per-diag output vcoord remap, `output_precision`).
-Per-rank files merge offline via `tools/merge_output.py`.
+Per-rank files merge offline via `tools/merge_output.py`. With `use_io_server`
+there is nothing to merge, and `restart.nc` resumes on any decomposition.
 
 **One field, several outputs.** A field may appear more than once in `diags`,
 with a different cadence, time operator or output grid, when each repeat has
@@ -1582,7 +1584,7 @@ stable past day 580 on a single V100:
 | Data layout | SoA, `(nx, ny, nz)` | Coalesced GPU memory access on the first index |
 | MPI | Routed through `pic_mpi_lib` only | Lint-enforced (`tools/no_mpi_in_rdb.sh`); never `use mpi` / `use mpi_f08` directly |
 | Comm backend | One implementation in `src/comm/` | No stub twin; pic-mpi picks MPI vs its serial backend (`PIC_ENABLE_MPI`). Call sites must not reach point-to-point at one rank — see the `!!` header of `src/comm/rdb_ocean_halo.F90` |
-| I/O strategy | Per-rank files + offline merge (`tools/merge_output.py`) | Eliminates the MPI gather |
+| I/O strategy | Per-rank files + offline merge (`tools/merge_output.py`), or a dedicated rank per node that gathers and writes one file (`[output] use_io_server`) | Neither makes the solver wait for a collective write |
 | Build system | CMake | Multi-configuration support, industry standard |
 | Configuration | TOML (toml-f), schema-validated | One strict schema validates every key, range and enum; the schema generates `docs/generated_nml_knobs.md` |
 | Dependencies | `pic`, `pic-mpi`, `test-drive`, NetCDF-Fortran; optional LLNL Caliper (`RDB_ENABLE_CALIPER`, found or fetched) | Reuse tested types, MPI wrappers, testing; cross-rank profiles |

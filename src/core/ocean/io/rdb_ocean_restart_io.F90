@@ -7,28 +7,47 @@ module rdb_ocean_restart_io
    !!
    !! Durability: the write goes to `<filename>.tmp`, then a POSIX `rename(2)` atomically swaps it
    !! into place, so a crash mid-write leaves the previous checkpoint intact.
-   use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char, c_ptr, c_loc
-   use netcdf, only: nf90_def_var, nf90_put_var, nf90_get_var, nf90_inq_varid, &
-                     nf90_double, nf90_int, nf90_noerr, nf90_open, nf90_get_att, &
-                     nf90_nowrite, nf90_global, nf90_strerror
+   !!
+   !! With an I/O server (`[output] use_io_server`) the same registry goes to ONE file for the whole
+   !! domain instead (`ocean_restart_write_run`); the reader tells the two apart by an attribute.
+   use, intrinsic :: iso_fortran_env, only: int64, real64
+   use netcdf, only: nf90_put_var, nf90_get_var, nf90_inq_varid, nf90_double, nf90_int, nf90_noerr, &
+                     nf90_open, nf90_get_att, nf90_nowrite, nf90_global, nf90_strerror, &
+                     nf90_inquire_attribute, nf90_inquire_variable, nf90_inquire_dimension
    use pic_logger, only: logger => global_logger
+   use pic_mpi_lib, only: bcast
    use pic_strings, only: to_string
+   use rdb_comm_env, only: comm_env_compute_comm, comm_env_compute_rank
    use rdb_constants, only: wp
    use rdb_decomp, only: decomp_t
    use rdb_error_ring, only: error_ring_push
-   use rdb_io_netcdf, only: nc_check, nc_create_file, nc_open_read, nc_close, &
-                            nc_def_dim, nc_enddef, nc_put_att_global, &
-                            nc_put_att_global_int, nc_get_att_int, &
-                            NC_WP
-   use rdb_ocean_restart, only: restart_registry_t, RESTART_SCHEMA_VERSION
+   use rdb_io_netcdf, only: nc_check, nc_create_from_schema, nc_open_read, nc_close, &
+                            nc_get_att_int, rename_file, NC_WP
+   use rdb_io_schema, only: io_schema_t, io_stream_t, IO_AXIS_FIXED, IO_AXIS_X, IO_AXIS_Y, &
+                            IO_HOLD_ALL, IO_HOLD_WEST, IO_HOLD_EAST, IO_HOLD_SOUTH, IO_HOLD_NORTH
+   use rdb_io_server, only: io_client_open, io_client_put, io_client_put_values, io_client_close, &
+                            IO_LANE_RESTART
+   use rdb_ocean_restart, only: restart_registry_t, restart_entry_t, RESTART_SCHEMA_VERSION, &
+                                RESTART_WEST, RESTART_EAST, RESTART_SOUTH, RESTART_NORTH
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IO
    implicit none
    private
 
    public :: ocean_restart_write_local
+   public :: ocean_restart_write_run
    public :: ocean_restart_read_local
    public :: ocean_restart_check_decomp
    public :: ocean_restart_metadata_t
+
+   character(len=*), parameter :: ATT_WHOLE_RUN = "whole_run"
+      !! Global attribute of a file that holds the whole domain, not one rank's arrays.
+
+   type :: restart_vars_t
+      !! Schema index of each variable of a restart file.
+      integer, allocatable :: entry(:)
+         !! By registry entry.
+      integer :: time = 0, step = 0, outer_step = 0
+   end type restart_vars_t
 
    type :: ocean_restart_metadata_t
       !! Grid/coordinate/tracer fingerprint validated on read, distinct from the decomposition
@@ -72,13 +91,11 @@ contains
          !! Non-zero (`OCEAN_STATUS_ERR_IO`) on any NetCDF or rename failure when present; absent
          !! => `error stop`.
 
+      type(io_schema_t) :: schema
+      type(restart_vars_t) :: vars
+      integer, allocatable :: dimids(:), varids(:)
       character(len=:), allocatable :: tmpname
       integer :: ncid, e
-      integer :: time_varid, step_varid, osc_varid
-      integer, allocatable :: varids(:)
-      character(len=32) :: dimname_x, dimname_y, dimname_z
-      integer :: dx_id, dy_id, dz_id
-      integer :: dimids2(2), dimids3(3)
       integer :: rc, local_ierr
       character(len=:), allocatable :: msg
 
@@ -88,110 +105,23 @@ contains
       call logger%info("Writing ocean restart file: "//trim(filename)// &
                        " ("//to_string(reg%n)//" fields)")
 
-      call nc_create_file(tmpname, ncid, ierr=local_ierr)
+      call describe_restart(tmpname, reg, decomp, meta, .false., schema, vars)
+      call nc_create_from_schema(schema, ncid, dimids, varids, local_ierr)
       if (.not. restart_io_ok(local_ierr, ierr)) return
-      allocate (varids(reg%n))
-
-      ! One x/y/z dim trio per entry index: the registry mixes layer (nk=nz) and interface
-      ! (nk=nz+1) fields, and the file is tiny so the duplication costs nothing.
-      do e = 1, reg%n
-         if (reg%entries(e)%rank == 0) cycle  ! host scalars: no dims
-         write (dimname_x, "(A,I0)") "x", e
-         write (dimname_y, "(A,I0)") "y", e
-         call nc_def_dim(ncid, trim(dimname_x), reg%entries(e)%nx_phys, dx_id, ierr=local_ierr)
-         if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-         call nc_def_dim(ncid, trim(dimname_y), reg%entries(e)%ny_phys, dy_id, ierr=local_ierr)
-         if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-         if (reg%entries(e)%rank == 2) then
-            dimids2 = [dx_id, dy_id]
-            call nc_check(nf90_def_var(ncid, trim(reg%entries(e)%tag), NC_WP, &
-                                       dimids2, varids(e)), &
-                          "defining restart var "//trim(reg%entries(e)%tag), local_ierr)
-            if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-         else
-            write (dimname_z, "(A,I0)") "z", e
-            call nc_def_dim(ncid, trim(dimname_z), reg%entries(e)%nk, dz_id, ierr=local_ierr)
-            if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-            dimids3 = [dx_id, dy_id, dz_id]
-            call nc_check(nf90_def_var(ncid, trim(reg%entries(e)%tag), NC_WP, &
-                                       dimids3, varids(e)), &
-                          "defining restart var "//trim(reg%entries(e)%tag), local_ierr)
-            if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-         end if
-      end do
-
-      ! Host scalars (rank-0 persistent state) as NetCDF scalar vars.
-      do e = 1, reg%n
-         if (reg%entries(e)%rank /= 0) cycle
-         call nc_check(nf90_def_var(ncid, trim(reg%entries(e)%tag), nf90_double, &
-                                    varids(e)), &
-                       "defining restart scalar "//trim(reg%entries(e)%tag), local_ierr)
-         if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      end do
-
-      ! Scalar metadata (rank-0 globals).
-      call nc_check(nf90_def_var(ncid, "time", nf90_double, time_varid), &
-                    "defining restart time", local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_check(nf90_def_var(ncid, "n_steps", nf90_int, step_varid), &
-                    "defining restart n_steps", local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_check(nf90_def_var(ncid, "outer_step_count", nf90_int, osc_varid), &
-                    "defining restart outer_step_count", local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-
-      ! Decomposition + schema metadata (validated on read).
-      call nc_put_att_global_int(ncid, "schema_version", RESTART_SCHEMA_VERSION, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "px", decomp%px, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "py", decomp%py, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "i_start", decomp%i_start, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "j_start", decomp%j_start, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "nx_global", decomp%nx_global, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "ny_global", decomp%ny_global, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "nx_local", decomp%nx_local, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "ny_local", decomp%ny_local, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-
-      ! Grid / vcoord / tracer metadata (validated on read).
-      call nc_put_att_global_int(ncid, "nz_ml", meta%nz_ml, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "nghost", meta%nghost, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "vcoord_type", meta%vcoord_type, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global(ncid, "vcoord_name", trim(meta%vcoord_name), ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "n_tracers", meta%n_tracers, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "idx_salinity", meta%idx_salinity, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_put_att_global_int(ncid, "idx_temperature", meta%idx_temperature, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-
-      call nc_enddef(ncid, ierr=local_ierr)
-      if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
 
       ! Write each FULL local array (interior + ghosts) / scalar.
       do e = 1, reg%n
          associate (en => reg%entries(e))
             select case (en%rank)
             case (0)
-               call nc_check(nf90_put_var(ncid, varids(e), en%p0), &
+               call nc_check(nf90_put_var(ncid, varids(vars%entry(e)), en%p0), &
                              "writing restart scalar "//trim(en%tag), local_ierr)
             case (2)
-               call nc_check(nf90_put_var(ncid, varids(e), &
+               call nc_check(nf90_put_var(ncid, varids(vars%entry(e)), &
                                           en%p2(en%ng + 1:en%ng + en%nx_phys, en%ng + 1:en%ng + en%ny_phys)), &
                              "writing restart "//trim(en%tag), local_ierr)
             case default
-               call nc_check(nf90_put_var(ncid, varids(e), &
+               call nc_check(nf90_put_var(ncid, varids(vars%entry(e)), &
                                           en%p3(en%ng + 1:en%ng + en%nx_phys, en%ng + 1:en%ng + en%ny_phys, 1:en%nk)), &
                              "writing restart "//trim(en%tag), local_ierr)
             end select
@@ -199,21 +129,20 @@ contains
          if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
       end do
 
-      call nc_check(nf90_put_var(ncid, time_varid, t), "writing restart time", local_ierr)
+      call nc_check(nf90_put_var(ncid, varids(vars%time), t), "writing restart time", local_ierr)
       if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_check(nf90_put_var(ncid, step_varid, step), "writing restart n_steps", local_ierr)
+      call nc_check(nf90_put_var(ncid, varids(vars%step), step), "writing restart n_steps", local_ierr)
       if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
-      call nc_check(nf90_put_var(ncid, osc_varid, outer_step_count), &
+      call nc_check(nf90_put_var(ncid, varids(vars%outer_step), outer_step_count), &
                     "writing restart outer_step_count", local_ierr)
       if (.not. restart_io_ok(local_ierr, ierr, ncid)) return
 
       call nc_close(ncid, ierr=local_ierr)
       if (.not. restart_io_ok(local_ierr, ierr)) return
-      deallocate (varids)
 
       ! Atomic swap: rename the complete tmp file over the target.  A crash before this point
       ! leaves the previous checkpoint untouched.
-      rc = posix_rename(tmpname, trim(filename))
+      rc = rename_file(tmpname, trim(filename))
       if (rc /= 0) then
          msg = "Failed to rename restart "//trim(tmpname)//" -> "// &
                trim(filename)//" (rc="//to_string(rc)//")"
@@ -227,6 +156,237 @@ contains
       end if
       call logger%info("Ocean restart written at t = "//to_string(t)//" s")
    end subroutine ocean_restart_write_local
+
+   subroutine ocean_restart_write_run(filename, reg, decomp, meta, t, step, outer_step_count)
+      !! Send the registry to the I/O server, which writes ONE file for the whole domain (to
+      !! `<filename>.tmp`, then renamed) while the run goes on. Device sync as for
+      !! `ocean_restart_write_local`. Collective over the compute ranks; a write that fails aborts
+      !! the job, there is no status to return, and a host scalar that differs between them stops it.
+      character(len=*), intent(in) :: filename
+      type(restart_registry_t), intent(in) :: reg
+      type(decomp_t), intent(in) :: decomp
+      type(ocean_restart_metadata_t), intent(in) :: meta
+      real(wp), intent(in) :: t
+      integer, intent(in) :: step
+      integer, intent(in) :: outer_step_count
+      type(io_schema_t) :: schema
+      type(io_stream_t) :: stream
+      type(restart_vars_t) :: vars
+      integer :: e
+
+      if (comm_env_compute_rank() == 0) then
+         call logger%info("Sending ocean restart to the I/O server: "//trim(filename)// &
+                          " ("//to_string(reg%n)//" fields)")
+      end if
+      call require_same_scalars(reg)
+      call describe_restart(trim(filename)//".tmp", reg, decomp, meta, .true., schema, vars)
+      schema%final_name = filename
+      call io_client_open(stream, schema, decomp, IO_LANE_RESTART)
+      do e = 1, reg%n
+         associate (en => reg%entries(e))
+            select case (en%rank)
+            case (0)
+               call io_client_put_values(stream, vars%entry(e), 0, [real(en%p0, real64)])
+            case (2)
+               call io_client_put(stream, vars%entry(e), 0, en%p2, shift=en%ng)
+            case default
+               call io_client_put(stream, vars%entry(e), 0, en%p3, shift=en%ng)
+            end select
+         end associate
+      end do
+      call io_client_put_values(stream, vars%time, 0, [real(t, real64)])
+      call io_client_put_values(stream, vars%step, 0, [real(step, real64)])
+      call io_client_put_values(stream, vars%outer_step, 0, [real(outer_step_count, real64)])
+      call io_client_close(stream)
+   end subroutine ocean_restart_write_run
+
+   subroutine require_same_scalars(reg)
+      !! Refuse a registry whose host scalars differ between the compute ranks: the file has room for
+      !! one value, and compute rank 0's would silently replace the others on resume.
+      type(restart_registry_t), intent(in) :: reg
+      real(real64) :: mine(reg%n), root(reg%n)
+      integer :: e
+
+      mine = 0.0_real64
+      do e = 1, reg%n
+         if (reg%entries(e)%rank == 0) mine(e) = real(reg%entries(e)%p0, real64)
+      end do
+      root = mine
+      call bcast(comm_env_compute_comm(), root, reg%n, 0)
+      do e = 1, reg%n
+         if (transfer(mine(e), 0_int64) == transfer(root(e), 0_int64)) cycle
+         call logger%error("Restart scalar "//trim(reg%entries(e)%tag)//" is "//to_string(mine(e))// &
+                           " on compute rank "//to_string(comm_env_compute_rank())//" and "//to_string(root(e))// &
+                           " on rank 0. One file for the run holds one value; set [output] use_io_server = false.")
+         error stop "ocean_restart_write_run: a scalar differs between ranks"
+      end do
+   end subroutine require_same_scalars
+
+   subroutine describe_restart(filename, reg, decomp, meta, whole_run, schema, vars)
+      !! Everything a restart file holds: one variable per registry entry, the step counters and the
+      !! metadata a resume validates.
+      character(len=*), intent(in) :: filename
+      type(restart_registry_t), intent(in) :: reg
+      type(decomp_t), intent(in) :: decomp
+      type(ocean_restart_metadata_t), intent(in) :: meta
+      logical, intent(in) :: whole_run
+         !! `.true.`: over the whole domain. `.false.`: this rank's arrays.
+      type(io_schema_t), intent(out) :: schema
+      type(restart_vars_t), intent(out) :: vars
+      character(len=32) :: num
+      integer :: e
+      integer :: axes(3)
+
+      schema%filename = filename
+      allocate (vars%entry(reg%n))
+      do e = 1, reg%n
+         associate (en => reg%entries(e))
+            if (en%rank == 0) cycle  ! host scalars: no dims
+            ! In a per-rank file, one x/y/z dim trio per entry index: the registry mixes layer (nk=nz)
+            ! and interface (nk=nz+1) fields, and the file is tiny so the duplication costs nothing.
+            write (num, "(I0)") e
+            if (whole_run) then
+               call add_run_axes(schema, en, decomp, axes)
+            else
+               call schema%add_axis("x"//trim(num), en%nx_phys, axes(1))
+               call schema%add_axis("y"//trim(num), en%ny_phys, axes(2))
+               if (en%rank == 3) call schema%add_axis("z"//trim(num), en%nk, axes(3))
+            end if
+            call schema%add_var(trim(en%tag), NC_WP, axes(1:en%rank), vars%entry(e), holder=holder_of(en%layout))
+         end associate
+      end do
+
+      ! Host scalars (rank-0 persistent state) as NetCDF scalar vars.
+      do e = 1, reg%n
+         if (reg%entries(e)%rank /= 0) cycle
+         call schema%add_var(trim(reg%entries(e)%tag), nf90_double, index=vars%entry(e))
+      end do
+
+      ! Scalar metadata (rank-0 globals).
+      call schema%add_var("time", nf90_double, index=vars%time)
+      call schema%add_var("n_steps", nf90_int, index=vars%step)
+      call schema%add_var("outer_step_count", nf90_int, index=vars%outer_step)
+
+      ! Decomposition + schema metadata (validated on read).
+      call schema%att_int(0, "schema_version", RESTART_SCHEMA_VERSION)
+      if (whole_run) then
+         call schema%att_int(0, ATT_WHOLE_RUN, 1)
+         call schema%att_int(0, "nx_global", decomp%nx_global)
+         call schema%att_int(0, "ny_global", decomp%ny_global)
+      else
+         call schema%att_int(0, "px", decomp%px)
+         call schema%att_int(0, "py", decomp%py)
+         call schema%att_int(0, "i_start", decomp%i_start)
+         call schema%att_int(0, "j_start", decomp%j_start)
+         call schema%att_int(0, "nx_global", decomp%nx_global)
+         call schema%att_int(0, "ny_global", decomp%ny_global)
+         call schema%att_int(0, "nx_local", decomp%nx_local)
+         call schema%att_int(0, "ny_local", decomp%ny_local)
+      end if
+
+      ! Grid / vcoord / tracer metadata (validated on read).
+      call schema%att_int(0, "nz_ml", meta%nz_ml)
+      call schema%att_int(0, "nghost", meta%nghost)
+      call schema%att_int(0, "vcoord_type", meta%vcoord_type)
+      call schema%att_text(0, "vcoord_name", trim(meta%vcoord_name))
+      call schema%att_int(0, "n_tracers", meta%n_tracers)
+      call schema%att_int(0, "idx_salinity", meta%idx_salinity)
+      call schema%att_int(0, "idx_temperature", meta%idx_temperature)
+   end subroutine describe_restart
+
+   subroutine add_run_axes(schema, en, decomp, axes)
+      !! The dimensions of `en` over the whole domain, shared between the entries of the same shape.
+      type(io_schema_t), intent(inout) :: schema
+      type(restart_entry_t), intent(in) :: en
+      type(decomp_t), intent(in) :: decomp
+      integer, intent(out) :: axes(3)
+      integer :: split(2), n_run(2), n_local(2), pad(2)
+      integer :: d
+
+      call entry_split(en%layout, split)
+      call entry_run_shape(en, decomp, n_run)
+      n_local = [en%nx_phys, en%ny_phys]
+      axes = 0
+      do d = 1, 2
+         pad(d) = 0
+         if (split(d) == IO_AXIS_X) pad(d) = n_local(d) - decomp%nx_local
+         if (split(d) == IO_AXIS_Y) pad(d) = n_local(d) - decomp%ny_local
+         if (pad(d) < 0) error stop "ocean restart: a registered array is smaller than the physical cells of its rank"
+         ! The ghosts are the same number on both sides; an odd point is the closing face.
+         call shared_axis(schema, split(d), n_run(d), pad(d)/2, pad(d) - pad(d)/2, axes(d))
+      end do
+      if (en%rank == 3) call shared_axis(schema, IO_AXIS_FIXED, en%nk, 0, 0, axes(3))
+   end subroutine add_run_axes
+
+   subroutine shared_axis(schema, split, n, pad_lo, pad_hi, index)
+      !! The dimension with these properties, added on its first use as `x_<n>`, `y_<n>` or `n_<n>`.
+      type(io_schema_t), intent(inout) :: schema
+      integer, intent(in) :: split, n, pad_lo, pad_hi
+      integer, intent(out) :: index
+      character(len=1), parameter :: LETTER(IO_AXIS_FIXED:IO_AXIS_Y) = ["n", "x", "y"]
+      character(len=32) :: name
+      integer :: i
+
+      do i = 1, schema%n_axes
+         if (schema%axes(i)%split == split .and. schema%axes(i)%n == n) then
+            index = i
+            return
+         end if
+      end do
+      write (name, "(A,A,I0)") LETTER(split), "_", n
+      call schema%add_axis(trim(name), n, index, split=split, pad_lo=pad_lo, pad_hi=pad_hi)
+   end subroutine shared_axis
+
+   pure subroutine entry_split(layout, split)
+      !! Which of the first two dimensions of an entry are split over the ranks.
+      integer, intent(in) :: layout
+      integer, intent(out) :: split(2)
+
+      select case (layout)
+      case (RESTART_WEST, RESTART_EAST)
+         split = [IO_AXIS_Y, IO_AXIS_FIXED]
+      case (RESTART_SOUTH, RESTART_NORTH)
+         split = [IO_AXIS_X, IO_AXIS_FIXED]
+      case default
+         split = [IO_AXIS_X, IO_AXIS_Y]
+      end select
+   end subroutine entry_split
+
+   pure subroutine entry_run_shape(en, decomp, n_run)
+      !! Extents of the first two dimensions of an entry over the whole domain: what an array has
+      !! beyond the physical cells of its rank (ghosts, a closing face) it has beyond the domain.
+      type(restart_entry_t), intent(in) :: en
+      type(decomp_t), intent(in) :: decomp
+      integer, intent(out) :: n_run(2)
+      integer :: split(2)
+      integer :: d
+
+      call entry_split(en%layout, split)
+      n_run = [en%nx_phys, en%ny_phys]
+      do d = 1, 2
+         if (split(d) == IO_AXIS_X) n_run(d) = n_run(d) - decomp%nx_local + decomp%nx_global
+         if (split(d) == IO_AXIS_Y) n_run(d) = n_run(d) - decomp%ny_local + decomp%ny_global
+      end do
+   end subroutine entry_run_shape
+
+   pure function holder_of(layout) result(holder)
+      !! The ranks that hold an entry.
+      integer, intent(in) :: layout
+      integer :: holder
+
+      select case (layout)
+      case (RESTART_WEST)
+         holder = IO_HOLD_WEST
+      case (RESTART_EAST)
+         holder = IO_HOLD_EAST
+      case (RESTART_SOUTH)
+         holder = IO_HOLD_SOUTH
+      case (RESTART_NORTH)
+         holder = IO_HOLD_NORTH
+      case default
+         holder = IO_HOLD_ALL
+      end select
+   end function holder_of
 
    function restart_io_ok(local_ierr, ierr, ncid) result(ok)
       !! Translate a raw `nc_check`-style status (0 = ok) from an `nc_*` call in
@@ -252,40 +412,6 @@ contains
 
       error stop "NetCDF operation failed"
    end function restart_io_ok
-
-   integer function posix_rename(oldpath, newpath) result(rc)
-      !! Atomically rename `oldpath` -> `newpath` via libc `rename(2)`.
-      !! Returns 0 on success, -1 on error.
-      character(len=*), intent(in) :: oldpath, newpath
-      ! Null-terminated C strings as `target` locals so `c_loc` can hand libc `rename` a pointer
-      ! to each (c_ptr by value sidesteps assumed-size dummies).
-      character(kind=c_char), allocatable, target :: c_old(:), c_new(:)
-      interface
-         function c_rename(old, new) bind(C, name="rename") result(r)
-            import :: c_ptr, c_int
-            implicit none
-            type(c_ptr), value, intent(in) :: old
-            type(c_ptr), value, intent(in) :: new
-            integer(c_int) :: r
-         end function c_rename
-      end interface
-      c_old = string_to_c(oldpath)
-      c_new = string_to_c(newpath)
-      rc = int(c_rename(c_loc(c_old), c_loc(c_new)))
-   end function posix_rename
-
-   pure function string_to_c(s) result(c)
-      !! Pack a Fortran string into a null-terminated c_char array.
-      character(len=*), intent(in) :: s
-      character(kind=c_char), allocatable :: c(:)
-      integer :: i, n
-      n = len_trim(s)
-      allocate (c(n + 1))
-      do i = 1, n
-         c(i) = s(i:i)
-      end do
-      c(n + 1) = c_null_char
-   end function string_to_c
 
    subroutine ocean_restart_check_decomp(filename, decomp, ierr, meta)
       !! Validate schema + decomposition (+ optional grid/vcoord/tracer)
@@ -325,14 +451,36 @@ contains
          call nc_close(ncid)
          return
       end if
-      call nc_get_att_int(ncid, "px", fpx)
-      call nc_get_att_int(ncid, "py", fpy)
-      call nc_get_att_int(ncid, "i_start", fis)
-      call nc_get_att_int(ncid, "j_start", fjs)
-      call nc_get_att_int(ncid, "nx_global", fnxg)
-      call nc_get_att_int(ncid, "ny_global", fnyg)
-      call nc_get_att_int(ncid, "nx_local", fnxl)
-      call nc_get_att_int(ncid, "ny_local", fnyl)
+      if (nf90_inquire_attribute(ncid, nf90_global, ATT_WHOLE_RUN) == nf90_noerr) then
+         call nc_get_att_int(ncid, "nx_global", fnxg)
+         call nc_get_att_int(ncid, "ny_global", fnyg)
+         if (fnxg /= decomp%nx_global .or. fnyg /= decomp%ny_global) then
+            msg = "Restart domain mismatch: file "//trim(filename)//" is "//to_string(fnxg)//" x "// &
+                  to_string(fnyg)//" cells but the run is "//to_string(decomp%nx_global)//" x "// &
+                  to_string(decomp%ny_global)
+            call error_ring_push(msg)
+            call logger%error(msg)
+            ierr = 2
+            call nc_close(ncid)
+            return
+         end if
+         ! Any decomposition can read it: carry on with the run's own values below.
+         fpx = decomp%px
+         fpy = decomp%py
+         fis = decomp%i_start
+         fjs = decomp%j_start
+         fnxl = decomp%nx_local
+         fnyl = decomp%ny_local
+      else
+         call nc_get_att_int(ncid, "px", fpx)
+         call nc_get_att_int(ncid, "py", fpy)
+         call nc_get_att_int(ncid, "i_start", fis)
+         call nc_get_att_int(ncid, "j_start", fjs)
+         call nc_get_att_int(ncid, "nx_global", fnxg)
+         call nc_get_att_int(ncid, "ny_global", fnyg)
+         call nc_get_att_int(ncid, "nx_local", fnxl)
+         call nc_get_att_int(ncid, "ny_local", fnyl)
+      end if
 
       if (fpx /= decomp%px .or. fpy /= decomp%py .or. &
           fis /= decomp%i_start .or. fjs /= decomp%j_start .or. &
@@ -349,8 +497,8 @@ contains
                " nx_local="//to_string(decomp%nx_local)// &
                " ny_local="//to_string(decomp%ny_local)// &
                ".  File: "//trim(filename)// &
-               ".  Same-decomp resume only; use the offline "// &
-               "redistribute tool to change rank count."
+               ".  Per-rank files resume on the same decomposition only; "// &
+               "a run with [output] use_io_server writes one file any decomposition can read."
          call error_ring_push(msg)
          call logger%error(msg)
          ierr = 2
@@ -406,6 +554,8 @@ contains
       integer, intent(out), optional :: ierr
 
       integer :: ncid, e, varid, status, check_err
+      integer :: start(3)
+      logical :: whole_run
       character(len=:), allocatable :: msg
 
       t = 0.0_wp
@@ -425,6 +575,7 @@ contains
       end if
 
       call nc_open_read(filename, ncid)
+      whole_run = nf90_inquire_attribute(ncid, nf90_global, ATT_WHOLE_RUN) == nf90_noerr
       do e = 1, reg%n
          associate (en => reg%entries(e))
             status = nf90_inq_varid(ncid, trim(en%tag), varid)
@@ -459,17 +610,21 @@ contains
                error stop "ocean_restart_read_local: missing required field"
             end if
             en%found = .true.
+            start = 1
+            if (whole_run) call run_file_start(ncid, varid, en, decomp, start)
             select case (en%rank)
             case (0)
                call nc_check(nf90_get_var(ncid, varid, en%p0), &
                              "reading restart scalar "//trim(en%tag))
             case (2)
                call nc_check(nf90_get_var(ncid, varid, &
-                                          en%p2(en%ng + 1:en%ng + en%nx_phys, en%ng + 1:en%ng + en%ny_phys)), &
+                                          en%p2(en%ng + 1:en%ng + en%nx_phys, en%ng + 1:en%ng + en%ny_phys), &
+                                          start=start(1:2), count=[en%nx_phys, en%ny_phys]), &
                              "reading restart "//trim(en%tag))
             case default
                call nc_check(nf90_get_var(ncid, varid, &
-                                          en%p3(en%ng + 1:en%ng + en%nx_phys, en%ng + 1:en%ng + en%ny_phys, 1:en%nk)), &
+                                          en%p3(en%ng + 1:en%ng + en%nx_phys, en%ng + 1:en%ng + en%ny_phys, 1:en%nk), &
+                                          start=start, count=[en%nx_phys, en%ny_phys, en%nk]), &
                              "reading restart "//trim(en%tag))
             end select
          end associate
@@ -487,6 +642,32 @@ contains
       call logger%info("Ocean restart loaded: t = "//to_string(t)//" s, step = "// &
                        to_string(step))
    end subroutine ocean_restart_read_local
+
+   subroutine run_file_start(ncid, varid, en, decomp, start)
+      !! Where this rank's array begins in a variable over the whole domain. Its outer ghosts come from
+      !! the file's, its seam ghosts from the cells of the neighbour that owns them.
+      integer, intent(in) :: ncid, varid
+      type(restart_entry_t), intent(in) :: en
+      type(decomp_t), intent(in) :: decomp
+      integer, intent(inout) :: start(3)
+      integer :: split(2), n_run(2), dimids(3)
+      integer :: n_file, d
+
+      if (en%rank == 0) return
+      call entry_split(en%layout, split)
+      call entry_run_shape(en, decomp, n_run)
+      call nc_check(nf90_inquire_variable(ncid, varid, dimids=dimids(1:en%rank)), "querying "//trim(en%tag))
+      do d = 1, 2
+         call nc_check(nf90_inquire_dimension(ncid, dimids(d), len=n_file), "querying "//trim(en%tag))
+         if (n_file /= n_run(d)) then
+            call logger%error("Restart field "//trim(en%tag)//": dimension "//to_string(d)//" is "// &
+                              to_string(n_file)//" in the file, the run needs "//to_string(n_run(d)))
+            error stop "ocean_restart_read_local: a field of another shape"
+         end if
+         if (split(d) == IO_AXIS_X) start(d) = decomp%i_start
+         if (split(d) == IO_AXIS_Y) start(d) = decomp%j_start
+      end do
+   end subroutine run_file_start
 
    subroutine nc_get_varid(ncid, name, varid)
       integer, intent(in) :: ncid

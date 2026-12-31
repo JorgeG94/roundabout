@@ -13,10 +13,10 @@ module rdb_comm_env
    !!   1. comm_env_init()   — basic MPI, cache world rank/size
    !!   2. comm_env_setup_roles(use_io_server) — split comms, assign roles, bind GPU
    !!
-   !! When use_io_server is enabled, the last rank on each node becomes
-   !! a dedicated I/O server (no GPU, no solver). All solver/decomp/halo
-   !! operations use compute_comm (excludes I/O ranks). When disabled,
-   !! compute_comm = comm_world (current behavior, no overhead).
+   !! When use_io_server is enabled, the last rank on each node that has at
+   !! least two becomes a dedicated I/O server (no GPU, no solver; it runs
+   !! `rdb_io_server`). All solver/decomp/halo operations use compute_comm
+   !! (excludes I/O ranks). When disabled, compute_comm = comm_world.
    !!
    !! `comm_env_push_compute_comm` / `comm_env_pop_compute_comm` are a
    !! TEST/TOOLING-ONLY seam: a one-level override of what
@@ -26,7 +26,7 @@ module rdb_comm_env
    !! below). Production code never calls them.
 
    use pic_mpi_lib, only: comm_t, comm_world, pic_mpi_init, pic_mpi_finalize, &
-                          bcast, abort_comm
+                          bcast, abort_comm, allreduce, MPI_SUM
    use rdb_constants, only: wp
 #ifdef RDB_HAS_OPENACC_RUNTIME
    ! On NVHPC and Cray, stdpar (do concurrent) dispatches through the
@@ -55,6 +55,10 @@ module rdb_comm_env
    public :: comm_env_abort
    public :: comm_env_is_io_server
    public :: comm_env_io_server_rank
+   public :: comm_env_n_io_servers
+   public :: comm_env_io_server_ranks
+   public :: comm_env_io_comm
+   public :: comm_env_compute_world_ranks
    public :: comm_env_compute_comm
    public :: comm_env_global_comm
    public :: comm_env_compute_rank
@@ -81,6 +85,13 @@ module rdb_comm_env
    logical, save :: cached_is_io_server = .false.
    integer, save :: cached_io_server_rank = -1
       !! World rank of this node's I/O server (-1 if none)
+   type(comm_t), save :: comm_io
+      !! Duplicate of the global communicator that carries only the I/O server messages. Valid only
+      !! when there is a server.
+   integer, save, allocatable :: cached_io_server_ranks(:)
+      !! World ranks of all the I/O servers, ascending (empty without `use_io_server`)
+   integer, save, allocatable :: cached_compute_world_ranks(:)
+      !! World rank of each compute rank, `(1)` for compute rank 0
    integer, save :: cached_node_n_compute = 0
       !! Number of compute ranks on this node
    integer, save, allocatable :: cached_node_compute_ranks(:)
@@ -128,7 +139,7 @@ contains
 
       type(comm_t) :: node_comm
       integer :: node_rank, node_size, gpu_rank, i, n_dev
-      integer, allocatable :: world_ranks(:)
+      integer, allocatable :: world_ranks(:), is_server(:)
 
       if (roles_initialised) return
 
@@ -137,10 +148,27 @@ contains
       node_rank = node_comm%rank()
       node_size = node_comm%size()
 
-      if (use_io_server .and. cached_size > 1 .and. node_size > 1) then
-         ! Last rank on each node becomes the I/O server
-         cached_is_io_server = (node_rank == node_size - 1)
+      cached_is_io_server = use_io_server .and. node_size > 1 .and. node_rank == node_size - 1
 
+      ! Who serves I/O, over the whole job. A node with a single rank has none to spare, so the nodes
+      ! may differ and every collective below must be reached by every rank.
+      allocate (is_server(0:cached_size - 1), source=0)
+      if (cached_is_io_server) is_server(cached_rank) = 1
+      if (use_io_server .and. cached_size > 1) call allreduce(comm_global, is_server, op=MPI_SUM)
+      cached_io_server_ranks = pack([(i, i=0, cached_size - 1)], is_server == 1)
+      cached_compute_world_ranks = pack([(i, i=0, cached_size - 1)], is_server == 0)
+
+      if (size(cached_io_server_ranks) > 0) then
+         ! Compute communicator (excludes I/O ranks; it keeps the world order)
+         comm_compute = comm_global%split_by(is_server(cached_rank))
+         comm_io = comm_global%duplicate()
+      else
+         comm_compute = comm_global
+      end if
+      cached_compute_rank = comm_compute%rank()
+      cached_compute_size = comm_compute%size()
+
+      if (use_io_server .and. node_size > 1) then
          ! Broadcast I/O server's world rank to all ranks on this node
          cached_io_server_rank = cached_rank
          call bcast(node_comm, cached_io_server_rank, 1, node_size - 1)
@@ -161,25 +189,11 @@ contains
          end do
          deallocate (world_ranks)
 
-         ! Create compute communicator (excludes I/O ranks)
-         if (cached_is_io_server) then
-            comm_compute = comm_global%split_by(1)  ! color 1 = I/O
-         else
-            comm_compute = comm_global%split_by(0)  ! color 0 = compute
-         end if
-
-         cached_compute_rank = comm_compute%rank()
-         cached_compute_size = comm_compute%size()
-
          ! GPU binding: compute ranks bind to their node-local rank
          gpu_rank = node_rank
       else
-         ! No I/O server: all ranks are compute
-         cached_is_io_server = .false.
+         ! No I/O server on this node: all its ranks are compute
          cached_io_server_rank = -1
-         comm_compute = comm_global
-         cached_compute_rank = cached_rank
-         cached_compute_size = cached_size
          cached_node_n_compute = node_size
          allocate (cached_node_compute_ranks(node_size))
          do i = 0, node_size - 1
@@ -266,6 +280,10 @@ contains
       !! unconditionally at program exit (the shared per-test main does).
       if (.not. env_initialised) return
       if (allocated(cached_node_compute_ranks)) deallocate (cached_node_compute_ranks)
+      if (comm_env_n_io_servers() > 0) call comm_io%finalize()
+      if (allocated(cached_io_server_ranks)) deallocate (cached_io_server_ranks)
+      if (allocated(cached_compute_world_ranks)) deallocate (cached_compute_world_ranks)
+      cached_is_io_server = .false.
       call comm_global%finalize()
       call pic_mpi_finalize()
       env_initialised = .false.
@@ -380,6 +398,34 @@ contains
       integer :: rank
       rank = cached_io_server_rank
    end function comm_env_io_server_rank
+
+   function comm_env_n_io_servers() result(n)
+      !! Number of I/O servers in the job (0 without `use_io_server`, and while a TEST/TOOLING-ONLY
+      !! `comm_env_push_compute_comm` override is active: the servers know only the real compute ranks).
+      integer :: n
+      n = 0
+      if (compute_comm_override_depth > 0) return
+      if (allocated(cached_io_server_ranks)) n = size(cached_io_server_ranks)
+   end function comm_env_n_io_servers
+
+   function comm_env_io_server_ranks() result(ranks)
+      !! World ranks of the I/O servers, ascending.
+      integer, allocatable :: ranks(:)
+      ranks = cached_io_server_ranks
+   end function comm_env_io_server_ranks
+
+   function comm_env_io_comm() result(comm)
+      !! Communicator of the I/O server messages, over the world ranks. Only valid when
+      !! `comm_env_n_io_servers() > 0`.
+      type(comm_t) :: comm
+      comm = comm_io
+   end function comm_env_io_comm
+
+   function comm_env_compute_world_ranks() result(ranks)
+      !! World rank of each compute rank; element 1 is compute rank 0.
+      integer, allocatable :: ranks(:)
+      ranks = cached_compute_world_ranks
+   end function comm_env_compute_world_ranks
 
    function comm_env_node_n_compute() result(n)
       !! Return number of compute ranks on this node

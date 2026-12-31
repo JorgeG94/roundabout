@@ -970,7 +970,8 @@ and the ledger included. Two other starts are accepted:
 * **An ocean-only checkpoint** cold-starts the ice from ``[ocean.ice_ic]``.
 
 A partial or mismatched set of ice variables is refused. As for the ocean,
-a restart must resume on the same decomposition under either scheme.
+per-rank restarts resume on the same decomposition only, and the
+``restart.nc`` of ``[output] use_io_server`` on any.
 
 
 Diagnostics

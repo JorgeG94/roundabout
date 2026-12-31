@@ -380,7 +380,8 @@ Output and diagnostics
 
 Files are written **per rank** as
 ``<output_dir>/<filename>_rank_NNNNNN.nc``, with no gather;
-``tools/merge_output.py`` stitches them offline.
+``tools/merge_output.py`` stitches them offline. To get one file from a
+multi-rank run directly, see :ref:`one-file-per-run`.
 
 Selecting fields
 ----------------

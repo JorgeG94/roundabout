@@ -9,17 +9,20 @@ module rdb_io_netcdf
                      nf90_inq_varid, nf90_get_att, nf90_def_var_deflate, &
                      nf90_clobber, nf90_netcdf4, nf90_nowrite, nf90_write, &
                      nf90_unlimited, nf90_double, nf90_float, nf90_int, nf90_global, &
-                     nf90_redef, nf90_sync
+                     nf90_def_var_chunking, nf90_chunked
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
    use rdb_constants, only: wp
    use rdb_error_ring, only: fail
+   use rdb_io_schema, only: io_schema_t, io_att_t, IO_AXIS_X, IO_AXIS_Y, IO_ITEM_AXIS, IO_ITEM_VAR, &
+                            IO_ATT_TEXT, IO_ATT_INT, IO_MAX_VAR_DIMS
    implicit none
    private
 
    public :: nc_check
    public :: ensure_directory_exists
    public :: nc_create_file
+   public :: nc_create_from_schema
    public :: nc_open_read
    public :: nc_open_write
    public :: nc_close
@@ -54,6 +57,8 @@ module rdb_io_netcdf
    public :: NC_WP
    public :: NC_R4
    public :: output_rank_filename
+   public :: output_filename
+   public :: rename_file
 
 #ifdef RDB_DOUBLE_PRECISION
    integer, parameter :: NC_WP = nf90_double
@@ -68,6 +73,10 @@ module rdb_io_netcdf
       !! `[ocean.diag] output_precision="single"`.  Restarts, gauges and console/conservation
       !! totals stay on `NC_WP` (a lossy restart must not be requestable).  There is no `NC_R8`
       !! alias: `NC_WP` is the 64-bit spelling and tracks the build's working precision.
+
+   integer, parameter :: CHUNK_MAX_CELLS = 1048576
+      !! Largest horizontal chunk of a map over the whole domain (cells).  A chunk holds one level, so
+      !! the level slabs of the I/O server are whole chunks.
 
 contains
 
@@ -103,6 +112,125 @@ contains
                     "creating "//trim(filename), ierr)
 
    end subroutine nc_create_file
+
+   subroutine nc_create_from_schema(schema, ncid, dimids, varids, ierr)
+      !! Create the file and define everything in `schema`, leaving it in data mode.
+      type(io_schema_t), intent(in) :: schema
+      integer, intent(out) :: ncid
+      integer, allocatable, intent(out) :: dimids(:)
+         !! NetCDF id of each `schema%axes`.
+      integer, allocatable, intent(out) :: varids(:)
+         !! NetCDF id of each `schema%vars`.
+      integer, intent(out) :: ierr
+         !! 0, or the NetCDF status of the first failure (logged; the partial file is closed).
+      integer :: i, k, discard
+
+      allocate (dimids(schema%n_axes), varids(schema%n_vars))
+      dimids = -1
+      varids = -1
+      call nc_create_file(schema%filename, ncid, ierr=ierr)
+      if (ierr /= 0) return
+      do i = 1, schema%n_items
+         k = schema%items(2, i)
+         select case (schema%items(1, i))
+         case (IO_ITEM_AXIS)
+            call nc_check(nf90_def_dim(ncid, trim(schema%axes(k)%name), &
+                                       merge(nf90_unlimited, schema%axes(k)%n, schema%axes(k)%n == 0), &
+                                       dimids(k)), "defining dimension "//trim(schema%axes(k)%name), ierr)
+         case (IO_ITEM_VAR)
+            call define_var(schema, k, ncid, dimids, varids(k), ierr)
+         case default
+            call define_att(schema, schema%atts(k), ncid, varids, ierr)
+         end select
+         if (ierr /= 0) exit
+      end do
+      if (ierr == 0) call nc_check(nf90_enddef(ncid), "ending define mode", ierr)
+      if (ierr /= 0) then
+         call nc_close(ncid, ierr=discard)
+         ncid = -1
+      end if
+   end subroutine nc_create_from_schema
+
+   subroutine define_var(schema, k, ncid, dimids, varid, ierr)
+      !! Define variable `k`, its chunks and its compression.
+      type(io_schema_t), intent(in) :: schema
+      integer, intent(in) :: k, ncid
+      integer, intent(in) :: dimids(:)
+      integer, intent(out) :: varid
+      integer, intent(out) :: ierr
+      integer :: d, nd
+      integer :: chunks(IO_MAX_VAR_DIMS)
+
+      associate (v => schema%vars(k))
+         nd = v%ndims
+         if (nd == 0) then
+            call nc_check(nf90_def_var(ncid, trim(v%name), v%xtype, varid), "defining variable "//trim(v%name), ierr)
+         else
+            call nc_check(nf90_def_var(ncid, trim(v%name), v%xtype, [(dimids(v%axes(d)), d=1, nd)], varid), &
+                          "defining variable "//trim(v%name), ierr)
+         end if
+         if (ierr /= 0) return
+         if (chunk_by_level(schema, k)) then
+            chunks = 1
+            chunks(1) = schema%axes(v%axes(1))%n
+            chunks(2) = schema%axes(v%axes(2))%n
+            do while (chunks(1) > CHUNK_MAX_CELLS/chunks(2))
+               if (chunks(1) >= chunks(2)) then
+                  chunks(1) = (chunks(1) + 1)/2
+               else
+                  chunks(2) = (chunks(2) + 1)/2
+               end if
+            end do
+            call nc_check(nf90_def_var_chunking(ncid, varid, nf90_chunked, chunks(1:nd)), &
+                          "setting the chunks of "//trim(v%name), ierr)
+            if (ierr /= 0) return
+         end if
+         if (v%deflate > 0) then
+            call nc_check(nf90_def_var_deflate(ncid, varid, shuffle=1, deflate=1, deflate_level=v%deflate), &
+                          "enabling compression for "//trim(v%name), ierr)
+         end if
+      end associate
+   end subroutine define_var
+
+   pure function chunk_by_level(schema, k) result(yes)
+      !! Whether variable `k` is a map over the whole domain written record by record.  The NetCDF
+      !! defaults would cut such a variable in the vertical, across the slabs the I/O server writes.
+      type(io_schema_t), intent(in) :: schema
+      integer, intent(in) :: k
+      logical :: yes
+
+      associate (v => schema%vars(k))
+         yes = .false.
+         if (v%ndims < 3) return
+         yes = schema%axes(v%axes(1))%split == IO_AXIS_X .and. schema%axes(v%axes(2))%split == IO_AXIS_Y .and. &
+               schema%axes(v%axes(v%ndims))%n == 0
+      end associate
+   end function chunk_by_level
+
+   subroutine define_att(schema, att, ncid, varids, ierr)
+      type(io_schema_t), intent(in) :: schema
+      type(io_att_t), intent(in) :: att
+      integer, intent(in) :: ncid
+      integer, intent(in) :: varids(:)
+      integer, intent(out) :: ierr
+      integer :: varid, status
+
+      varid = nf90_global
+      if (att%ivar > 0) varid = varids(att%ivar)
+      select case (att%kind)
+      case (IO_ATT_TEXT)
+         status = nf90_put_att(ncid, varid, trim(att%name), trim(att%text))
+      case (IO_ATT_INT)
+         status = nf90_put_att(ncid, varid, trim(att%name), att%ival)
+      case default
+         if (schema%vars(att%ivar)%xtype == NC_R4) then
+            status = nf90_put_att(ncid, varid, trim(att%name), real(att%rval, real32))
+         else
+            status = nf90_put_att(ncid, varid, trim(att%name), att%rval)
+         end if
+      end select
+      call nc_check(status, "writing attribute "//trim(att%name), ierr)
+   end subroutine define_att
 
    subroutine nc_open_read(filename, ncid, ierr)
       !! Open an existing NetCDF file for reading
@@ -636,6 +764,17 @@ contains
 
    end function output_rank_filename
 
+   function output_filename(base_dir, prefix) result(fname)
+      !! The file of the whole run, written by the I/O server: <base_dir>/<prefix>.nc
+      character(len=*), intent(in) :: base_dir
+         !! Output directory
+      character(len=*), intent(in) :: prefix
+         !! File prefix (e.g. "output" or "restart")
+      character(len=512) :: fname
+
+      fname = trim(base_dir)//"/"//trim(prefix)//".nc"
+   end function output_filename
+
    subroutine ensure_directory_exists(path, ierr)
       !! Create `path` via libc `mkdir(2)` if it does not already exist (a single path
       !! component, not `mkdir -p`; a missing grandparent fails at the `inquire` re-check
@@ -687,9 +826,29 @@ contains
 
    end subroutine ensure_directory_exists
 
+   integer function rename_file(oldpath, newpath) result(rc)
+      !! Atomically rename `oldpath` -> `newpath` via libc `rename(2)`.
+      !! Returns 0 on success, -1 on error.
+      character(len=*), intent(in) :: oldpath, newpath
+      ! Null-terminated C strings as `target` locals so `c_loc` can hand libc `rename` a pointer
+      ! to each (c_ptr by value sidesteps assumed-size dummies).
+      character(kind=c_char), allocatable, target :: c_old(:), c_new(:)
+      interface
+         function c_rename(old, new) bind(C, name="rename") result(r)
+            import :: c_ptr, c_int
+            implicit none
+            type(c_ptr), value, intent(in) :: old
+            type(c_ptr), value, intent(in) :: new
+            integer(c_int) :: r
+         end function c_rename
+      end interface
+      c_old = path_to_c_string(oldpath)
+      c_new = path_to_c_string(newpath)
+      rc = int(c_rename(c_loc(c_old), c_loc(c_new)))
+   end function rename_file
+
    pure function path_to_c_string(s) result(c)
-      !! Pack a Fortran string into a null-terminated c_char array for the `mkdir` binding.
-      !! Private duplicate of `rdb_ocean_restart_io`'s `string_to_c` (a two-line helper).
+      !! Pack a Fortran string into a null-terminated c_char array for the libc bindings.
       character(len=*), intent(in) :: s
       character(kind=c_char), allocatable :: c(:)
       integer :: i, n

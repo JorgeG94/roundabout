@@ -394,7 +394,12 @@ contains
       pi => cfg%compress_level
       call g%add(nml_int("compress_level", pi, "Deflate level (1=fast, 9=max)", min=1, max=9))
       pl => cfg%use_io_server
-      call g%add(nml_logical("use_io_server", pl, "Dedicate one MPI rank per node as I/O server"))
+      call g%add(nml_logical("use_io_server", pl, "Set the last MPI rank of each node aside to write the output: "// &
+                             "one diagnostics file and one restart file per run instead of one per rank. Start "// &
+                             "one rank more per node than the decomposition needs"))
+      pi => cfg%io_buffer_mb
+      call g%add(nml_int("io_buffer_mb", pi, "With use_io_server, most host memory one compute rank keeps in output "// &
+                         "on its way to the server; the solver waits when it is full", min=1, units="MiB"))
       ps => cfg%bathymetry_file
       call g%add(nml_string("bathymetry_file", ps, "NetCDF bathymetry file (empty = flat)"))
       ps => cfg%restart_file

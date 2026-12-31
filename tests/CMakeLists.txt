@@ -451,6 +451,7 @@ set(RDB_TESTS
     "test_dc_transfer_sentinel|test_dc_transfer_sentinel|collect_dc_transfer_sentinel_tests|dc_transfer_sentinel|core"
     "test_ocean_accel_visc_rem|test_ocean_accel_visc_rem|collect_ocean_accel_visc_rem_tests|ocean_accel_visc_rem|ocean"
     "test_decomp|test_decomp|collect_decomp_tests|decomp|core"
+    "test_io_schema|test_io_schema|collect_io_schema_tests|io_schema|core"
     "test_driver_ocean|test_driver_ocean|collect_driver_ocean_tests|driver_ocean|ocean"
     "test_restart_schedule|test_restart_schedule|collect_restart_schedule_tests|restart_schedule|ocean"
     # Per-test isolation for the rdb_api tests — each create/destroy of a solver
@@ -1024,7 +1025,8 @@ if(RDB_ENABLE_MPI AND RDB_ENABLE_MPI_TESTS)
       test_ocean_fold_sites_mpi
       test_ocean_decomp_bitid_mpi
       test_cice_remap_decomp_mpi
-      test_ocean_ke_probe_mpi)
+      test_ocean_ke_probe_mpi
+      test_io_server_mpi)
   set(MPI_TEST_NPROCS_test_halo_mpi 4)
   set(MPI_TEST_NPROCS_test_halo_ocean_mpi 4)
   set(MPI_TEST_NPROCS_test_ocean_dyn_mpi 2)
@@ -1036,6 +1038,7 @@ if(RDB_ENABLE_MPI AND RDB_ENABLE_MPI_TESTS)
   set(MPI_TEST_NPROCS_test_ocean_decomp_bitid_mpi 2)
   set(MPI_TEST_NPROCS_test_cice_remap_decomp_mpi 2)
   set(MPI_TEST_NPROCS_test_ocean_ke_probe_mpi 4)
+  set(MPI_TEST_NPROCS_test_io_server_mpi 5) # 2x2 and the server
   # Per-test regime label (same values as the RDB_TESTS 5th field;
   # classification is by the source path of the modules each test imports).
   set(MPI_TEST_REGIME_test_halo_mpi core)
@@ -1049,8 +1052,9 @@ if(RDB_ENABLE_MPI AND RDB_ENABLE_MPI_TESTS)
   set(MPI_TEST_REGIME_test_ocean_decomp_bitid_mpi ocean)
   set(MPI_TEST_REGIME_test_cice_remap_decomp_mpi ocean)
   set(MPI_TEST_REGIME_test_ocean_ke_probe_mpi ocean)
+  set(MPI_TEST_REGIME_test_io_server_mpi ocean)
   # Writes + reads NetCDF inputs (the per-rank windowed readers).
-  set(MPI_NETCDF_TESTS test_ocean_decomp_bitid_mpi)
+  set(MPI_NETCDF_TESTS test_ocean_decomp_bitid_mpi test_io_server_mpi)
   foreach(test ${MPI_TESTS})
     add_executable(${test} mpi/${test}.F90)
     target_include_directories(${test} PRIVATE "${CMAKE_BINARY_DIR}/modules"
@@ -1070,6 +1074,10 @@ if(RDB_ENABLE_MPI AND RDB_ENABLE_MPI_TESTS)
     if(${test} IN_LIST MPI_NETCDF_TESTS)
       set_tests_properties(rdb_${test} PROPERTIES ENVIRONMENT
                                                   "OMP_NUM_THREADS=1")
+    endif()
+    if(${test} STREQUAL test_io_server_mpi)
+      # Takes seconds; if the server dies, the other ranks wait for ever.
+      set_tests_properties(rdb_${test} PROPERTIES TIMEOUT 300)
     endif()
     if(${test} STREQUAL test_ocean_decomp_bitid_mpi)
       # 2-rank leg; same 4 h TIMEOUT and rationale as the 1/4-rank legs below.

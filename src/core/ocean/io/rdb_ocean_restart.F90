@@ -10,8 +10,10 @@ module rdb_ocean_restart
    !!      rebuilds them), so an interior-only write breaks the bit-exact gate; periodic/fold/halo
    !!      seam ghosts are redundant but harmless to save.
    !!   2. Decomposition + grid metadata (px, py, dims, i/j_start, nz, nghost, vcoord, tracer set)
-   !!      live in the file; resume requires the SAME decomposition and error-stops on mismatch.
-   !!      Cross-rank redistribution is an offline tool, never in-Fortran.
+   !!      live in a per-rank file; resuming from those requires the SAME decomposition and
+   !!      error-stops on mismatch.  A file of the I/O server holds the whole domain, its outer
+   !!      ghosts included but no seam ghosts: each rank reads its own part back, seam ghosts
+   !!      from the neighbour's cells, on any decomposition.
    !!   3. Global scalars (time, step, outer_step_count) are rank-0's.
    !!   4. A registered field is REQUIRED by default (missing on read is FATAL); mark genuinely
    !!      optional entries `optional=.true.`.
@@ -30,10 +32,20 @@ module rdb_ocean_restart
    public :: restart_registry_t
    public :: restart_entry_t
    public :: RESTART_SCHEMA_VERSION
+   public :: RESTART_PLANE, RESTART_WEST, RESTART_EAST, RESTART_SOUTH, RESTART_NORTH
 
    integer, parameter :: RESTART_SCHEMA_VERSION = 1
       !! Bumped on any non-back-compatible on-disk field-set/layout change; written as a global
       !! attribute, validated on read.
+
+   integer, parameter :: RESTART_PLANE = 0
+      !! Shape of an array: its first two dimensions are x and y.
+   integer, parameter :: RESTART_WEST = 1
+      !! Its first dimension runs along the west edge of the domain, and only the ranks on that edge
+      !! hold it (likewise the three below).
+   integer, parameter :: RESTART_EAST = 2
+   integer, parameter :: RESTART_SOUTH = 3
+   integer, parameter :: RESTART_NORTH = 4
 
    integer, parameter :: MAX_RESTART_ENTRIES = 256
       !! Fixed cap on registered fields; bump if a slot family exceeds it.
@@ -59,6 +71,8 @@ module rdb_ocean_restart
       integer :: nk = 0
          !! Third-dim extent for rank-3 fields (no vertical ghosts —
          !! layers/interfaces are all owned).
+      integer :: layout = RESTART_PLANE
+         !! `RESTART_*`: what the first two dimensions are, for a file of the whole domain.
       logical :: optional = .false.
          !! .true. => read path warns-and-seeds if absent.  Default
          !! .false. => a missing field is FATAL.
@@ -125,6 +139,7 @@ contains
          this%entries(i)%p3 => null()
          this%entries(i)%tag = ""
          this%entries(i)%rank = 0
+         this%entries(i)%layout = RESTART_PLANE
          this%entries(i)%optional = .false.
          this%entries(i)%device_mapped = .true.
          this%entries(i)%found = .false.
@@ -200,7 +215,7 @@ contains
       if (present(device_mapped)) this%entries(this%n)%device_mapped = device_mapped
    end subroutine registry_register_2d
 
-   subroutine registry_register_3d(this, tag, arr, ng, nx_phys, ny_phys, optional, device_mapped)
+   subroutine registry_register_3d(this, tag, arr, ng, nx_phys, ny_phys, optional, device_mapped, layout)
       !! Register a rank-3 owned field.  The vertical extent is `size(arr,3)` (layers or
       !! interfaces, both fully owned).
       class(restart_registry_t), intent(inout) :: this
@@ -208,6 +223,8 @@ contains
       real(wp), target, intent(in) :: arr(:, :, :)
       integer, intent(in) :: ng, nx_phys, ny_phys
       logical, intent(in), optional :: optional, device_mapped
+      integer, intent(in), optional :: layout
+         !! `RESTART_*`, default `RESTART_PLANE`.
 
       if (this%n >= MAX_RESTART_ENTRIES) then
          call logger%error("restart registry full ("//to_string(MAX_RESTART_ENTRIES)// &
@@ -222,6 +239,7 @@ contains
       this%entries(this%n)%nx_phys = nx_phys
       this%entries(this%n)%ny_phys = ny_phys
       this%entries(this%n)%nk = size(arr, 3)
+      if (present(layout)) this%entries(this%n)%layout = layout
       if (present(optional)) this%entries(this%n)%optional = optional
       if (present(device_mapped)) this%entries(this%n)%device_mapped = device_mapped
    end subroutine registry_register_3d

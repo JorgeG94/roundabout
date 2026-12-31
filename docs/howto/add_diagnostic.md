@@ -125,12 +125,13 @@ not before) and a time-op test.
   in / multiplies out by thickness so the column integral is preserved. `z_out`
   carries target INTERFACE depths (implicit 0 surface) clipped to the column total;
   density targets reuse the RHO `invert_density_targets_l` bracket+Newton solve.
-- **MPI I/O-server hand-off is pending.** The current writer emits one
-  `output_rank_NNNNNN.nc` per process with no gather -- merge offline with
-  `tools/merge_output.py`. A warm restart opens a new file,
-  `<filename>_from_step<step>_rank_NNNNNN.nc` (`engine_configure_diag`), and the
-  accumulation windows restart empty. The manager has the design hooks; a gathering
-  I/O-server path is a separate, unscheduled piece of work.
+- **Two writers, one description.** By default each process writes its own
+  `<filename>_rank_NNNNNN.nc`, merged offline with `tools/merge_output.py`. With
+  `[output] use_io_server` the ranks send their tiles to a server rank that writes one
+  `<filename>.nc` (`rdb_io_server`). Both files are defined by the same `describe_vars`
+  in `rdb_ocean_diag_netcdf`, so a new diagnostic needs nothing extra for either. A
+  warm restart opens a new file, `<filename>_from_step<step>...`
+  (`engine_configure_diag`), and the accumulation windows restart empty.
 
 ## Source pointers
 

@@ -8,6 +8,7 @@ submodule(rdb_ocean_state) rdb_ocean_state_restart
    use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_inquire_variable, nf90_inquire_dimension, &
                      nf90_nowrite, nf90_noerr
 #endif
+   use rdb_ocean_restart, only: RESTART_WEST, RESTART_EAST, RESTART_SOUTH, RESTART_NORTH
    implicit none
 
 contains
@@ -174,16 +175,20 @@ contains
       ! Tracer reservoirs: rank-3 (edge, layer, tracer); device-mapped
       ! when allocated, so they join the update-self walk by default.
       if (allocated(state%bc%tres_west)) then
-         call register_full_3d(reg, "bc_tres_west", state%bc%tres_west)
+         call reg%register_3d("bc_tres_west", state%bc%tres_west, 0, size(state%bc%tres_west, 1), &
+                              size(state%bc%tres_west, 2), layout=RESTART_WEST)
       end if
       if (allocated(state%bc%tres_east)) then
-         call register_full_3d(reg, "bc_tres_east", state%bc%tres_east)
+         call reg%register_3d("bc_tres_east", state%bc%tres_east, 0, size(state%bc%tres_east, 1), &
+                              size(state%bc%tres_east, 2), layout=RESTART_EAST)
       end if
       if (allocated(state%bc%tres_south)) then
-         call register_full_3d(reg, "bc_tres_south", state%bc%tres_south)
+         call reg%register_3d("bc_tres_south", state%bc%tres_south, 0, size(state%bc%tres_south, 1), &
+                              size(state%bc%tres_south, 2), layout=RESTART_SOUTH)
       end if
       if (allocated(state%bc%tres_north)) then
-         call register_full_3d(reg, "bc_tres_north", state%bc%tres_north)
+         call reg%register_3d("bc_tres_north", state%bc%tres_north, 0, size(state%bc%tres_north, 1), &
+                              size(state%bc%tres_north, 2), layout=RESTART_NORTH)
       end if
    end subroutine ocean_state_build_restart_registry
 

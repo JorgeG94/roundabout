@@ -533,10 +533,20 @@ class Output(Group):
 
     use_io_server = Bool(
         'use_io_server',
-        doc='Dedicate one MPI rank per node as I/O server',
+        doc='Set the last MPI rank of each node aside to write the output: one diagnostics file and one restart file per run instead of one per rank. Start one rank more per node than the decomposition needs',
         units='',
         required=False,
         default=False,
+    )
+
+    io_buffer_mb = Int(
+        'io_buffer_mb',
+        doc='With use_io_server, most host memory one compute rank keeps in output on its way to the server; the solver waits when it is full',
+        units='MiB',
+        required=False,
+        default=1024,
+        has_min=True,
+        vmin=1,
     )
 
     bathymetry_file = Str(
@@ -9673,4 +9683,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 73
-N_KNOBS = 1060
+N_KNOBS = 1061

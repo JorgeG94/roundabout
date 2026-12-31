@@ -433,8 +433,9 @@ name so two compilers never collide.
 Two things Roundabout specifically does **not** need, which is most of what
 makes a NetCDF stack slow to build:
 
-* **Parallel NetCDF.** The I/O is per-rank serial ``nf90_create`` with an
-  offline merge (``tools/merge_output.py``). A serial netcdf-c is enough
+* **Parallel NetCDF.** Every file has one writer: each rank its own, merged
+  offline (``tools/merge_output.py``), or one I/O rank for the whole run
+  (``[output] use_io_server``). A serial netcdf-c is enough
   even for an MPI build, and MPI-enabled HDF5 is the most fragile part of
   that stack.
 * **HDF5's Fortran bindings.** The source imports ``netcdf`` and nothing

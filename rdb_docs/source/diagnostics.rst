@@ -1417,8 +1417,8 @@ Output files
 Layout
 ------
 
-Each rank writes ``<output_dir>/<filename>_rank_NNNNNN.nc``. There is no
-online gather. If ``output_dir`` does not exist, the model creates it, but
+Each rank writes ``<output_dir>/<filename>_rank_NNNNNN.nc``, unless an I/O
+server writes one file for the run (:ref:`one-file-per-run`). If ``output_dir`` does not exist, the model creates it, but
 only one level deep: a missing parent directory is still an error.
 
 Each file is CF-1.8 and is laid out as follows:
@@ -1476,6 +1476,42 @@ global scalars from the first rank's file. Pass
 ``--prefix`` with your ``filename``: the tool's default prefix is ``output``,
 which does not match the diagnostic default ``ocean_diag``. The tool imports
 ``netCDF4`` and ``numpy``.
+
+.. _one-file-per-run:
+
+One file per run
+----------------
+
+With ``[output] use_io_server = true`` the last MPI rank of every node takes no
+part in the solver. The others send it their output, and it writes
+
+.. code-block:: text
+
+   <output_dir>/<filename>.nc     # the diagnostics, physical cells of the whole domain
+   <output_dir>/restart.nc        # the restart, if [output] restart_interval is set
+
+Start **one rank more per node** than the decomposition needs. ``px*py`` counts
+the compute ranks only, so four GPUs on one node take
+
+.. code-block:: bash
+
+   mpirun -np 5 ./rdb case.toml   # [mpi] px = 2, py = 2
+
+The extra rank uses no GPU. The values are the same, bit for bit, as in the
+per-rank files.
+
+* The solver copies its part of a field and goes on; the server gathers,
+  compresses and writes meanwhile. The copies of one rank take at most
+  ``[output] io_buffer_mb`` (default 1024 MiB). When output comes faster than the
+  disk takes it, the solver waits.
+* On two nodes or more there are several servers: one writes the diagnostics,
+  another the restarts.
+* ``restart.nc`` resumes on any number of ranks, with or without the server.
+  Per-rank restarts resume on the decomposition that wrote them only. If a
+  directory holds both kinds, name the file in ``restart_file``.
+* A write that fails stops the job. Output still in memory when a job is killed
+  or aborts is lost; a restart is written to ``restart.nc.tmp`` first, so the
+  previous one survives.
 
 The log line for each frame
 ---------------------------
@@ -1585,7 +1621,8 @@ Knob reference
      - Master switch for the diagnostic stream.
    * - ``filename``
      - ``"ocean_diag"``
-     - File basename. The suffix ``_rank_NNNNNN.nc`` is appended.
+     - File basename. The suffix ``_rank_NNNNNN.nc`` is appended
+       (``.nc`` with ``use_io_server``).
    * - ``dt_out``
      - ``3600``
      - Default cadence, **in** ``time_unit``.
@@ -1640,7 +1677,14 @@ Related knobs in other groups:
      - Meaning
    * - ``[output] output_dir``
      - ``"./output"``
-     - Directory for the per-rank files.
+     - Directory for the files.
+   * - ``[output] use_io_server``
+     - ``.false.``
+     - One file for the run instead of one per rank
+       (:ref:`one-file-per-run`).
+   * - ``[output] io_buffer_mb``
+     - ``1024``
+     - With ``use_io_server``: output one rank may hold in memory, in MiB.
    * - ``[output] compress_output``
      - ``.false.``
      - Deflate compression for NetCDF.
@@ -1655,8 +1699,7 @@ Related knobs in other groups:
      - Unit for ``dt_out``, ``status_interval`` and ``t_end``.
 
 The diagnostic stream does not read ``[output] output_to_file``. It is
-controlled only by ``[ocean.diag] enabled``. ``use_io_server`` is not
-supported on the ocean path, and the model warns if it is set.
+controlled only by ``[ocean.diag] enabled``.
 
 From Python, :doc:`python_interface` covers ``rdb.available_diagnostics()``
 and the ``Diagnostics`` object, which writes this input group for you.
